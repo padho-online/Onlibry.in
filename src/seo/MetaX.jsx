@@ -9,7 +9,7 @@ const DEFAULT_META = {
   title: "Onlibry - Learn Anytime, Anywhere",
   description:
     "Access educational resources, previous year question papers, mock tests, quizzes and exam updates.",
-  image: `${DOMAIN}/assets/logo.png`
+  image: `${DOMAIN}/favicon.png`
 };
 
 const PAGE_META = {
