@@ -68,6 +68,7 @@ import InfoHub from './Info/InfoHub';
 import AdminDashboard from './pages/admin/AdminDashboard';
 import PlansEditor from './pages/admin/PlansEditor';
 import IndexXDashboard from './pages/admin/IndexXDashboard';
+import InstaPublishX from './pages/admin/InstaPublishX';
 import FilesManager from './pages/admin/FilesManager';
 import FileUploadManager from './pages/admin/FileUploadManager';
 import HomeEditor from './pages/admin/HomeEditor';
@@ -344,6 +345,7 @@ function App() {
                     element={<PlansEditor />}
                   />
                   <Route path="seo" element={<IndexXDashboard />} />
+                  <Route path="instagram" element={<InstaPublishX />} />
 
                 </Route>
 
