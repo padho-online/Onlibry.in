@@ -29,7 +29,7 @@ export default async function handler(req,res) {
       return res.json({data:{account,media:media.data}});
     }
     if (req.method !== 'POST') return res.status(405).json({error:'Method not allowed'});
-    const {action, urls, caption, jobId, containerId, children} = req.body || {};
+    const {action, urls, caption, jobId, containerId, children, sourceKey} = req.body || {};
     if (action === 'prepare') {
       if (!Array.isArray(urls) || urls.length !== 1 || typeof caption !== 'string' || caption.length > 2200) return res.status(400).json({error:'Invalid image or caption'});
       const u = new URL(urls[0]);
@@ -43,11 +43,12 @@ export default async function handler(req,res) {
     }
     if (action === 'publish') {
       if (!validId(containerId) || typeof jobId !== 'string' || !/^[a-zA-Z0-9-]{8,80}$/.test(jobId)) return res.status(400).json({error:'Invalid publish request'});
-      const key = createHash('sha256').update(`${ig}:${containerId}`).digest('hex');
+      if (sourceKey != null && (typeof sourceKey !== 'string' || sourceKey.length > 500)) return res.status(400).json({error:'Invalid notice key'});
+      const key = createHash('sha256').update(sourceKey ? `${ig}:notice:${sourceKey}` : `${ig}:${containerId}`).digest('hex');
       const ref = firestore.collection('instagramJobs').doc(key);
       const state = await graph(`${containerId}?fields=status_code`);
       if (state.status_code !== 'FINISHED') return res.status(409).json({error:'Container is not ready to publish'});
-      const acquired = await firestore.runTransaction(async tx=>{const old=await tx.get(ref);if(old.exists)return false;tx.create(ref,{jobId,containerId,uid:admin.uid,status:'publishing',createdAt:Date.now()});return true;});
+      const acquired = await firestore.runTransaction(async tx=>{const old=await tx.get(ref);if(old.exists)return false;tx.create(ref,{jobId,containerId,sourceKey:sourceKey||'',uid:admin.uid,status:'publishing',createdAt:Date.now()});return true;});
       if (!acquired) return res.status(409).json({error:'Already attempted; check history and Instagram before retrying'});
       try {
         const published=await graph(`${ig}/media_publish`,{creation_id:containerId});
