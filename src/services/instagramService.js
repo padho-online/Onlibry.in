@@ -4,5 +4,5 @@ export async function instagramRequest(action, body, id) {
   const token=await auth.currentUser.getIdToken();
   const q=new URLSearchParams({action,...(id?{id}:{})});
   const r=await fetch(`/api/instagram?${q}`,{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify({action,...body})}:{})});
-  const x=await r.json();if(!r.ok)throw Error(x.error||'Request failed');return x.data;
+  const x=await r.json().catch(()=>null);if(!r.ok||!x)throw Error(x?.error||`Server returned an invalid response (HTTP ${r.status}). Check Vercel runtime logs.`);return x.data;
 }
