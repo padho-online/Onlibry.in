@@ -1,0 +1,2 @@
+import {auth} from '../config/firebase';
+export async function detectRequest(body){if(!auth.currentUser)throw Error('Admin login required');const token=await auth.currentUser.getIdToken(true);const r=await fetch('/api/instagram-autodetect',{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||`HTTP ${r.status}`);return j.data;}
