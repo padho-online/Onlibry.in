@@ -1,0 +1,13 @@
+name = "onlibry-schedulerx-preview"
+main = "worker.js"
+compatibility_date = "2026-11-01"
+[triggers]
+crons = ["* * * * *"]
+[vars]
+SCHEDULERX_URL = "https://REPLACE-WITH-PREVIEW-URL.vercel.app"
+[env.production]
+name = "onlibry-schedulerx"
+[env.production.triggers]
+crons = ["* * * * *"]
+[env.production.vars]
+SCHEDULERX_URL = "https://onlibry.in"

@@ -2,8 +2,8 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Allow read access to everyone
-    match /{document=**} {
-      allow read: if true;
+    match /{collection}/{document=**} {
+      allow read: if !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs']);
     }
     
     // Users collection - users can read/write their own data
@@ -42,8 +42,8 @@ service cloud.firestore {
     
     // Other collections
     match /{collection}/{docId} {
-      allow read: if true;
-      allow write: if request.auth != null;
+      allow read: if !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs']);
+      allow write: if request.auth != null && !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs']);
     }
   }
 }
