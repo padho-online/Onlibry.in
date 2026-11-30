@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as pdfjs from 'pdfjs-dist';
-import workerUrl from 'pdfjs-dist/build/pdf.worker.min.js?url';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 function ToolIcon({name}) {
@@ -51,7 +51,7 @@ export default function PdfViewer({pdfUrl, fileName='Document', isSubscribed=fal
   const preview=isPreviewMode&&!isSubscribed;
   useEffect(()=>{ let active=true; setDoc(null);setError('');setProgress(null);setCurrent(1);setJump('1');currentRef.current=1;
     if(!pdfUrl) return;
-    const task=pdfjs.getDocument({url:pdfUrl,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/cmaps/',cMapPacked:true});
+    const task=pdfjs.getDocument({url:pdfUrl,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',cMapPacked:true});
     task.onProgress=({loaded,total})=>{if(active&&total>0)setProgress(Math.min(100,Math.round(loaded/total*100)));};
     task.promise.then(d=>{if(active)setDoc(d);}).catch(()=>{if(active)setError('Unable to load PDF. Please retry.');});
     return ()=>{active=false;task.destroy().catch(()=>{});};

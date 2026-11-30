@@ -1,6 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
 import DOMPurify from 'dompurify';
-import html2canvas from "../../vendor/html2canvas.min.js";
+import html2canvas from "html2canvas";
 import logo from '../../assets/logo.png';
 import {getBlogPostBySlug} from '../../blogger/services/blogService';
 const field='w-full border rounded p-2',btn='border rounded px-3 py-2 disabled:opacity-50';
