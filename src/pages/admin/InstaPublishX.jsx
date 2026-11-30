@@ -3,6 +3,7 @@ import AutoDetectX from './AutoDetectX';
 import AutoRenderX from './AutoRenderX';
 import AutoComposeX from './AutoComposeX';
 import ApprovalX from './ApprovalX';
+import AutoPublishX from './AutoPublishX';
 import SchedulerX from './SchedulerX';
 import BlogCarouselGenerator from './BlogCarouselGenerator';
 import CarouselGenerator from './CarouselGenerator';
@@ -37,6 +38,7 @@ export default function InstaPublishX(){
  <AutoRenderX/>
  <AutoComposeX/>
  <ApprovalX/>
+ <AutoPublishX/>
  <SchedulerX images={images} caption={caption} sourceKey={sourceKey} disabled={busy||blogBusy} onLoad={j=>{setUrls(j.urls.join("\n"));setCaption(j.caption);setSourceKey(j.sourceKey);setReady(null);}}/>
  {busy&&<p role="status">Working… keep this page open.</p>}{message&&<p role="status" className="border rounded p-3 break-words">{message}</p>}{history.length>0&&<div className="border rounded p-3"><h2 className="font-bold">History</h2>{history.map(h=><p key={h.id} className="text-sm break-all">{new Date(h.createdAt).toLocaleString()} · {h.status} · {h.mediaId||h.containerId}</p>)}</div>}</section>;
 }
