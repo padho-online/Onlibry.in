@@ -4,19 +4,19 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>PDF Viewer - Onlibry</title>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.min.js"></script>
+
     <style>
         * {
             margin: 0;
             padding: 0;
             box-sizing: border-box;
         }
-        
+
         body {
             background-color: #525659;
             font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
         }
-        
+
         .toolbar {
             position: fixed;
             top: 0;
@@ -31,7 +31,7 @@
             z-index: 100;
             box-shadow: 0 2px 5px rgba(0,0,0,0.2);
         }
-        
+
         .toolbar button {
             background: #4a4e52;
             border: none;
@@ -42,15 +42,15 @@
             font-size: 14px;
             margin: 0 4px;
         }
-        
+
         .toolbar button:hover {
             background: #5a5e62;
         }
-        
+
         .toolbar .page-info {
             font-size: 14px;
         }
-        
+
         .container {
             margin-top: 50px;
             padding: 20px;
@@ -58,14 +58,14 @@
             flex-direction: column;
             align-items: center;
         }
-        
+
         .page {
             position: relative;
             margin-bottom: 20px;
             box-shadow: 0 2px 10px rgba(0,0,0,0.3);
             background: white;
         }
-        
+
         /* Watermark Container */
         .watermark-container {
             position: absolute;
@@ -80,7 +80,7 @@
             justify-content: center;
             align-items: center;
         }
-        
+
         /* Center Logo Watermark */
         .center-watermark {
             text-align: center;
@@ -89,22 +89,22 @@
             cursor: pointer;
             transition: opacity 0.3s;
         }
-        
+
         .center-watermark:hover {
             opacity: 0.25;
         }
-        
+
         .center-watermark img {
             width: 120px;
             height: auto;
         }
-        
+
         .center-watermark p {
             font-size: 14px;
             color: #000;
             margin-top: 8px;
         }
-        
+
         /* Footer Watermark */
         .footer-watermark {
             position: absolute;
@@ -121,18 +121,18 @@
             border-top: 1px solid #ddd;
             border-bottom: 1px solid #ddd;
         }
-        
+
         .footer-watermark:hover {
             background: white;
             text-decoration: underline;
         }
-        
+
         .loading {
             text-align: center;
             padding: 50px;
             color: white;
         }
-        
+
         canvas {
             display: block;
             margin: 0 auto;
@@ -155,22 +155,23 @@
     <div class="container" id="container"></div>
     <div class="loading" id="loading">Loading PDF...</div>
 
-    <script>
+    <script type="module">
+import * as pdfjsLib from "https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.min.mjs";
         // Get URL parameter
         const urlParams = new URLSearchParams(window.location.search);
         const pdfUrl = decodeURIComponent(urlParams.get('url') || '');
         const fileName = decodeURIComponent(urlParams.get('fileName') || 'document.pdf');
-        
+
         let pdfDoc = null;
         let pageNum = 1;
         let pageRendering = false;
         let pageNumPending = null;
         let scale = 1.3;
         let container = document.getElementById('container');
-        
+
         // Set up PDF.js worker
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
-        
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/build/pdf.worker.min.mjs';
+
         // Download button
         document.getElementById('downloadBtn').addEventListener('click', () => {
             const link = document.createElement('a');
@@ -180,20 +181,20 @@
             link.click();
             document.body.removeChild(link);
         });
-        
+
         // Navigation buttons
         document.getElementById('prevBtn').addEventListener('click', () => {
             if (pageNum <= 1) return;
             pageNum--;
             queueRenderPage(pageNum);
         });
-        
+
         document.getElementById('nextBtn').addEventListener('click', () => {
             if (pageNum >= pdfDoc.numPages) return;
             pageNum++;
             queueRenderPage(pageNum);
         });
-        
+
         function queueRenderPage(num) {
             if (pageRendering) {
                 pageNumPending = num;
@@ -201,26 +202,26 @@
                 renderPage(num);
             }
         }
-        
+
         function renderPage(num) {
             pageRendering = true;
             document.getElementById('pageNum').textContent = num;
-            
+
             pdfDoc.getPage(num).then(page => {
                 const viewport = page.getViewport({ scale: scale });
                 const canvas = document.createElement('canvas');
                 const context = canvas.getContext('2d');
                 canvas.height = viewport.height;
                 canvas.width = viewport.width;
-                
+
                 const pageDiv = document.createElement('div');
                 pageDiv.className = 'page';
                 pageDiv.style.position = 'relative';
-                
+
                 // Add watermark container
                 const watermarkDiv = document.createElement('div');
                 watermarkDiv.className = 'watermark-container';
-                
+
                 // Center watermark (clickable logo)
                 const centerWatermark = document.createElement('div');
                 centerWatermark.className = 'center-watermark';
@@ -236,7 +237,7 @@
                 centerWatermark.onclick = () => {
                     window.open('https://onlibry.in', '_blank');
                 };
-                
+
                 // Footer watermark (clickable text)
                 const footerWatermark = document.createElement('div');
                 footerWatermark.className = 'footer-watermark';
@@ -244,47 +245,47 @@
                 footerWatermark.onclick = () => {
                     window.open('https://onlibry.in', '_blank');
                 };
-                
+
                 watermarkDiv.appendChild(centerWatermark);
                 watermarkDiv.appendChild(footerWatermark);
-                
+
                 const renderTask = page.render({
                     canvasContext: context,
                     viewport: viewport
                 });
-                
+
                 renderTask.promise.then(() => {
                     pageDiv.appendChild(canvas);
                     pageDiv.appendChild(watermarkDiv);
                     container.appendChild(pageDiv);
                     pageRendering = false;
-                    
+
                     if (pageNumPending !== null) {
                         renderPage(pageNumPending);
                         pageNumPending = null;
                     }
                 });
-                
+
                 canvas.onload = () => {
                     pageDiv.style.height = viewport.height + 'px';
                     pageDiv.style.width = viewport.width + 'px';
                 };
             });
-            
+
             document.getElementById('pageNum').textContent = num;
             updatePageCount();
         }
-        
+
         function updatePageCount() {
             if (pdfDoc) {
                 document.getElementById('pageCount').textContent = pdfDoc.numPages;
             }
         }
-        
+
         // Load PDF
         if (pdfUrl) {
             document.getElementById('loading').style.display = 'block';
-            pdfjsLib.getDocument(pdfUrl).promise.then(pdf => {
+            pdfjsLib.getDocument({url:pdfUrl,isEvalSupported:false}).promise.then(pdf => {
                 pdfDoc = pdf;
                 document.getElementById('loading').style.display = 'none';
                 updatePageCount();

@@ -1,3 +1,4 @@
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 // src/viewer/PdfViewer.jsx
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
@@ -24,7 +25,7 @@ import { VIEWER_CONSTANTS, PREVIEW_LIMITS } from './utils/constants';
 import { getFitToWidthScale, getFitToPageScale, isMobile } from './utils/renderingUtils';
 
 // Set up PDF.js worker
-pdfjsLib.GlobalWorkerOptions.workerSrc = `//cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version}/pdf.worker.min.js`;
+pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 const PdfViewer = ({
   pdfUrl,

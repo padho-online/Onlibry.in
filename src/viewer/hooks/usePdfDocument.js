@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import * as pdfjsLib from 'pdfjs-dist';
 
 // 🔥 Worker is set ONLY here
-const workerUrl = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/2.16.105/pdf.worker.min.js';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
 pdfjsLib.GlobalWorkerOptions.workerSrc = workerUrl;
 
 console.log('✅ PDF.js worker initialized:', pdfjsLib.GlobalWorkerOptions.workerSrc);
@@ -28,7 +28,8 @@ export function usePdfDocument(pdfUrl, options = {}) {
       
       const loadingTask = pdfjsLib.getDocument({
         url: pdfUrl,
-        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/cmaps/',
+        isEvalSupported: false,
+        cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',
         cMapPacked: true,
         withCredentials: options.withCredentials || false,
         httpHeaders: options.headers || {},
