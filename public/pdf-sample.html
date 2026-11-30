@@ -282,7 +282,7 @@
         // Load PDF
         if (pdfUrl) {
             document.getElementById('loading').style.display = 'block';
-            pdfjsLib.getDocument(pdfUrl).promise.then(pdf => {
+            pdfjsLib.getDocument({url:pdfUrl,isEvalSupported:false}).promise.then(pdf => {
                 pdfDoc = pdf;
                 document.getElementById('loading').style.display = 'none';
                 const pagesToShow = Math.min(pdf.numPages, maxPages);

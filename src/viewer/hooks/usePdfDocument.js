@@ -28,6 +28,7 @@ export function usePdfDocument(pdfUrl, options = {}) {
       
       const loadingTask = pdfjsLib.getDocument({
         url: pdfUrl,
+        isEvalSupported: false,
         cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@2.16.105/cmaps/',
         cMapPacked: true,
         withCredentials: options.withCredentials || false,
