@@ -63,7 +63,7 @@ function Footer() {
               <a href="https://t.me/onlibry" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaTelegram size={14} className="text-gray-600" />
               </a>
-              <a href="https://www.instagram.com/onlibry_xyz" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
+              <a href="https://www.instagram.com/onlibry.in" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaInstagram size={14} className="text-gray-600" />
               </a>
             </div>
