@@ -33,7 +33,7 @@ function HomePage() {
           Your one-stop platform for educational resources, mock tests, and study materials
         </p>
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Link
+          {/* <Link
             to="/files"
             className="px-5 py-2 bg-green-600 text-white rounded-lg font-medium text-sm hover:bg-green-700 transition flex items-center justify-center gap-2"
           >
@@ -44,7 +44,7 @@ function HomePage() {
             className="px-5 py-2 border-2 border-green-600 text-green-600 rounded-lg font-medium text-sm hover:bg-green-50 transition flex items-center justify-center gap-2"
           >
             <CreditCard size={16} /> View Plans
-          </Link>
+          </Link> */}
         </div>
       </section>
 
