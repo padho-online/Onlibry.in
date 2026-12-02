@@ -670,8 +670,8 @@ async function researchNew(env,settings,manual=false){
  if(blogs.some(b=>identityTitle(b.title)===identityTitle(title))){duplicates++;continue;}
  const pdf=official(cleanUrl(n.pdfUrl)||(/\.pdf(?:$|[?#])/i.test(url)?url:''),new URL(url).hostname)||null;const id=await hash('autoblogx:'+identityTitle(authority)+':'+identityTitle(title));const q=await env.DB.prepare(`INSERT OR IGNORE INTO notices(id,source_id,title,authority,category,official_url,pdf_url,published_at,verification_status,publication_evidence,fingerprint,blog_eligible,blog_status,raw_json) VALUES(?,'AUTOBLOGX',?,?,?,?,?,?,'research',?,?,1,'blocked',?)`).bind(id,title,authority,n.category,url,pdf,date,String(n.evidence).slice(0,2000),id,JSON.stringify(n).slice(0,12000)).run();if(q.meta.changes)saved++;else duplicates++;
  }
- await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V6.2','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
- }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V6.2','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
+ await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V6.3','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
+ }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V6.3','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
 }
 async function scheduler(env){const settings=await readSettings(env);if(!automationReady(settings))return {status:'disabled'};const research=await researchNew(env,settings);const blog=await generateDraft(env,settings);return {research,blog};}
 function cleanUrl(value) {
@@ -782,8 +782,8 @@ export default {
 
         return json({
           success: true,
-          engine: "AutoBlogX V6.2",
-          version: "6.2-autoblogx",
+          engine: "AutoBlogX V6.3",
+          version: "6.3-autoblogx",
           automation: automationReady(await readSettings(e))
         });
       }
@@ -809,7 +809,7 @@ export default {
 
         return json({
           success: true,
-          version: "6.2-autoblogx",
+          version: "6.3-autoblogx",
           total: rows.length,
           data: rows
         });
@@ -823,10 +823,10 @@ export default {
         }, 401);
       }
 
-      if(r.method==='POST' && p==='/run-now') {
+      if(r.method==='POST' && ['/run-now','/research-now','/generate-now'].includes(p)) {
         const settings=await readSettings(e);
         if(!automationReady(settings)||settings.auto_blog!=='true'||settings.auto_publish!=='false') return json({success:false,error:'Enable master and drafts; disable auto publishing first'},409);
-        ctx.waitUntil((async()=>{let result;try{const research=await researchNew(e,settings,true);const blog=research.status==='ok'?await generateDraft(e,{...settings,auto_publish:'false'}):{status:'skipped'};result={research,blog};}catch(err){result={error:String(err.message).slice(0,300)};}await e.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX manual',?,?)").bind(crypto.randomUUID(),result.error||result.research?.status==='error'||result.blog?.status==='error'?'ERROR':'OK',JSON.stringify(result)).run();})());
+        ctx.waitUntil((async()=>{let result;try{const research=p==='/generate-now'?{status:'not_requested'}:await researchNew(e,settings,true);const blog=p==='/research-now'?{status:'not_requested'}:await generateDraft(e,{...settings,auto_publish:'false'});result={research,blog};}catch(err){result={error:String(err.message).slice(0,300)};}await e.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX manual',?,?)").bind(crypto.randomUUID(),result.error||result.research?.status==='error'||result.blog?.status==='error'?'ERROR':'OK',JSON.stringify(result)).run();})());
         return json({success:true,queued:true});
       }
       if(r.method==='GET' && p==='/run-logs') return json({success:true,data:(await e.DB.prepare("SELECT engine,status,message,created_at FROM sync_logs WHERE engine LIKE 'AutoBlogX%' ORDER BY id DESC LIMIT 20").all()).results});
@@ -878,7 +878,7 @@ export default {
         return json({
           success: true,
           database: "connected",
-          version: "6.2-autoblogx",
+          version: "6.3-autoblogx",
           settings,
           automation: automationReady(settings)
         });
@@ -910,7 +910,7 @@ export default {
       if (r.method === "GET" && p === "/automation") {
         const settings = await readSettings(e);
         const rows = (await e.DB.prepare("SELECT id,title,category,published_at,verification_status,publication_evidence FROM notices ORDER BY discovered_at DESC LIMIT 100").all()).results;
-        return json({success:true,version:"6.2-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
+        return json({success:true,version:"6.3-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
       }
       if (r.method === "GET" && p === "/sources") {
         const data = await getSources(e);
