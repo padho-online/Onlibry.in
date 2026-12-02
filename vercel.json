@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/recruitfetchx",
+      "destination": "/api/indexx?engine=recruitfetchx"
+    },
+    {
       "source": "/sitemap.xml",
       "destination": "/api/sitemap"
     },
