@@ -23,7 +23,10 @@ const getCategoryColorClass = (color) => {
 
 import {getExamUpdates} from '../services/examFetchService';
 import ExamUpdateCard from '../components/ExamUpdateCard';
+import {getRecruitUpdates} from '../services/recruitFetchService';
+import RecruitNoticeCard from '../components/RecruitNoticeCard';
 function NotificationsPage() {
+  const [recruitError,setRecruitError]=useState('');
   const [examError,setExamError]=useState('');
   const [searchParams, setSearchParams] = useSearchParams();
   const [notifications, setNotifications] = useState([]);
@@ -51,17 +54,20 @@ function NotificationsPage() {
   useEffect(() => {
     let cancelled=false;
     const run=async()=>{
-      setLoading(true);setExamError('');
+      setLoading(true);setExamError('');setRecruitError('');
       const page=pagination.page,limit=pagination.limit;
       const include=activeCategory==='all'||activeCategory==='exam-update'||categories.some(c=>c.slug===activeCategory&&/exam update/i.test(c.name));
+      const recruitOnly=activeCategory==='recruitfetch-updates';
       try{
+        if(recruitOnly){const records=await getRecruitUpdates();if(!cancelled){setNotifications(records.slice((page-1)*limit,page*limit).map(r=>({id:'recruitfetch:'+r.id,recruitRecord:r})));setPagination({page,limit,total:records.length,totalPages:Math.ceil(records.length/limit)});}return;}
         if(!include){const r=await getNotificationsFromD1(page,limit,activeCategory);if(!cancelled){setNotifications(r.notifications||[]);setPagination({...r.pagination,page,limit});}return;}
         const examPromise=getExamUpdates().catch(()=>{if(!cancelled)setExamError('Automatic exam updates temporarily unavailable.');return [];});
+        const recruitPromise=activeCategory==='all'?getRecruitUpdates().catch(()=>{if(!cancelled)setRecruitError('Recruitment updates temporarily unavailable.');return [];}):Promise.resolve([]);
         const first=await getNotificationsFromD1(1,100,activeCategory,true);
         const manual=[...(first.notifications||[])];
         for(let i=2;i<=Number(first.pagination?.totalPages||1);i++){const r=await getNotificationsFromD1(i,100,activeCategory);manual.push(...(r.notifications||[]));}
-        const exams=await examPromise;
-        const merged=[...new Map(manual.map(r=>[r.id,r])).values(),...exams.map(r=>({...r,id:'examfetch:'+r.id,examRecord:r}))].sort((a,b)=>String(b.examRecord?.sortDate||b.published_at||'').localeCompare(String(a.examRecord?.sortDate||a.published_at||'')));
+        const [exams,recruits]=await Promise.all([examPromise,recruitPromise]);
+        const merged=[...new Map(manual.map(r=>[r.id,r])).values(),...exams.map(r=>({...r,id:'examfetch:'+r.id,examRecord:r})),...recruits.map(r=>({id:'recruitfetch:'+r.id,recruitRecord:r}))].sort((a,b)=>String(b.recruitRecord?.published||b.examRecord?.sortDate||b.published_at||'').localeCompare(String(a.recruitRecord?.published||a.examRecord?.sortDate||a.published_at||'')));
         if(!cancelled){setNotifications(merged.slice((page-1)*limit,page*limit));setPagination({page,limit,total:merged.length,totalPages:Math.ceil(merged.length/limit)});}
       }catch(e){if(!cancelled){setExamError('Unable to load notifications.');setNotifications([]);setPagination({page,limit,total:0,totalPages:0});}}finally{if(!cancelled)setLoading(false);}
     };run();return()=>{cancelled=true;};
@@ -69,7 +75,7 @@ function NotificationsPage() {
 
   const loadCategories = async () => {
     const data = await getCategoriesFromD1();
-    setCategories(data.some(c=>/exam update/i.test(c.name))?data:[...data,{id:'examfetch-category',slug:'exam-update',name:'Exam Update',color:'green',icon:'Bell'}]);
+    setCategories([...(data.some(c=>/exam update/i.test(c.name))?data:[...data,{id:'examfetch-category',slug:'exam-update',name:'Exam Update',color:'green',icon:'Bell'}]),{id:'recruitfetch-category',slug:'recruitfetch-updates',name:'Recruitment & Competitive Exams',color:'blue',icon:'Bell'}]);
   };
 
   const handleCategoryChange = (categorySlug) => {
@@ -93,6 +99,7 @@ function NotificationsPage() {
       </div>
 
       <Link to="/exam-updates" className="block mb-4 text-green-700 font-medium">Browse all exam updates →</Link>
+      {recruitError&&<p role="status" className="text-sm text-red-600 mb-3">{recruitError}</p>}
       {examError&&<p role="status" className="text-sm text-red-600 mb-3">{examError}</p>}
       {/* Category Tabs */}
       <div className="mb-6">
@@ -173,7 +180,7 @@ function NotificationsPage() {
       ) : (
         <div className="notice-grid space-y-3 md:space-y-0">
           {notifications.map((notification) => (
-            notification.examRecord ? <ExamUpdateCard key={notification.id} record={notification.examRecord}/> : <NotificationCard key={notification.id} notification={notification} compact={false} />
+            notification.recruitRecord ? <RecruitNoticeCard key={notification.id} record={notification.recruitRecord}/> : notification.examRecord ? <ExamUpdateCard key={notification.id} record={notification.examRecord}/> : <NotificationCard key={notification.id} notification={notification} compact={false} />
           ))}
         </div>
       )}
