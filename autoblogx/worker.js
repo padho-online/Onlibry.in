@@ -655,9 +655,9 @@ async function researchNew(env,settings,manual=false){
  const blogs=await readBlogs(env), now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_'+day:'autoblogx_'+day+'_'+Math.floor(now.getUTCHours()/6);
  const active=async()=>{const x=await readSettings(env);return automationReady(x)&&x.auto_blog==='true'&&x.activation_at===settings.activation_at;};
  if(!await active())return {status:'disabled'};
- if(!(await costGuard(env)).allowed)return {status:'budget_blocked'};
+
  const inventory=JSON.stringify(blogs.map(({title,slug,published_at})=>({title,slug,published_at})));if(inventory.length>250000)throw Error('Blog inventory too large for safe budget');
- const reserved=await env.DB.prepare(`INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,?,10,5 WHERE NOT EXISTS(SELECT 1 FROM api_usage WHERE operation=?) AND (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=? AND (SELECT MAX(0,COALESCE(SUM(estimated_cost_inr),0)-MIN(COALESCE(SUM(CASE WHEN input_tokens+output_tokens>0 THEN search_count ELSE 0 END),0),COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='confirmed_search_allowance'),0))*1.652) FROM api_usage WHERE substr(created_at,1,7)=?)+10<=CAST((SELECT value FROM settings WHERE key='monthly_budget_inr') AS REAL) AND (SELECT COALESCE(SUM(search_count),0) FROM api_usage WHERE substr(created_at,1,10)=?)+5<=CAST((SELECT value FROM settings WHERE key='daily_search_limit') AS INTEGER)`).bind(run,env.GEMINI_MODEL,slot,slot,settings.activation_at,month,day).run();
+ const reserved=await env.DB.prepare(`INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,?,10,5 WHERE NOT EXISTS(SELECT 1 FROM api_usage WHERE operation=?) AND (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?`).bind(run,env.GEMINI_MODEL,slot,slot,settings.activation_at).run();
  if(!reserved.meta.changes)return {status:'slot_or_budget_blocked'};
  try{
  if(!await active())throw Error('Paused');
@@ -670,10 +670,17 @@ async function researchNew(env,settings,manual=false){
  if(blogs.some(b=>identityTitle(b.title)===identityTitle(title))){duplicates++;continue;}
  const pdf=official(cleanUrl(n.pdfUrl)||(/\.pdf(?:$|[?#])/i.test(url)?url:''),new URL(url).hostname)||null;const id=await hash('autoblogx:'+identityTitle(authority)+':'+identityTitle(title));const q=await env.DB.prepare(`INSERT OR IGNORE INTO notices(id,source_id,title,authority,category,official_url,pdf_url,published_at,verification_status,publication_evidence,fingerprint,blog_eligible,blog_status,raw_json) VALUES(?,'AUTOBLOGX',?,?,?,?,?,?,'research',?,?,1,'blocked',?)`).bind(id,title,authority,n.category,url,pdf,date,String(n.evidence).slice(0,2000),id,JSON.stringify(n).slice(0,12000)).run();if(q.meta.changes)saved++;else duplicates++;
  }
- await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V6.3','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
- }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V6.3','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
+ await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V7.0','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
+ }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.0','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
 }
-async function scheduler(env){const settings=await readSettings(env);if(!automationReady(settings))return {status:'disabled'};const research=await researchNew(env,settings);const blog=await generateDraft(env,settings);return {research,blog};}
+async function publishPending(env){
+ const settings=await readSettings(env);if(!automationReady(settings)||settings.auto_publish!=='true'||settings.auto_blog!=='true')return {status:'disabled'};
+ const rows=(await env.DB.prepare("SELECT n.id,n.blog_id,q.generated_content,q.seo_json FROM notices n JOIN blog_queue q ON q.notice_id=n.id WHERE q.status='draft' AND n.blog_status='draft' AND n.source_id='AUTOBLOGX' LIMIT 100").all()).results;
+ let published=0;for(const row of rows){const current=await readSettings(env);if(!automationReady(current)||current.auto_publish!=='true'||current.auto_blog!=='true')break;let audit={};try{audit=JSON.parse(row.seo_json||'{}')}catch{};if(current.auto_publish_all!=='true'&&!(audit.researchAssessment===true&&audit.independentVerification===true))continue;
+ const now=new Date().toISOString();const result=await env.BLOG_DB.prepare("UPDATE posts SET status='published',published_at=?,updated_at=? WHERE id=? AND status='draft' AND content=?").bind(now,now,row.blog_id,row.generated_content).run();if(result.meta.changes){published++;await env.DB.batch([env.DB.prepare("UPDATE blog_queue SET status='published' WHERE notice_id=?").bind(row.id),env.DB.prepare("UPDATE notices SET blog_status='published' WHERE id=?").bind(row.id)]);}}
+ return {status:'ok',published};
+}
+async function scheduler(env){const settings=await readSettings(env);if(!automationReady(settings))return {status:'disabled'};const research=await researchNew(env,settings);const blog=await generateDraft(env,settings);const publishing=await publishPending(env);return {research,blog,publishing};}
 function cleanUrl(value) {
   const raw=String(value||'').trim(); const m=raw.match(/^\[[^\]]+\]\((https:\/\/[^\s)]+)\)$/); 
   try {const u=new URL(m?m[1]:raw);return u.protocol==='https:'&&!u.username&&!u.password&&!u.port&&u.hostname.includes('.')?u.href:null;}catch{return null;}
@@ -685,7 +692,7 @@ async function generateDraft(env, initial) {
   if (!env.BLOG_DB || !env.BLOG_AUTHOR_ID) return {status:'missing_blog_binding_or_author'};
   const active = async()=>{const s=await readSettings(env);return automationReady(s)&&s.auto_blog==='true'&&s.activation_at===initial.activation_at;};
   if(!await active())return {status:'disabled'};
-  if(!(await costGuard(env)).allowed)return {status:'budget_blocked'};
+ 
   const rows=(await env.DB.prepare("SELECT * FROM notices WHERE source_id='AUTOBLOGX' AND verification_status='research' AND blog_status='blocked' AND NOT EXISTS(SELECT 1 FROM blog_queue q WHERE q.notice_id=notices.id) ORDER BY published_at DESC LIMIT 100").all()).results;
   const n=rows.find(x=>freshness(x,initial)==='draft_candidate');
   if(!n)return {status:'no_eligible_notice'};
@@ -698,10 +705,10 @@ async function generateDraft(env, initial) {
   const dup=similar||await env.BLOG_DB.prepare("SELECT id FROM posts WHERE lower(title)=lower(?) OR slug=? OR instr(content,?)>0 LIMIT 1").bind(n.title,slug,n.pdf_url||("urn:onlibry:notice:"+n.id)).first();
   if(dup){await env.DB.prepare("UPDATE notices SET blog_status='duplicate' WHERE id=?").bind(n.id).run();return {status:'duplicate'};}
   const run=crypto.randomUUID(), day=new Date().toISOString().slice(0,10),month=day.slice(0,7);
-  const claim=await env.DB.prepare("INSERT OR IGNORE INTO blog_queue(notice_id,status,attempts) SELECT ?,'generating',1 WHERE (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=? AND (SELECT COUNT(*) FROM blog_queue WHERE substr(created_at,1,10)=?)<CAST((SELECT value FROM settings WHERE key='daily_blog_limit') AS INTEGER)").bind(n.id,initial.activation_at,day).run();
+  const claim=await env.DB.prepare("INSERT OR IGNORE INTO blog_queue(notice_id,status,attempts) SELECT ?,'generating',1 WHERE (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?").bind(n.id,initial.activation_at).run();
   if(!claim.meta.changes)return {status:'already_claimed_or_limit'};
   try {
-    const reserve=await env.DB.prepare("INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,'blog_research',10,5 WHERE (SELECT MAX(0,COALESCE(SUM(estimated_cost_inr),0)-MIN(COALESCE(SUM(CASE WHEN input_tokens+output_tokens>0 THEN search_count ELSE 0 END),0),COALESCE((SELECT CAST(value AS INTEGER) FROM settings WHERE key='confirmed_search_allowance'),0))*1.652) FROM api_usage WHERE substr(created_at,1,7)=?)+10<=CAST((SELECT value FROM settings WHERE key='monthly_budget_inr') AS REAL) AND (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='activation_at')=? AND (SELECT COALESCE(SUM(search_count),0) FROM api_usage WHERE substr(created_at,1,10)=?)+5<=CAST((SELECT value FROM settings WHERE key='daily_search_limit') AS INTEGER)").bind(run,env.GEMINI_MODEL,month,initial.activation_at,day).run();
+    const reserve=await env.DB.prepare("INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,'blog_research',10,5 WHERE (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?").bind(run,env.GEMINI_MODEL,initial.activation_at).run();
     if(!reserve.meta.changes||!await active())throw Error('Budget or automation blocked');
     const source={official_domain:new URL(n.official_url).hostname};
     let evidence='';
@@ -755,7 +762,7 @@ async function generateDraft(env, initial) {
 
     if(!await active())throw Error('Automation paused before saving');
     const now=new Date().toISOString(),id='rfx_'+n.id;
-    const saved=await env.BLOG_DB.prepare("INSERT OR IGNORE INTO posts(id,title,slug,content,excerpt,meta_title,meta_description,og_image,tags,author_id,author_name,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,'draft',?,? WHERE NOT EXISTS(SELECT 1 FROM posts WHERE lower(title)=lower(?) OR slug=? OR instr(content,?)>0)").bind(id,n.title,slug,content,String(a.description||a.intro).slice(0,150),shortText(a.metaTitle||n.title,60),shortText(a.description||a.intro,160),cleanUrl(env.BLOG_DEFAULT_OG_IMAGE)||'',Array.isArray(a.tags)?a.tags.map(String).join(', ').slice(0,500):'',String(env.BLOG_AUTHOR_ID).split(',')[0].trim(),'Onlibry',now,now,n.title,slug,n.pdf_url||("urn:onlibry:notice:"+n.id)).run();
+    const saved=await env.BLOG_DB.prepare("INSERT OR IGNORE INTO posts(id,title,slug,content,excerpt,meta_title,meta_description,og_image,tags,author_id,author_name,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,'draft',?,? WHERE NOT EXISTS(SELECT 1 FROM posts WHERE lower(title)=lower(?) OR slug=? OR instr(content,?)>0)").bind(id,n.title,slug,content,shortText(a.description||a.intro,150),shortText(a.metaTitle||n.title,60),shortText(a.description||a.intro,160),cleanUrl(env.BLOG_DEFAULT_OG_IMAGE)||'',Array.isArray(a.tags)?a.tags.map(String).join(', ').slice(0,500):'',String(env.BLOG_AUTHOR_ID).split(',')[0].trim(),'Onlibry',now,now,n.title,slug,n.pdf_url||("urn:onlibry:notice:"+n.id)).run();
     if(!saved.meta.changes)throw Error('Duplicate or slug conflict');
     await env.DB.batch([env.DB.prepare("UPDATE blog_queue SET status='draft',generated_content=?,seo_json=? WHERE notice_id=?").bind(content,JSON.stringify(audit),n.id),env.DB.prepare("UPDATE notices SET blog_status='draft',blog_id=? WHERE id=?").bind(id,n.id)]);
     // Research claims and model-provided links are not independently verified.
@@ -782,8 +789,8 @@ export default {
 
         return json({
           success: true,
-          engine: "AutoBlogX V6.3",
-          version: "6.3-autoblogx",
+          engine: "AutoBlogX V7.0",
+          version: "7.0-autoblogx",
           automation: automationReady(await readSettings(e))
         });
       }
@@ -809,7 +816,7 @@ export default {
 
         return json({
           success: true,
-          version: "6.3-autoblogx",
+          version: "7.0-autoblogx",
           total: rows.length,
           data: rows
         });
@@ -825,9 +832,25 @@ export default {
 
       if(r.method==='POST' && ['/run-now','/research-now','/generate-now'].includes(p)) {
         const settings=await readSettings(e);
-        if(!automationReady(settings)||settings.auto_blog!=='true'||settings.auto_publish!=='false') return json({success:false,error:'Enable master and drafts; disable auto publishing first'},409);
-        ctx.waitUntil((async()=>{let result;try{const research=p==='/generate-now'?{status:'not_requested'}:await researchNew(e,settings,true);const blog=p==='/research-now'?{status:'not_requested'}:await generateDraft(e,{...settings,auto_publish:'false'});result={research,blog};}catch(err){result={error:String(err.message).slice(0,300)};}await e.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX manual',?,?)").bind(crypto.randomUUID(),result.error||result.research?.status==='error'||result.blog?.status==='error'?'ERROR':'OK',JSON.stringify(result)).run();})());
+        if(!automationReady(settings)||settings.auto_blog!=='true') return json({success:false,error:'Enable master and blog generation first'},409);
+        ctx.waitUntil((async()=>{let result;try{const research=p==='/generate-now'?{status:'not_requested'}:await researchNew(e,settings,true);const blog=p==='/research-now'?{status:'not_requested'}:await generateDraft(e,settings);result={research,blog,publishing:await publishPending(e)};}catch(err){result={error:String(err.message).slice(0,300)};}await e.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX manual',?,?)").bind(crypto.randomUUID(),result.error||result.research?.status==='error'||result.blog?.status==='error'?'ERROR':'OK',JSON.stringify(result)).run();})());
         return json({success:true,queued:true});
+      }
+      if(r.method==='GET' && p==='/posts') {
+        const rows=(await e.BLOG_DB.prepare("SELECT id,title,slug,status,views,created_at,updated_at,published_at FROM posts WHERE substr(id,1,4)='rfx_' ORDER BY created_at DESC").all()).results;
+        return json({success:true,data:rows});
+      }
+      if(r.method==='POST' && p==='/post-action') {
+        const b=await r.json();
+        if(!/^rfx_[a-f0-9]{64}$/.test(b.id||'')||!['publish','unpublish','delete'].includes(b.action))return json({success:false,error:'Invalid blog action'},400);
+        const post=await e.BLOG_DB.prepare('SELECT id,status FROM posts WHERE id=?').bind(b.id).first();
+        if(!post)return json({success:false,error:'Blog not found'},404);
+        const now=new Date().toISOString(), status=b.action==='publish'?'published':'draft';
+        if(b.action==='delete')await e.BLOG_DB.prepare('DELETE FROM posts WHERE id=?').bind(b.id).run();
+        else await e.BLOG_DB.prepare("UPDATE posts SET status=?,updated_at=?,published_at=CASE WHEN ?='published' THEN COALESCE(published_at,?) ELSE NULL END,scheduled_for=NULL WHERE id=?").bind(status,now,status,now,b.id).run();
+        const state=b.action==='delete'?'deleted':b.action==='unpublish'?'held':status;
+        await e.DB.batch([e.DB.prepare('UPDATE notices SET blog_status=? WHERE blog_id=?').bind(state,b.id),e.DB.prepare('UPDATE blog_queue SET status=? WHERE notice_id=?').bind(state,b.id.slice(4))]);
+        return json({success:true});
       }
       if(r.method==='GET' && p==='/run-logs') return json({success:true,data:(await e.DB.prepare("SELECT engine,status,message,created_at FROM sync_logs WHERE engine LIKE 'AutoBlogX%' ORDER BY id DESC LIMIT 20").all()).results});
       if(r.method==='POST' && p==='/allowance'){const b=await r.json();if(!Number.isInteger(b.count)||b.count<0||b.count>100000)return json({success:false,error:'Invalid allowance'},400);await e.DB.prepare("INSERT INTO settings(key,value) VALUES('confirmed_search_allowance',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(b.count)).run();return json({success:true});}
@@ -845,9 +868,14 @@ export default {
         const b=await r.json(); if(typeof b.enabled!=="boolean") return json({success:false,error:"Invalid switch"},400);
         await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_blog'").bind(String(b.enabled)).run(); return json({success:true});
       }
-      if (r.method === "POST" && p === "/publish-control") {
+      if(r.method==='POST' && p==='/publish-all-control'){
+ const b=await r.json();if(typeof b.enabled!=='boolean')return json({success:false,error:'Invalid switch'},400);
+ await e.DB.prepare("INSERT INTO settings(key,value) VALUES('auto_publish_all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(b.enabled)).run();
+ if(b.enabled)ctx.waitUntil(publishPending(e));return json({success:true});
+ }
+ if (r.method === "POST" && p === "/publish-control") {
         const b=await r.json(); if(typeof b.enabled!=="boolean") return json({success:false,error:"Invalid switch"},400);
-        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_publish'").bind(String(b.enabled)).run(); return json({success:true});
+        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_publish'").bind(String(b.enabled)).run(); if(b.enabled)ctx.waitUntil(publishPending(e)); return json({success:true});
       }
       if (r.method === "GET" && p === "/drafts") return json({success:true,data:(await e.DB.prepare("SELECT q.notice_id,n.title,q.status,q.error_message FROM blog_queue q JOIN notices n ON n.id=q.notice_id ORDER BY q.id DESC LIMIT 100").all()).results});
       if (r.method === "POST" && p === "/sources") {
@@ -878,7 +906,7 @@ export default {
         return json({
           success: true,
           database: "connected",
-          version: "6.3-autoblogx",
+          version: "7.0-autoblogx",
           settings,
           automation: automationReady(settings)
         });
@@ -910,7 +938,7 @@ export default {
       if (r.method === "GET" && p === "/automation") {
         const settings = await readSettings(e);
         const rows = (await e.DB.prepare("SELECT id,title,category,published_at,verification_status,publication_evidence FROM notices ORDER BY discovered_at DESC LIMIT 100").all()).results;
-        return json({success:true,version:"6.3-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
+        return json({success:true,version:"7.0-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
       }
       if (r.method === "GET" && p === "/sources") {
         const data = await getSources(e);
