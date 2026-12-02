@@ -17,6 +17,7 @@ function AdminDashboard() {
     { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
     { id: 'plans', name: 'Plans', icon: Tag, path: '/admin/plans' },
     { id: 'seo', name: 'IndexX SEO', icon: BarChart3, path: '/admin/seo' },
+    { id: 'recruitfetchx', name: 'RecruitFetchX', icon: Calendar, path: '/admin/recruitfetchx' },
     { id: 'instagram', name: 'InstaPublishX', icon: Instagram, path: '/admin/instagram' }
   ];
 
