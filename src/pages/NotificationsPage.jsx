@@ -25,6 +25,8 @@ import {getExamUpdates} from '../services/examFetchService';
 import ExamUpdateCard from '../components/ExamUpdateCard';
 import {getRecruitUpdates} from '../services/recruitFetchService';
 import RecruitNoticeCard from '../components/RecruitNoticeCard';
+import RecruitBlogNoticeCard from '../components/RecruitBlogNoticeCard';
+import {getRecruitmentBlogNotices,mergeRecruitmentNotices} from '../services/recruitBlogService';
 function NotificationsPage() {
   const [recruitError,setRecruitError]=useState('');
   const [examError,setExamError]=useState('');
@@ -59,15 +61,16 @@ function NotificationsPage() {
       const include=activeCategory==='all'||activeCategory==='exam-update'||categories.some(c=>c.slug===activeCategory&&/exam update/i.test(c.name));
       const recruitOnly=activeCategory==='recruitfetch-updates';
       try{
-        if(recruitOnly){const records=await getRecruitUpdates();if(!cancelled){setNotifications(records.slice((page-1)*limit,page*limit).map(r=>({id:'recruitfetch:'+r.id,recruitRecord:r})));setPagination({page,limit,total:records.length,totalPages:Math.ceil(records.length/limit)});}return;}
+        const loadRecruit=async()=>{const results=await Promise.allSettled([getRecruitUpdates(),getRecruitmentBlogNotices()]);if(!cancelled&&results.some(r=>r.status==='rejected'))setRecruitError('Some recruitment updates temporarily unavailable.');return mergeRecruitmentNotices(results[0].status==='fulfilled'?results[0].value:[],results[1].status==='fulfilled'?results[1].value:[]);};
+        if(recruitOnly){const records=await loadRecruit();if(!cancelled){setNotifications(records.slice((page-1)*limit,page*limit));setPagination({page,limit,total:records.length,totalPages:Math.ceil(records.length/limit)});}return;}
         if(!include){const r=await getNotificationsFromD1(page,limit,activeCategory);if(!cancelled){setNotifications(r.notifications||[]);setPagination({...r.pagination,page,limit});}return;}
         const examPromise=getExamUpdates().catch(()=>{if(!cancelled)setExamError('Automatic exam updates temporarily unavailable.');return [];});
-        const recruitPromise=activeCategory==='all'?getRecruitUpdates().catch(()=>{if(!cancelled)setRecruitError('Recruitment updates temporarily unavailable.');return [];}):Promise.resolve([]);
+        const recruitPromise=activeCategory==='all'?loadRecruit():Promise.resolve([]);
         const first=await getNotificationsFromD1(1,100,activeCategory,true);
         const manual=[...(first.notifications||[])];
         for(let i=2;i<=Number(first.pagination?.totalPages||1);i++){const r=await getNotificationsFromD1(i,100,activeCategory);manual.push(...(r.notifications||[]));}
         const [exams,recruits]=await Promise.all([examPromise,recruitPromise]);
-        const merged=[...new Map(manual.map(r=>[r.id,r])).values(),...exams.map(r=>({...r,id:'examfetch:'+r.id,examRecord:r})),...recruits.map(r=>({id:'recruitfetch:'+r.id,recruitRecord:r}))].sort((a,b)=>String(b.recruitRecord?.published||b.examRecord?.sortDate||b.published_at||'').localeCompare(String(a.recruitRecord?.published||a.examRecord?.sortDate||a.published_at||'')));
+        const merged=[...new Map(manual.map(r=>[r.id,r])).values(),...exams.map(r=>({...r,id:'examfetch:'+r.id,examRecord:r})),...recruits].sort((a,b)=>String(b.recruitRecord?.published||b.examRecord?.sortDate||b.published_at||'').localeCompare(String(a.recruitRecord?.published||a.examRecord?.sortDate||a.published_at||'')));
         if(!cancelled){setNotifications(merged.slice((page-1)*limit,page*limit));setPagination({page,limit,total:merged.length,totalPages:Math.ceil(merged.length/limit)});}
       }catch(e){if(!cancelled){setExamError('Unable to load notifications.');setNotifications([]);setPagination({page,limit,total:0,totalPages:0});}}finally{if(!cancelled)setLoading(false);}
     };run();return()=>{cancelled=true;};
@@ -180,7 +183,7 @@ function NotificationsPage() {
       ) : (
         <div className="notice-grid space-y-3 md:space-y-0">
           {notifications.map((notification) => (
-            notification.recruitRecord ? <RecruitNoticeCard key={notification.id} record={notification.recruitRecord}/> : notification.examRecord ? <ExamUpdateCard key={notification.id} record={notification.examRecord}/> : <NotificationCard key={notification.id} notification={notification} compact={false} />
+            notification.blogRecord ? <RecruitBlogNoticeCard key={notification.id} post={notification.blogRecord}/> : notification.recruitRecord ? <RecruitNoticeCard key={notification.id} record={notification.recruitRecord}/> : notification.examRecord ? <ExamUpdateCard key={notification.id} record={notification.examRecord}/> : <NotificationCard key={notification.id} notification={notification} compact={false} />
           ))}
         </div>
       )}

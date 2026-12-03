@@ -1,3 +1,4 @@
+import { effectiveOgUrl } from '../src/blogger/utils/blogPresentation.js';
 // api/render.js
 // RenderX V1.0 - Onlibry SEO Engine
 
@@ -162,6 +163,10 @@ export default async function handler(req, res) {
       return res.status(405).send("Method not allowed");
     }
 
+    if (req.query.og === '1') {
+      const {renderBlogOg} = await import('../lib/blog-og-image.js');
+      return await renderBlogOg(req,res);
+    }
     const rawPath = req.query.path;
 
     if (typeof rawPath !== "string") {
@@ -237,7 +242,7 @@ export default async function handler(req, res) {
       ).slice(0, 160);
 
       image = normalizeImage(
-        post.meta?.ogImage
+        effectiveOgUrl(post, DOMAIN)
       ) || image;
 
       canonical =

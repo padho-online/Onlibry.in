@@ -184,6 +184,9 @@
     "api/instagram-autorender.js": {
       "maxDuration": 300,
       "includeFiles": "{node_modules/pdfjs-dist/{standard_fonts,legacy/build,wasm,cmaps}/**,src/assets/logo.png,src/vendor/html2canvas.min.js,node_modules/dompurify/dist/purify.min.js,node_modules/@sparticuz/chromium/bin/**}"
+    },
+    "api/render.js": {
+      "includeFiles": "{src/assets/logo.png,node_modules/pdfjs-dist/standard_fonts/LiberationSans-*.ttf}"
     }
   }
 }

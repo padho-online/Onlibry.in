@@ -1,3 +1,4 @@
+import {effectiveOgUrl} from '../utils/blogPresentation';
 
 import useBlogPanels from '../hooks/useBlogPanels';
 import PageSkeleton from '../../components/PageSkeleton';
@@ -250,11 +251,11 @@ function BlogPage() {
             </h1>
 
             {/* Featured Image */}
-            {post.meta?.ogImage && (
+            {effectiveOgUrl(post) && (
               <div className="mb-10">
 
                 <img
-                  src={post.meta.ogImage}
+                  src={effectiveOgUrl(post)}
                   alt={post.title}
                   className="blog-featured"
                 />

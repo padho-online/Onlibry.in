@@ -1,3 +1,4 @@
+import {automaticOgUrl} from '../utils/blogPresentation';
 import { uploadImage } from '../services/blogService';
 import '../styles/blogger.css';
 // src/blogger/components/SeoPanel.jsx
@@ -5,7 +6,7 @@ import '../styles/blogger.css';
 import React, { useState, useRef } from 'react';
 import { Globe, Search, Image as ImageIcon, Hash, Eye } from 'lucide-react';
 
-const SeoPanel = ({ meta, onUpdate, previewUrl }) => {
+const SeoPanel = ({ meta, onUpdate, previewUrl, postTitle, postId }) => {
   const [showPreview, setShowPreview] = useState(false);
 
   const latest=useRef(meta);latest.current=meta;
@@ -109,7 +110,8 @@ const SeoPanel = ({ meta, onUpdate, previewUrl }) => {
             placeholder="https://onlibry.in/images/og-image.jpg"
           />
           <div className="flex flex-wrap gap-2 mt-2"><label className="border rounded px-3 py-2 text-sm cursor-pointer">Upload image<input type="file" accept="image/png,image/jpeg,image/gif,image/webp,image/avif" disabled={uploading} className="sr-only" onChange={e=>{upload(e.target.files?.[0]);e.target.value=''}}/></label><button type="button" disabled={uploading} className="border rounded px-3 py-2 text-sm" onClick={async()=>{try{const items=await navigator.clipboard.read();for(const item of items){const type=item.types.find(t=>t.startsWith('image/'));if(type){const blob=await item.getType(type);await upload(new File([blob],'clipboard-image',{type}));return}}setUploadError('No image in clipboard.')}catch{setUploadError('Clipboard permission unavailable. Focus the URL field and paste directly.')}}}>Paste image</button></div><p role="status" className="text-xs">{uploading?'Uploading image…':uploadError}</p>
-          {meta.ogImage && <img src={meta.ogImage} alt="OG image preview" className="blog-featured" />}
+          {!meta.ogImage?.trim() && <p className="text-xs text-gray-500 mt-2">Leave blank to use an automatic Onlibry banner. The generated image is used for article and social previews.</p>}
+          {(meta.ogImage?.trim() || automaticOgUrl({title:postTitle, id:postId, meta})) && <img src={meta.ogImage?.trim() || automaticOgUrl({title:postTitle,id:postId,meta})} alt="OG image preview" className="blog-featured" loading="lazy" />}
         </div>
 
         {/* Tags */}

@@ -159,7 +159,7 @@ function EditPost() {
             <HtmlEditor editorRef={editorRef} draftKey={`onlibry-editor:${user?.uid || "guest"}:${id}`} onSaveDraft={()=>handleUpdate({status:post?.status || "draft"})} content={contentState} onChange={setContent} />
           </div>
           <div className="space-y-6">
-            <SeoPanel meta={meta} onUpdate={setMeta} previewUrl="https://onlibry.in/blog/" />
+            <SeoPanel postTitle={title} meta={meta} onUpdate={setMeta} previewUrl="https://onlibry.in/blog/" />
             <PublishPanel
               post={post}
               onPublish={handleUpdate}

@@ -161,7 +161,7 @@ function CreatePost() {
             <HtmlEditor editorRef={editorRef} draftKey={`onlibry-editor:${user?.uid || "guest"}:new`} onSaveDraft={()=>handleSaveDraft({status:"draft"})} content={contentState} onChange={setContent} placeholder="Write your blog post here..." />
           </div>
           <div className="space-y-6">
-            <SeoPanel meta={meta} onUpdate={setMeta} previewUrl="https://onlibry.in/blog/" />
+            <SeoPanel postTitle={title} meta={meta} onUpdate={setMeta} previewUrl="https://onlibry.in/blog/" />
             <PublishPanel
               post={{ title, content: contentState, status: 'draft' }}
               onPublish={handlePublish}
