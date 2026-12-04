@@ -25,6 +25,7 @@
     "html2canvas": "1.4.1",
     "jodit": "^4.21.0",
     "lucide-react": "^1.14.0",
+    "mammoth": "^1.13.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "5.4.296",
     "puppeteer-core": "^25.19.0",
@@ -38,7 +39,8 @@
     "react-pdf": "^10.4.1",
     "react-router-dom": "^7.14.2",
     "tailwindcss": "^4.2.4",
-    "use-debounce": "^10.1.1"
+    "use-debounce": "^10.1.1",
+    "yauzl": "^3.4.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
