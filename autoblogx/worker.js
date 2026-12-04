@@ -651,11 +651,11 @@ async function readBlogs(env){
  const rows=[]; let cursor='';
  for(;;){const batch=(await env.BLOG_DB.prepare("SELECT id,title,slug,published_at FROM posts WHERE id>? ORDER BY id LIMIT 500").bind(cursor).all()).results;rows.push(...batch);if(batch.length<500)return rows;cursor=batch[batch.length-1].id;if(rows.length>=10000)throw Error('Blog inventory exceeds safe research context');}
 }
-async function researchNew(env,settings,manual=false){
+async function researchNew(env,settings,manual=false,retry=false){
  const blogs=await readBlogs(env), now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_'+run:'autoblogx_auto_'+run;
  const active=async()=>{const x=await readSettings(env);return automationReady(x)&&x.auto_blog==='true'&&x.activation_at===settings.activation_at;};
  if(!await active())return {status:'disabled'};
- if(!manual){const last=await env.DB.prepare("SELECT created_at FROM api_usage WHERE operation LIKE 'autoblogx_auto_%' OR operation LIKE 'autoblogx_20%' OR operation LIKE 'autoblogx_manual_%' ORDER BY created_at DESC LIMIT 1").first();if(last&&Date.now()-Date.parse(last.created_at.replace(' ','T')+(last.created_at.endsWith('Z')?'':'Z'))<intervalHours(settings)*3600000)return {status:'interval_wait'};}
+ if(!manual&&!retry){const last=await env.DB.prepare("SELECT created_at FROM api_usage WHERE operation LIKE 'autoblogx_auto_%' OR operation LIKE 'autoblogx_20%' OR operation LIKE 'autoblogx_manual_%' ORDER BY created_at DESC LIMIT 1").first();if(last&&Date.now()-Date.parse(last.created_at.replace(' ','T')+(last.created_at.endsWith('Z')?'':'Z'))<intervalHours(settings)*3600000)return {status:'interval_wait'};}
  const inventory=JSON.stringify(blogs.map(({title,slug,published_at})=>({title,slug,published_at})));if(inventory.length>250000)throw Error('Blog inventory too large for safe budget');
  const reserved=await env.DB.prepare(`INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,?,10,5 WHERE NOT EXISTS(SELECT 1 FROM api_usage WHERE operation=?) AND (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?`).bind(run,env.GEMINI_MODEL,slot,slot,settings.activation_at).run();
  if(!reserved.meta.changes)return {status:'slot_or_budget_blocked'};
@@ -670,8 +670,8 @@ async function researchNew(env,settings,manual=false){
  if(blogs.some(b=>identityTitle(b.title)===identityTitle(title))){duplicates++;continue;}
  const pdf=official(cleanUrl(n.pdfUrl)||(/\.pdf(?:$|[?#])/i.test(url)?url:''),new URL(url).hostname)||null;const id=await hash('autoblogx:'+identityTitle(authority)+':'+identityTitle(title));const q=await env.DB.prepare(`INSERT OR IGNORE INTO notices(id,source_id,title,authority,category,official_url,pdf_url,published_at,verification_status,publication_evidence,fingerprint,blog_eligible,blog_status,raw_json) VALUES(?,'AUTOBLOGX',?,?,?,?,?,?,'research',?,?,1,'blocked',?)`).bind(id,title,authority,n.category,url,pdf,date,String(n.evidence).slice(0,2000),id,JSON.stringify(n).slice(0,12000)).run();if(q.meta.changes)saved++;else duplicates++;
  }
- await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V7.1','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
- }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.1','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
+ await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message,discovered,duplicates) VALUES(?,'AutoBlogX V7.2','OK',?,?,?)").bind(run,JSON.stringify({returned:items.length,saved,duplicates,held,existingBlogs:blogs.length}),saved,duplicates).run();return {status:'ok',saved,duplicates,held};
+ }catch(e){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2','ERROR',?)").bind(run,String(e.message).slice(0,300)).run();return {status:'error',error:String(e.message).slice(0,300)};}
 }
 async function publishPending(env){
  const settings=await readSettings(env);if(!automationReady(settings)||settings.auto_publish!=='true'||settings.auto_blog!=='true')return {status:'disabled'};
@@ -683,8 +683,30 @@ async function publishPending(env){
 function intervalHours(s){const n=Number(s.sync_interval_hours);return [0.5,1,2,3,6,12,24].includes(n)?n:6;}
 function batchSize(s){const n=Number(s.autoblogx_batch_size);return [1,3,5,10].includes(n)?n:1;}
 async function putSetting(env,key,value){await env.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,String(value)).run();}
+// V7.2: persistent, bounded research recovery; existing scheduler lock serializes attempts.
+const RETRY_KEY='autoblogx_research_retry';
+function retryState(s){try{const r=JSON.parse(s[RETRY_KEY]||'null');return r&&r.activation===s.activation_at&&[1,2].includes(r.attempt)&&Number.isFinite(r.due)?r:null;}catch{return null;}}
+function retryable(r){return r?.status==='error'&&/^(Missing grounded results|Incomplete interaction|Gemini HTTP (408|500|502|503|504))$/.test(r.error||'');}
+async function clearRetry(env){await env.DB.prepare('DELETE FROM settings WHERE key=?').bind(RETRY_KEY).run();}
+async function retryLog(env,token,status,data){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 retry',?,?)").bind(token,status,JSON.stringify(data)).run();}
+async function researchWithRecovery(env,current,job,token){
+ const pending=retryState(current);
+ if(job?.mode==='generate-now')return {status:'not_requested'};
+ if(!job&&pending&&Date.now()<pending.due)return {status:'interval_wait'};
+ const attempt=pending?.attempt||0;
+ if(pending)await retryLog(env,token,'OK',{event:'retry_started',attempt,manual:!!job});
+ const r=await researchNew(env,current,!!job,!!pending);
+ const latest=await readSettings(env);
+ if(!automationReady(latest)||latest.auto_blog!=='true'||latest.activation_at!==current.activation_at){await clearRetry(env);return r;}
+ if(retryable(r)&&attempt<2){
+   const next={attempt:attempt+1,due:Date.now()+(attempt===0?5:10)*60000,activation:current.activation_at};
+   await putSetting(env,RETRY_KEY,JSON.stringify(next));
+   await retryLog(env,token,'QUEUED',{event:'retry_scheduled',attempt:next.attempt,due:new Date(next.due).toISOString(),reason:r.error});
+ }else if(pending){await clearRetry(env);await retryLog(env,token,r.status==='ok'?'OK':'ERROR',{event:r.status==='ok'?'retry_recovered':'retry_stopped',attempt,result:r});}
+ return r;
+}
 async function scheduler(env){
- const settings=await readSettings(env);if(!automationReady(settings)||settings.auto_blog!=='true')return {status:'disabled'};
+ const settings=await readSettings(env);if(!automationReady(settings)||settings.auto_blog!=='true'){if(settings[RETRY_KEY])await clearRetry(env);return {status:'disabled'};}
  const token=crypto.randomUUID(), now=Date.now(), lease=String(now+16*60000)+':'+token;
  const lock=await env.DB.prepare("INSERT INTO settings(key,value) VALUES('autoblogx_job_lock',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(substr(settings.value,1,instr(settings.value,':')-1) AS INTEGER)<?").bind(lease,now).run();if(!lock.meta.changes)return {status:'busy'};
  let job=null,result={};
@@ -692,12 +714,12 @@ async function scheduler(env){
  const current=await readSettings(env);try{job=JSON.parse(current.autoblogx_pending_job||'null')}catch{}
  if(job){await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:'running',phase:'Starting',at:new Date().toISOString()}));await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_pending_job' AND value=?").bind(current.autoblogx_pending_job).run();}
  const phase=async phase=>{if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:'running',phase,at:new Date().toISOString()}));};
- await phase('Researching notifications');result.research=job?.mode==='generate-now'?{status:'not_requested'}:await researchNew(env,current,!!job);
+ await phase('Researching notifications');result.research=await researchWithRecovery(env,current,job,token);
  await phase('Generating blogs');result.blogs=[];
  if(job?.mode!=='research-now'){for(let i=0;i<batchSize(current);i++){if(Date.now()-now>8*60000)break;const blog=await generateDraft(env,current);result.blogs.push(blog);if(!['draft','published','duplicate'].includes(blog.status))break;}}
  await phase('Publishing');result.publishing=await publishPending(env);
  }catch(err){result.error=String(err.message).slice(0,300);}
- finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.1 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify(result)).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_job_lock' AND value=?").bind(lease).run();}}
+ finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify(result)).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_job_lock' AND value=?").bind(lease).run();}}
  return result;
 }
 function cleanUrl(value) {
@@ -808,8 +830,8 @@ export default {
 
         return json({
           success: true,
-          engine: "AutoBlogX V7.1",
-          version: "7.1-autoblogx",
+          engine: "AutoBlogX V7.2",
+          version: "7.2-autoblogx",
           automation: automationReady(await readSettings(e))
         });
       }
@@ -835,7 +857,7 @@ export default {
 
         return json({
           success: true,
-          version: "7.1-autoblogx",
+          version: "7.2-autoblogx",
           total: rows.length,
           data: rows
         });
@@ -886,11 +908,12 @@ export default {
           e.DB.prepare("UPDATE settings SET value=? WHERE key IN ('engine_enabled','auto_discovery')").bind(String(b.enabled)),
           e.DB.prepare("UPDATE settings SET value='false' WHERE key IN ('historical_blog_allowed','university_blog_allowed')")
         ]);
+        if(!b.enabled)await clearRetry(e);
         return json({success:true,settings:await readSettings(e)});
       }
       if (r.method === "POST" && p === "/blog-control") {
         const b=await r.json(); if(typeof b.enabled!=="boolean") return json({success:false,error:"Invalid switch"},400);
-        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_blog'").bind(String(b.enabled)).run(); return json({success:true});
+        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_blog'").bind(String(b.enabled)).run(); if(!b.enabled)await clearRetry(e); return json({success:true});
       }
       if(r.method==='POST' && p==='/publish-all-control'){
  const b=await r.json();if(typeof b.enabled!=='boolean')return json({success:false,error:'Invalid switch'},400);
@@ -930,7 +953,7 @@ export default {
         return json({
           success: true,
           database: "connected",
-          version: "7.1-autoblogx",
+          version: "7.2-autoblogx",
           settings,
           automation: automationReady(settings)
         });
@@ -962,7 +985,7 @@ export default {
       if (r.method === "GET" && p === "/automation") {
         const settings = await readSettings(e);
         const rows = (await e.DB.prepare("SELECT id,title,category,published_at,verification_status,publication_evidence FROM notices ORDER BY discovered_at DESC LIMIT 100").all()).results;
-        return json({success:true,version:"7.1-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
+        return json({success:true,version:"7.2-autoblogx",schedulerReady:automationReady(settings),activationAt:settings.activation_at,blogPublishing:automationReady(settings)&&settings.auto_blog==='true'&&settings.auto_publish==='true',freshness:rows.map(n=>({id:n.id,title:n.title,status:freshness(n,settings),blogEligible:freshness(n,settings)==="draft_candidate"}))});
       }
       if (r.method === "GET" && p === "/sources") {
         const data = await getSources(e);
