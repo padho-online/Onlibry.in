@@ -1,3 +1,4 @@
+import "./AdminResponsive.css";
 // src/pages/admin/HomeEditor.jsx - D1 Database Version
 import React, { useState, useEffect, useRef } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
@@ -355,12 +356,12 @@ function HomeEditor() {
   }
 
   return (
-    <div>
+    <div className="admin-responsive admin-home">
       {/* Hidden file input for image upload */}
       <input type="file" ref={fileInputRef} accept="image/*" style={{ display: 'none' }} onChange={handleImageUpload} />
 
       {/* Tabs - Horizontal Scrollable for Mobile */}
-      <div className="flex gap-2 mb-6 border-b border-gray-200 pb-3 overflow-x-auto scrollbar-thin">
+      <div className="admin-tabs flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-3">
         <button onClick={() => openButtonTab('buttons')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'buttons' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           🔘 Quick Access Buttons
         </button>
@@ -408,7 +409,7 @@ function HomeEditor() {
                 placeholder="Select Icon"
                 iconSize={20}
                 iconColor="text-green-600"
-                pickerWidth="w-96"
+                pickerWidth="w-full"
                 pickerColumns={6}
                 iconsList={AVAILABLE_ICONS}
               />}
@@ -433,7 +434,7 @@ function HomeEditor() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="admin-table-wrap">
             <table className="w-full text-sm border border-gray-200 rounded-lg">
               <thead className="bg-gray-50">
                 <tr>
@@ -449,7 +450,7 @@ function HomeEditor() {
                   const IconComponent = getIconComponent(btn.icon);
                   return (
                     <tr key={btn.id} className="border-b border-gray-200 hover:bg-gray-50">
-                      <td className="p-3">
+                      <td data-label="Order" className="p-3">
                         <div className="flex items-center gap-1">
                           <span className="text-gray-500 w-8">{btn.order}</span>
                           <div className="flex flex-col">
@@ -472,12 +473,12 @@ function HomeEditor() {
                           </div>
                         </div>
                       </td>
-                      {!isCompact && <td className="p-3">
+                      {!isCompact && <td data-label="Icon" className="p-3">
                         {btn.icon === '__compact_link__' ? <span className="text-xs text-green-700">Small link</span> : IconComponent ? <IconComponent size={20} className="text-green-600" /> : <Icons.Folder size={20} className="text-green-600" />}
                       </td>}
-                      <td className="p-3 font-medium">{btn.label}</td>
-                      <td className="p-3 text-gray-500">{btn.path}</td>
-                      <td className="p-3">
+                      <td data-label="Label" className="p-3 font-medium">{btn.label}</td>
+                      <td data-label="Path" className="p-3 text-gray-500">{btn.path}</td>
+                      <td data-label="Actions" className="p-3">
                         <button onClick={() => handleEditButton(btn)} className="text-blue-600 mr-3 hover:text-blue-800">✏️</button>
                         <button onClick={() => handleDeleteButton(btn.id)} className="text-red-600 hover:text-red-800">🗑️</button>
                       </td>
@@ -536,7 +537,7 @@ function HomeEditor() {
                 placeholder="Select Category Icon"
                 iconSize={18}
                 iconColor={`text-${categoryForm.color}-600`}
-                pickerWidth="w-80"
+                pickerWidth="w-full"
                 pickerColumns={4}
                 iconsList={CATEGORY_ICONS}
               />
@@ -553,7 +554,7 @@ function HomeEditor() {
             </div>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="admin-table-wrap">
             <table className="w-full text-sm border border-gray-200 rounded-lg">
               <thead className="bg-gray-50">
                 <tr>
@@ -569,17 +570,17 @@ function HomeEditor() {
                   const IconComponent = getIconComponent(cat.icon);
                   return (
                     <tr key={cat.id} className="border-b border-gray-200 hover:bg-gray-50">
-                      <td className="p-3">
+                      <td data-label="Icon" className="p-3">
                         {IconComponent ? <IconComponent size={18} className={`text-${cat.color}-600`} /> : <Icons.Bell size={18} className={`text-${cat.color}-600`} />}
                       </td>
-                      <td className="p-3 font-medium">{cat.name}</td>
-                      <td className="p-3 text-gray-500">{cat.slug}</td>
-                      <td className="p-3">
+                      <td data-label="Name" className="p-3 font-medium">{cat.name}</td>
+                      <td data-label="Slug" className="p-3 text-gray-500">{cat.slug}</td>
+                      <td data-label="Color" className="p-3">
                         <span className={`px-2 py-1 rounded-full text-xs bg-${cat.color}-100 text-${cat.color}-700`}>
                           {cat.color}
                         </span>
                       </td>
-                      <td className="p-3">
+                      <td data-label="Actions" className="p-3">
                         <button onClick={() => handleEditCategory(cat)} className="text-blue-600 mr-3 hover:text-blue-800">✏️</button>
                         <button onClick={() => handleDeleteCategory(cat.id)} className="text-red-600 hover:text-red-800">🗑️</button>
                       </td>
@@ -601,7 +602,7 @@ function HomeEditor() {
             + Create New Notification
           </button>
 
-          <div className="overflow-x-auto">
+          <div className="admin-table-wrap">
             <table className="w-full text-sm border border-gray-200 rounded-lg">
               <thead className="bg-gray-50">
                 <tr>
@@ -619,20 +620,20 @@ function HomeEditor() {
                   const IconComponent = category ? getIconComponent(category.icon) : Icons.Bell;
                   return (
                     <tr key={notif.id} className="border-b border-gray-200 hover:bg-gray-50">
-                      <td className="p-3 font-medium max-w-[200px] truncate">{notif.title}</td>
-                      <td className="p-3">
+                      <td data-label="Title" className="p-3 font-medium break-words">{notif.title}</td>
+                      <td data-label="Category" className="p-3">
                         <span className="flex items-center gap-1">
                           {IconComponent ? <IconComponent size={14} /> : <Icons.Bell size={14} />} {category?.name}
                         </span>
                       </td>
-                      <td className="p-3">
+                      <td data-label="Status" className="p-3">
                         <span className={`px-2 py-1 rounded-full text-xs ${notif.status === 'published' ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
                           {notif.status}
                         </span>
                       </td>
-                      <td className="p-3">{notif.is_pinned === 1 ? '📌 Yes' : 'No'}</td>
-                      <td className="p-3">{notif.views || 0}</td>
-                      <td className="p-3">
+                      <td data-label="Pinned" className="p-3">{notif.is_pinned === 1 ? '📌 Yes' : 'No'}</td>
+                      <td data-label="Views" className="p-3">{notif.views || 0}</td>
+                      <td data-label="Actions" className="p-3">
                         <button onClick={() => handleEditNotification(notif)} className="text-blue-600 mr-3 hover:text-blue-800">✏️</button>
                         <button onClick={() => handleDeleteNotification(notif.id)} className="text-red-600 hover:text-red-800">🗑️</button>
                       </td>
@@ -656,7 +657,7 @@ function HomeEditor() {
 
           <div className="space-y-3">
             {sliderCards.map((card, idx) => (
-              <div key={card.id} className="bg-white rounded-lg p-4 border border-gray-200 flex items-center gap-4 shadow-sm">
+              <div key={card.id} className="bg-white rounded-lg p-4 border border-gray-200 admin-slider-row flex flex-wrap items-center gap-4 shadow-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-gray-400 text-sm w-8">#{idx + 1}</span>
                   <div className="cursor-move text-gray-400 text-2xl">⋮⋮</div>
@@ -672,7 +673,7 @@ function HomeEditor() {
                   <h4 className="font-semibold text-gray-800">{card.title}</h4>
                   <p className="text-sm text-gray-500 truncate">{card.description}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   <button onClick={() => handleEditCard(card)} className="text-blue-600 hover:text-blue-800">✏️</button>
                   <button onClick={() => handleDeleteCard(card.id)} className="text-red-600 hover:text-red-800">🗑️</button>
                   {idx > 0 && (
@@ -690,7 +691,7 @@ function HomeEditor() {
 
       {/* Notification Modal */}
       {showNotifModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">{editingNotification ? '✏️ Edit Notification' : '➕ Create Notification'}</h3>
@@ -735,7 +736,7 @@ function HomeEditor() {
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg"
               />
               
-              <div className="flex gap-2 items-center">
+              <div className="admin-inline-field flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
                   placeholder="Image URL"
@@ -752,7 +753,7 @@ function HomeEditor() {
                 </button>
               </div>
               
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"
@@ -787,7 +788,7 @@ function HomeEditor() {
 
       {/* Slider Card Modal */}
       {showCardModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">{editingCard ? '✏️ Edit Slider Card' : '➕ Add Slider Card'}</h3>
@@ -811,7 +812,7 @@ function HomeEditor() {
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg"
               />
               
-              <div className="flex gap-2 items-center">
+              <div className="admin-inline-field flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
                   placeholder="Image URL"

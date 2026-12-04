@@ -1,8 +1,10 @@
+import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
 // FULLY FIXED - Only update fields that have values in Editor sheet
 // FIXED: showOnWebsite FALSE now updates correctly
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthContext';
 
 // Cloudflare Worker Config
@@ -17,6 +19,8 @@ function FilesManager() {
   const [files, setFiles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
+  const [detailsId, setDetailsId] = useState(null);
+  const detailsRef = useRef(null);
   const [editingFile, setEditingFile] = useState(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -473,8 +477,30 @@ function FilesManager() {
     file.name?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  const detailFile = files.find(f => f.id === detailsId);
+  useEffect(() => {
+    const dialog = detailsRef.current;
+    if (detailFile && dialog && !dialog.open) dialog.showModal();
+  }, [detailFile]);
+  const startEdit = file => {
+    setDetailsId(null);
+    setEditingFile(file.id);
+    setEditForm({ name: file.name || '', price: file.price ?? 29,
+      isPremium: !!file.isPremium, showOnWebsite: file.showOnWebsite !== false,
+      tags: tagsToString(file.tags, file.tagsString) });
+  };
+  const sizeLabel = file => Number.isFinite(Number(file.size)) && file.size != null
+    ? Number(file.size) >= 1048576 ? `${(Number(file.size)/1048576).toFixed(2)} MB` : `${(Number(file.size)/1024).toFixed(2)} KB` : '—';
+  const fileActions = (file, details = false) => (
+    <div className="fm-actions">
+      <a href={getFileUrl(file)} target="_blank" rel="noopener noreferrer">Open</a>
+      <button type="button" onClick={() => startEdit(file)}>Edit</button>
+      <button type="button" onClick={() => { if (details) setDetailsId(null); handleDeleteFile(file); }}>Delete</button>
+      {!details && <button type="button" onClick={() => setDetailsId(file.id)} aria-label={`Preview details: ${file.name}`}>Details</button>}
+    </div>
+  );
   return (
-    <div className="p-4">
+    <div className="admin-responsive admin-files">
       <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
         <h2 className="text-xl font-bold text-gray-800 dark:text-white">
           📁 Files Manager
@@ -519,7 +545,7 @@ function FilesManager() {
       )}
 
       {/* Stats */}
-      <div className="grid grid-cols-4 gap-3 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <div className="bg-purple-100 dark:bg-purple-900/30 rounded-lg p-3 text-center">
           <div className="text-xl font-bold text-purple-600">{files.length}</div>
           <div className="text-xs text-gray-500">Total Files</div>
@@ -555,7 +581,7 @@ function FilesManager() {
           <div className="w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
         </div>
       ) : (
-        <div className="overflow-x-auto">
+        <div className="admin-table-wrap">
           <table className="w-full text-sm">
             <thead className="bg-gray-100 dark:bg-gray-700 sticky top-0">
               <tr>
@@ -570,10 +596,10 @@ function FilesManager() {
             </thead>
             <tbody>
               {filteredFiles.map((file) => (
-                <tr key={file.id} className="border-b hover:bg-gray-50 dark:hover:bg-gray-800">
+                <tr key={file.id} className={`border-b hover:bg-gray-50 dark:hover:bg-gray-800 ${editingFile === file.id ? "fm-editing" : "fm-read"}`}>
                   {editingFile === file.id ? (
                     <>
-                      <td className="p-2">
+                      <td data-label="File Name" className="p-2">
                         <input
                           type="text"
                           value={editForm.name}
@@ -581,10 +607,10 @@ function FilesManager() {
                           className="w-full px-2 py-1 border rounded"
                         />
                       </td>
-                      <td className="p-2 text-gray-500 text-xs">
+                      <td data-label="Size" className="p-2 text-gray-500 text-xs">
                         {(file.size / 1024).toFixed(2)} KB
                        </td>
-                      <td className="p-2">
+                      <td data-label="Price" className="p-2">
                         <input
                           type="number"
                           value={editForm.price}
@@ -592,7 +618,7 @@ function FilesManager() {
                           className="w-20 px-2 py-1 border rounded"
                         />
                        </td>
-                      <td className="p-2">
+                      <td data-label="Premium" className="p-2">
                         <input
                           type="checkbox"
                           checked={editForm.isPremium}
@@ -600,7 +626,7 @@ function FilesManager() {
                           className="w-4 h-4"
                         />
                        </td>
-                      <td className="p-2">
+                      <td data-label="Visible" className="p-2">
                         <input
                           type="checkbox"
                           checked={editForm.showOnWebsite}
@@ -608,7 +634,7 @@ function FilesManager() {
                           className="w-4 h-4"
                         />
                        </td>
-                      <td className="p-2">
+                      <td data-label="Tags" className="p-2">
                         <input
                           type="text"
                           value={editForm.tags}
@@ -617,7 +643,7 @@ function FilesManager() {
                           className="w-full px-2 py-1 text-xs border rounded"
                         />
                        </td>
-                      <td className="p-2">
+                      <td data-label="Actions" className="p-2">
                         <button
                           onClick={() => handleUpdateFile(file)}
                           className="px-2 py-1 bg-green-500 text-white rounded text-xs mr-1"
@@ -634,7 +660,15 @@ function FilesManager() {
                     </>
                   ) : (
                     <>
-                      <td className="p-2">
+                      <td className="fm-mobile-card" colSpan={7}>
+                        <div className="fm-compact-text">
+                          <div className="fm-name">{file.name}</div>
+                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>₹{file.price ?? 29}</span><span>{file.isPremium ? 'Premium' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
+                          <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || '—'}</div>
+                        </div>
+                        {fileActions(file)}
+                      </td>
+                      <td data-label="File Name" className="p-2">
                         <a 
                           href={getFileUrl(file)} 
                           target="_blank" 
@@ -650,25 +684,25 @@ function FilesManager() {
                           <span className="inline-block mt-1 px-1.5 py-0.5 bg-red-100 text-red-600 text-xs rounded">Hidden</span>
                         )}
                        </td>
-                      <td className="p-2 text-gray-500 text-xs">
+                      <td data-label="Size" className="p-2 text-gray-500 text-xs">
                         {(file.size / 1024).toFixed(2)} KB
                        </td>
-                      <td className="p-2 font-medium">₹{file.price || 29}</td>
-                      <td className="p-2">
+                      <td data-label="Price" className="p-2 font-medium">₹{file.price || 29}</td>
+                      <td data-label="Premium" className="p-2">
                         {file.isPremium ? (
                           <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs">Premium</span>
                         ) : (
                           <span className="px-2 py-1 bg-gray-100 text-gray-600 rounded-full text-xs">Free</span>
                         )}
                        </td>
-                      <td className="p-2">
+                      <td data-label="Visible" className="p-2">
                         {file.showOnWebsite ? (
                           <span className="px-2 py-1 bg-green-100 text-green-700 rounded-full text-xs">Visible</span>
                         ) : (
                           <span className="px-2 py-1 bg-red-100 text-red-700 rounded-full text-xs">Hidden</span>
                         )}
                        </td>
-                      <td className="p-2 text-xs text-gray-500 max-w-[250px]">
+                      <td data-label="Tags" className="p-2 text-xs text-gray-500 max-w-[250px]">
                         {(() => {
                           const displayTags = tagsToString(file.tags, file.tagsString);
                           return displayTags ? (
@@ -680,28 +714,8 @@ function FilesManager() {
                           );
                         })()}
                        </td>
-                      <td className="p-2">
-                        <button
-                          onClick={() => {
-                            setEditingFile(file.id);
-                            setEditForm({
-                              name: file.name || '',
-                              price: file.price || 29,
-                              isPremium: file.isPremium || false,
-                              showOnWebsite: file.showOnWebsite !== false,
-                              tags: tagsToString(file.tags, file.tagsString)
-                            });
-                          }}
-                          className="px-2 py-1 bg-blue-500 text-white rounded text-xs mr-1"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => handleDeleteFile(file)}
-                          className="px-2 py-1 bg-red-500 text-white rounded text-xs"
-                        >
-                          Delete
-                        </button>
+                      <td data-label="Actions" className="p-2">
+                        {fileActions(file)}
                        </td>
                     </>
                   )}
@@ -718,9 +732,19 @@ function FilesManager() {
         </div>
       )}
 
+      {detailFile && createPortal(
+        <dialog ref={detailsRef} className="fm-detail-dialog" onCancel={() => setDetailsId(null)} onClick={e => { if (e.target === e.currentTarget) setDetailsId(null); }} aria-labelledby="fm-detail-title">
+          <div className="fm-detail-inner">
+            <header><h3 id="fm-detail-title">File details</h3><button type="button" onClick={() => setDetailsId(null)} aria-label="Close details">✕</button></header>
+            <dl>
+              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", `₹${detailFile.price ?? 29}`], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></React.Fragment>)}
+            </dl>
+            {fileActions(detailFile, true)}
+          </div>
+        </dialog>, document.body)}
       {/* Upload Modal */}
       {showUploadModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
           <div className="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">Upload New File</h3>
@@ -770,7 +794,7 @@ function FilesManager() {
                 />
               </div>
 
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-4">
                 <label className="flex items-center gap-2">
                   <input
                     type="checkbox"

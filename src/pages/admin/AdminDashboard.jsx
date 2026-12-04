@@ -30,17 +30,17 @@ function AdminDashboard() {
   return (
     <div className="py-3 md:py-6">
       {/* Mobile Header */}
-      <div className="md:hidden flex items-center justify-between mb-4">
+      <div className="lg:hidden flex items-center justify-between mb-4">
         <h1 className="text-lg font-bold text-gray-800">Admin Panel</h1>
         <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-gray-100">
           {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
         </button>
       </div>
 
-      <div className="flex flex-col md:flex-row gap-4">
+      <div className="flex flex-col lg:flex-row gap-4">
         {/* Sidebar - Mobile Drawer */}
-        <div className={`fixed inset-0 z-50 bg-black/50 transition-all md:hidden ${mobileMenuOpen ? 'visible opacity-100' : 'invisible opacity-0'}`} onClick={() => setMobileMenuOpen(false)}>
-          <div className={`absolute left-0 top-0 bottom-0 w-64 bg-white shadow-xl transition-transform ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`} onClick={e => e.stopPropagation()}>
+        <div className={`fixed inset-0 z-50 bg-black/50 transition-all lg:hidden ${mobileMenuOpen ? 'visible opacity-100' : 'invisible opacity-0'}`} onClick={() => setMobileMenuOpen(false)}>
+          <div className={`absolute left-0 top-0 bottom-0 w-64 max-w-[85vw] overflow-y-auto bg-white shadow-xl transition-transform ${mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'}`} onClick={e => e.stopPropagation()}>
             <div className="p-4 border-b border-gray-200">
               <h3 className="font-semibold text-gray-800">Admin Panel</h3>
               <p className="text-[10px] text-gray-500 mt-1 truncate">{user?.email}</p>
@@ -66,11 +66,11 @@ function AdminDashboard() {
         </div>
 
         {/* Sidebar - Desktop */}
-        <div className="hidden md:block w-64 shrink-0">
+        <div className="hidden lg:block w-56 xl:w-64 shrink-0">
           <div className="bg-white rounded-xl shadow-md p-4 sticky top-20 border border-gray-200">
             <div className="text-center mb-4 pb-3 border-b border-gray-200">
               <h3 className="font-semibold text-gray-800">Admin Panel</h3>
-              <p className="text-[11px] text-gray-500 mt-1">{user?.email}</p>
+              <p className="text-[11px] text-gray-500 mt-1 break-all">{user?.email}</p>
             </div>
             <nav className="space-y-1">
               {tabs.map(tab => (
@@ -93,7 +93,7 @@ function AdminDashboard() {
 
         {/* Main Content */}
         <div className="flex-1 min-w-0">
-          <div className="bg-white rounded-xl shadow-md p-4 md:p-6 border border-gray-200">
+          <div className="bg-white rounded-xl shadow-md min-w-0 p-3 sm:p-4 xl:p-6 border border-gray-200">
             <Outlet />
           </div>
         </div>
