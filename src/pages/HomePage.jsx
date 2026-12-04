@@ -1,5 +1,8 @@
 // src/pages/HomePage.jsx
 import React from 'react';
+import DisplayAd from '../adsmanagerx/components/DisplayAd';
+import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
+import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 import CompactHomeLinks from '../components/CompactHomeLinks';
 import RecentPosts from '../components/RecentPosts';
 import RecentNotices from '../components/RecentNotices';
@@ -10,7 +13,9 @@ import NotificationSlider from '../components/NotificationSlider';
 import { FileText, CreditCard, BookOpen, SquarePen, TrendingUp, Shield, Zap } from 'lucide-react';
 
 function HomePage() {
-  const { user } = useAuth();
+  const { user, loading, isSubscribed } = useAuth();
+  const adConfig = useAdsConfig();
+  const adAccess = useHomepageAdAccess({user, loading, isSubscribed, enabled: adConfig.enabled});
 
   return (
     <div className="w-full py-4 md:py-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] lg:grid-rows-[min-content_1fr] lg:gap-x-4 lg:items-start">
@@ -22,6 +27,7 @@ function HomePage() {
       {/* 🔥 QUICK ACCESS BUTTONS - Dynamic from Admin */}
       <QuickAccessButtons />
       <CompactHomeLinks />
+      <DisplayAd placement="homepage_top" config={adConfig} access={adAccess} />
 
         {/* Hero Section */}
       <section className="text-center py-8 md:py-12">
@@ -47,14 +53,7 @@ function HomePage() {
           </Link> */}
         </div>
       </section>
-
-      
-
-
-
-    
-
-
+      <DisplayAd placement="homepage_middle" config={adConfig} access={adAccess} />
       </div>
       <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start">
         <RecentPosts />
@@ -106,6 +105,7 @@ function HomePage() {
           </Link>
         </section>
       )}
+      <DisplayAd placement="homepage_bottom" config={adConfig} access={adAccess} />
       </div>
     </div>
   );
