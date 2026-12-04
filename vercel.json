@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/adsmanagerx",
+      "destination": "/api/indexx?engine=adsmanagerx"
+    },
+    {
       "source": "/api/recruitfetchx",
       "destination": "/api/indexx?engine=recruitfetchx"
     },

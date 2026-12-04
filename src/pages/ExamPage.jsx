@@ -1,3 +1,6 @@
+import {useRef} from 'react';
+import ExamTransition from '../adsmanagerx/components/ExamTransition';
+import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/ExamPage.jsx - Mobile optimized
 import React, { useState, useEffect } from 'react';
@@ -15,6 +18,10 @@ function ExamPage() {
   const navigate = useNavigate();
   const { user, isSubscribed } = useAuth();
   
+  const adsConfig=useAdsConfig();
+  const submitting=useRef(false);
+  const [resultHref,setResultHref]=useState(null);
+  const [startGate,setStartGate]=useState(false);
   const [examData, setExamData] = useState({ questions: [], config: {} });
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -24,6 +31,7 @@ function ExamPage() {
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [examStartTime, setExamStartTime] = useState(null);
+  const paperRef=useRef(null);
   const [paperInfo, setPaperInfo] = useState(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(true);
@@ -76,6 +84,7 @@ function ExamPage() {
     try {
       const papers = await getAllPapers();
       const paper = papers.find(p => p.originalName === decodedName);
+      paperRef.current=paper;
       setPaperInfo(paper);
       
       if (!paper) { setError('Exam not found'); setCheckingAccess(false); return false; }
@@ -102,7 +111,10 @@ function ExamPage() {
       if (!decodedName) { setError('No exam specified'); setLoading(false); setCheckingAccess(false); return; }
       
       const hasAccess = await checkAccess(decodedName);
-      if (hasAccess) await loadExam();
+      if (hasAccess) {
+        if(adsConfig.enabled && adsConfig.placements?.['mock_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`exam_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
+        else await loadExam();
+      }
       else setLoading(false);
     };
     init();
@@ -212,20 +224,15 @@ function ExamPage() {
 
   // ✅ FIXED: Only log once - removed duplicate logExamResult call
   const submitExam = async () => {
+    if(submitting.current)return;
     const results = calculateResults();
     const decodedName = getDecodedExamName();
     if (!decodedName) return;
+    submitting.current=true;
+    setTimeLeft(0);
     
     // ✅ Only log to Google Sheet once
-    await logMockTestResult({
-      testName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: results.timeTaken
-    });
+
     
     const examResultPayload = {
       score: results.correct,
@@ -243,7 +250,20 @@ function ExamPage() {
     // ❌ REMOVED: await logExamResult(examResultPayload, 'mock'); - this was causing duplicates
     
     localStorage.removeItem(`exam_progress_${decodedName}`);
-    navigate(`/mock-test-results?exam=${encodeURIComponent(decodedName)}`);
+    try {
+    await logMockTestResult({
+      testName: decodedName,
+      totalQuestions: results.totalQuestions,
+      correct: results.correct,
+      incorrect: results.incorrect,
+      unanswered: results.unanswered,
+      score: results.correct,
+      timeTaken: results.timeTaken
+    });
+    } catch(e) {console.error('Result logging failed',e);}
+    const href=`/mock-test-results?exam=${encodeURIComponent(decodedName)}`;
+    if(adsConfig.enabled && adsConfig.placements?.['mock_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
+    else navigate(href);
   };
 
   const autoSubmit = () => { alert('Time is up! Submitting your exam...'); submitExam(); };
@@ -282,6 +302,8 @@ function ExamPage() {
     );
   }
 
+  if(resultHref)return <ExamTransition paper={paperInfo} placement="mock_test_result" href={resultHref} kind="mock" />;
+  if(startGate)return <ExamTransition paper={paperInfo} placement="mock_test_start" href={location.pathname+'?amxStart=1'} kind="mock" />;
   if (loading || checkingAccess) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
   }

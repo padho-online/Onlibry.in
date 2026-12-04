@@ -10,7 +10,8 @@ import { getFileById } from '../services/fileService';
 import PdfViewer from '../viewer/PdfViewer';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
-import { loadRewardedAd, showRewardedAd } from '../services/adManagerService';
+import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
+import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
@@ -18,7 +19,9 @@ function FileViewer() {
   const { fileId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, isSubscribed } = useAuth();
+  const { user, isSubscribed, loading: authLoading } = useAuth();
+  const adConfig=useAdsConfig();
+  const adAccess=useHomepageAdAccess({user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
   const { addToCart, isInCart } = useCart();
   
   const [file, setFile] = useState(null);
@@ -28,7 +31,7 @@ function FileViewer() {
   const [canView, setCanView] = useState(false);
   const [isPurchased, setIsPurchased] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(true);
-  const [showAdGate, setShowAdGate] = useState(false);
+
   
   // 🔥 Get preview mode from URL param
   const isPreviewMode = searchParams.get('preview') === 'true';
@@ -84,10 +87,6 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
     }
   }, [actualFileId, isSubscribed, user?.uid, isPreviewMode]);
 
-  // Ad ko pehle se load karo
-  useEffect(() => {
-    loadRewardedAd();
-  }, []);
 
   const loadFile = async () => {
     setLoading(true);
@@ -159,38 +158,6 @@ setCanView(hasAccess);
     }
   };
 
-  const handleView = () => {
-    if (!user) {
-      navigate('/login', { state: { from: { pathname: '/files', fileId: file.id } } });
-      return;
-    }
-
-    // Check karo: kya file free hai? (Premium nahi, aur user subscribed/purchased bhi nahi)
-    const isFreeFile = !file.isPremium;
-    const isPremiumUser = isSubscribed;
-    const isPurchasedFile = isPurchased;
-
-    // Agar FREE file hai aur user premium nahi hai
-    if (isFreeFile && !isPremiumUser && !isPurchasedFile) {
-      // Ad dikhao
-      setShowAdGate(true);
-      showRewardedAd(
-        () => {
-          // Reward mil gaya! Ab file kholo
-          setShowAdGate(false);
-          navigate(`/viewer/${file.id}`);
-        },
-        () => {
-          // Ad fail ho gaya (koi ad nahi mila)
-          setShowAdGate(false);
-          alert('Ad could not be loaded. Please try again later.');
-        }
-      );
-    } else {
-      // Paid/Purchased/Premium file - seedha kholo
-      navigate(`/viewer/${file.id}`);
-    }
-  };
 
   // 🔥 Handle download (only for premium users, not for preview mode)
   const handleDownload = () => {
@@ -365,22 +332,14 @@ setCanView(hasAccess);
     
     return (
       <div className="fixed inset-0 bg-white text-slate-900 z-50 flex flex-col">
-        {/* AD GATE OVERLAY - Jab ad chal raha ho */}
-        {showAdGate && (
-          <div className="fixed inset-0 bg-white/90 z-[9999] flex items-center justify-center">
-            <div className="bg-white p-6 rounded-lg text-center">
-              <div className="w-12 h-12 border-4 border-green-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-              <p className="text-gray-700">Loading ad...</p>
-              <p className="text-xs text-gray-400 mt-2">Please wait</p>
-            </div>
-          </div>
-        )}
 
         {/* PDF Viewer */}
         <div className="flex-1 min-h-0">
           <PdfViewer
             key={pdfUrl}
             pdfUrl={pdfUrl}
+            adConfig={adConfig}
+            adAccess={{...adAccess,isPaid:file?.isPremium!==false,isPurchased,isPreview:isPreviewMode}}
             fileName={file?.name || previewFileName}
             isSubscribed={isSubscribed}
             isPreviewMode={isPreviewMode}

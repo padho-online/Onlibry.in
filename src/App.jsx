@@ -69,6 +69,8 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import PlansEditor from './pages/admin/PlansEditor';
 import IndexXDashboard from './pages/admin/IndexXDashboard';
 import RecruitFetchX from './pages/admin/RecruitFetchX';
+import AdsManagerX from './pages/admin/AdsManagerX';
+import {AdsProvider} from './adsmanagerx/context/AdsContext';
 import InstaPublishX from './pages/admin/InstaPublishX';
 import FilesManager from './pages/admin/FilesManager';
 import FileUploadManager from './pages/admin/FileUploadManager';
@@ -102,7 +104,7 @@ function App() {
 
   return (
     <ThemeProvider>
-      <AuthProvider>
+      <AuthProvider><AdsProvider>
         <CartProvider>
           <Router>
   <CanonicalX />
@@ -347,6 +349,7 @@ function App() {
                   />
                   <Route path="seo" element={<IndexXDashboard />} />
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />
+                  <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
 
                 </Route>
@@ -367,7 +370,7 @@ function App() {
 
           </Router>
         </CartProvider>
-      </AuthProvider>
+      </AdsProvider></AuthProvider>
     </ThemeProvider>
   );
 }
