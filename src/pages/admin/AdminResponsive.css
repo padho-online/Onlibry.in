@@ -1,0 +1,78 @@
+/* Scoped to the three content-management pages. Use available panel width,
+   not viewport width: the desktop sidebar also consumes space. */
+.admin-responsive { container: admin-content / inline-size; min-width: 0; max-width: 100%; color: #374151; overflow-wrap: anywhere; }
+.admin-responsive *, .admin-responsive *::before, .admin-responsive *::after { box-sizing: border-box; }
+.admin-responsive :where(.flex,.grid,.flex-1,.relative) { min-width: 0; }
+.admin-responsive :where(input:not([type=checkbox]):not([type=radio]),select,textarea) { min-width: 0; max-width: 100%; }
+.admin-responsive :where(button,label) { max-width: 100%; }
+.admin-responsive button { white-space: normal; cursor: pointer; }
+.admin-responsive button:disabled { cursor: not-allowed; }
+.admin-responsive :where(button,input,select,textarea):focus-visible { outline: 2px solid #16a34a; outline-offset: 2px; }
+.admin-responsive .admin-table-wrap { width: 100%; min-width: 0; max-width: 100%; border: 1px solid #e5e7eb; border-radius: 12px; }
+.admin-responsive table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; }
+.admin-responsive th { font-weight: 600; color: #475569; background: #f1f5f9; }
+.admin-responsive :where(th,td) { vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
+.admin-responsive td input:not([type=checkbox]):not([type=radio]) { width: 100%; }
+.admin-responsive td button { margin: 2px; min-height: 32px; }
+.admin-responsive td:first-child { font-weight: 500; }
+.admin-responsive td .truncate { white-space: normal; overflow: visible; text-overflow: clip; }
+.admin-responsive .admin-modal { overflow-y: auto; overscroll-behavior: contain; }
+.admin-responsive .admin-modal > div { min-width: 0; max-height: calc(100dvh - 2rem); overflow-y: auto; }
+.admin-responsive .admin-slider-row > .flex-1 { min-width: 120px; }
+.admin-responsive .admin-slider-row img { flex-shrink: 0; }
+.admin-responsive .admin-inline-field > input { flex: 1 1 160px; }
+.admin-home .relative > div.absolute.z-50 { width: 100%; max-width: 100%; }
+.admin-home .relative > div.absolute.z-50 .grid { grid-template-columns: repeat(auto-fit,minmax(42px,1fr)); }
+@container admin-content (max-width: 850px) {
+  .admin-responsive .admin-table-wrap { border: 0; }
+  .admin-responsive table, .admin-responsive tbody { display: block; border: 0; }
+  .admin-responsive thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .admin-responsive tbody tr { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 12px; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px; margin-bottom: 12px; background: #fff; }
+  .admin-responsive td { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; min-width: 0; max-width: none; padding: 8px 2px; }
+  .admin-responsive td::before { content: attr(data-label); font-size: 11px; font-weight: 600; color: #64748b; }
+  .admin-responsive td:is([data-label="File Name"],[data-label="Title"],[data-label="Label"],[data-label="Name"],[data-label="Tags"],[data-label="Path"],[data-label="Actions"]) { grid-column: 1 / -1; }
+  .admin-responsive td[data-label="Actions"] { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; border-top: 1px solid #e5e7eb; }
+  .admin-responsive td[data-label="Actions"]::before { flex-basis: 100%; }
+  .admin-responsive td button { min-height: 40px; padding: 6px 12px; }
+  .admin-responsive input[type=checkbox] { width: 20px; height: 20px; }
+  .admin-responsive .admin-tabs button { flex: 1 1 135px; }
+  .admin-responsive .grid:is(.md\:grid-cols-3,.md\:grid-cols-4,.xl\:grid-cols-4) { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@container admin-content (max-width: 420px) {
+  .admin-responsive .grid:is(.md\:grid-cols-3,.md\:grid-cols-4,.xl\:grid-cols-4,.sm\:grid-cols-2) { grid-template-columns: minmax(0,1fr); }
+  .admin-responsive .admin-modal > div { padding: 16px; }
+  .admin-responsive .admin-slider-row > .flex-1 { flex-basis: 100%; }
+  .admin-responsive :where(input:not([type=checkbox]):not([type=radio]),select,textarea) { font-size: 16px; }
+}
+.admin-responsive .admin-modal { container-type: normal; }
+.admin-responsive .admin-modal > div { margin: auto; }
+.admin-responsive .admin-tabs button { min-height: 40px; }
+.admin-responsive td[data-label="File Name"] a { max-width: 100%; overflow-wrap: anywhere; }
+
+/* Files Manager V1.1 */
+.admin-files td.fm-mobile-card { display:none; }
+.fm-actions { display:flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.fm-actions > :is(a,button) { display:flex; align-items:center; justify-content:center; min-width:0; min-height:36px; padding:5px 7px; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#1e40af; font-size:12px; text-decoration:none; cursor:pointer; }
+.fm-actions > :nth-child(3) { color:#b91c1c; }
+.fm-detail-dialog { position:fixed; inset:0; margin:auto; width:min(560px,calc(100% - 24px)); max-height:calc(100dvh - 24px); padding:0; border:1px solid #cbd5e1; border-radius:14px; background:white; color:#1e293b; overflow:auto; overscroll-behavior:contain; }
+.fm-detail-dialog::backdrop { background:rgba(0,0,0,.55); }
+.fm-detail-inner { padding:16px; overflow-wrap:anywhere; }
+.fm-detail-inner header { display:flex; align-items:center; justify-content:space-between; gap:12px; font-weight:700; }
+.fm-detail-inner header button { min-width:40px; min-height:40px; cursor:pointer; }
+.fm-detail-inner dt { font-size:12px; color:#64748b; margin-top:12px; }
+.fm-detail-inner dd { margin:3px 0 0; white-space:pre-wrap; }
+.fm-detail-inner .fm-actions { position:sticky; bottom:0; background:white; padding:12px 0 0; }
+.fm-detail-inner .fm-actions > * { flex:1; min-height:44px; }
+@container admin-content (max-width:850px) {
+ .admin-files tbody tr.fm-read { display:block; padding:10px; margin-bottom:8px; }
+ .admin-files tr.fm-read > td:not(.fm-mobile-card) { display:none; }
+ .admin-files tr.fm-read > td.fm-mobile-card { display:block; padding:0; }
+ .admin-files td.fm-mobile-card::before { display:none; }
+ .fm-compact-text { display:flex; flex-direction:column; font-size:13px; line-height:18px; height:72px; overflow:hidden; }
+ .fm-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; flex:none; font-weight:600; }
+ .fm-meta { display:flex; justify-content:space-between; gap:3px; flex:none; white-space:nowrap; font-size:11px; font-weight:400; color:#475569; }
+ .fm-meta span { min-width:0; overflow:hidden; text-overflow:ellipsis; }
+ .fm-tags { flex:1; min-height:0; overflow:hidden; overflow-wrap:anywhere; font-size:12px; font-weight:400; color:#64748b; }
+ .admin-files .fm-mobile-card .fm-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px; margin-top:6px; }
+ .admin-files .fm-mobile-card .fm-actions > * { margin:0; min-height:40px; padding:4px 2px; font-size:11px; white-space:nowrap; }
+}

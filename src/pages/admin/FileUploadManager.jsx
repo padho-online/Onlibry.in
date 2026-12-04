@@ -1,3 +1,4 @@
+import "./AdminResponsive.css";
 // src/pages/admin/FileUploadManager.jsx
 // UPDATED - Single file upload WITH watermark (using pdfUploadService)
 
@@ -221,13 +222,13 @@ function FileUploadManager() {
   };
 
   return (
-    <div className="p-4">
+    <div className="admin-responsive admin-files">
       {/* Header */}
       <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
         <h2 className="text-xl font-bold text-gray-800 dark:text-white">
           📤 Multiple Files Upload
         </h2>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           {filesList.length > 0 && !uploading && (
             <>
               <button
@@ -267,7 +268,7 @@ function FileUploadManager() {
       {/* Default Metadata Section */}
       <div className="bg-gray-100 dark:bg-gray-800 rounded-lg p-4 mb-6">
         <h3 className="font-semibold mb-3 text-gray-800 dark:text-white">Default Metadata (applies to all files)</h3>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           <div>
             <label className="block text-sm font-medium mb-1">Price (₹)</label>
             <input
@@ -287,7 +288,7 @@ function FileUploadManager() {
               className="w-full px-3 py-2 border rounded-lg text-sm"
             />
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -325,7 +326,7 @@ function FileUploadManager() {
 
       {/* Files Queue Table */}
       {filesList.length > 0 && (
-        <div className="overflow-x-auto">
+        <div className="admin-table-wrap">
           <table className="w-full text-sm">
             <thead className="bg-gray-100 dark:bg-gray-700 sticky top-0">
               <tr>
@@ -342,13 +343,13 @@ function FileUploadManager() {
             <tbody>
               {filesList.map((fileItem) => (
                 <tr key={fileItem.id} className="border-b hover:bg-gray-50 dark:hover:bg-gray-800">
-                  <td className="p-2">
-                    <div className="truncate max-w-[200px]" title={fileItem.name}>
+                  <td data-label="File Name" className="p-2">
+                    <div className="break-words" title={fileItem.name}>
                       {fileItem.name}
                     </div>
                   </td>
-                  <td className="p-2 text-gray-500 text-xs">{formatFileSize(fileItem.size)}</td>
-                  <td className="p-2">
+                  <td data-label="Size" className="p-2 text-gray-500 text-xs">{formatFileSize(fileItem.size)}</td>
+                  <td data-label="Price" className="p-2">
                     <input
                       type="number"
                       value={fileItem.metadata.price}
@@ -357,7 +358,7 @@ function FileUploadManager() {
                       disabled={uploading || fileItem.status === 'success'}
                     />
                   </td>
-                  <td className="p-2">
+                  <td data-label="Premium" className="p-2">
                     <input
                       type="checkbox"
                       checked={fileItem.metadata.isPremium === true}
@@ -366,7 +367,7 @@ function FileUploadManager() {
                       disabled={uploading || fileItem.status === 'success'}
                     />
                   </td>
-                  <td className="p-2">
+                  <td data-label="Visible" className="p-2">
                     <input
                       type="checkbox"
                       checked={fileItem.metadata.showOnWebsite === true}
@@ -375,7 +376,7 @@ function FileUploadManager() {
                       disabled={uploading || fileItem.status === 'success'}
                     />
                   </td>
-                  <td className="p-2">
+                  <td data-label="Tags" className="p-2">
                     <input
                       type="text"
                       value={fileItem.metadata.tags || ''}
@@ -385,7 +386,7 @@ function FileUploadManager() {
                       disabled={uploading || fileItem.status === 'success'}
                     />
                   </td>
-                  <td className="p-2">
+                  <td data-label="Status" className="p-2">
                     {getStatusBadge(fileItem)}
                     {uploadProgress[fileItem.id]?.progress > 0 && uploadProgress[fileItem.id]?.progress < 100 && (
                       <div className="w-16 h-1 bg-gray-200 rounded-full mt-1 overflow-hidden">
@@ -396,7 +397,7 @@ function FileUploadManager() {
                       </div>
                     )}
                    </td>
-                  <td className="p-2">
+                  <td data-label="Actions" className="p-2">
                     {!uploading && fileItem.status !== 'success' && (
                       <button
                         onClick={() => removeFile(fileItem.id)}
