@@ -1,3 +1,6 @@
+import {useRef} from 'react';
+import ExamTransition from '../adsmanagerx/components/ExamTransition';
+import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/QuizExamPage.jsx - Mobile optimized
 import React, { useState, useEffect } from 'react';
@@ -15,6 +18,10 @@ function QuizExamPage() {
   const navigate = useNavigate();
   const { user, isSubscribed } = useAuth();
   
+  const adsConfig=useAdsConfig();
+  const submitting=useRef(false);
+  const [resultHref,setResultHref]=useState(null);
+  const [startGate,setStartGate]=useState(false);
   const [quizData, setQuizData] = useState({ questions: [], config: {} });
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
@@ -24,6 +31,7 @@ function QuizExamPage() {
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const [quizStartTime, setQuizStartTime] = useState(null);
+  const paperRef=useRef(null);
   const [paperInfo, setPaperInfo] = useState(null);
   const [accessDenied, setAccessDenied] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(true);
@@ -76,6 +84,7 @@ function QuizExamPage() {
     try {
       const papers = await getAllPapers();
       const paper = papers.find(p => p.originalName === decodedName);
+      paperRef.current=paper;
       setPaperInfo(paper);
       
       if (!paper) { setError('Quiz not found'); setCheckingAccess(false); return false; }
@@ -102,7 +111,10 @@ function QuizExamPage() {
       if (!decodedName) { setError('No quiz specified'); setLoading(false); setCheckingAccess(false); return; }
       
       const hasAccess = await checkAccess(decodedName);
-      if (hasAccess) await loadQuiz();
+      if (hasAccess) {
+        if(adsConfig.enabled && adsConfig.placements?.['quiz_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`quiz_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
+        else await loadQuiz();
+      }
       else setLoading(false);
     };
     init();
@@ -212,21 +224,15 @@ function QuizExamPage() {
 
   // ✅ FIXED: Only log once - removed duplicate logQuizResult call
   const submitQuiz = async () => {
+    if(submitting.current)return;
     const results = calculateResults();
     const decodedName = getDecodedQuizName();
     if (!decodedName) return;
+    submitting.current=true;
+    setTimeLeft(0);
     
     // ✅ Only log to Google Sheet once
-    await logQuizResultToLogger({
-      quizName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: Math.floor(results.timeTaken / 60),
-      percentage: ((results.correct / results.totalQuestions) * 100).toFixed(2)
-    });
+
     
     // ❌ REMOVED: await logQuizResult({ ... }) - this was causing duplicates
     
@@ -243,7 +249,21 @@ function QuizExamPage() {
     localStorage.setItem(`quiz_result_${decodedName}`, JSON.stringify(quizResultPayload));
     localStorage.setItem('activeQuizResultKey', `quiz_result_${decodedName}`);
     localStorage.removeItem(`quiz_progress_${decodedName}`);
-    navigate(`/quiz-results?quiz=${encodeURIComponent(decodedName)}`);
+    try {
+    await logQuizResultToLogger({
+      quizName: decodedName,
+      totalQuestions: results.totalQuestions,
+      correct: results.correct,
+      incorrect: results.incorrect,
+      unanswered: results.unanswered,
+      score: results.correct,
+      timeTaken: Math.floor(results.timeTaken / 60),
+      percentage: ((results.correct / results.totalQuestions) * 100).toFixed(2)
+    });
+    } catch(e) {console.error('Result logging failed',e);}
+    const href=`/quiz-results?quiz=${encodeURIComponent(decodedName)}`;
+    if(adsConfig.enabled && adsConfig.placements?.['quiz_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
+    else navigate(href);
   };
 
   const autoSubmit = () => { alert('Time is up! Submitting your quiz...'); submitQuiz(); };
@@ -282,6 +302,8 @@ function QuizExamPage() {
     );
   }
 
+  if(resultHref)return <ExamTransition paper={paperInfo} placement="quiz_test_result" href={resultHref} kind="quiz" />;
+  if(startGate)return <ExamTransition paper={paperInfo} placement="quiz_test_start" href={location.pathname+'?amxStart=1'} kind="quiz" />;
   if (loading || checkingAccess) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
   }
