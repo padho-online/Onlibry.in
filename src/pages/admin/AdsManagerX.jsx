@@ -1,0 +1,10 @@
+import {useEffect,useState} from 'react';
+import {useAuth} from '../../contexts/AuthContext';
+import {PLACEMENTS} from '../../adsmanagerx/config.js';
+import {fetchAdConfig,saveAdConfig} from '../../adsmanagerx/services/adConfigService.js';
+export default function AdsManagerX(){
+ const {user}=useAuth();const [config,setConfig]=useState(null),[message,setMessage]=useState('Loading settings...'),[busy,setBusy]=useState(false);
+ useEffect(()=>{const c=new AbortController();fetchAdConfig(c.signal).then(v=>{setConfig(v);setMessage('')}).catch(()=>{if(!c.signal.aborted)setMessage('Settings unavailable. Reload after deployment.')});return()=>c.abort()},[]);
+ const save=async()=>{setBusy(true);try{setConfig(await saveAdConfig(user,config));setMessage('Settings saved. Changes propagate within about one minute.')}catch(e){setMessage(e.message)}finally{setBusy(false)}};
+ return <section className="space-y-4"><h1 className="text-xl font-bold">AdsManagerX V1.0</h1><p role="status">{message}</p>{config&&<><label className="flex justify-between border p-3 rounded">Master advertisements <input type="checkbox" checked={config.enabled} disabled={busy} onChange={e=>setConfig({...config,enabled:e.target.checked})}/></label><fieldset disabled={busy} className="space-y-2">{PLACEMENTS.map(p=><label key={p} className="flex justify-between border rounded p-2">{p.replaceAll('_',' ')}<input type="checkbox" checked={config.placements[p]} onChange={e=>setConfig({...config,placements:{...config.placements,[p]:e.target.checked}})}/></label>)}<label>PDF interval <select value={config.pdfInterval} onChange={e=>setConfig({...config,pdfInterval:Number(e.target.value)})}>{[5,10,15,20].map(n=><option key={n}>{n}</option>)}</select></label></fieldset><button disabled={busy} onClick={save} className="bg-green-700 text-white rounded px-4 py-2">{busy?'Saving...':'Save settings'}</button></>}<p className="text-sm text-gray-600">Premium, purchased content and active exam protections are enforced by placement integration. Integration is not yet complete.</p></section>;
+}

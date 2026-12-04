@@ -1,3 +1,4 @@
+import adsManagerXHandler from '../lib/adsmanagerx-core.js';
 import recruitFetchXHandler from '../lib/recruitfetchx-core.js';
 import { verifyIndexXAdmin } from '../lib/indexx-auth.js';
 
@@ -11,6 +12,10 @@ import {
 const DOMAIN = 'https://onlibry.in';
 
 export default async function handler(req, res) {
+  if (req.query?.engine === 'adsmanagerx') {
+    return adsManagerXHandler(req, res);
+  }
+
   if (req.query?.engine === 'recruitfetchx') {
     return recruitFetchXHandler(req, res);
   }
