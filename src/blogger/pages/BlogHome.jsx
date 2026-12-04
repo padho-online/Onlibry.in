@@ -7,6 +7,8 @@ import { getAllBlogPosts } from '../services/blogService';
 import BlogCard from '../components/BlogCard';
 import { Search, Tags, ChevronDown } from 'lucide-react';
 
+import SurfaceAd from '../../adsmanagerx/components/SurfaceAd';
+
 function BlogHome() {
   const [posts, setPosts] = useState([]);
   const [filteredPosts, setFilteredPosts] = useState([]);
@@ -104,7 +106,7 @@ function BlogHome() {
           </div>
         )}
         {!loading && results.length>visible && <button className="block mx-auto my-8 border rounded px-6 py-2" onClick={()=>setVisible(v=>v+12)}>Load more</button>}
-      </div><aside className="blog-sidebar"><section><h2>Most viewed</h2><div className="blog-sidebar-scroll">{[...posts].sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,10).map(post=><BlogCard key={post.id} post={post}/>)}</div></section><section className="hidden md:block"><h2>Browse tags</h2><div className="blog-sidebar-scroll blog-tag-scroll flex flex-wrap gap-2">{["",...tags.slice(0,80)].map(t=><button key={t} onClick={()=>setTag(t)} className={"border rounded-full px-3 py-1 text-sm "+(tag===t?"bg-green-700 text-white":"")}>{t||"All posts"}</button>)}</div></section></aside></div>
+      </div><aside className="blog-sidebar"><section><h2>Most viewed</h2><div className="blog-sidebar-scroll">{[...posts].sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,10).map(post=><BlogCard key={post.id} post={post}/>)}</div><SurfaceAd placement="blog_listing_sidebar" desktopMin={901}/></section><section className="hidden md:block"><h2>Browse tags</h2><div className="blog-sidebar-scroll blog-tag-scroll flex flex-wrap gap-2">{["",...tags.slice(0,80)].map(t=><button key={t} onClick={()=>setTag(t)} className={"border rounded-full px-3 py-1 text-sm "+(tag===t?"bg-green-700 text-white":"")}>{t||"All posts"}</button>)}</div></section></aside></div>
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ import { logSearch } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
+import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
+
 function FilesPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -355,6 +357,8 @@ function FilesPage() {
               />
             ))}
           </div>
+
+          {!error && files.length >= 8 && files.every(f=>f.is_premium===0 || f.is_premium===false) && <SurfaceAd placement="file_library"/>}
 
           {pagination.totalPages > 1 && (
             <div className="flex justify-center items-center gap-2 mt-8">

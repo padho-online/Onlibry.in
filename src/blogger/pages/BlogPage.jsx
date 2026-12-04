@@ -1,3 +1,4 @@
+import BlogArticleAds from '../../adsmanagerx/components/BlogArticleAds.jsx';
 import {effectiveOgUrl} from '../utils/blogPresentation';
 
 import useBlogPanels from '../hooks/useBlogPanels';
@@ -23,6 +24,8 @@ import { Calendar, Clock, User, Share2 } from 'lucide-react';
 // SEO Engines
 import MetaX from '../../seo/MetaX';
 import SchemaX from '../../seo/SchemaX';
+
+import SurfaceAd from '../../adsmanagerx/components/SurfaceAd';
 
 function BlogPage() {
   const { slug } = useParams();
@@ -312,6 +315,8 @@ function BlogPage() {
               }}
             />
 
+            <BlogArticleAds key={post.slug} post={post} />
+
             {/* Divider */}
             <div className="border-t border-gray-200 my-8"></div>
 
@@ -429,6 +434,8 @@ function BlogPage() {
                 ))}
 
             </section>
+
+            <SurfaceAd placement="blog_sidebar" desktopMin={901} blocked={!!(post.isPremium || post.isPaid || post.is_premium || post.price)}/>
 
             {/* Latest Articles */}
             <section>
