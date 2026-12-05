@@ -15,6 +15,9 @@ function BlogDashboard() {
   const navigate = useNavigate();
   const [status,setStatus]=useState('published');
   const [search,setSearch]=useState('');
+  const [page,setPage]=useState(0);
+  const [deleting,setDeleting]=useState(null);
+  useEffect(()=>setPage(0),[status,search]);
   const [sharing,setSharing]=useState(null);
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -42,9 +45,10 @@ function BlogDashboard() {
 
   const handleDelete = async (postId) => {
     if (window.confirm('Delete this post permanently?')) {
-      const result = await deleteBlogPost(postId);
+      setDeleting(postId);
+      const result = await deleteBlogPost(postId).finally(()=>setDeleting(null));
       if (result.success) {
-        loadPosts();
+        setPosts(old=>old.filter(p=>p.id!==postId));
         alert('✅ Post deleted');
       } else {
         alert('❌ Delete failed');
@@ -76,6 +80,7 @@ function BlogDashboard() {
     return Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?$/.test(iso) ? iso+'Z' : iso);
   };
   const visiblePosts = posts.filter(p=>p.status===status && `${p.title || ''} ${p.slug || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
+  useEffect(()=>setPage(p=>Math.min(p,Math.max(0,Math.ceil(visiblePosts.length/25)-1))),[visiblePosts.length]);
   const publishDate = p => {
     const t = parseDate(p.publishedAt);
     return p.status === 'published' && Number.isFinite(t) ? new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',timeZone:'Asia/Kolkata'}).format(t) : 'Not published';
@@ -126,8 +131,8 @@ function BlogDashboard() {
         </div>
 
         <div className="flex items-center gap-2 mb-3 min-w-0"><div className="flex flex-1 min-w-0 items-center gap-2 border rounded-lg px-2 bg-white"><Search size={16} className="shrink-0 text-gray-500"/><input aria-label="Search posts" className="w-full min-w-0 py-2 text-sm bg-transparent outline-none" placeholder="Search posts..." value={search} onChange={e=>setSearch(e.target.value)}/>{search&&<button type="button" aria-label="Clear search" onClick={()=>setSearch('')}><X size={15}/></button>}</div><select id="post-status" aria-label="Post status" className="border rounded-lg px-2 py-2 text-sm max-w-[48%] shrink-0" value={status} onChange={e=>setStatus(e.target.value)}><option value="published">Published ({publishedPosts.length})</option><option value="draft">Drafts ({draftPosts.length})</option></select></div>
-        <div className="space-y-2">{visiblePosts.map(post=><div key={post.id} className="blog-dashboard-card"><h3>{post.title}</h3><div className="blog-dashboard-actions dashboard-dated-actions"><span title="Views"><BarChart2 size={16}/>{Number(post.views||0).toLocaleString()}</span><Link aria-label="View post" title={status==='draft'?'Open draft editor':'View post'} to={status==='published'?`/blog/${post.slug}`:`/blog/edit/${post.id}`}><Eye size={17}/></Link><button title="Edit" aria-label="Edit" onClick={()=>handleEdit(post.id)}><Edit size={17}/></button><button title="Delete" aria-label="Delete" onClick={()=>handleDelete(post.id)}><Trash2 size={17}/></button><button title="Share" aria-label="Share" disabled={status!=='published'} onClick={()=>setSharing(post)}><Share2 size={17}/></button><time className="ml-auto whitespace-nowrap text-[10px] sm:text-xs text-gray-500" dateTime={post.publishedAt || undefined}>{publishDate(post)}</time></div></div>)}</div>
-        {!visiblePosts.length&&<p className="text-center py-8 text-gray-500">{search.trim()?"No matching posts.":`No ${status} posts.`}</p>}
+        <div className="space-y-2">{visiblePosts.slice(Math.min(page,Math.max(0,Math.ceil(visiblePosts.length/25)-1))*25,(Math.min(page,Math.max(0,Math.ceil(visiblePosts.length/25)-1))+1)*25).map(post=><div key={post.id} className="blog-dashboard-card"><h3>{post.title}</h3><div className="blog-dashboard-actions dashboard-dated-actions"><span title="Views"><BarChart2 size={16}/>{Number(post.views||0).toLocaleString()}</span><Link aria-label="View post" title={status==='draft'?'Open draft editor':'View post'} to={status==='published'?`/blog/${post.slug}`:`/blog/edit/${post.id}`}><Eye size={17}/></Link><button title="Edit" aria-label="Edit" onClick={()=>handleEdit(post.id)}><Edit size={17}/></button><button disabled={deleting===post.id} title="Delete" aria-label="Delete" onClick={()=>handleDelete(post.id)}><Trash2 size={17}/></button><button title="Share" aria-label="Share" disabled={status!=='published'} onClick={()=>setSharing(post)}><Share2 size={17}/></button><time className="ml-auto whitespace-nowrap text-[10px] sm:text-xs text-gray-500" dateTime={post.publishedAt || undefined}>{publishDate(post)}</time></div></div>)}</div>
+        {visiblePosts.length>25&&<div className="flex justify-center gap-4 py-4"><button disabled={!page} onClick={()=>setPage(p=>Math.max(0,p-1))}>Previous</button><span>{Math.min(page+1,Math.ceil(visiblePosts.length/25))} / {Math.ceil(visiblePosts.length/25)}</span><button disabled={(page+1)*25>=visiblePosts.length} onClick={()=>setPage(p=>p+1)}>Next</button></div>}{!visiblePosts.length&&<p className="text-center py-8 text-gray-500">{search.trim()?"No matching posts.":`No ${status} posts.`}</p>}
         {sharing&&<ShareDialog post={sharing} onClose={()=>setSharing(null)}/>}
       </div>
     </div>

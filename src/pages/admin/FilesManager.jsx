@@ -37,7 +37,7 @@ function FilesManager() {
 
   // Load ALL files from Google Sheet
   const loadFiles = async () => {
-    setLoading(true);
+    // Preserve the existing list during refresh; initial loading is already true.
     try {
       console.log('📡 Loading ALL files from sheet...');
       const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`);

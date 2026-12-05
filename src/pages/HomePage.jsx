@@ -1,5 +1,6 @@
 // src/pages/HomePage.jsx
 import React from 'react';
+import RecentCurrentAffairs from '../components/RecentCurrentAffairs';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
@@ -61,40 +62,7 @@ function HomePage() {
         <RecentNotices />
       </aside>
       <div className="min-w-0 lg:col-start-1 lg:row-start-2">
-      {/* Features Section */}
-      <section className="py-6">
-        <h2 className="text-lg md:text-2xl font-bold text-center text-gray-800 mb-5">Why Choose Onlibry?</h2>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="text-center p-3 bg-gray-50 rounded-xl">
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
-              <BookOpen size={20} className="text-green-600" />
-            </div>
-            <h3 className="font-semibold text-sm text-gray-800">10,000+ Resources</h3>
-            <p className="text-[10px] text-gray-500">Books, PYQs, notes</p>
-          </div>
-          <div className="text-center p-3 bg-gray-50 rounded-xl">
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
-              <SquarePen size={20} className="text-green-600" />
-            </div>
-            <h3 className="font-semibold text-sm text-gray-800">Mock Tests</h3>
-            <p className="text-[10px] text-gray-500">Real exam patterns</p>
-          </div>
-          <div className="text-center p-3 bg-gray-50 rounded-xl">
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
-              <TrendingUp size={20} className="text-green-600" />
-            </div>
-            <h3 className="font-semibold text-sm text-gray-800">Track Progress</h3>
-            <p className="text-[10px] text-gray-500">Monitor your growth</p>
-          </div>
-          <div className="text-center p-3 bg-gray-50 rounded-xl">
-            <div className="w-10 h-10 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-2">
-              <Shield size={20} className="text-green-600" />
-            </div>
-            <h3 className="font-semibold text-sm text-gray-800">Secure Access</h3>
-            <p className="text-[10px] text-gray-500">Your data is safe</p>
-          </div>
-        </div>
-      </section>
+      <RecentCurrentAffairs />
 
       {/* CTA Section */}
       {!user && (

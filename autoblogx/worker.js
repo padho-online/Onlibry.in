@@ -719,7 +719,7 @@ async function scheduler(env){
  if(job?.mode!=='research-now'){for(let i=0;i<batchSize(current);i++){if(Date.now()-now>8*60000)break;const blog=await generateDraft(env,current);result.blogs.push(blog);if(!['draft','published','duplicate'].includes(blog.status))break;}}
  await phase('Publishing');result.publishing=await publishPending(env);
  }catch(err){result.error=String(err.message).slice(0,300);}
- finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify(result)).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_job_lock' AND value=?").bind(lease).run();}}
+ finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify({...result,trigger:job?'manual':'automation'})).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_job_lock' AND value=?").bind(lease).run();}}
  return result;
 }
 function cleanUrl(value) {
@@ -824,6 +824,7 @@ export default {
 
     try {
 
+      const query = new URL(r.url).searchParams;
       const p = new URL(r.url).pathname.replace(/\/+$/, "") || "/";
 
       if (r.method === "GET" && p === "/") {
@@ -883,6 +884,7 @@ export default {
         return json({success:true,queued:true});
       }
       if(r.method==='GET' && p==='/posts') {
+        if(query.has('page')){const page=Math.max(0,Math.min(100000,Math.floor(Number(query.get('page'))||0))),status=query.get('status')||'all',search=(query.get('search')||'').slice(0,200).toLowerCase();const where="substr(id,1,4)='rfx_' AND (?='all' OR status=?) AND instr(lower(title||' '||slug),?)>0";const args=[status,status,search];const [rows,count,stats]=await Promise.all([e.BLOG_DB.prepare('SELECT id,title,slug,status,views,created_at,updated_at,published_at FROM posts WHERE '+where+' ORDER BY created_at DESC,id LIMIT 25 OFFSET ?').bind(...args,page*25).all(),e.BLOG_DB.prepare('SELECT COUNT(*) AS total FROM posts WHERE '+where).bind(...args).first(),e.BLOG_DB.prepare("SELECT COUNT(*) AS total, SUM(CASE WHEN status='published' THEN 1 ELSE 0 END) AS published,SUM(CASE WHEN status='draft' THEN 1 ELSE 0 END) AS drafts,COALESCE(SUM(views),0) AS views FROM posts WHERE substr(id,1,4)='rfx_'").first()]);return json({success:true,data:rows.results,total:count.total,stats});}
         const rows=(await e.BLOG_DB.prepare("SELECT id,title,slug,status,views,created_at,updated_at,published_at FROM posts WHERE substr(id,1,4)='rfx_' ORDER BY created_at DESC").all()).results;
         return json({success:true,data:rows});
       }
@@ -898,6 +900,7 @@ export default {
         await e.DB.batch([e.DB.prepare('UPDATE notices SET blog_status=? WHERE blog_id=?').bind(state,b.id),e.DB.prepare('UPDATE blog_queue SET status=? WHERE notice_id=?').bind(state,b.id.slice(4))]);
         return json({success:true});
       }
+      if(r.method==='GET' && p==='/run-logs'&&query.has('page')){const page=Math.max(0,Math.min(100000,Math.floor(Number(query.get('page'))||0)));const kind=query.get('kind')||'all';const where="engine LIKE 'AutoBlogX%' AND (?='all' OR (?='manual' AND (engine='AutoBlogX manual' OR CASE WHEN json_valid(message) THEN json_extract(message,'$.trigger') END='manual')) OR (?='automation' AND CASE WHEN json_valid(message) THEN json_extract(message,'$.trigger') END='automation') OR (?='legacy' AND engine<>'AutoBlogX manual' AND COALESCE(CASE WHEN json_valid(message) THEN json_extract(message,'$.trigger') END,'') NOT IN ('manual','automation')))";const args=[kind,kind,kind,kind];const [rows,count]=await Promise.all([e.DB.prepare('SELECT engine,status,message,created_at FROM sync_logs WHERE '+where+' ORDER BY id DESC LIMIT 25 OFFSET ?').bind(...args,page*25).all(),e.DB.prepare('SELECT COUNT(*) AS total FROM sync_logs WHERE '+where).bind(...args).first()]);return json({success:true,data:rows.results,total:count.total});}
       if(r.method==='GET' && p==='/run-logs') return json({success:true,data:(await e.DB.prepare("SELECT engine,status,message,created_at FROM sync_logs WHERE engine LIKE 'AutoBlogX%' ORDER BY id DESC LIMIT 20").all()).results});
       if(r.method==='POST' && p==='/allowance'){const b=await r.json();if(!Number.isInteger(b.count)||b.count<0||b.count>100000)return json({success:false,error:'Invalid allowance'},400);await e.DB.prepare("INSERT INTO settings(key,value) VALUES('confirmed_search_allowance',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(b.count)).run();return json({success:true});}
       if (r.method === "POST" && p === "/control") {

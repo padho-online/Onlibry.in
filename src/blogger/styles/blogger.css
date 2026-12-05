@@ -309,7 +309,7 @@
 .blog-content img,.jodit-wysiwyg img{display:inline-block;max-width:100%;height:auto;vertical-align:middle}
 .blog-content img{margin:12px 0}
 .blog-content{overflow-x:auto}
-@media(max-width:1199px){.blog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:1023px){.blog-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:767px){.blog-layout{grid-template-columns:minmax(0,1fr)}.blog-grid{grid-template-columns:minmax(0,1fr)}.blog-sidebar{grid-template-rows:auto auto}.blog-reading{padding:0}.blog-card{height:148px}}
 
 .blog-content img:not([width]):not([style*="width"]),.jodit-wysiwyg img:not([width]):not([style*="width"]){width:auto;max-width:min(100%,640px)}
