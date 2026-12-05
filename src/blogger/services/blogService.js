@@ -214,3 +214,10 @@ export function formatDate(dateString) {
     return 'N/A';
   }
 }
+export async function getUserPostsPage(userId,{page,status,search,signal}) {
+  const query=new URLSearchParams({page:String(page),status,search});
+  const response=await fetch(`${API_URL}/api/user/posts/${encodeURIComponent(userId)}?${query}`,{signal,cache:'no-store'});
+  const data=await response.json();
+  if(!response.ok||!data.success||!data.stats)throw Error(data.error||'Paged blog API unavailable');
+  return data;
+}

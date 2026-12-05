@@ -231,6 +231,19 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     if (method === 'GET' && url.pathname.startsWith('/api/user/posts/')) {
       const userId = url.pathname.split('/api/user/posts/')[1];
       
+      if (url.searchParams.has('page')) {
+        const page = Math.max(0, Math.min(1000000, Math.floor(Number(url.searchParams.get('page')) || 0)));
+        const status = url.searchParams.get('status') === 'draft' ? 'draft' : 'published';
+        const search = String(url.searchParams.get('search') || '').trim().slice(0,200).toLowerCase();
+        const where = "author_id=? AND status=? AND (instr(lower(title),?)>0 OR instr(lower(slug),?)>0)";
+        const args = [userId,status,search,search];
+        const [stats, count, result] = await env.DB.batch([
+          env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts WHERE author_id=?").bind(userId),
+          env.DB.prepare('SELECT COUNT(*) total FROM posts WHERE '+where).bind(...args),
+          env.DB.prepare('SELECT id,title,slug,status,published_at AS publishedAt,updated_at AS updatedAt,views FROM posts WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET ?').bind(...args,page*25)
+        ]);
+        return new Response(JSON.stringify({success:true,posts:result.results,stats:stats.results[0],total:count.results[0].total,page}),{headers:{...corsHeaders,'Content-Type':'application/json','Cache-Control':'no-store'}});
+      }
       const result = await env.DB.prepare(`
         SELECT id, title, slug, status, published_at, updated_at, views
         FROM posts WHERE author_id = ? ORDER BY updated_at DESC
