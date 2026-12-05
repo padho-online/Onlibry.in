@@ -15,7 +15,7 @@ import {getAllBlogPosts} from '../../blogger/services/blogService';
 const btn='px-3 py-2 rounded bg-green-700 text-white disabled:opacity-50';
 const field='w-full border rounded p-2';
 export default function InstaPublishX(){
- const [studio,setStudio]=useState('posts');
+ const [studio,setStudio]=useState('posts');const [diagnostic,setDiagnostic]=useState('detect');
  const [account,setAccount]=useState(null),[history,setHistory]=useState([]),[sources,setSources]=useState([]),[urls,setUrls]=useState(''),[caption,setCaption]=useState(''),[ready,setReady]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const [cax,setCax]=useState(null);
  const [blog,setBlog]=useState(null),[blogBusy,setBlogBusy]=useState(false);
@@ -38,13 +38,7 @@ export default function InstaPublishX(){
  <div hidden={!!blog||!!cax}><CarouselGenerator notice={notice} disabled={busy||blogBusy} onCompose={(u,c,k)=>{setUrls(u.join("\n"));setCaption(c);setSourceKey(k);setReady(null);}}/></div>
  {blog&&<BlogCarouselGenerator blog={blog} disabled={busy} onBusy={setBlogBusy} onCompose={(u,c,k)=>{setUrls(u.join("\n"));setCaption(c);setSourceKey(k);setReady(null);}}/>}
  <div className="border rounded p-3 space-y-3"><h2 className="font-bold">Compose post</h2><label>Public Cloudinary image URLs (one per line, max 10)<textarea className={field} rows={5} value={urls} disabled={busy||blogBusy} onChange={e=>{setUrls(e.target.value);setReady(null);}}/></label><div className="flex flex-wrap gap-2">{images.map((u,i)=><img key={i} src={u} alt={`Slide ${i+1}`} className="w-24 h-28 object-contain border"/>)}</div><label>Caption<textarea className={field} rows={5} maxLength={2200} value={caption} disabled={busy||blogBusy} onChange={e=>{setCaption(e.target.value);setReady(null);}}/></label><div className="flex flex-wrap gap-2"><button className={btn} disabled={busy||blogBusy} onClick={()=>run(prepare)}>Prepare media</button><button className={btn} disabled={busy||blogBusy||!ready} onClick={()=>{if(!window.confirm('Publish publicly to Instagram?'))return;run(async()=>{const r=await api('publish',{containerId:ready.id,jobId:ready.jobId,sourceKey});setReady(null);setMessage(`Published: ${r.id}`);});}}>Publish now</button></div></div>
- </div><div hidden={studio!=='diagnostics'}>
- <AutoDetectX/>
- <AutoRenderX/>
- <AutoComposeX/>
- <ApprovalX/>
- <AutoPublishX/>
- </div><div hidden={studio!=='manual'}>
- <SchedulerX images={images} caption={caption} sourceKey={sourceKey} disabled={busy||blogBusy} onLoad={j=>{setUrls(j.urls.join("\n"));setCaption(j.caption);setSourceKey(j.sourceKey);setReady(null);}}/>
+ </div>{studio==='diagnostics'&&<div><select className={field} value={diagnostic} onChange={e=>setDiagnostic(e.target.value)}>{['detect','render','compose','approval','publish'].map(k=><option key={k}>{k}</option>)}</select>{diagnostic==='detect'?<AutoDetectX/>:diagnostic==='render'?<AutoRenderX/>:diagnostic==='compose'?<AutoComposeX/>:diagnostic==='approval'?<ApprovalX/>:<AutoPublishX/>}</div>}<div hidden={studio!=='manual'}>
+ {studio==='manual'&&<SchedulerX images={images} caption={caption} sourceKey={sourceKey} disabled={busy||blogBusy} onLoad={j=>{setUrls(j.urls.join("\n"));setCaption(j.caption);setSourceKey(j.sourceKey);setReady(null);}}/>}
  {busy&&<p role="status">Working… keep this page open.</p>}{message&&<p role="status" className="border rounded p-3 break-words">{message}</p>}{history.length>0&&<div className="border rounded p-3"><h2 className="font-bold">History</h2>{history.map(h=><p key={h.id} className="text-sm break-all">{new Date(h.createdAt).toLocaleString()} · {h.status} · {h.mediaId||h.containerId}</p>)}</div>}</div></section>;
 }
