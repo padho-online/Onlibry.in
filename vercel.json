@@ -1,12 +1,16 @@
 {
   "rewrites": [
     {
+      "source": "/api/currentaffairsx",
+      "destination": "/api/indexx?engine=currentaffairsx"
+    },
+    {
       "source": "/current-affairs",
-      "destination": "/api/currentaffairs-public"
+      "destination": "/api/render?engine=currentaffairsx"
     },
     {
       "source": "/current-affairs/:path*",
-      "destination": "/api/currentaffairs-public?path=:path*"
+      "destination": "/api/render?engine=currentaffairsx&path=:path*"
     },
     {
       "source": "/api/adsmanagerx",

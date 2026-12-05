@@ -157,6 +157,11 @@ function createMetadata({
 }
 
 export default async function handler(req, res) {
+  if (req.query?.engine === 'currentaffairsx') {
+    const {default: handler} = await import('../lib/currentaffairs-public.js');
+    return handler(req, res);
+  }
+
   try {
     if (!["GET", "HEAD"].includes(req.method)) {
       res.setHeader("Allow", "GET, HEAD");
