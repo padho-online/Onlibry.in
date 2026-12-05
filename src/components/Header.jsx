@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 
 import {
-  Globe,
+  Globe, Newspaper,
   SquareLibrary,
   Folder,
   SquarePen,
@@ -91,9 +91,9 @@ function Header() {
           </div>
 
           {/* DESKTOP NAVIGATION */}
-          <nav className="hidden md:flex min-w-0 items-center gap-1 overflow-x-auto mx-2">
+          <nav className="hidden md:flex min-w-0 items-center gap-1 overflow-x-auto mx-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <NavLink to="/blog" icon={Globe} label="Posts" />
-            <a href="/current-affairs" className="px-2">Current Affairs</a>
+            <NavLink to="/current-affairs" icon={Newspaper} label="Current Affairs" />
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
             <NavLink to="/files" icon={SquareLibrary} label="Files" />
             <NavLink to="/folders" icon={Folder} label="Folders" />
@@ -121,6 +121,7 @@ function Header() {
                 <Globe size={20} />
               </Link>
 
+              <Link to="/current-affairs" aria-label="Current Affairs" title="Current Affairs" className="p-1 sm:p-2 shrink-0"><Newspaper size={20}/></Link>
               <Link
                 to="/files"
                 className={`p-1 sm:p-2 rounded-lg transition ${
