@@ -1,7 +1,7 @@
 const json=(x,status=200)=>Response.json(x,{status});
 const clean=s=>String(s||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 const official=s=>{const u=new URL(s);if(u.protocol!=='https:'||!['pib.gov.in','www.pib.gov.in'].includes(u.hostname)||u.username||u.password||u.port)throw Error('Only official PIB HTTPS URLs allowed');return u.href};
-const fetchPIB=async s=>{const r=await fetch(official(s),{redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('PIB HTTP '+r.status);return (await r.text()).slice(0,1500000)};
+const fetchPIB=async s=>{const r=await fetch(official(s),{redirect:'manual',signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('PIB HTTP '+r.status);return (await r.text()).slice(0,1500000)};
 const all=async(e,q,...a)=>(await e.DB.prepare(q).bind(...a).all()).results;
 const run=(e,q,...a)=>e.DB.prepare(q).bind(...a).run();
 const settings=async e=>Object.fromEntries((await all(e,'SELECT * FROM settings')).map(x=>[x.key,x.value]));
