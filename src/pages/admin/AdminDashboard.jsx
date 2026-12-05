@@ -3,7 +3,6 @@ import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Camera as Instagram } from 'lucide-react';
-import HomeEditor from './HomeEditor';
 
 function AdminDashboard() {
   const { user } = useAuth();

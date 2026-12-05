@@ -4,7 +4,8 @@
 // Blog CMS + Notifications + Admin Dashboard
 // Page View Logging + Protected Routes
 
-import React, { useEffect } from 'react';
+import React, { lazy, Suspense, useEffect } from 'react';
+import PageSkeleton from './components/PageSkeleton';
 import {
   BrowserRouter as Router,
   Routes,
@@ -35,48 +36,48 @@ import AdminGuard from './components/AdminGuard';
 
 // Public Pages
 import HomePage from './pages/HomePage';
-import LoginPage from './pages/LoginPage';
-import PricingPage from './pages/PricingPage';
-import FilesPage from './pages/FilesPage';
-import FoldersPage from './pages/FoldersPage';
-import SavedFilesPage from './pages/SavedFilesPage';
-import MockTestsPage from './pages/MockTestsPage';
-import ExamPage from './pages/ExamPage';
-import ExamResultsPage from './pages/ExamResultsPage';
-import QuizzesPage from './pages/QuizzesPage';
-import QuizExamPage from './pages/QuizExamPage';
-import QuizResultsPage from './pages/QuizResultsPage';
-import ViewerPage from './pages/ViewerPage';
-import NotFoundPage from './pages/NotFoundPage';
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const PricingPage = lazy(() => import('./pages/PricingPage'));
+const FilesPage = lazy(() => import('./pages/FilesPage'));
+const FoldersPage = lazy(() => import('./pages/FoldersPage'));
+const SavedFilesPage = lazy(() => import('./pages/SavedFilesPage'));
+const MockTestsPage = lazy(() => import('./pages/MockTestsPage'));
+const ExamPage = lazy(() => import('./pages/ExamPage'));
+const ExamResultsPage = lazy(() => import('./pages/ExamResultsPage'));
+const QuizzesPage = lazy(() => import('./pages/QuizzesPage'));
+const QuizExamPage = lazy(() => import('./pages/QuizExamPage'));
+const QuizResultsPage = lazy(() => import('./pages/QuizResultsPage'));
+const ViewerPage = lazy(() => import('./pages/ViewerPage'));
+const NotFoundPage = lazy(() => import('./pages/NotFoundPage'));
 
 // Blog Pages
-import BlogHome from './blogger/pages/BlogHome';
-import BlogPage from './blogger/pages/BlogPage';
-import BlogDashboard from './blogger/pages/BlogDashboard';
-import CreatePost from './blogger/pages/CreatePost';
-import EditPost from './blogger/pages/EditPost';
+const BlogHome = lazy(() => import('./blogger/pages/BlogHome'));
+const BlogPage = lazy(() => import('./blogger/pages/BlogPage'));
+const BlogDashboard = lazy(() => import('./blogger/pages/BlogDashboard'));
+const CreatePost = lazy(() => import('./blogger/pages/CreatePost'));
+const EditPost = lazy(() => import('./blogger/pages/EditPost'));
 
 // Notification Pages
-import ExamUpdatesPage from './pages/ExamUpdatesPage';
-import NotificationsPage from './pages/NotificationsPage';
-import NotificationDetailPage from './pages/NotificationDetailPage';
+const ExamUpdatesPage = lazy(() => import('./pages/ExamUpdatesPage'));
+const NotificationsPage = lazy(() => import('./pages/NotificationsPage'));
+const NotificationDetailPage = lazy(() => import('./pages/NotificationDetailPage'));
 
 // Information Pages
-import InfoHub from './Info/InfoHub';
+const InfoHub = lazy(() => import('./Info/InfoHub'));
 
 // Admin Pages
-import AdminDashboard from './pages/admin/AdminDashboard';
-import PlansEditor from './pages/admin/PlansEditor';
-import IndexXDashboard from './pages/admin/IndexXDashboard';
-import RecruitFetchX from './pages/admin/RecruitFetchX';
-import CurrentAffairsPage from './pages/CurrentAffairsPage';
-import CurrentAffairsX from './pages/admin/CurrentAffairsX';
-import AdsManagerX from './pages/admin/AdsManagerX';
+const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const PlansEditor = lazy(() => import('./pages/admin/PlansEditor'));
+const IndexXDashboard = lazy(() => import('./pages/admin/IndexXDashboard'));
+const RecruitFetchX = lazy(() => import('./pages/admin/RecruitFetchX'));
+const CurrentAffairsPage = lazy(() => import('./pages/CurrentAffairsPage'));
+const CurrentAffairsX = lazy(() => import('./pages/admin/CurrentAffairsX'));
+const AdsManagerX = lazy(() => import('./pages/admin/AdsManagerX'));
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
-import InstaPublishX from './pages/admin/InstaPublishX';
-import FilesManager from './pages/admin/FilesManager';
-import FileUploadManager from './pages/admin/FileUploadManager';
-import HomeEditor from './pages/admin/HomeEditor';
+const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
+const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
+const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
+const HomeEditor = lazy(() => import('./pages/admin/HomeEditor'));
 
 
 // ========================================
@@ -117,6 +118,7 @@ function App() {
               {/* Page View Tracking */}
               <RouteChangeTracker />
 
+              <Suspense fallback={<PageSkeleton/>}>
               <Routes>
 
                 {/* =========================
@@ -369,6 +371,7 @@ function App() {
                 />
 
               </Routes>
+              </Suspense>
 
             </MainLayout>
 
