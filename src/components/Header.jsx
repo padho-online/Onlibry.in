@@ -93,6 +93,7 @@ function Header() {
           {/* DESKTOP NAVIGATION */}
           <nav className="hidden md:flex min-w-0 items-center gap-1 overflow-x-auto mx-2">
             <NavLink to="/blog" icon={Globe} label="Posts" />
+            <a href="/current-affairs" className="px-2">Current Affairs</a>
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
             <NavLink to="/files" icon={SquareLibrary} label="Files" />
             <NavLink to="/folders" icon={Folder} label="Folders" />

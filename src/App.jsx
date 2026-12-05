@@ -69,6 +69,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import PlansEditor from './pages/admin/PlansEditor';
 import IndexXDashboard from './pages/admin/IndexXDashboard';
 import RecruitFetchX from './pages/admin/RecruitFetchX';
+import CurrentAffairsX from './pages/admin/CurrentAffairsX';
 import AdsManagerX from './pages/admin/AdsManagerX';
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
 import InstaPublishX from './pages/admin/InstaPublishX';
@@ -348,6 +349,7 @@ function App() {
                     element={<PlansEditor />}
                   />
                   <Route path="seo" element={<IndexXDashboard />} />
+                  <Route path="currentaffairsx" element={<CurrentAffairsX />} />
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />
                   <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
