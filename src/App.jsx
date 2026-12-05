@@ -69,6 +69,7 @@ import AdminDashboard from './pages/admin/AdminDashboard';
 import PlansEditor from './pages/admin/PlansEditor';
 import IndexXDashboard from './pages/admin/IndexXDashboard';
 import RecruitFetchX from './pages/admin/RecruitFetchX';
+import CurrentAffairsPage from './pages/CurrentAffairsPage';
 import CurrentAffairsX from './pages/admin/CurrentAffairsX';
 import AdsManagerX from './pages/admin/AdsManagerX';
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
@@ -123,6 +124,7 @@ function App() {
                 ========================= */}
 
                 <Route path="/" element={<HomePage />} />
+                <Route path="/current-affairs/*" element={<CurrentAffairsPage />} />
 
                 <Route
                   path="/login"
