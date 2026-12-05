@@ -1,0 +1,23 @@
+/* Current Affairs only: independent listing layout, no Blogger overrides. */
+.cax-shell .cax-list-layout{display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,336px);gap:20px;align-items:start;width:100%;min-width:0}
+.cax-shell .cax-list-main,.cax-shell .cax-list-sidebar{min-width:0;max-width:100%}
+.cax-shell .cax-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.cax-shell .cax-card{display:flex;flex-direction:column;gap:10px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;min-width:0;min-height:190px;height:auto;overflow-wrap:anywhere;transition:border-color .15s}
+.cax-shell .cax-card:hover{border-color:#16a34a}
+.cax-shell .cax-meta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 10px;font-size:12px;color:#64748b;line-height:1.5}
+.cax-shell .cax-meta span{color:#166534;font-weight:600}
+.cax-shell .cax-card h2{font-size:17px;font-weight:700;line-height:1.45;margin:0;color:#17212b;overflow:visible;white-space:normal}
+.cax-shell .cax-description{font-size:13px;line-height:1.5;color:#64748b;margin:0;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cax-shell .cax-read{margin-top:auto;padding-top:5px;font-size:13px;font-weight:600;color:#15803d}
+.cax-shell .cax-categories{display:flex;flex-direction:column;gap:8px;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fff;margin-bottom:16px;min-width:0}
+.cax-shell .cax-categories h2{font-size:17px;font-weight:700;margin:0 0 5px}
+.cax-shell .cax-categories a{padding:9px 12px;border-radius:7px;color:#334155;font-size:14px;white-space:normal;overflow-wrap:anywhere;max-width:100%;background:#f8fafc}
+.cax-shell .cax-categories a.active,.cax-shell .cax-categories a:hover{background:#dcfce7;color:#166534}
+.cax-shell .cax-count{font-size:13px;color:#64748b;margin:0 0 10px}
+.cax-shell .cax-pagination{display:flex;justify-content:center;align-items:center;flex-wrap:wrap;gap:12px;margin:24px 0;font-size:14px}
+.cax-shell .cax-pagination button{border:1px solid #cbd5e1;border-radius:8px;padding:8px 14px;background:white}
+.cax-shell .cax-pagination button:disabled{opacity:.4;cursor:default}
+.cax-shell .cax-mobile-filter{display:none}
+@media(max-width:1350px){.cax-shell .cax-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:900px){.cax-shell .cax-list-layout{grid-template-columns:minmax(0,1fr)}.cax-shell .cax-list-sidebar{display:none}.cax-shell .cax-mobile-filter{display:flex;align-items:center;gap:10px;margin-bottom:16px}.cax-shell .cax-mobile-filter select{min-width:0;flex:1;border:1px solid #cbd5e1;border-radius:8px;padding:10px;background:white}}
+@media(max-width:600px){.cax-shell .cax-grid{grid-template-columns:minmax(0,1fr)}.cax-shell .cax-card{min-height:0;padding:14px}.cax-shell .cax-card h2{font-size:16px}}
