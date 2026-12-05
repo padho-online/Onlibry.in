@@ -108,6 +108,7 @@ export default function MetaX({ post = null }) {
   const { pathname } = useLocation();
 
   const path = pathname.replace(/\/+$/, "") || "/";
+  if (path.startsWith("/current-affairs")) return null;
 
   const isArticle =
     /^\/blog\/[^/]+$/.test(path) &&

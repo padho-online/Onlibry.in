@@ -5,7 +5,7 @@ import Footer from '../components/Footer';
 
 function MainLayout({ children }) {
   const pathname = useLocation().pathname;
-  const isHome = ['/exam-updates','/notifications'].includes(pathname) || pathname === '/' || pathname === '/blog' || pathname.startsWith('/blog/');
+  const isHome = pathname.startsWith('/current-affairs') || ['/exam-updates','/notifications'].includes(pathname) || pathname === '/' || pathname === '/blog' || pathname.startsWith('/blog/');
   return (
     <div className="flex flex-col min-h-screen w-full min-w-0">
       <Header />
