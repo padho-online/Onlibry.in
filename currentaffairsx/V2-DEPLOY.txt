@@ -1,0 +1,9 @@
+CurrentAffairsX V2 incremental upgrade — base commit 6325b4b
+Extract into project root on currentaffairsx-v1. Only listed module files change.
+Run node --check currentaffairsx\worker.js and npm run build before deployment.
+Execute migration-v2.sql in existing CurrentAffairsX D1 (not AutoBlogX).
+Copy worker with clip < currentaffairsx\worker.js and deploy in existing Worker dashboard.
+Verify /health version 2.0.0. Existing bindings and secrets unchanged.
+Commit explicit changed files and push to preview branch. Verify preview before production.
+Test discovery twice, generate one new draft, edit/restore, review source, approve and publish, public article and sitemap, unpublish. Keep engine disabled until tested.
+Limitations: Markdown editor rather than rich text; no image upload, persistent editions, standalone quiz manager, downloadable generated PDFs, GAM integration, automatic factual verification or automatic publication of unreviewed drafts. Existing table extraction now stores rows/cells for new drafts but public table display not implemented. No new API functions. Local Node syntax checks only; full build and live tests required.
