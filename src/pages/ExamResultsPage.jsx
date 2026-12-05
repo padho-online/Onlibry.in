@@ -12,6 +12,7 @@ function ExamResultsPage() {
   const [questions, setQuestions] = useState([]);
   const [config, setConfig] = useState({});
   const [loading, setLoading] = useState(true);
+  const [reviewTab,setReviewTab]=useState("incorrect");
 
   useEffect(() => { loadResults(); }, [examName]);
 
@@ -57,9 +58,15 @@ function ExamResultsPage() {
   }
 
   const totalScore = calculateTotalScore();
+  const counts={correct:results.score,incorrect:results.answeredCount-results.score,unanswered:results.unansweredCount};
+  const total=results.totalQuestions;
+  const percent=n=>total?100*n/total:0;
+  const green=percent(counts.correct), red=green+percent(counts.incorrect);
+  const category=(q,i)=>results.answers[i]==null?'unanswered':results.answers[i]===q.correct?'correct':'incorrect';
+  const reviewQuestions=questions.map((question,idx)=>({question,idx})).filter(({question,idx})=>category(question,idx)===reviewTab);
 
   return (
-    <div className="py-4 md:py-6 max-w-4xl mx-auto px-3">
+    <div className="py-4 md:py-6 max-w-6xl mx-auto px-3">
       {/* Header */}
       <div className="text-center mb-5">
         <h1 className="text-lg md:text-2xl font-bold text-gray-800 mb-1 break-words">{examName}</h1>
@@ -77,14 +84,21 @@ function ExamResultsPage() {
         </div>
       </div>
 
+      <section className="bg-white border border-gray-200 rounded-xl p-4 mb-5 grid md:grid-cols-2 gap-5 items-center">
+        <div><h2 className="font-bold mb-3">Performance analysis</h2><div role="img" aria-label={`Correct ${counts.correct}, incorrect ${counts.incorrect}, unanswered ${counts.unanswered}`} className="w-40 h-40 rounded-full mx-auto" style={{background:total?`conic-gradient(#16a34a 0% ${green}%, #dc2626 ${green}% ${red}%, #9ca3af ${red}% 100%)`:'#9ca3af'}} />
+        <div className="mt-3 space-y-2">{[['correct','#16a34a'],['incorrect','#dc2626'],['unanswered','#9ca3af']].map(([key,color])=><div key={key} className="flex items-center gap-2 text-sm"><span className="w-3 h-3 rounded-full" style={{background:color}}/><span className="capitalize flex-1">{key}</span><strong>{counts[key]} ({percent(counts[key]).toFixed(1)}%)</strong></div>)}</div></div>
+        <div className="grid grid-cols-2 gap-2">{[['Total questions',total],['Attempted',results.answeredCount],['Total marks',totalScore.maxTotal],['Marks obtained',totalScore.score],['Negative marks', (counts.incorrect*(config.NegativeMark||0)).toFixed(2)],['Accuracy', (results.answeredCount?100*counts.correct/results.answeredCount:0).toFixed(1)+'%'],['Score percentage',(totalScore.maxTotal?100*Number(totalScore.score)/totalScore.maxTotal:0).toFixed(1)+'%'],['Duration',(config.Duration||90)+' min']].map(([label,value])=><div key={label} className="bg-gray-50 rounded-lg p-3 text-center"><div className="font-bold text-lg">{value}</div><div className="text-xs text-gray-600">{label}</div></div>)}</div>
+      </section>
       {/* Detailed Analysis */}
       <h2 className="text-base font-bold text-gray-800 mb-3">Detailed Analysis</h2>
       
+      <div className="grid grid-cols-3 gap-1 mb-4" role="group" aria-label="Filter question review">{['incorrect','correct','unanswered'].map(key=><button key={key} aria-pressed={reviewTab===key} onClick={()=>setReviewTab(key)} className={'rounded-lg border px-1 py-2 text-xs sm:text-sm capitalize '+(reviewTab===key?'bg-gray-800 text-white':'bg-white text-gray-700')}>{key} ({counts[key]})</button>)}</div>
       <div className="space-y-3">
-        {questions.map((question, idx) => {
+        {!reviewQuestions.length&&<p className="text-center text-gray-500 py-8">No {reviewTab} questions.</p>}
+        {reviewQuestions.map(({question, idx}) => {
           const userAnswer = results.answers[idx];
           const isCorrect = userAnswer === question.correct;
-          const isAnswered = userAnswer !== undefined;
+          const isAnswered = userAnswer != null;
           
           let statusClass = '', statusIcon = null, statusText = '';
           if (!isAnswered) { statusClass = 'border-yellow-500 bg-yellow-50'; statusIcon = <AlertCircle size={14} className="text-yellow-500" />; statusText = 'Not Answered'; }
@@ -100,7 +114,8 @@ function ExamResultsPage() {
                 </span>
               </div>
               <p className="text-gray-700 text-xs mb-2" dangerouslySetInnerHTML={{ __html: formatText(question.text) }} />
-              <div className="space-y-1 text-xs">
+              {question.image && <img src={question.image} alt="Question" className="max-w-full max-h-48 my-2" />}
+              <div className="space-y-1 text-sm">
                 {['A', 'B', 'C', 'D'].map(opt => {
                   let optClass = '';
                   if (opt === question.correct) optClass = 'bg-green-100 text-green-800';
@@ -114,6 +129,7 @@ function ExamResultsPage() {
                   );
                 })}
               </div>
+              <p className="mt-2 text-xs">Your answer: {userAnswer || "Not answered"} · Correct answer: {question.correct}</p>
               {question.notes && (
                 <div className="mt-2 p-2 bg-gray-100 rounded-lg text-xs text-gray-600">
                   <strong>Explanation:</strong> {question.notes}

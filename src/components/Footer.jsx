@@ -63,6 +63,7 @@ function Footer() {
               <a href="https://t.me/onlibry" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaTelegram size={14} className="text-gray-600" />
               </a>
+              <a href="https://www.facebook.com/profile.php?id=61575232301910" target="_blank" rel="noopener noreferrer" aria-label="Facebook" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition"><FaFacebook size={14} className="text-gray-600" /></a>
               <a href="https://www.instagram.com/onlibry.in" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaInstagram size={14} className="text-gray-600" />
               </a>

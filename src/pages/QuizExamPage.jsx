@@ -329,8 +329,8 @@ function QuizExamPage() {
         </div>
       </div>
 
-      <div className="max-w-4xl mx-auto px-3 py-4">
-        <div className="flex flex-col lg:flex-row gap-4">
+      <div className="max-w-6xl mx-auto px-3 py-4">
+        <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
           {/* Question Section */}
           <div className="flex-1">
             <div className="bg-white rounded-xl shadow-sm p-4">
@@ -372,8 +372,8 @@ function QuizExamPage() {
           </div>
           
           {/* Navigation Sidebar */}
-          <div className="lg:w-64">
-            <div className="bg-white rounded-xl shadow-sm p-3 sticky top-20">
+          <div className="lg:relative lg:min-h-0">
+            <div className="bg-white rounded-xl shadow-sm p-3 lg:absolute lg:inset-0 lg:overflow-y-auto">
               <div className="flex justify-between text-xs mb-2">
                 <span>Answered: {answeredCount}</span>
                 <span>Marked: {Object.keys(markedQuestions).length}</span>

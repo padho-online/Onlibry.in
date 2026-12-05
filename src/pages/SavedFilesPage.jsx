@@ -8,7 +8,7 @@ import { doc, getDoc } from 'firebase/firestore';
 import { getAllFilesFromSheet } from '../services/cloudflareFileService';
 import { getAllPapers as getAllMockTests } from '../services/mockTestService';
 import { getAllPapers as getAllQuizzes } from '../services/quizService';
-import { Bookmark, FileText, FileQuestion, HelpCircle, Trash2, Eye, ShoppingBag, RefreshCw } from 'lucide-react';
+import { Bookmark, FileText, ClipboardList, Brain, Trash2, Eye, ShoppingBag, RefreshCw } from 'lucide-react';
 
 function SavedFilesPage() {
   const { user, isSubscribed } = useAuth();
@@ -238,7 +238,7 @@ function SavedFilesPage() {
 
   const renderCard = (item, showUnsave = false, isPurch = false) => {
     const isPurchased = isPurch || purchasedAccessStatus[item.id];
-    const icon = item.type === 'mocktest' ? <FileQuestion size={16} /> : item.type === 'quiz' ? <HelpCircle size={16} /> : <FileText size={16} />;
+    const icon = item.type === 'mocktest' ? <ClipboardList size={16} /> : item.type === 'quiz' ? <Brain size={16} /> : <FileText size={16} />;
     
     return (
       <div 
@@ -388,7 +388,7 @@ function SavedFilesPage() {
               {purchasedMockTests.length > 0 && (
                 <div>
                   <h2 className="text-sm md:text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                    <FileQuestion size={16} className="text-blue-600" />
+                    <ClipboardList size={16} className="text-blue-600" />
                     Mock Tests ({purchasedMockTests.length})
                   </h2>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">
@@ -401,7 +401,7 @@ function SavedFilesPage() {
               {purchasedQuizzes.length > 0 && (
                 <div>
                   <h2 className="text-sm md:text-base font-semibold text-gray-700 mb-3 flex items-center gap-2">
-                    <HelpCircle size={16} className="text-purple-600" />
+                    <Brain size={16} className="text-purple-600" />
                     Quizzes ({purchasedQuizzes.length})
                   </h2>
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3 md:gap-4">

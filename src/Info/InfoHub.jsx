@@ -525,6 +525,7 @@ function InfoHub() {
                   <a href="https://chat.whatsapp.com/CoSssFN5KtLEKLxCCafQAV" className="flex items-center gap-2 text-gray-600 hover:text-green-600 transition">
                     <FaWhatsapp size={18} /> Whatsapp
                   </a>
+                  <a href="https://www.facebook.com/profile.php?id=61575232301910" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 text-gray-600 hover:text-green-600 transition"><FaFacebook size={18} /> Facebook</a>
                   <a href="https://www.instagram.com/onlibry_xyz" className="flex items-center gap-2 text-gray-600 hover:text-green-600 transition">
                     <FaInstagram size={18} /> Instagram
                   </a>

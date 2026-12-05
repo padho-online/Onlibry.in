@@ -29,10 +29,14 @@ function BlogHome() {
     desktop.addEventListener('change',resize);
     return ()=>{document.removeEventListener('pointerdown',outside);document.removeEventListener('keydown',escape);desktop.removeEventListener('change',resize);};
   },[tagsOpen]);
-  const [visible,setVisible]=useState(12);
+  const [page,setPage]=useState(1);
+  const listingRef=useRef(null);
   const tags=[...new Set(posts.flatMap(p=>(p.meta?.tags||'').split(',').map(t=>t.trim()).filter(Boolean)))];
   const results=filteredPosts.filter(p=>!tag||(p.meta?.tags||'').split(',').map(t=>t.trim()).includes(tag)).sort((a,b)=>new Date(b.publishedAt||b.createdAt)-new Date(a.publishedAt||a.createdAt));
-  useEffect(()=>setVisible(12),[tag,searchQuery]);
+  const pageCount=Math.max(1,Math.ceil(results.length/24));
+  const currentPage=Math.min(page,pageCount);
+  useEffect(()=>setPage(1),[tag,searchQuery]);
+  const goToPage=n=>{setPage(n);listingRef.current?.scrollIntoView({behavior:"smooth",block:"start"});};
 
   useEffect(() => {
     loadPosts();
@@ -93,19 +97,23 @@ function BlogHome() {
           </div>
         </div>
 
-        <div className="blog-layout blog-home-layout"><div className="blog-home-main">
+        <div className="blog-layout blog-home-layout"><div className="blog-home-main" ref={listingRef}>
         {loading ? (
           <div className="flex justify-center py-12"><PageSkeleton /></div>
         ) : results.length > 0 ? (
           <div className="blog-grid">
-            {results.slice(0,visible).map(post => <BlogCard key={post.id} post={post} />)}
+            {results.slice((currentPage-1)*24,currentPage*24).map(post => <BlogCard key={post.id} post={post} />)}
           </div>
         ) : (
           <div className="text-center py-12">
             <p className="text-gray-500">No posts found.</p>
           </div>
         )}
-        {!loading && results.length>visible && <button className="block mx-auto my-8 border rounded px-6 py-2" onClick={()=>setVisible(v=>v+12)}>Load more</button>}
+        {!loading && pageCount>1 && <nav aria-label="Blog pagination" className="flex flex-wrap justify-center items-center gap-2 my-8">
+          <button disabled={currentPage===1} onClick={()=>goToPage(currentPage-1)} className="border rounded px-3 py-2 disabled:opacity-40">Previous</button>
+          {Array.from({length:pageCount},(_,i)=>i+1).filter(n=>n===1||n===pageCount||Math.abs(n-currentPage)<=2).map((n,i,arr)=><React.Fragment key={n}>{i>0&&n-arr[i-1]>1&&<span>…</span>}<button aria-current={n===currentPage?'page':undefined} onClick={()=>goToPage(n)} className={'border rounded px-3 py-2 '+(n===currentPage?'bg-green-700 text-white':'')}>{n}</button></React.Fragment>)}
+          <button disabled={currentPage===pageCount} onClick={()=>goToPage(currentPage+1)} className="border rounded px-3 py-2 disabled:opacity-40">Next</button>
+        </nav>}
       </div><aside className="blog-sidebar"><section><h2>Most viewed</h2><div className="blog-sidebar-scroll">{[...posts].sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,10).map(post=><BlogCard key={post.id} post={post}/>)}</div><SurfaceAd placement="blog_listing_sidebar" desktopMin={901}/></section><section className="hidden md:block"><h2>Browse tags</h2><div className="blog-sidebar-scroll blog-tag-scroll flex flex-wrap gap-2">{["",...tags.slice(0,80)].map(t=><button key={t} onClick={()=>setTag(t)} className={"border rounded-full px-3 py-1 text-sm "+(tag===t?"bg-green-700 text-white":"")}>{t||"All posts"}</button>)}</div></section></aside></div>
       </div>
     </div>

@@ -387,3 +387,7 @@
 .blog-content table,.jodit-wysiwyg table{table-layout:auto;overflow-wrap:normal;word-break:normal}
 .blog-content th,.blog-content td,.jodit-wysiwyg th,.jodit-wysiwyg td{overflow-wrap:break-word;word-break:normal}
 .blog-content td a,.blog-content th a,.jodit-wysiwyg td a,.jodit-wysiwyg th a{overflow-wrap:anywhere;word-break:normal}
+
+/* Blog listing: use available width while retaining the ad sidebar. */
+@media(min-width:901px){.blog-shell .blog-home-layout{grid-template-columns:minmax(0,1fr) minmax(300px,336px);gap:16px}.blog-home-layout .blog-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr))}}
+.blog-home-main{scroll-margin-top:90px}
