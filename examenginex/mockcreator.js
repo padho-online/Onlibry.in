@@ -341,7 +341,6 @@ async function processPdf(job,env,part){
   let pdfVerification;
   try{
     pdfVerification=await geminiJson([part,{text:JSON.stringify(pdfReviewInput(draft.questions))}],env,pdfReviewInstruction+
-      ' This is a transcription check. Check source text, figures and printed keys. Leave correctness and mathematical solving to the separate answer review.'+
       (manifest?.method==='official-documents'?' A separate official final key and rules have been matched by question ID. For this transcription review, lack of printed marks in the uploaded PDF is expected. Keep printedAnswerId null when absent. Still check content, ambiguity, paper identity and option order independently.':''));
     if(!Array.isArray(pdfVerification?.questions)||!Array.isArray(pdfVerification?.paperFlags)){
       throw Error('Gemini returned an invalid review');

@@ -1550,10 +1550,6 @@ export default function ExamEngineX() {
                 </details>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-                  <label className="text-xs font-medium text-slate-600 lg:col-span-2">
-                    Paper Title
-                    <input className={input + ' mt-1'} value={review.title || ''} onChange={(e) => setReview((p) => ({ ...p, title: e.target.value }))} />
-                  </label>
                   <label className="text-xs font-medium text-slate-600">
                     Category
                     <input

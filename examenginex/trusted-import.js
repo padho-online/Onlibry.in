@@ -6,6 +6,15 @@ const decimal = value => /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(text(value).trim(
 const fields = ['examname','duration','positivemark','negativemark','totalquestions','passingpercent','instructions','price'];
 const columns = ['question','option a','option b','option c','option d','correct','image'];
 
+function supportedImage(value) {
+  if(typeof value!=='string')return false;
+  if(/^crop\/[a-f0-9]{64}\/[a-f0-9]{64}$/.test(value))return true;
+  try {
+    const url=new URL(value);
+    return url.protocol==='https:'&&!url.username&&!url.password&&['res.cloudinary.com','cdn.onlibry.in'].includes(url.hostname);
+  } catch { return false; }
+}
+
 export function normalizeSheetAnswer(value, options) {
   const raw=text(value).trim();
   const labeled=/^(?:option\s*)?([a-d]|[1-4])$/i.exec(raw)?.[1].toUpperCase();
@@ -80,7 +89,9 @@ export function validateExamDraft(draft) {
     if(!prompt&&!q.sourceAsset)errors.push(label+' needs a question or image');
     const visualLost=(q.visualEvidence?.length&&!q.sourceAsset)||q.options?.some(o=>o.visualEvidence?.length&&!o.sourceAsset);
     if(visualLost||q.missingImportedImage)errors.push(label+' has an image that could not be imported');
-    if(q.sourceAsset)images++;
+    const assets=[q.sourceAsset,...(q.options||[]).map(o=>o.sourceAsset)].filter(Boolean);
+    if(assets.some(asset=>!supportedImage(asset)))errors.push(label+' uses an image host the exam player cannot display');
+    images+=assets.length;
     if(!Array.isArray(q.options)||q.options.some(o=>typeof o.text!=='string'||(!o.text.trim()&&!o.sourceAsset)))errors.push(label+' has a missing option');
     if(!q.options?.some(o=>o.id===q.correctOptionId))errors.push(label+' needs a valid correct answer');
     const choices=q.options?.map(o=>o.text?.trim()).filter(Boolean)||[];

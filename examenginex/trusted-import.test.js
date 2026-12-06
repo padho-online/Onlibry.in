@@ -15,7 +15,7 @@ const config=[
 const header=['Question','Option A','Option B','Option C','Option D','Correct','Image'];
 const questions=[
   header,
-  ['ఒక సగం\n$\\frac{1}{2}$','1/2','3/4','4/5','2/5','A','https://example.test/question.png'],
+  ['ఒక సగం\n$\\frac{1}{2}$','1/2','3/4','4/5','2/5','A','https://res.cloudinary.com/onlibry/image/upload/question.png'],
   ['Choose the value','1','2','3','4','Option B','']
 ];
 assert.equal(spreadsheetId('https://docs.google.com/spreadsheets/d/'+id+'/edit#gid=0'),id);
@@ -46,7 +46,7 @@ try{
   assert.equal(draft.free,true);
   assert.equal(draft.questions[0].text,questions[1][0]);
   assert.equal(draft.questions[0].options[0].text,'1/2');
-  assert.equal(draft.questions[0].sourceAsset,'https://example.test/question.png');
+  assert.equal(draft.questions[0].sourceAsset,'https://res.cloudinary.com/onlibry/image/upload/question.png');
   assert.equal(draft.questions[1].correctOptionId,'2');
   assert.deepEqual(draft.scheme.sections.map(s=>s.id),['general']);
   assert.deepEqual(draft.scheme.metadata.sectionRules['1'],{});
