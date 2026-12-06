@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
+import { inspectMarkedPdfDocument } from '../../../examenginex/marked-pdf.js';
 import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
 import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
@@ -31,9 +32,17 @@ async function request(action, fields = {}) {
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...fields })
   });
-  const result = await response.json();
+  const result = await readResponse(response, 'Exam Creator request');
   if (!response.ok) throw Error(result.error || 'Exam request failed');
   return result;
+}
+
+async function readResponse(response, operation) {
+  try {
+    return await response.json();
+  } catch {
+    throw Error(operation + ' did not return a valid response (HTTP ' + response.status + ').');
+  }
 }
 
 const loadCrop = (id) => request('crop', { id });
@@ -53,11 +62,16 @@ function guessMime(file) {
 
 // Read the first pages of a PDF in the browser (no AI cost) so the import form
 // can auto-fill duration, marking scheme and subject from the actual paper.
-async function readPdfText(file, maxPages = 2) {
+async function loadPdfJs() {
   const pdfjs = await import('pdfjs-dist');
   const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
   const lib = pdfjs.default ?? pdfjs;
   lib.GlobalWorkerOptions.workerSrc = worker.default;
+  return lib;
+}
+
+async function readPdfText(file, maxPages = 2) {
+  const lib = await loadPdfJs();
   const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
   try {
     const pages = [];
@@ -235,11 +249,13 @@ function QuestionEditorPanel({
       <div className="grid gap-3 md:grid-cols-3">
         <label className="block text-xs font-medium text-slate-600">
           Correct Option
-          <select className={input + ' mt-1'} value={question.correctOptionId} onChange={(e) => onChange({ correctOptionId: e.target.value, reviewStatus: 'pending' })}>
+          <select className={input + ' mt-1'} value={question.options.some((o) => o.id === question.correctOptionId) ? question.correctOptionId : ''} onChange={(e) => onChange({ correctOptionId: e.target.value, reviewStatus: 'pending' })}>
+            <option value="" disabled>Select the verified answer</option>
             {question.options.map((o) => (
               <option key={o.id} value={o.id}>Option {o.id}</option>
             ))}
           </select>
+          {question.answerEvidence && <span className="mt-1 block">{question.answerEvidence}</span>}
         </label>
         <label className="block text-xs font-medium text-slate-600">
           Override +Marks (optional)
@@ -635,11 +651,23 @@ export default function ExamEngineX() {
     const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
     const {url,grant}=await request('sourceGrant',{mime,size:body.size,hash});
     const uploaded=await fetch(url,{method:'POST',headers:{'Content-Type':mime,'X-Exam-Upload':grant},body});
-    const result=await uploaded.json();
-    if(!uploaded.ok)throw Error(result.error||'Source upload failed');
-    applyJobMeta(result);
+    const result=await readResponse(uploaded, 'PDF or source upload');
+    const existingFailure=uploaded.status===409&&result.id===hash&&result.state==='failed';
+    if(!uploaded.ok&&!existingFailure)throw Error(result.error||'Source upload failed');
     setJobId(result.id);
     setJob(result);
+    if(mime==='application/pdf'){
+      let manifest;
+      try {
+        manifest=await inspectMarkedPdfDocument(bytes,await loadPdfJs());
+      } catch {
+        setStatus('This PDF does not have a supported digital answer legend. Review the marks detected during extraction.');
+      }
+      if(manifest)await request('sourceAudit',{id:result.id,data:manifest});
+    }
+    const next=await request('job',{id:result.id});
+    applyJobMeta(next);
+    setJob(next);
   }
 
   function loadDraftIntoEditor(draftObj, msg = 'Draft loaded into editor.') {
@@ -922,6 +950,7 @@ export default function ExamEngineX() {
           </div>
           {job?.state==='failed'&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>setJob(await request('retryJob',{id:job.id})))}>Retry extraction</button>}
           {job && <p role="status" className="text-sm font-medium">{job.state}{job.last_error ? ' · ' + job.last_error : ''}</p>}
+          {job?.sourceAudit && <p className="text-sm text-emerald-800">Read {job.sourceAudit.questionCount} marked answers directly from the PDF.</p>}
           {job?.state === 'review' && (
             <div className="space-y-3">
               <button
@@ -934,9 +963,9 @@ export default function ExamEngineX() {
                     slug: (job.draft.title || job.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
                     title: job.draft.title || 'Extracted Paper',
                     free: importMeta.free,
-                    durationSeconds: job.draft.durationSeconds || importMeta.durationMinutes * 60,
+                    durationSeconds: job.sourceAudit?.durationSeconds || job.draft.durationSeconds || importMeta.durationMinutes * 60,
                     expectedQuestions: job.draft.questions.length,
-                    origin: source?.type === 'application/pdf' ? 'original' : 'ai',
+                    origin: job.mimeType === 'application/pdf' ? 'original' : 'ai',
                     sourceKey: job.draft.sourceKey,
                     scheme: {
                       scoreFloor: 'zero',
@@ -948,7 +977,7 @@ export default function ExamEngineX() {
                     questions: job.draft.questions.map((q) => ({
                       ...q,
                       sectionId: q.sectionId || job.draft.sections?.[0]?.id || 'general',
-                      correctOptionId: q.correctOptionId || q.proposedCorrectOptionId || q.options?.[0]?.id || '1'
+                      correctOptionId: q.correctOptionId ?? ''
                     }))
                   };
                   loadDraftIntoEditor(normalized, 'AI extraction loaded into Question Editor.');
