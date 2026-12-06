@@ -44,7 +44,7 @@
 - D1 migrations 0001 + 0002 applied remotely.
 - Worker deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
-  (version `8deca623-c48b-4b3c-9176-e704f24482a9`).
+  (version `1750c2df-9acc-42c6-b8f1-4158e8180d5d`).
 - `SUBSCRIPTION_GATEWAY_SECRET` set on the Worker and in Vercel production.
 - Direct Worker calls without the gateway secret return 401.
 - Razorpay webhook route bypasses the gateway secret and is signature-verified;

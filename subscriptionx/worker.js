@@ -1445,11 +1445,24 @@ async function handleWebhook(request, env, db) {
         });
         return json({ error: 'Amount mismatch' }, 400);
       }
+      // An authorized payment is not money yet. Try to capture it and grant only
+      // after Razorpay confirms `captured`; the later captured webhook retries.
+      let payment = entity;
+      if (event === 'payment.authorized') {
+        payment = await captureIfAuthorized(env, entity);
+      }
+      if (payment?.status !== 'captured') {
+        await logAudit(db, 'razorpay', 'webhook_payment_pending_capture', 'order', order.id, {
+          payment_id: entity.id || null,
+          status: payment?.status || 'unknown'
+        });
+        return json({ success: true, pending: 'capture' });
+      }
       await fulfillOrder(db, env, order, {
         paymentId: entity.id,
         signature: null,
-        method: entity.method || 'razorpay',
-        paymentStatus: entity.status || 'captured'
+        method: payment.method || entity.method || 'razorpay',
+        paymentStatus: 'captured'
       });
       return json({ success: true, handled: event });
     }

@@ -90,6 +90,8 @@ All admin endpoints require a verified IndexX admin.
 - Signature header: `X-Razorpay-Signature` (HMAC-SHA256 over the raw body).
 - Handled events: `payment.captured`, `payment.authorized`, `payment.failed`,
   `refund.created`, `refund.processed`.
+- `payment.authorized` triggers a capture attempt; entitlements are granted only
+  after Razorpay reports the payment as `captured`.
 - Amount is checked against the stored order before fulfillment.
 - Unknown orders/events return HTTP 200 with `ignored` so Razorpay does not retry
   indefinitely.

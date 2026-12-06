@@ -85,7 +85,7 @@
 
 - Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`. Baseline commit `bb9eca2`; verified SubscriptionX commit `ed6532c`; changes are isolated from the ExamEngineX branch.
 - D1: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`); migrations 0001 + 0002 applied remotely.
-- Worker: `onlibry-subscriptionx` deployed at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `8deca623-c48b-4b3c-9176-e704f24482a9`) with `SUBSCRIPTION_GATEWAY_SECRET`. Unauthenticated direct calls return 401; the Razorpay webhook route is signature-authenticated and returns 503 until its own secret is set.
+- Worker: `onlibry-subscriptionx` deployed at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `1750c2df-9acc-42c6-b8f1-4158e8180d5d`) with `SUBSCRIPTION_GATEWAY_SECRET`. Unauthenticated direct calls return 401; the Razorpay webhook route is signature-authenticated and returns 503 until its own secret is set.
 - Vercel: `SUBSCRIPTION_GATEWAY_SECRET` added to Production (same value), effective on the next frontend deployment. Legacy `/pricing` remains the live flow.
 - Code: `subscriptionx/worker.js`, `lib/subscriptionx-core.js`, `src/services/subscriptionService.js`, `src/pages/SubscriptionXPage.jsx`, `src/pages/MySubscriptionsPage.jsx`, `src/pages/admin/SubscriptionManager.jsx`; routes wired in `src/App.jsx`/`AdminDashboard.jsx`.
 - Verified: `node subscriptionx/test.js` passes; `npm run build` passes; targeted ESLint clean for new files (Header/App/AdminDashboard retain pre-existing lint errors); live Worker checks return 401/503 as expected.
