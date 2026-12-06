@@ -5,6 +5,7 @@ import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
 import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
+import {auditPaper} from './audit-rules.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
@@ -255,6 +256,19 @@ export default {
             AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(coalesce(json_extract(v.scheme,'$.metadata.category'),'')),lower(?))>0)
           ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
         return json({items:rows.slice(0,25).map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
+      }
+      if(method==='GET'&&pathname==='/admin/audit'){
+        const version=new URL(request.url).searchParams.get('version')||'';
+        if(!/^[a-f0-9]{64}$/.test(version))throw new RequestError('Invalid audit version');
+        const row=await first(db,`SELECT v.state,v.kind,v.paper_id,v.duration_seconds,v.scheme,p.title
+          FROM exam_versions v JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE v.id=?`,version);
+        if(!row)throw new RequestError('Version not found',404);
+        const questions=await loadQuestions(db,version);
+        return json({
+          versionId:version,state:row.state,
+          ...auditPaper({kind:row.kind,paperId:row.paper_id,title:row.title,durationSeconds:row.duration_seconds,
+            scheme:JSON.parse(row.scheme),expectedQuestions:questions.length,questions})
+        });
       }
       if(method==='POST'&&pathname==='/admin/sources')return await registerSource(request,env);
       const cropWrite=/^\/admin\/jobs\/([a-f0-9]{64})\/crops$/.exec(pathname);

@@ -133,6 +133,10 @@ assert.ok(codes(countMismatch.findings).includes('QUESTION_COUNT_MISMATCH'));
 const badMarking = auditPaper(basePaper([baseQuestion()], {scheme: {default: {correct: -1, incorrect: 0}}}));
 assert.ok(codes(badMarking.findings).includes('INVALID_MARKING_SCHEME'));
 
+// Fraction marking schemes are valid (scoring.js supports "1/3" strings).
+const fractionMarking = auditPaper(basePaper([baseQuestion()], {scheme: {default: {correct: 2, incorrect: '1/3'}}}));
+assert.ok(!codes(fractionMarking.findings).includes('INVALID_MARKING_SCHEME'));
+
 const badDuration = auditPaper(basePaper([baseQuestion()], {durationSeconds: 0}));
 assert.ok(codes(badDuration.findings).includes('INVALID_DURATION'));
 

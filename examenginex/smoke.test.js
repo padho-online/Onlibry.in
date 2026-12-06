@@ -64,6 +64,13 @@ const draft={kind:'mock',paperId:'demo',slug:'demo',title:'Demo exam',free:true,
 let res=await request('/admin/drafts','POST',draft);
 assert.equal(res.status,200);
 const {versionId}=await res.json();
+const audit=await (await request('/admin/audit?version='+versionId)).json();
+assert.equal(audit.versionId,versionId);
+assert.equal(audit.questionCount,4);
+assert.equal(audit.bySeverity.error,0);
+assert.equal(audit.bySeverity.warning,4);
+assert.equal((await request('/admin/audit?version=bad')).status,400);
+assert.equal((await request('/admin/audit?version='+'0'.repeat(64))).status,404);
 const duplicate=await request('/admin/drafts','POST',draft);
 assert.equal((await duplicate.json()).versionId,versionId);
 assert.equal((await request('/admin/publish','POST',{versionId})).status,400);

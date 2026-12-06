@@ -12,6 +12,7 @@ import {
   FileText,
   Plus,
   Save,
+  ShieldAlert,
   Trash2,
   Upload
 } from 'lucide-react';
@@ -52,6 +53,16 @@ function guessMime(file) {
   if (ext === 'md') return 'text/markdown';
   if (ext === 'json') return 'application/json';
   return 'text/plain';
+}
+
+function auditFindingDetail(item) {
+  if (item.optionPairs?.length) return item.optionPairs.map(([first, second]) => `${first} = ${second}`).join(', ');
+  if (item.optionIds?.length) return `options ${item.optionIds.join(', ')}`;
+  if (item.evidence) return item.evidence;
+  if (item.repair?.note) return item.repair.note;
+  if (item.field) return `field: ${item.field}`;
+  if (item.optionCount) return `${item.optionCount} options`;
+  return '';
 }
 
 function makeBlankQuestion(sectionId = 'general', nextNum = 1) {
@@ -351,6 +362,7 @@ export default function ExamEngineX() {
   const [bankNext, setBankNext] = useState(null);
   const [bankDraft, setBankDraft] = useState(null);
   const [expandedBankQId, setExpandedBankQId] = useState(null);
+  const [audit, setAudit] = useState(null);
 
   const [version, setVersion] = useState('');
   const [kind, setKind] = useState('mock');
@@ -462,6 +474,7 @@ export default function ExamEngineX() {
     setBankVersion(ver);
     setBankItems(result.items);
     setBankNext(result.next);
+    if (!after) setAudit(null);
     if (!ver) {
       setBankPaperTitle('');
       setBankDraft(null);
@@ -477,6 +490,13 @@ export default function ExamEngineX() {
         }
       }
     }
+  }
+
+  async function runBankAudit(versionId = bankVersion) {
+    if (!versionId) throw Error('Open a paper first');
+    const result = await request('audit', { id: versionId });
+    setAudit(result);
+    setStatus(`Quality audit: ${result.questionCount} questions · ${result.bySeverity.error} errors · ${result.bySeverity.warning} warnings.`);
   }
 
   async function openBankQuestion(questionId) {
@@ -789,6 +809,9 @@ export default function ExamEngineX() {
             </div>
             {bankVersion && bankDraft && (
               <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondaryBtn} disabled={busy} onClick={() => work(() => runBankAudit())}>
+                  <ShieldAlert size={14} /> Quality Audit
+                </button>
                 <button type="button" className={secondaryBtn} disabled={busy} onClick={addQuestionToBankDraft}>
                   <Plus size={14} /> Add Question
                 </button>
@@ -805,6 +828,51 @@ export default function ExamEngineX() {
           {bankVersion && bankPaperTitle && (
             <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
               <strong>{bankPaperTitle}</strong> · Click any question below to open & edit it inline.
+            </div>
+          )}
+
+          {bankVersion && audit && (
+            <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <strong className="text-sm text-slate-900">Quality audit</strong>
+                <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">{audit.bySeverity.error} errors</span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{audit.bySeverity.warning} warnings</span>
+                <span className="text-slate-500">{audit.questionCount} questions · audit {audit.auditVersion}</span>
+                <button type="button" className="ml-auto font-medium text-emerald-800" onClick={() => setAudit(null)}>
+                  Hide
+                </button>
+              </div>
+              {audit.findings.length === 0 ? (
+                <p className="mt-2 text-emerald-800">No quality findings. Review the paper manually before publishing.</p>
+              ) : (
+                <div className="mt-2 max-h-72 overflow-auto">
+                  <table className="w-full text-left">
+                    <thead className="text-slate-500">
+                      <tr>
+                        <th className="py-1 pr-2 font-medium">Severity</th>
+                        <th className="py-1 pr-2 font-medium">Code</th>
+                        <th className="py-1 pr-2 font-medium">Question</th>
+                        <th className="py-1 pr-2 font-medium">Detail</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {audit.findings.map((item, index) => (
+                        <tr key={index} className="border-t border-slate-100 align-top">
+                          <td className={`py-1 pr-2 font-semibold ${item.severity === 'error' ? 'text-rose-700' : 'text-amber-700'}`}>
+                            {item.severity}
+                          </td>
+                          <td className="py-1 pr-2 font-mono text-[11px] text-slate-700">{item.code}</td>
+                          <td className="py-1 pr-2 text-slate-600">
+                            {item.position ? `Q${item.position}` : 'Paper'}
+                            {item.questionId ? ` (${item.questionId})` : ''}
+                          </td>
+                          <td className="py-1 pr-2 text-slate-600">{auditFindingDetail(item)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
