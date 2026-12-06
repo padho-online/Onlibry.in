@@ -3,6 +3,7 @@ import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import worker from './worker.js';
 import {gradePaper} from './scoring.js';
+import {extractionFlags,sourceDifferences} from './source-audit.js';
 
 const sql=new DatabaseSync(':memory:');
 for(const file of ['0001_exams.sql','0002_mockcreator.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
@@ -33,6 +34,21 @@ const scheme={scoreFloor:'none',default:{correct:2,incorrect:'1/3',unanswered:0}
 const options=[{id:'A',text:'One'},{id:'B',text:'Two'}];
 const question=(id,sectionId,extra={})=>({id,sectionId,text:'Example '+id,options,correctOptionId:'A',explanation:'Show why the answer is one.',reviewStatus:'approved',...extra});
 const questions=[question('m1','math'),question('m2','math',{marking:{correct:4,incorrect:2}}),question('g1','general'),question('g2','general')];
+const markedPdf={questions:[
+  {number:1,id:'10',options:['1','2','3','4'],answer:'2'},
+  {number:2,id:'11',options:['1','2','3','4'],answer:'1'}
+]};
+const mistakenExtraction=[
+  {id:'11',options:['1','2','3','4'].map(id=>({id})),proposedCorrectOptionId:'2'},
+  {id:'11',options:['1','2','3'].map(id=>({id})),proposedCorrectOptionId:'1'}
+];
+assert.match(extractionFlags(mistakenExtraction,2).join(' '),/Duplicate/);
+const mismatches=sourceDifferences(markedPdf,mistakenExtraction);
+assert.ok(mismatches.includes('Question 1 has a different source ID'));
+assert.ok(mismatches.includes('Question 2 has missing or reordered options'));
+assert.ok(sourceDifferences(markedPdf,[{...mistakenExtraction[0],id:'10',proposedCorrectOptionId:'4'},mistakenExtraction[1]])
+  .includes('Question 1 differs from the printed answer key'));
+
 const reference=gradePaper(scheme,questions,{m1:'A',m2:'B',g1:'B'});
 assert.equal(reference.maxMarks,11);
 assert.equal(reference.sections[0].netMarks,1);

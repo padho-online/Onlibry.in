@@ -1,4 +1,5 @@
-import {consumeSources,processingStatus,registerSource} from './mockcreator.js';
+import {sourceDifferences} from './source-audit.js';
+import {consumeSources,processingStatus,registerSource,saveSourceAudit} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
@@ -150,6 +151,13 @@ async function publish(db,body,assets){
   if(v.origin==='original'){
     if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
     const scheme=JSON.parse(v.scheme);
+    const audit=await assets?.get('source-audit/'+v.source_key.slice(7)+'.json');
+    if(audit){
+      const manifest=await audit.json();
+      const differences=sourceDifferences(manifest,questions,scheme);
+      if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
+      if(differences.length)throw new RequestError(differences[0],409);
+    }
     if(scheme.sectionSelection!=='all'||typeof scheme.markingEvidence!=='string'||!scheme.markingEvidence.trim())throw new RequestError('Review the original marking evidence and compulsory sections before publishing',409);
   }
   if(v.origin==='legacy')throw new RequestError('Legacy reconciliation required before publication',409);
@@ -179,6 +187,18 @@ export default {
     const {method}=request;
     try{
       if(method==='POST'&&pathname==='/admin/sources')return await registerSource(request,env);
+      const sourceAuditPath=/^\/admin\/jobs\/([a-f0-9]{64})\/source-audit$/.exec(pathname);
+      if(method==='PUT'&&sourceAuditPath)return await saveSourceAudit(sourceAuditPath[1],await readBody(request),env);
+      const draftMatch=/^\/admin\/drafts\/([a-f0-9]{64})$/.exec(pathname);
+      if(method==='GET'&&draftMatch){
+        const row=await first(db,`SELECT v.*,p.slug,p.title,p.free FROM exam_versions v
+          JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE v.id=?`,draftMatch[1]);
+        if(!row)return json({error:'Version not found'},404);
+        const questions=await loadQuestions(db,row.id);
+        return json({versionId:row.id,state:row.state,draft:{kind:row.kind,paperId:row.paper_id,slug:row.slug,title:row.title,
+          free:!!row.free,durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
+          sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
+      }
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));

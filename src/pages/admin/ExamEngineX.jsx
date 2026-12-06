@@ -93,6 +93,9 @@ export default function ExamEngineX(){
         <button className={button} disabled={busy||!jobId} onClick={()=>work(async()=>setJob(await request('job',{id:jobId})))}>Check job</button>
       </div>
       {job&&<p role="status">{job.state}{job.last_error?' · '+job.last_error:''}</p>}
+      {!!job?.draft?.reviewFlags?.length&&<ul className="list-disc rounded border border-amber-400 bg-amber-50 p-3 pl-7 text-sm">
+        {job.draft.reviewFlags.map(flag=><li key={String(flag)}>{String(flag)}</li>)}
+      </ul>}
       <div className="grid gap-3 lg:grid-cols-2">
         {sourceUrl&&source?.type==='application/pdf'&&<iframe title="Original source PDF" className="h-[560px] w-full rounded border" src={sourceUrl}/>}
         {sourceUrl&&source?.type.startsWith('image/')&&<img className="max-h-[560px] rounded border object-contain" alt="Original source" src={sourceUrl}/>}
@@ -103,6 +106,10 @@ export default function ExamEngineX(){
       <label className="block">Reviewed exam JSON<textarea className={input+' font-mono text-sm'} rows="15" value={draft} onChange={e=>setDraft(e.target.value)}/></label>
       <button className={button} disabled={busy||!draft} onClick={()=>work(async()=>{const data=await request('draft',{data:JSON.parse(draft)});setVersion(data.versionId);setStatus('Draft saved.');})}>Save draft</button>
       <label className="block">Version ID<input className={input} value={version} onChange={e=>setVersion(e.target.value)}/></label>
+      <button className="rounded border px-3 py-2" disabled={busy||!version} onClick={()=>work(async()=>{
+        const result=await request('loadDraft',{id:version});
+        setDraft(JSON.stringify(result.draft,null,2));setStatus('Loaded '+result.state+' version.');
+      })}>Load version for review</button>{' '}
       <button className={button} disabled={busy||!version} onClick={()=>work(async()=>{await request('publish',{data:{versionId:version,approved:true}});setStatus('Published in staging.');})}>Approve and publish to staging</button>
     </div>}
     {tab==='Test an attempt'&&<div className="space-y-3">

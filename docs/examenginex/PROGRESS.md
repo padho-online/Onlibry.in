@@ -65,3 +65,20 @@ For draft import, use a shell with the staging EXAM_GATEWAY_SECRET set securely.
 ## Last checkpoint and next step
 
 Staging PDF extraction, reviewed publication and weighted scoring verified. Next validate a real paper with a separate official answer key and close the remaining migration and entitlement gates.
+
+
+## Real-paper validation checkpoint
+
+- Validated the supplied 39-page M.Sc. Data Science CPGET 2026 Shift 3 PDF in staging using one Gemini extraction request.
+- Independently read all 100 native PDF question IDs, printed +1/0 marking rules, four option labels per question and green-marked correct options. The paper specifies one mandatory section, 90 minutes and 100 marks. The supplied PDF is the answer evidence for this validation.
+- The extraction returned 100 rows. Q4 reused Q5's ID across a page break, and Q27 omitted the fourth option carried onto the next page. Corrected both from the source. Then verified all IDs, option positions and answer choices, and saved a 100-question/400-option staging draft.
+- Draft version: 23bbe9470367a35bfb4182f6874a4aae2e4aefac9c984998c3d019fd5f51210b. Extraction job: 37cd9bcd8dac088830ba9eb662e454ddbc31b942cadfcd5818fe4083bafe85fa.
+- The scoring engine awarded 63/100 for 63 correct, 17 incorrect and 20 unanswered. The paper has one section, so section analysis correctly contains one row.
+- Original wording and generated explanations across the entire question set still need review. The model missed the page-boundary errors without review flags. The draft is unpublished.
+
+## Source-audit checkpoint
+
+- Added deterministic colored-answer PDF inspection for the supplied export format. The private source manifest is bound to the PDF SHA-256 in staging R2.
+- The real staging job now automatically flags Q4's source-ID mismatch and Q27's missing option without another Gemini request. A publication with an attached audit must match the source question order, option IDs, key, positive scores, deductions and duration.
+- Added loading saved staging versions for review. The corrected 100-question draft matches the audit and remains unpublished while wording and explanation review are pending.
+- Local smoke, Vite build and the real staging regression check passed. No production student cutover.
