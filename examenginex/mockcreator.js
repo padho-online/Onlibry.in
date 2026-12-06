@@ -44,6 +44,10 @@ export async function registerSource(request,env,grant=null){
   if(!valid)return Response.json({error:'Source does not match its declared format'},{status:415});
   const id=await fingerprint(bytes);
   if(grant&&(size!==grant.size||id!==grant.hash))return Response.json({error:'The uploaded file does not match its upload permission'},{status:400});
+  const examHint=grant?grant.examHint:request.headers.get('X-Exam-Source-Hint');
+  if(mime==='application/pdf'&&examHint==='cuet-ug-2025'){
+    await env.EXAM_ASSETS.put('source-hint/'+id+'.json',JSON.stringify({examHint}));
+  }
   const key='source/'+id;
   const now=Date.now();
   const existing=await env.EXAMS.prepare('SELECT state FROM exam_processing_jobs WHERE id=?').bind(id).first();
@@ -102,7 +106,9 @@ async function resolveOfficialEvidence(job,draft,env){
   if(saved)return saved.json();
   let evidence;
   try{
-    evidence=await discoverOfficialEvidence(draft,(bytes,instruction)=>
+    const hint=await env.EXAM_ASSETS.get('source-hint/'+job.id+'.json');
+    const examHint=hint?(await hint.json()).examHint:null;
+    evidence=await discoverOfficialEvidence({...draft,examHint},(bytes,instruction)=>
       geminiJson([{inlineData:{mimeType:'application/pdf',data:base64(bytes)}}],env,instruction,60_000));
   }catch(error){
     if((error.retryable||error.name==='TimeoutError')&&job.attempts<5)throw error;

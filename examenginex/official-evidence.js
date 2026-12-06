@@ -85,7 +85,8 @@ function matchedPattern(readings, url) {
 
 export async function discoverOfficialEvidence(draft, readPdf) {
   const identity = String(draft.title||'');
-  if (!/\b(?:CUET\b|Common University Entrance Test)/i.test(identity)||! /\b2025\b/.test(identity)||/\bPG\b/i.test(identity)) return null;
+  const titleMatches=/\b(?:CUET\b|Common University Entrance Test)/i.test(identity)&&/\b2025\b/.test(identity);
+  if (/\bPG\b/i.test(identity)||(!titleMatches&&draft.examHint!=='cuet-ug-2025')) return null;
   const [key,pattern] = await Promise.all([
     readOfficialPdf(cuet2025.key,/Final Answer Keys/i),
     readOfficialPdf(cuet2025.bulletin,/Information Bulletin/i)

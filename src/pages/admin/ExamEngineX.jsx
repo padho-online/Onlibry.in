@@ -771,7 +771,9 @@ export default function ExamEngineX() {
     const bytes=await body.arrayBuffer();
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
-    const {url,grant}=await request('sourceGrant',{mime,size:body.size,hash});
+    const examHint = /(?:\bcuet|common university entrance test).*2025/i.test(file.name || '') &&
+      !/cuet[ _-]*pg/i.test(file.name || '') ? 'cuet-ug-2025' : undefined;
+    const {url,grant}=await request('sourceGrant',{mime,size:body.size,hash,examHint});
     if(mime==='application/pdf'){
       let manifest;
       try {
