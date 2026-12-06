@@ -509,7 +509,7 @@ export default function ExamEngineX() {
   const [reviewTab, setReviewTab] = useState('incorrect');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const attemptKey = 'examenginex-staging-attempt';
+  const attemptKey = 'examenginex-admin-attempt';
 
   useEffect(() => {
     if (!sourceUrl) return;
@@ -772,7 +772,7 @@ export default function ExamEngineX() {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">ExamEngineX</h1>
-          <p className="text-xs text-slate-500">Multi-format Importer · Clickable Question Bank · Staging Scoring Engine</p>
+          <p className="text-xs text-slate-500">Multi-format Importer · Clickable Question Bank · Admin Scoring Test</p>
         </div>
         <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
           <Download size={14} /> Sample Excel/CSV Template
@@ -1135,7 +1135,7 @@ export default function ExamEngineX() {
             })}
             {!bankItems.length && (
               <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
-                No papers or questions loaded. Click &ldquo;Search / Refresh&rdquo; to browse staging Question Bank.
+                No papers or questions loaded. Click &ldquo;Search / Refresh&rdquo; to browse the Question Bank.
               </p>
             )}
           </div>
@@ -1152,8 +1152,8 @@ export default function ExamEngineX() {
             <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(() => loadVersion(version))}>
               Load Version
             </button>
-            <button className={button} disabled={busy || !version} onClick={() => work(async () => { await request('publish', { data: { versionId: version, approved: true } }); setStatus('Published in staging.'); })}>
-              Approve & Publish to Staging
+            <button className={button} disabled={busy || !version} onClick={() => work(async () => { await request('publish', { data: { versionId: version, approved: true } }); setStatus('Published to the ExamEngineX catalog.'); })}>
+              Approve & Publish
             </button>
           </div>
 
@@ -1312,8 +1312,8 @@ export default function ExamEngineX() {
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-xs font-medium">Type<select className={input + ' mt-1'} value={kind} onChange={(e) => setKind(e.target.value)}><option value="mock">Mock test</option><option value="quiz">Quiz</option></select></label>
             <label className="text-xs font-medium flex-1 min-w-[200px]">Paper ID<input className={input + ' mt-1'} value={paperId} onChange={(e) => setPaperId(e.target.value)} /></label>
-            <button className={button} disabled={busy || !paperId} onClick={() => work(async () => { applyAttempt(await request('start', { data: { kind, paperId, attemptId: crypto.randomUUID() } })); })}>Start staging attempt</button>
-            <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => { const id = localStorage.getItem(attemptKey); if (!id) throw Error('No staging attempt on this device'); applyAttempt(await request('attempt', { id })); })}>Resume saved attempt</button>
+            <button className={button} disabled={busy || !paperId} onClick={() => work(async () => { applyAttempt(await request('start', { data: { kind, paperId, attemptId: crypto.randomUUID() } })); })}>Start admin test attempt</button>
+            <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => { const id = localStorage.getItem(attemptKey); if (!id) throw Error('No admin test attempt on this device'); applyAttempt(await request('attempt', { id })); })}>Resume saved attempt</button>
           </div>
           {attempt && !attempt.submittedAt && (
             <>
