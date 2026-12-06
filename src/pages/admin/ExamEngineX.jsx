@@ -918,6 +918,7 @@ export default function ExamEngineX() {
               Check job
             </button>
           </div>
+          {job?.state==='failed'&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>setJob(await request('retryJob',{id:job.id})))}>Retry extraction</button>}
           {job && <p role="status" className="text-sm font-medium">{job.state}{job.last_error ? ' · ' + job.last_error : ''}</p>}
           {job?.state === 'review' && (
             <div className="space-y-3">

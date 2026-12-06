@@ -2,9 +2,14 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
 import worker from './worker.js';
+import {parseGeminiJson} from './mockcreator.js';
 import {gradePaper} from './scoring.js';
 import {checkedAnswerKey,officialKeyDifferences,reconcileExtraction} from './answer-review.js';
 import {extractionFlags,sourceDifferences} from './source-audit.js';
+
+assert.deepEqual(parseGeminiJson(String.raw`{"formula":"$a \times \frac{1}{2} \cdot b$","line":"a\nb","quoted":"\u0041"}`),
+  {formula:String.raw`$a \times \frac{1}{2} \cdot b$`,line:'a\nb',quoted:'A'});
+assert.throws(()=>parseGeminiJson('{"unfinished":'),SyntaxError);
 
 const sql=new DatabaseSync(':memory:');
 for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql','0005_ondemand_explanations.sql','0006_explanation_run_claim.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));

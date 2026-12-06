@@ -240,3 +240,5 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - Staging Worker 3b20fdeb-32dd-4026-809d-a915e391e666 accepted the exact 3,005,075-byte 68_QP_26.pdf as HTTP 202. A modified PDF and invalid token were rejected; cross-origin preflight passed.
 - Processing checkpoint: 2907051fe6e0522e099a51333777edfcf87b9213e75e5fb5a3ec09af20ec560e. Check the existing job rather than re-uploading the file. Upload acceptance does not certify extraction accuracy.
 - No student cutover. The active mock/quiz question loaders and result logging still depend on Apps Script. Removing those dependencies requires the production Worker, verified student routing and data/entitlement reconciliation from the prior checkpoint.
+
+- The first extraction of 68_QP_26.pdf returned invalid JSON escaping in the model response. Added deterministic recovery of single-backslash TeX commands while retaining structural JSON validation, and a retry action that reuses the source in R2. Smoke coverage includes valid JSON escapes, TeX commands and truncated JSON rejection.

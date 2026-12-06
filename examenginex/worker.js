@@ -298,6 +298,20 @@ export default {
       if(method==='GET'&&cropRead)return await readCrop(cropRead[1],env);
       const officialKeyPath=/^\/admin\/jobs\/([a-f0-9]{64})\/official-key$/.exec(pathname);
       if(method==='PUT'&&officialKeyPath)return await storeFinalKey(officialKeyPath[1],await readBody(request),env);
+      const retrySource=/^\/admin\/jobs\/([a-f0-9]{64})\/retry$/.exec(pathname);
+      if(method==='POST'&&retrySource){
+        if(!env.EXAM_QUEUE)throw new RequestError('Processing queue unavailable',503);
+        const id=retrySource[1],now=Date.now();
+        const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=?
+          WHERE id=? AND state='failed'`,now,id);
+        if(!changed.meta.changes)throw new RequestError('Only a failed extraction can be retried',409);
+        try{await env.EXAM_QUEUE.send({id});}
+        catch{
+          await run(db,"UPDATE exam_processing_jobs SET state='failed',last_error='Queue unavailable' WHERE id=? AND state='queued' AND updated_at=?",id,now);
+          throw new RequestError('Processing queue unavailable',503);
+        }
+        return json({id,state:'queued'},202);
+      }
       const sourceAuditPath=/^\/admin\/jobs\/([a-f0-9]{64})\/source-audit$/.exec(pathname);
       if(method==='PUT'&&sourceAuditPath)return await saveSourceAudit(sourceAuditPath[1],await readBody(request),env);
       const draftMatch=/^\/admin\/drafts\/([a-f0-9]{64})$/.exec(pathname);

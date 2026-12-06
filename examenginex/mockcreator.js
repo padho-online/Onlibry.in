@@ -117,6 +117,25 @@ function base64(bytes){
   return output;
 }
 
+export function parseGeminiJson(raw){
+  // Gemini can place unescaped TeX commands inside JSON strings.
+  // Known commands such as \times can otherwise be parsed as control escapes.
+  const tex=/^(?:beta|begin|binom|bar|frac|nabla|neq|ne|nu|right|rightarrow|rangle|rho|times|text|textbf|theta|tau|tan|tfrac)(?![A-Za-z])/;
+  let quoted=false,output='';
+  for(let i=0;i<raw.length;i++){
+    const char=raw[i];
+    if(char==='"'){quoted=!quoted;output+=char;continue;}
+    if(char!=='\u005C'||!quoted){output+=char;continue;}
+    const next=raw[i+1];
+    const jsonEscape=next==='"'||next==='\u005C'||next==='/'||'bfnrt'.includes(next||'\u0000')||
+      next==='u'&&/^[a-f0-9]{4}$/i.test(raw.slice(i+2,i+6));
+    if((!jsonEscape||tex.test(raw.slice(i+1)))&&next){output+=char+char+next;i++;}
+    else if(next){output+=char+next;i++;}
+    else output+=char;
+  }
+  return JSON.parse(output);
+}
+
 export async function geminiJson(parts,env){
   if(!env.GEMINI_API_KEY||!/^gemini-[a-z0-9.-]+$/.test(env.GEMINI_MODEL||''))throw Error('Gemini staging configuration is missing');
   const response=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+env.GEMINI_MODEL+':generateContent',{
@@ -134,7 +153,7 @@ export async function geminiJson(parts,env){
   const data=await response.json();
   const candidate=data.candidates?.[0];
   if(candidate?.finishReason!=='STOP')throw Error('Gemini returned an incomplete extraction');
-  return JSON.parse(candidate.content.parts.map(p=>p.text||'').join(''));
+  return parseGeminiJson(candidate.content.parts.map(p=>p.text||'').join(''));
 }
 
 async function extract(job,env){
