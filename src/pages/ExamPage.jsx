@@ -1,3 +1,4 @@
+import { resumableRetiredPaper } from '../../examenginex/retired-papers';
 import {useEffect, useRef, useState} from 'react';
 import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
@@ -84,7 +85,7 @@ function ExamPage() {
     setCheckingAccess(true);
     try {
       const papers = await getAllPapers();
-      const paper = papers.find(p => p.originalName === decodedName);
+      const paper = papers.find(p => p.originalName === decodedName) || resumableRetiredPaper('mock', decodedName, localStorage.getItem(`exam_progress_${decodedName}`));
       paperRef.current=paper;
       setPaperInfo(paper);
       

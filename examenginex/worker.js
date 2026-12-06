@@ -1,3 +1,4 @@
+import {isRetiredExam} from './retired-papers.js';
 import {uploadOrigin,verifyUploadGrant} from './source-upload.js';
 import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
 import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
@@ -105,6 +106,7 @@ async function start(db,body,request){
 }
 
 function publicationBody(body){
+  if(isRetiredExam(body.kind,body.paperId))throw new RequestError('Paper is retired',410);
   if(!kindOk(body.kind)||!idOk(body.paperId)||!idOk(body.slug)||!idOk(body.title)||typeof body.free!=='boolean')throw new RequestError('Invalid paper metadata');
   if(!Number.isInteger(body.durationSeconds)||body.durationSeconds<1||body.durationSeconds>86400||!['legacy','original','ai'].includes(body.origin))throw new RequestError('Invalid exam metadata');
   if(!Number.isInteger(body.expectedQuestions)||body.expectedQuestions!==body.questions?.length)throw new RequestError('Question count must match the source');

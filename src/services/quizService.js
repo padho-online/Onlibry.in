@@ -1,3 +1,4 @@
+import { isRetiredExam } from '../../examenginex/retired-papers';
 // src/services/quizService.js - D1 for list, Sheet for questions
 import { getQuizzesFromD1 } from './d1Service';
 
@@ -44,7 +45,7 @@ export async function getAllPapers(forceRefresh = false) {
       const result = await response.json();
       
       if (result.success && result.quizzes) {
-        const papers = result.quizzes.map(quiz => ({
+        const papers = result.quizzes.filter(quiz => !isRetiredExam('quiz', quiz.id)).map(quiz => ({
           id: quiz.id,
           originalName: quiz.name,
           displayName: quiz.display_name || quiz.name,

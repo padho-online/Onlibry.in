@@ -1,3 +1,4 @@
+import { isRetiredExam } from '../../examenginex/retired-papers';
 // src/services/mockTestService.js - D1 for list, Sheet for questions
 import { getMockTestsFromD1 } from './d1Service';
 
@@ -44,7 +45,7 @@ export async function getAllPapers(forceRefresh = false) {
       const result = await response.json();
       
       if (result.success && result.tests) {
-        const papers = result.tests.map(test => ({
+        const papers = result.tests.filter(test => !isRetiredExam('mock', test.id)).map(test => ({
           id: test.id,
           originalName: test.name,
           displayName: test.display_name || test.name,

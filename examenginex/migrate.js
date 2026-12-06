@@ -1,3 +1,4 @@
+import { isRetiredExam } from './retired-papers.js';
 import {mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join,resolve} from 'node:path';
 import {createHash} from 'node:crypto';
@@ -32,7 +33,7 @@ if(mode==='snapshot'){
     if(!liveUrl)throw Error('Apps Script source not found');
     const data=await fetchJson(catalog+'/api/'+route);
     if(!Array.isArray(data[field]))throw Error('Invalid catalog response');
-    const pending=[...data[field]];
+    const pending=data[field].filter(item=>!isRetiredExam(kind,item.id));
     await Promise.all(Array.from({length:3},async()=>{
       while(pending.length){
         const item=pending.shift();
@@ -76,6 +77,7 @@ if(mode==='snapshot'){
     if(!process.env.EXAM_GATEWAY_SECRET||process.env.EXAM_GATEWAY_SECRET.length<32)throw Error('Missing staging gateway secret');
   }
   for(const entry of manifest.items){
+    if(isRetiredExam(entry.kind,entry.sourceId))continue;
     try{
       if(only&&entry.sourceId!==only)continue;
       if(!/^(mock|quiz)-[a-f0-9]{24}\.json$/.test(entry.name))throw Error('Invalid snapshot path');
