@@ -1,6 +1,6 @@
-# Student cutover catalog gaps
+# Permanently retired examination papers
 
-These legacy paper IDs were present in the live catalog and absent from the active production ExamEngineX catalog. Reconcile each paper against its original questions and answer key. Six of the quiz sheets were previously excluded and require source material if they are to be retained.
+The owner permanently retired these 32 papers. Their IDs are excluded from the live catalog, new purchases and future question migration.
 
 ## Mock tests
 
