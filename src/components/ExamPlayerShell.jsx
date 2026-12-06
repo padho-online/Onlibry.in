@@ -18,15 +18,15 @@ import { formatDuration } from '../utils/examTimer';
 const THEMES = {
   mock: {
     accent: 'bg-emerald-600 hover:bg-emerald-700 text-white',
-    optionSelected: 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-500',
-    optionHover: 'hover:border-emerald-400',
+    optionSelected: 'border-emerald-600 bg-emerald-50 ring-1 ring-emerald-500 dark:border-emerald-500 dark:bg-emerald-950/60',
+    optionHover: 'hover:border-emerald-400 dark:hover:border-emerald-500',
     progress: 'bg-emerald-500',
     timerNormal: 'bg-emerald-700 text-white'
   },
   quiz: {
     accent: 'bg-purple-600 hover:bg-purple-700 text-white',
-    optionSelected: 'border-purple-600 bg-purple-50 ring-1 ring-purple-500',
-    optionHover: 'hover:border-purple-400',
+    optionSelected: 'border-purple-600 bg-purple-50 ring-1 ring-purple-500 dark:border-purple-500 dark:bg-purple-950/60',
+    optionHover: 'hover:border-purple-400 dark:hover:border-purple-500',
     progress: 'bg-purple-500',
     timerNormal: 'bg-purple-700 text-white'
   }
@@ -133,12 +133,12 @@ export default function ExamPlayerShell({
   const paletteBody = (
     <div className="space-y-3">
       <div className="grid grid-cols-3 gap-1.5 text-center text-[11px]">
-        <div className="rounded-lg bg-emerald-50 p-1.5 font-semibold text-emerald-700">{answeredCount} Answered</div>
-        <div className="rounded-lg bg-amber-50 p-1.5 font-semibold text-amber-700">{markedCount} Marked</div>
-        <div className="rounded-lg bg-slate-100 p-1.5 font-semibold text-slate-700">{totalQuestions - answeredCount} Left</div>
+        <div className="rounded-lg bg-emerald-50 p-1.5 font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">{answeredCount} Answered</div>
+        <div className="rounded-lg bg-amber-50 p-1.5 font-semibold text-amber-700 dark:bg-amber-950 dark:text-amber-300">{markedCount} Marked</div>
+        <div className="rounded-lg bg-slate-100 p-1.5 font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">{totalQuestions - answeredCount} Left</div>
       </div>
 
-      <div className="h-2 bg-slate-200 rounded-full overflow-hidden">
+      <div className="h-2 bg-slate-200 rounded-full overflow-hidden dark:bg-slate-800">
         <div className={`h-full transition-all ${theme.progress}`} style={{ width: `${progressPercent}%` }} />
       </div>
 
@@ -153,7 +153,7 @@ export default function ExamPlayerShell({
             key={key}
             type="button"
             onClick={() => setPaletteFilter(key)}
-            className={`rounded-md py-1 font-semibold ${paletteFilter === key ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600'}`}
+            className={`rounded-md py-1 font-semibold ${paletteFilter === key ? 'bg-slate-800 text-white' : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'}`}
           >
             {label}
           </button>
@@ -165,7 +165,7 @@ export default function ExamPlayerShell({
           const isCurrent = currentQuestion === idx;
           const isAns = answers[idx] != null;
           const isMarked = !!markedQuestions[idx];
-          let cls = 'bg-slate-100 text-slate-700 hover:bg-slate-200';
+          let cls = 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-100 dark:hover:bg-slate-700';
           if (isCurrent) cls = 'bg-blue-600 text-white ring-2 ring-blue-300';
           else if (isAns && isMarked) cls = 'bg-indigo-600 text-white';
           else if (isAns) cls = 'bg-emerald-500 text-white';
@@ -200,13 +200,13 @@ export default function ExamPlayerShell({
   );
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-24">
+    <div className="min-h-screen bg-slate-50 pb-24 dark:bg-slate-950 dark:text-slate-100">
       {/* Sticky Exam Top Bar */}
-      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2.5 shadow-sm">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur border-b border-slate-200 px-3 py-2.5 shadow-sm dark:border-slate-800 dark:bg-slate-900/95">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-sm md:text-base font-bold text-slate-900 truncate">{displayName}</h2>
-            <p className="text-[11px] text-slate-500">
+            <h2 className="text-sm md:text-base font-bold text-slate-900 truncate dark:text-slate-100">{displayName}</h2>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
               Question {currentQuestion + 1} of {totalQuestions} · +{positiveMark} / -{negativeMark}
             </p>
           </div>
@@ -215,7 +215,7 @@ export default function ExamPlayerShell({
               type="button"
               title="Toggle text size"
               onClick={() => setFontSize((s) => (s === 'sm' ? 'base' : s === 'base' ? 'lg' : 'sm'))}
-              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700"
+              className="hidden sm:inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <Type size={13} /> {fontSize.toUpperCase()}
             </button>
@@ -223,7 +223,7 @@ export default function ExamPlayerShell({
               <button
                 type="button"
                 onClick={() => setLang((l) => (l === 'en' ? 'hi' : 'en'))}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700"
+                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
               >
                 <Languages size={13} /> {lang === 'en' ? 'EN → HI' : 'HI → EN'}
               </button>
@@ -231,7 +231,7 @@ export default function ExamPlayerShell({
             <button
               type="button"
               onClick={() => setMobilePaletteOpen(true)}
-              className="lg:hidden inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+              className="lg:hidden inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <Grid size={14} /> {answeredCount}/{totalQuestions}
             </button>
@@ -246,17 +246,17 @@ export default function ExamPlayerShell({
       <div className="max-w-6xl mx-auto px-3 py-4">
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_300px] gap-4">
           {/* Question Card */}
-          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 md:p-6 space-y-4 dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-slate-800">
               <div className="flex items-center gap-2">
-                <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white">
+                <span className="rounded-lg bg-slate-900 px-2.5 py-1 text-xs font-bold text-white dark:bg-slate-700">
                   Q{currentQuestion + 1}
                 </span>
-                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+                <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
                   +{positiveMark}
                 </span>
                 {negativeMark > 0 && (
-                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700">
+                  <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-semibold text-rose-700 dark:bg-rose-950 dark:text-rose-300">
                     -{negativeMark}
                   </span>
                 )}
@@ -267,7 +267,7 @@ export default function ExamPlayerShell({
                   <button
                     type="button"
                     onClick={onClearOption}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
                   >
                     <Eraser size={12} /> Clear
                   </button>
@@ -278,7 +278,7 @@ export default function ExamPlayerShell({
                   className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold transition ${
                     markedQuestions[currentQuestion]
                       ? 'bg-amber-100 text-amber-800 border border-amber-300'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700'
                   }`}
                 >
                   <Flag size={12} /> {markedQuestions[currentQuestion] ? 'Marked' : 'Mark for Review'}
@@ -287,13 +287,13 @@ export default function ExamPlayerShell({
             </div>
 
             {activePassage && (
-              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 text-xs md:text-sm text-slate-700">
-                <p className="font-bold text-blue-900 mb-1">Passage / Context</p>
+              <div className="rounded-xl border border-blue-200 bg-blue-50/50 p-3 text-xs md:text-sm text-slate-700 dark:border-blue-900 dark:bg-blue-950/40 dark:text-slate-200">
+                <p className="font-bold text-blue-900 mb-1 dark:text-blue-300">Passage / Context</p>
                 <ExamContent text={activePassage} />
               </div>
             )}
 
-            <div className={`text-slate-900 font-medium leading-relaxed ${textSizeClass}`}>
+            <div className={`text-slate-900 font-medium leading-relaxed dark:text-slate-100 ${textSizeClass}`}>
               <ExamContent text={activeText} sourceAsset={currentQ?.image || currentQ?.sourceAsset} />
             </div>
 
@@ -305,13 +305,13 @@ export default function ExamPlayerShell({
                     key={opt.key}
                     type="button"
                     onClick={() => onSelectOption(opt.key)}
-                    className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 ${textSizeClass} ${
-                      isSelected ? theme.optionSelected : `border-slate-200 bg-white ${theme.optionHover}`
+                    className={`w-full text-left p-3.5 rounded-xl border transition flex items-start gap-3 text-slate-900 dark:text-slate-100 ${textSizeClass} ${
+                      isSelected ? theme.optionSelected : `border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800 ${theme.optionHover}`
                     }`}
                   >
                     <span
                       className={`mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                        isSelected ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700'
+                        isSelected ? 'bg-slate-900 text-white' : 'bg-slate-100 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
                       }`}
                     >
                       {opt.label}
@@ -324,12 +324,12 @@ export default function ExamPlayerShell({
               })}
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
               <button
                 type="button"
                 onClick={onPrev}
                 disabled={currentQuestion === 0}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold disabled:opacity-40 inline-flex items-center gap-1"
+                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold disabled:opacity-40 inline-flex items-center gap-1 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
               >
                 <ChevronLeft size={16} /> Prev
               </button>
@@ -341,7 +341,7 @@ export default function ExamPlayerShell({
                     if (!markedQuestions[currentQuestion]) onToggleMark();
                     onNext();
                   }}
-                  className="hidden sm:inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100"
+                  className="hidden sm:inline-flex items-center gap-1 px-3 py-2 rounded-xl border border-amber-300 bg-amber-50 text-amber-800 text-xs font-semibold hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/60 dark:text-amber-200 dark:hover:bg-amber-900/60"
                 >
                   <Bookmark size={14} /> Mark & Next
                 </button>
@@ -355,15 +355,15 @@ export default function ExamPlayerShell({
                 </button>
               </div>
             </div>
-            <p className="hidden md:block text-[11px] text-slate-400 text-right">
+            <p className="hidden md:block text-[11px] text-slate-400 text-right dark:text-slate-500">
               Shortcuts: ← / → navigate · A-D or 1-4 select option
             </p>
           </div>
 
           {/* Desktop Question Palette */}
           <aside className="hidden lg:block">
-            <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3">Question Palette</h3>
+            <div className="sticky top-20 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <h3 className="text-xs font-bold uppercase tracking-wide text-slate-500 mb-3 dark:text-slate-400">Question Palette</h3>
               {paletteBody}
             </div>
           </aside>
@@ -373,10 +373,10 @@ export default function ExamPlayerShell({
       {/* Mobile Palette Drawer */}
       {mobilePaletteOpen && (
         <div className="fixed inset-0 z-40 bg-black/50 lg:hidden flex justify-end" onClick={() => setMobilePaletteOpen(false)}>
-          <div className="w-80 max-w-[90vw] bg-white h-full p-4 overflow-y-auto shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200">
-              <h3 className="font-bold text-slate-900">Question Palette</h3>
-              <button type="button" onClick={() => setMobilePaletteOpen(false)} className="p-1 rounded-lg bg-slate-100">
+          <div className="w-80 max-w-[90vw] bg-white h-full p-4 overflow-y-auto shadow-xl dark:bg-slate-900" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between pb-3 mb-3 border-b border-slate-200 dark:border-slate-800">
+              <h3 className="font-bold text-slate-900 dark:text-slate-100">Question Palette</h3>
+              <button type="button" onClick={() => setMobilePaletteOpen(false)} className="p-1 rounded-lg bg-slate-100 dark:bg-slate-800 dark:text-slate-200">
                 <X size={16} />
               </button>
             </div>
@@ -388,24 +388,24 @@ export default function ExamPlayerShell({
       {/* Submit Confirmation Modal */}
       {showSubmitModal && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-2xl p-5 max-w-sm w-full shadow-xl space-y-4">
-            <h3 className="text-lg font-bold text-slate-900">Submit {kind === 'quiz' ? 'Quiz' : 'Exam'}?</h3>
+          <div className="bg-white rounded-2xl p-5 max-w-sm w-full shadow-xl space-y-4 dark:bg-slate-900">
+            <h3 className="text-lg font-bold text-slate-900 dark:text-slate-100">Submit {kind === 'quiz' ? 'Quiz' : 'Exam'}?</h3>
             <div className="grid grid-cols-3 gap-2 text-center text-xs">
-              <div className="rounded-xl bg-emerald-50 p-2.5">
-                <div className="text-base font-bold text-emerald-700">{answeredCount}</div>
-                <div className="text-slate-600">Answered</div>
+              <div className="rounded-xl bg-emerald-50 p-2.5 dark:bg-emerald-950">
+                <div className="text-base font-bold text-emerald-700 dark:text-emerald-300">{answeredCount}</div>
+                <div className="text-slate-600 dark:text-slate-300">Answered</div>
               </div>
-              <div className="rounded-xl bg-amber-50 p-2.5">
-                <div className="text-base font-bold text-amber-700">{markedCount}</div>
-                <div className="text-slate-600">Marked</div>
+              <div className="rounded-xl bg-amber-50 p-2.5 dark:bg-amber-950">
+                <div className="text-base font-bold text-amber-700 dark:text-amber-300">{markedCount}</div>
+                <div className="text-slate-600 dark:text-slate-300">Marked</div>
               </div>
-              <div className="rounded-xl bg-slate-100 p-2.5">
-                <div className="text-base font-bold text-slate-700">{totalQuestions - answeredCount}</div>
-                <div className="text-slate-600">Unanswered</div>
+              <div className="rounded-xl bg-slate-100 p-2.5 dark:bg-slate-800">
+                <div className="text-base font-bold text-slate-700 dark:text-slate-200">{totalQuestions - answeredCount}</div>
+                <div className="text-slate-600 dark:text-slate-300">Unanswered</div>
               </div>
             </div>
             <div className="flex gap-2.5">
-              <button type="button" onClick={onCancelSubmit} className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold">
+              <button type="button" onClick={onCancelSubmit} className="flex-1 py-2.5 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-sm font-semibold dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700">
                 Continue Test
               </button>
               <button type="button" onClick={onConfirmSubmit} className="flex-1 py-2.5 bg-red-600 hover:bg-red-700 text-white rounded-xl text-sm font-semibold">

@@ -207,3 +207,12 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - `node src/utils/examTimer.test.mjs` passed.
 - Production (commit `233d1bb`, Ready): free mock test timer ticked `1:23:34 -> 1:23:31` and after a full reload continued at `1:23:27` (no reset). Free quiz timer showed `29:59` and ticked.
 - `node examenginex/smoke.test.js`, `parser.test.js`, `quality-audit.test.js`, `lib/payment-rules.test.mjs` and `npm run build` passed; ESLint reports 0 errors on the changed files (only pre-existing hook-dependency warnings).
+
+## Admin importer auto-fill + audit UI removal + readable dark surfaces (2026-12-06)
+
+- Removed the Quality Audit button/panel and audit findings text from `src/pages/admin/ExamEngineX.jsx`; the Worker endpoint and CLI stay available.
+- Added `src/utils/examMetaDetect.js` + `examMetaDetect.test.mjs`: detects Type, Category, Sub-Category, Duration, +Marks/-Neg and Free Paper from file names; PDFs are read locally with `pdfjs-dist` (first two pages, no AI cost). All values remain editable, and Gemini job drafts apply duration/marking again.
+- Fixed the invisible-text root cause in `src/index.css`: unlayered `* { color: black }`, `input { background: white }`, `.text-center { background: white }`, `.py-16`, `main { background: #fff }` and duplicate `@import`/`:root`/`.dark` blocks were overriding Tailwind text colours. Rewritten cleanly.
+- Added `dark:` variants to the mock/quiz catalog and exam player (header, cards, options, palette Q1/Q2, submit modal) and an `is-exam-area` dark gutter in `MainLayout`.
+- Local verification: Start Test white-on-green, Q1 badge white-on-slate, palette 1 white-on-blue, timer ticking; all required tests and `npm run build` pass.
+- Student cutover remains approved but NOT activated: 6 legacy papers are still missing, so routing production students to ExamEngineX now would drop papers.

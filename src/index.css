@@ -6,168 +6,15 @@
 :root {
   --background: #ffffff;
   --foreground: #171717;
-}
-
-/* Dark mode */
-.dark {
-  --background: #0a0a0a;
-  --foreground: #ededed;
-}
-
-/* =========================
-   BASE LAYER (IMPORTANT)
-========================= */
-@layer base {
-  body {
-    background-color: var(--background);
-    color: var(--foreground);
-    transition: background-color 0.3s ease, color 0.3s ease;
-  }
-
-  /* Force consistent text inheritance */
-  * {
-    color: inherit;
-  }
-
-  a {
-    color: inherit;
-  }
-}
-
-/* =========================
-   SCROLLBAR (LIGHT MODE)
-========================= */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: #f1f1f1;
-}
-
-::-webkit-scrollbar-thumb {
-  background: #888;
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: #555;
-}
-
-/* =========================
-   SCROLLBAR (DARK MODE)
-========================= */
-.dark ::-webkit-scrollbar-track {
-  background: #1e1e1e;
-}
-
-.dark ::-webkit-scrollbar-thumb {
-  background: #555;
-}
-
-.dark ::-webkit-scrollbar-thumb:hover {
-  background: #777;
-}
-
-/* =========================
-   OPTIONAL: SELECTION UX
-========================= */
-::selection {
-  background: #2563eb;
-  color: white;
-}
-
-.text-4xl{
-color: orange;
--webkit-text-stroke-color:orange 2px ;
-
-}
-
-.py-16{
-
-  color: #ffffff;
-  background-color: #1e1e1e;
-}
-
-h1{
-  color: orange;
-}
-
-main{
-
-  min-width: 0; max-width: 100%;
-  padding: 0%;
-  background-color: rgba(245, 245, 245, 0.748);
-}
-
-
-/* Hide folder stats completely */
-.grid.grid-cols-2.gap-4.max-w-md.mx-auto.mb-8 {
-  display: none;
-}
-
-.container{
-  min-width: 0; max-width: 100%;
-}
-
-
-
-*{
-  color: black;
-}
-
-input{
-  color: black;
-  background-color: white;
-  border: 2px rgb(152, 152, 201) dotted;
-}
-
-.bg-gray-100, .text-center{
-  background-color: white;
-}
-
-border-b{
-  background-color: whitesmoke;
-}
-
-/* Clip-path for pencil point */
-.clip-path-polygon {
-  clip-path: polygon(0% 0%, 100% 0%, 50% 100%);
-}
-
-.clip-path-polygon-sm {
-  clip-path: polygon(0% 0%, 100% 0%, 50% 100%);
-}
-
-/* Fallback for browsers without clip-path */
-@supports not (clip-path: polygon(0% 0%, 100% 0%, 50% 100%)) {
-  .clip-path-polygon {
-    clip-path: none;
-    border-radius: 0 0 4px 4px;
-  }
-  .clip-path-polygon-sm {
-    clip-path: none;
-    border-radius: 0 0 2px 2px;
-  }
-}
-
-
-@import "tailwindcss";
-
-/* =========================
-   THEME VARIABLES - WHITE THEME
-========================= */
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
   --primary: #22c55e;
   --primary-dark: #16a34a;
   --gray-bg: #f8f9fa;
   --card-bg: #ffffff;
-  --border: #000000;
+  --border: #e2e8f0;
 }
 
-/* Dark mode - Keep white theme only, no dark mode */
+/* The app keeps light surfaces. Exam and catalog pages add their own
+   `dark:` styles for devices that prefer a dark colour scheme. */
 .dark {
   --background: #ffffff;
   --foreground: #171717;
@@ -212,6 +59,14 @@ border-b{
   background: #a1a1a1;
 }
 
+.dark ::-webkit-scrollbar-track {
+  background: #1e1e1e;
+}
+
+.dark ::-webkit-scrollbar-thumb {
+  background: #555;
+}
+
 /* =========================
    SELECTION
 ========================= */
@@ -221,8 +76,16 @@ border-b{
 }
 
 /* =========================
-   UTILITY CLASSES
+   BRAND UTILITIES
 ========================= */
+.text-4xl {
+  color: orange;
+}
+
+h1 {
+  color: orange;
+}
+
 .bg-primary {
   background-color: var(--primary);
 }
@@ -236,6 +99,49 @@ border-b{
 }
 
 /* =========================
+   LAYOUT
+========================= */
+html, body, #root {
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+body {
+  overflow-x: clip;
+}
+
+main {
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Dark surface in the gutter around exam/catalog pages on dark devices. */
+@media (prefers-color-scheme: dark) {
+  main.is-exam-area {
+    background-color: #020617;
+  }
+}
+
+header {
+  max-width: 100%;
+}
+
+.container {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.max-w-4xl {
+  padding: 0;
+}
+
+/* Hide folder stats completely */
+.grid.grid-cols-2.gap-4.max-w-md.mx-auto.mb-8 {
+  display: none;
+}
+
+/* =========================
    CLIP PATH FOR LOGO
 ========================= */
 .clip-path-polygon {
@@ -246,7 +152,6 @@ border-b{
   clip-path: polygon(0% 0%, 100% 0%, 50% 100%);
 }
 
-/* Fallback for browsers without clip-path */
 @supports not (clip-path: polygon(0% 0%, 100% 0%, 50% 100%)) {
   .clip-path-polygon {
     clip-path: none;
@@ -258,48 +163,172 @@ border-b{
   }
 }
 
-/* =========================
-   MAIN LAYOUT
-========================= */
-main {
-  min-width: 0; max-width: 100%;
-  background-color: #ffffff;
-}
-
-.container {
-  min-width: 0; max-width: 100%;
-}
-
-/* =========================
-   HIDE FOLDER STATS
-========================= */
-.grid.grid-cols-2.gap-4.max-w-md.mx-auto.mb-8 {
-  display: none;
-}
-
-.max-w-4xl{
-  padding: 0px;
-}
 /* Compact mobile typography and consistent search inputs */
-input[type=search],input[placeholder^="Search"],input[placeholder^="search"]{border-radius:8px;border-color:#cbd5e1;font-size:14px;min-width:0;min-height:38px}input[type=search]:focus,input[placeholder^="Search"]:focus{outline:2px solid #16a34a;outline-offset:1px}.ol-skeleton{width:min(100%,760px);margin:0 auto;padding:12px;display:grid;gap:12px}.ol-skeleton-row{display:flex;gap:12px;border:1px solid #e2e8f0;padding:12px;border-radius:8px}.ol-skeleton-row i,.ol-skeleton-row b{display:block;background:#e2e8f0;border-radius:5px;animation:ol-pulse 1.5s ease-in-out infinite}.ol-skeleton-row i{width:64px;height:64px;flex-shrink:0}.ol-skeleton-row div{flex:1;min-width:0}.ol-skeleton-row b{height:10px;margin:8px 0;width:90%}.ol-skeleton-row b:nth-child(2){width:65%}.ol-skeleton-row b:nth-child(3){width:35%}@keyframes ol-pulse{50%{opacity:.45}}@media(prefers-reduced-motion:reduce){.ol-skeleton-row i,.ol-skeleton-row b{animation:none}}@media(max-width:767px){main h1:not(.jodit-wysiwyg h1){font-size:22px;line-height:1.3}main h2:not(.jodit-wysiwyg h2){font-size:18px;line-height:1.4}main h3:not(.jodit-wysiwyg h3){font-size:15px;line-height:1.4}main .text-3xl,main .text-4xl,main .text-5xl{font-size:22px;line-height:1.3}main input[type=search],main input[placeholder^="Search"]{font-size:14px}}
-
-/* Keep page width within the layout; nested scrollers remain usable. */
-html, body, #root { width: 100%; min-width: 0; margin: 0; }
-body { overflow-x: clip; }
-header { max-width: 100%; }
-.notice-grid > * { min-width: 0; }
-@media (min-width: 768px) {
- .notice-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; }
- .notice-grid > * { margin:0; }
- .notice-grid .exam-card-meta { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- .notice-grid .exam-card-meta span + span::before { content:' — '; }
- .notice-grid .exam-card-title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; overflow-wrap:anywhere; height:2.75em; }
- .notice-grid .exam-card-tags { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:1rem; }
- .notice-grid .exam-card-actions { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; }
- .notice-grid .exam-card-actions > * { flex-shrink:0; white-space:nowrap; }
- .notice-grid .exam-card-actions svg { display:none; }
- .notice-grid .manual-notice h3 { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; height:2.75em; }
- .notice-grid .manual-notice p { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
- .notice-grid .manual-notice { overflow:hidden; }
+input[type=search],
+input[placeholder^="Search"],
+input[placeholder^="search"] {
+  border-radius: 8px;
+  border-color: #cbd5e1;
+  font-size: 14px;
+  min-width: 0;
+  min-height: 38px;
 }
-@media(max-width:767px){ .ol-header-quick { min-width:0; overflow-x:auto; scrollbar-width:none; } .ol-header-quick > a { flex-shrink:0; } }
+
+input[type=search]:focus,
+input[placeholder^="Search"]:focus {
+  outline: 2px solid #16a34a;
+  outline-offset: 1px;
+}
+
+.ol-skeleton {
+  width: min(100%, 760px);
+  margin: 0 auto;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+}
+
+.ol-skeleton-row {
+  display: flex;
+  gap: 12px;
+  border: 1px solid #e2e8f0;
+  padding: 12px;
+  border-radius: 8px;
+}
+
+.ol-skeleton-row i,
+.ol-skeleton-row b {
+  display: block;
+  background: #e2e8f0;
+  border-radius: 5px;
+  animation: ol-pulse 1.5s ease-in-out infinite;
+}
+
+.ol-skeleton-row i {
+  width: 64px;
+  height: 64px;
+  flex-shrink: 0;
+}
+
+.ol-skeleton-row div {
+  flex: 1;
+  min-width: 0;
+}
+
+.ol-skeleton-row b {
+  height: 10px;
+  margin: 8px 0;
+  width: 90%;
+}
+
+.ol-skeleton-row b:nth-child(2) {
+  width: 65%;
+}
+
+.ol-skeleton-row b:nth-child(3) {
+  width: 35%;
+}
+
+@keyframes ol-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ol-skeleton-row i,
+  .ol-skeleton-row b {
+    animation: none;
+  }
+}
+
+@media (max-width: 767px) {
+  main h1:not(.jodit-wysiwyg h1) {
+    font-size: 22px;
+    line-height: 1.3;
+  }
+  main h2:not(.jodit-wysiwyg h2) {
+    font-size: 18px;
+    line-height: 1.4;
+  }
+  main h3:not(.jodit-wysiwyg h3) {
+    font-size: 15px;
+    line-height: 1.4;
+  }
+  main .text-3xl,
+  main .text-4xl,
+  main .text-5xl {
+    font-size: 22px;
+    line-height: 1.3;
+  }
+  main input[type=search],
+  main input[placeholder^="Search"] {
+    font-size: 14px;
+  }
+}
+
+/* Notice grid */
+.notice-grid > * {
+  min-width: 0;
+}
+
+@media (min-width: 768px) {
+  .notice-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .notice-grid > * {
+    margin: 0;
+  }
+  .notice-grid .exam-card-meta {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .notice-grid .exam-card-meta span + span::before {
+    content: ' — ';
+  }
+  .notice-grid .exam-card-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    height: 2.75em;
+  }
+  .notice-grid .exam-card-tags {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-height: 1rem;
+  }
+  .notice-grid .exam-card-actions {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+  .notice-grid .exam-card-actions > * {
+    flex-shrink: 0;
+    white-space: nowrap;
+  }
+  .notice-grid .exam-card-actions svg {
+    display: none;
+  }
+  .notice-grid .manual-notice h3 {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    height: 2.75em;
+  }
+  .notice-grid .manual-notice p {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .notice-grid .manual-notice {
+    overflow: hidden;
+  }
+}

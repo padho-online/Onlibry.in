@@ -3,6 +3,7 @@ import { auth } from '../../config/firebase';
 import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
 import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
+import { detectExamMeta } from '../../utils/examMetaDetect';
 import {
   CheckCircle2,
   ChevronDown,
@@ -12,7 +13,7 @@ import {
   FileText,
   Plus,
   Save,
-  ShieldAlert,
+  Sparkles,
   Trash2,
   Upload
 } from 'lucide-react';
@@ -55,14 +56,26 @@ function guessMime(file) {
   return 'text/plain';
 }
 
-function auditFindingDetail(item) {
-  if (item.optionPairs?.length) return item.optionPairs.map(([first, second]) => `${first} = ${second}`).join(', ');
-  if (item.optionIds?.length) return `options ${item.optionIds.join(', ')}`;
-  if (item.evidence) return item.evidence;
-  if (item.repair?.note) return item.repair.note;
-  if (item.field) return `field: ${item.field}`;
-  if (item.optionCount) return `${item.optionCount} options`;
-  return '';
+// Read the first pages of a PDF in the browser (no AI cost) so the import form
+// can auto-fill duration, marking scheme and subject from the actual paper.
+async function readPdfText(file, maxPages = 2) {
+  const pdfjs = await import('pdfjs-dist');
+  const worker = await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
+  const lib = pdfjs.default ?? pdfjs;
+  lib.GlobalWorkerOptions.workerSrc = worker.default;
+  const doc = await lib.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+  try {
+    const pages = [];
+    for (let index = 1; index <= Math.min(doc.numPages, maxPages); index += 1) {
+      const page = await doc.getPage(index);
+      const content = await page.getTextContent();
+      pages.push(content.items.map((item) => item.str || '').join(' '));
+      page.cleanup();
+    }
+    return pages.join('\n');
+  } finally {
+    await doc.destroy?.();
+  }
 }
 
 function makeBlankQuestion(sectionId = 'general', nextNum = 1) {
@@ -344,6 +357,7 @@ export default function ExamEngineX() {
   const [source, setSource] = useState(null);
   const [sourceUrl, setSourceUrl] = useState('');
   const [importMeta, setImportMeta] = useState({ kind: 'mock', category: '', subCategory: '', durationMinutes: 90, positiveMark: 1, negativeMark: 0, free: true });
+  const [autoFields, setAutoFields] = useState([]);
   const [parsedImport, setParsedImport] = useState(null);
   const [jobId, setJobId] = useState('');
   const [job, setJob] = useState(null);
@@ -362,7 +376,6 @@ export default function ExamEngineX() {
   const [bankNext, setBankNext] = useState(null);
   const [bankDraft, setBankDraft] = useState(null);
   const [expandedBankQId, setExpandedBankQId] = useState(null);
-  const [audit, setAudit] = useState(null);
 
   const [version, setVersion] = useState('');
   const [kind, setKind] = useState('mock');
@@ -407,24 +420,78 @@ export default function ExamEngineX() {
     finally { setBusy(false); }
   }
 
+  function metaFromJobDraft(draft) {
+    if (!draft) return { meta: {}, fields: [] };
+    const detected = detectExamMeta({
+      fileName: source?.name || '',
+      text: [draft.title, draft.markingEvidence].filter(Boolean).join('. ')
+    });
+    const meta = { ...detected.meta };
+    const fields = [...detected.fields];
+    if (Number.isFinite(draft.durationSeconds) && draft.durationSeconds > 0) {
+      meta.durationMinutes = Math.round(draft.durationSeconds / 60);
+      if (!fields.includes('Duration')) fields.push('Duration');
+    }
+    if (draft.kind === 'quiz' || draft.kind === 'mock') {
+      meta.kind = draft.kind;
+      if (!fields.includes('Type')) fields.push('Type');
+    }
+    return { meta, fields };
+  }
+
+  function applyJobMeta(jobData) {
+    const { meta, fields } = metaFromJobDraft(jobData?.draft);
+    if (!Object.keys(meta).length) return;
+    setImportMeta((current) => ({ ...current, ...meta }));
+    setAutoFields((current) => [...new Set([...current, ...fields])]);
+  }
+
   async function handleFileSelect(file) {
     setSource(file);
     setParsedImport(null);
+    setAutoFields([]);
     setSourceUrl(file && (file.type === 'application/pdf' || file.type.startsWith('image/')) ? URL.createObjectURL(file) : '');
     if (!file) return;
     const ext = file.name?.split('.').pop()?.toLowerCase() || '';
+
+    // 1) Auto-detect Type/Category/Subject/Duration/Marks from the file itself.
+    let detected = detectExamMeta({ fileName: file.name });
+    let usedPdfText = false;
+    try {
+      if (ext === 'pdf') {
+        detected = detectExamMeta({ fileName: file.name, text: await readPdfText(file) });
+        usedPdfText = true;
+      } else if (['csv', 'tsv', 'txt', 'md', 'json'].includes(ext)) {
+        detected = detectExamMeta({ fileName: file.name, text: await file.slice(0, 200_000).text() });
+      }
+    } catch {
+      // Scanned/image-only PDFs fall back to the file name; Gemini extraction runs later.
+    }
+    const nextMeta = { ...importMeta, ...detected.meta };
+    setImportMeta(nextMeta);
+    setAutoFields(detected.fields);
+    const autoNote = detected.fields.length
+      ? `Auto-filled ${detected.fields.join(', ')} from ${usedPdfText ? 'the PDF' : 'the file'} — edit if needed.`
+      : '';
+
+    // 2) Structured files can be parsed instantly in the browser.
     if (['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'json', 'docx', 'txt', 'md'].includes(ext)) {
       try {
-        const result = await parseExamFile(file, importMeta);
+        const result = await parseExamFile(file, nextMeta);
         setParsedImport(result);
         if (result.draft) {
-          setStatus(`Parsed ${result.draft.questions.length} questions (${result.format.toUpperCase()}) locally — ready to edit & save!`);
+          const parsedNote = `Parsed ${result.draft.questions.length} questions (${result.format.toUpperCase()}) locally — ready to edit & save!`;
+          setStatus(autoNote ? `${parsedNote} ${autoNote}` : parsedNote);
         } else if (result.warnings?.length) {
-          setStatus(result.warnings[0]);
+          setStatus(autoNote ? `${autoNote} ${result.warnings[0]}` : result.warnings[0]);
+        } else if (autoNote) {
+          setStatus(autoNote);
         }
       } catch (e) {
-        setStatus(e.message);
+        setStatus(autoNote ? `${autoNote} ${e.message}` : e.message);
       }
+    } else if (autoNote) {
+      setStatus(autoNote);
     }
   }
 
@@ -444,6 +511,7 @@ export default function ExamEngineX() {
       base64 = await encode(source);
     }
     const result = await request('source', { mime, base64 });
+    applyJobMeta(result);
     setJobId(result.id);
     setJob(result);
   }
@@ -474,7 +542,6 @@ export default function ExamEngineX() {
     setBankVersion(ver);
     setBankItems(result.items);
     setBankNext(result.next);
-    if (!after) setAudit(null);
     if (!ver) {
       setBankPaperTitle('');
       setBankDraft(null);
@@ -490,13 +557,6 @@ export default function ExamEngineX() {
         }
       }
     }
-  }
-
-  async function runBankAudit(versionId = bankVersion) {
-    if (!versionId) throw Error('Open a paper first');
-    const result = await request('audit', { id: versionId });
-    setAudit(result);
-    setStatus(`Quality audit: ${result.questionCount} questions · ${result.bySeverity.error} errors · ${result.bySeverity.warning} warnings.`);
   }
 
   async function openBankQuestion(questionId) {
@@ -620,8 +680,8 @@ export default function ExamEngineX() {
             <label className="text-xs font-medium text-slate-600">
               +Marks / -Neg
               <div className="mt-1 flex gap-1">
-                <input type="number" step="0.25" className={input} value={importMeta.positiveMark} onChange={(e) => setImportMeta((m) => ({ ...m, positiveMark: Number(e.target.value) || 1 }))} />
-                <input type="number" step="0.25" min="0" className={input} value={importMeta.negativeMark} onChange={(e) => setImportMeta((m) => ({ ...m, negativeMark: Number(e.target.value) || 0 }))} />
+                <input type="number" step="any" className={input} value={importMeta.positiveMark} onChange={(e) => setImportMeta((m) => ({ ...m, positiveMark: Number(e.target.value) || 1 }))} />
+                <input type="number" step="any" min="0" className={input} value={importMeta.negativeMark} onChange={(e) => setImportMeta((m) => ({ ...m, negativeMark: Number(e.target.value) || 0 }))} />
               </div>
             </label>
             <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-4">
@@ -630,13 +690,19 @@ export default function ExamEngineX() {
             </label>
           </div>
 
+          {autoFields.length > 0 && (
+            <p className="flex flex-wrap items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-900">
+              <Sparkles size={13} /> Auto-filled from your file: {autoFields.join(' · ')}. Everything is editable.
+            </p>
+          )}
+
           <label className="block rounded-xl border-2 border-dashed border-slate-300 bg-white p-5 text-center cursor-pointer hover:border-emerald-500 transition">
             <Upload className="mx-auto mb-2 text-emerald-700" size={24} />
             <span className="block text-sm font-semibold text-slate-800">
               Upload Excel (.xlsx, .xls), CSV/TSV, JSON, Word (.docx), Text (.txt, .md), PDF, or Image
             </span>
             <span className="block text-xs text-slate-500 mt-1">
-              Spreadsheets & structured text parse instantly in browser with zero AI cost. PDFs/images queue through Gemini AI.
+              Type, category, subject, duration and marks auto-fill from the PDF — edit anything before saving. Spreadsheets & structured text parse instantly with zero AI cost; PDFs/images queue through Gemini AI.
             </span>
             <input
               className="hidden"
@@ -699,7 +765,11 @@ export default function ExamEngineX() {
 
           <div className="flex flex-wrap gap-2">
             <input aria-label="Processing job ID" placeholder="Processing Job ID (for PDF/Image/AI jobs)" className={input + ' flex-1'} value={jobId} onChange={(e) => setJobId(e.target.value)} />
-            <button className={secondaryBtn} disabled={busy || !jobId} onClick={() => work(async () => setJob(await request('job', { id: jobId })))}>
+            <button className={secondaryBtn} disabled={busy || !jobId} onClick={() => work(async () => {
+              const next = await request('job', { id: jobId });
+              applyJobMeta(next);
+              setJob(next);
+            })}>
               Check job
             </button>
           </div>
@@ -809,9 +879,6 @@ export default function ExamEngineX() {
             </div>
             {bankVersion && bankDraft && (
               <div className="flex flex-wrap gap-2">
-                <button type="button" className={secondaryBtn} disabled={busy} onClick={() => work(() => runBankAudit())}>
-                  <ShieldAlert size={14} /> Quality Audit
-                </button>
                 <button type="button" className={secondaryBtn} disabled={busy} onClick={addQuestionToBankDraft}>
                   <Plus size={14} /> Add Question
                 </button>
@@ -828,51 +895,6 @@ export default function ExamEngineX() {
           {bankVersion && bankPaperTitle && (
             <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
               <strong>{bankPaperTitle}</strong> · Click any question below to open & edit it inline.
-            </div>
-          )}
-
-          {bankVersion && audit && (
-            <div className="rounded-xl border border-slate-200 bg-white p-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <strong className="text-sm text-slate-900">Quality audit</strong>
-                <span className="rounded-full bg-rose-100 px-2 py-0.5 font-semibold text-rose-800">{audit.bySeverity.error} errors</span>
-                <span className="rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">{audit.bySeverity.warning} warnings</span>
-                <span className="text-slate-500">{audit.questionCount} questions · audit {audit.auditVersion}</span>
-                <button type="button" className="ml-auto font-medium text-emerald-800" onClick={() => setAudit(null)}>
-                  Hide
-                </button>
-              </div>
-              {audit.findings.length === 0 ? (
-                <p className="mt-2 text-emerald-800">No quality findings. Review the paper manually before publishing.</p>
-              ) : (
-                <div className="mt-2 max-h-72 overflow-auto">
-                  <table className="w-full text-left">
-                    <thead className="text-slate-500">
-                      <tr>
-                        <th className="py-1 pr-2 font-medium">Severity</th>
-                        <th className="py-1 pr-2 font-medium">Code</th>
-                        <th className="py-1 pr-2 font-medium">Question</th>
-                        <th className="py-1 pr-2 font-medium">Detail</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {audit.findings.map((item, index) => (
-                        <tr key={index} className="border-t border-slate-100 align-top">
-                          <td className={`py-1 pr-2 font-semibold ${item.severity === 'error' ? 'text-rose-700' : 'text-amber-700'}`}>
-                            {item.severity}
-                          </td>
-                          <td className="py-1 pr-2 font-mono text-[11px] text-slate-700">{item.code}</td>
-                          <td className="py-1 pr-2 text-slate-600">
-                            {item.position ? `Q${item.position}` : 'Paper'}
-                            {item.questionId ? ` (${item.questionId})` : ''}
-                          </td>
-                          <td className="py-1 pr-2 text-slate-600">{auditFindingDetail(item)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
             </div>
           )}
 

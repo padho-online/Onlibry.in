@@ -29,8 +29,9 @@
 
 ### 4. Admin quality-audit endpoint
 - `examenginex/audit-rules.js` holds the pure audit rules (shared by Node and the Worker); `quality-audit.js` remains the CLI.
-- Worker `GET /admin/audit?version=<id>` returns `auditPaper()` plus version state; `lib/examenginex-admin.js` exposes it as the `audit` action; `src/pages/admin/ExamEngineX.jsx` shows a "Quality Audit" button and findings panel.
-- Marking schemes with fraction strings (`"1/3"`) are now accepted instead of falsely flagged.
+- Worker `GET /admin/audit?version=<id>` returns `auditPaper()` plus version state; `lib/examenginex-admin.js` exposes it as the `audit` action.
+- The admin UI "Quality Audit" button/panel and its findings text were removed on founder request (2026-12-06); use the CLI for audits.
+- Marking schemes with fraction strings (`"1/3"`) are still accepted instead of falsely flagged.
 - Staging Worker deployed at version `e017855e-a94c-46bc-aa2a-be16ccac3ab8`; unauthenticated audit request returns 401.
 
 ### 5. Mock test / quiz timer fix
@@ -39,8 +40,15 @@
 - Removed dead code: duplicate `formatTime`, unused React imports, unused `progressPercent`/`currentQ`, unused `saveProgressToLocal`.
 - Production verified at commit `233d1bb`: mock timer ticked and survived a reload without resetting; quiz timer ticked.
 
+### 6. Importer auto-fill, audit UI removal, readable dark surfaces
+- `src/utils/examMetaDetect.js` (+ test) detects Type, Category, Sub-Category, Duration, +Marks/-Neg and Free Paper from the file name and, for PDFs, the first two pages read locally with `pdfjs-dist` (no AI cost). Every detected value is merged into the editable import form; an approved Gemini extraction applies `durationSeconds`/`markingEvidence` again when the job is opened.
+- `src/pages/admin/ExamEngineX.jsx` shows an "Auto-filled from your file" banner; the Quality Audit UI was removed.
+- Root cause of the invisible text: `src/index.css` contained unlayered `* { color: black }`, `input { background:white }`, `.text-center { background:white }`, `.py-16`, `main { background:#fff }` plus duplicated `@import`/`:root`/`.dark`. Unlayered rules beat Tailwind utilities, so `text-white` on the hero, Start buttons, timer, `Q1` badge and the Q1/Q2 palette was rendered black. CSS was rewritten cleanly and the exam/catalog surfaces got `dark:` variants for `prefers-color-scheme: dark`.
+- Verified locally: Start Test white-on-green, Q1 badge white-on-slate, palette 1 white-on-blue, timer ticking.
+
 ## Verified tests (after final code edit)
 - `node src/utils/examTimer.test.mjs` → passed
+- `node src/utils/examMetaDetect.test.mjs` → passed
 - `node lib/payment-rules.test.mjs` → passed
 - `node examenginex/quality-audit.test.js` → passed
 - `node examenginex/smoke.test.js` → passed
@@ -54,6 +62,6 @@
 ## Exact continuation instructions
 1. **Founder:** run the economics single-paper import (staging secret required, never commit it) using the two commands in `TASKS.md`.
 2. **Founder:** make one real ₹1 purchase on production; confirm `users/{uid}` gains the item/subscription and `purchases/{paymentId}` exists. Then deploy rules: `firebase deploy --only firestore:rules`.
-3. **Content QA:** open ExamEngineX → Question Bank → paper → "Quality Audit" and work the finding list from the source papers (6 date-serial, 35 duplicate-option, placeholder stems).
+3. **Content QA:** run the CLI audit (`node examenginex\quality-audit.js <snapshot> --out <report>`) and work source-backed findings only (6 date-serial, 35 duplicate-option, placeholder stems). The admin panel was removed on request.
 4. Still blocked: 6 legacy question sheets + historical result exports; real scanned/mixed PDF acceptance; diagram auto-crop; paid Gemini explanation sample approval.
-5. Do not switch student exam routes to `/api/exam-engine` without explicit founder approval.
+5. Student route cutover is approved but not activated: 6 papers are missing and content findings are unresolved, so flipping traffic now would drop papers. Configure production `EXAM_ENGINE_URL` + `EXAM_GATEWAY_SECRET` and keep the Apps Script path as rollback until one full cycle is verified.

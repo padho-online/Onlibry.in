@@ -9,6 +9,13 @@
 - [x] Removed dead code (duplicate `formatTime`, unused imports/variables/helpers).
 - [x] Production verified (commit `233d1bb`): timer ticks, reload continues instead of resetting; quiz timer ticks too.
 
+### Admin importer, audit UI cleanup and dark-surface readability (2026-12-06)
+- [x] Removed the "Quality Audit" button/panel and the audit findings text from `src/pages/admin/ExamEngineX.jsx` on founder request. The CLI (`node examenginex\quality-audit.js`) and the Worker `GET /admin/audit` endpoint are unchanged (no UI entry point).
+- [x] PDF/import metadata now auto-fills from the selected file: new pure `src/utils/examMetaDetect.js` (+ `src/utils/examMetaDetect.test.mjs`, passing) detects Type, Category, Sub-Category, Duration, +Marks/-Neg and Free Paper from the file name and (for PDFs) the first two pages read locally with `pdfjs-dist` — no AI cost. All fields remain editable; Gemini draft metadata is applied again when an extraction job is opened.
+- [x] Fixed the real dark-surface readability bug: `src/index.css` had an unlayered global `* { color: black }` (plus duplicated `@import`, duplicate `:root`/`.dark`, `input{background:white}`, `.text-center{background:white}`, `.py-16` and a `main{background:#fff}` override). These beat Tailwind text colors, so white text on the green hero, Start buttons, timer, `Q1` badge and the Q1/Q2 palette rendered black and disappeared. CSS is rewritten cleanly; `text-white`/dark variants now apply. `MainLayout` marks exam/catalog routes with `is-exam-area` for the dark gutter.
+- [x] Added dark-mode variants to the mock/quiz catalog and exam player surfaces (cards, header, options, palette, submit modal) so devices with `prefers-color-scheme: dark` get readable light-on-dark text.
+- [x] Verified locally on `vite` (port 5199): `Start Test` = white on green, `Q1` badge = white on slate, palette `1` = white on blue, timer = white; timer keeps ticking. All required tests + `npm run build` pass.
+
 ### Payment & entitlement security (Priority 3)
 - [x] Added `lib/payment-rules.js` (pure rules + `lib/payment-rules.test.mjs`) and `lib/payment-core.js` (`POST /api/payments`, routed via `api/indexx.js?engine=payments` with a `vercel.json` rewrite; Vercel function count stays 12).
 - [x] Server resolves prices itself (Firestore `config/plans` with reviewed fallback + D1 catalog `/api/files`, `/api/mock-tests`, `/api/quizzes`) and ignores any browser amount.
@@ -30,13 +37,14 @@
 - [x] Verified production Vercel deployment of `098ca72` and `5d07225` are Ready and aliased to onlibry.in.
 
 ## Pending / Next
+- [ ] **Student route cutover (approved by founder, NOT activated):** ExamEngineX still lacks 6 legacy papers and has unresolved source-backed content findings, so flipping `/mock-tests`, `/mock-test/:name`, `/quizzes`, `/quiz/:name` to the ExamEngineX Worker now would drop papers for students. Prerequisites: import the 6 missing sheets, re-run the quality audit, run the regression pass, configure production `EXAM_ENGINE_URL` + `EXAM_GATEWAY_SECRET`, and keep the Apps Script path as the rollback (revert the two route components) until one full exam cycle is verified.
 - [ ] **Founder action:** run the economics draft import with the staging gateway secret (not present in local env):
       `set EXAM_GATEWAY_SECRET=<staging secret>` then
       `node examenginex\migrate.js validate "%TEMP%\onlibry-exam-snapshot-dec06" --only cpget-economics-part-5 --allow-count-mismatch`
       `node examenginex\migrate.js import-drafts "%TEMP%\onlibry-exam-snapshot-dec06" https://examenginex-staging.mdhabibul12212141.workers.dev --only cpget-economics-part-5 --allow-count-mismatch`
 - [ ] **Blocked on Founder Exports:** original question sheets for the 6 missing legacy papers above (Google Sheets export as `.xlsx`/`.csv` with question id/text/options A–D/correct answer/image columns) and protected historical result exports (`node examenginex\import-results.js`).
 - [ ] **Founder action:** one real ₹1 purchase test (single file or mock test) on production to confirm the server grant writes `users/{uid}` and the D1 mirror; then deploy `firebase deploy --only firestore:rules` and only afterwards consider locking `users/{uid}`.
-- [ ] **Content QA:** use the new "Quality Audit" panel (Question Bank → paper → Quality Audit) on the CPGET 100-question draft and other staging papers; resolve the 6 date-serial and 35 duplicate-option findings from source papers; review CPGET wording/explanations.
+- [ ] **Content QA:** the admin "Quality Audit" panel was removed on founder request. Run the CLI instead (`node examenginex\quality-audit.js <snapshot> --out <report>`) and repair only source-backed findings; the 6 date-serial and 35 duplicate-option findings plus 65 placeholder stems still need original papers.
 - [ ] **PDF/diagram processing:** real scanned + mixed PDF acceptance, automatic diagram region detection/cropping, answer-key precedence checks on real keys.
 - [ ] **Explanations:** small authorized real-Gemini sample with cost report, then resumable backfill (founder approval required before paid usage).
 - [ ] **Cutover:** staging rollback drill, entitlement/historical reconciliation, then explicit approval to switch student routes to `/api/exam-engine`.
