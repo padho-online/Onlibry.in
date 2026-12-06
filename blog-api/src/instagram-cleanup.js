@@ -33,6 +33,30 @@ export async function cleanupSlide(request,env){
   if(!Array.isArray(page.resources)||page.next_cursor)return json('incomplete lookup',502);
   const byId=new Map(page.resources.map(r=>[r.public_id,r]));
   if (page.resources.some(row=>!assets.some(asset=>asset.publicId===row.public_id))) return json('unexpected resource',502);
+  // Confirm apparent misses against the prefix lookup and the delivery URL.
+  const misses=await Promise.all(assets.map(async (asset,i)=>{
+    if(byId.has(asset.publicId))return null;
+    const params=new URLSearchParams({prefix:asset.publicId,max_results:'100'});
+    const response=await fetch(base+'/resources/image/upload?'+params,{headers});
+    if(!response.ok)throw Error('prefix lookup '+response.status);
+    const page=await response.json();
+    if(!Array.isArray(page.resources)||page.next_cursor)throw Error('incomplete prefix lookup');
+    const match=page.resources.find(record=>record.public_id===asset.publicId);
+    if(match)return match;
+    const exact=await fetch(base+'/resources/image/upload/'+encodeURIComponent(asset.publicId),{headers});
+    if(exact.ok){
+      const record=await exact.json();
+      if(record.public_id!==asset.publicId)return Promise.reject(Error('asset identity mismatch'));
+      return record;
+    }
+    const url=new URL(urls[i]);
+    url.searchParams.set('_cleanup_check',String(Date.now()));
+    const cdn=await fetch(url,{method:'HEAD',redirect:'manual'});
+    if(cdn.status!==404)throw Error('Cloudinary lookup '+exact.status+'; delivery HTTP '+cdn.status);
+    return null;
+  })).catch(error=>error);
+  if(misses instanceof Error)return json(misses.message,502);
+  for(const record of misses)if(record)byId.set(record.public_id,record);
   for(const asset of assets){
     const found=byId.get(asset.publicId);
     if(found&&(String(found.version)!==asset.version||!found.asset_id))return json('asset changed',409);
@@ -43,7 +67,12 @@ export async function cleanupSlide(request,env){
     for(const asset of byId.values()) query.append('asset_ids[]',asset.asset_id);
     const result=await fetch(base+'/resources?'+query,{method:'DELETE',headers});
     if(!result.ok)return json('delete unconfirmed '+result.status,502);
-    const remaining=await fetch(res.url,{headers});
+    const confirmation=await result.json();
+    if(!Array.isArray(confirmation.deleted_counts)&&!confirmation.deleted)return json('delete unconfirmed',502);
+    if(confirmation.partial)return json('incomplete deletion',502);
+    const verifyQuery=new URLSearchParams();
+    for(const asset of byId.values())verifyQuery.append('asset_ids[]',asset.asset_id);
+    const remaining=await fetch(base+'/resources/by_asset_ids?'+verifyQuery,{headers});
     const after=remaining.ok?await remaining.json():null;
     if(!Array.isArray(after?.resources)||after.resources.length||after.next_cursor)return json('delete unconfirmed',502);
   }
