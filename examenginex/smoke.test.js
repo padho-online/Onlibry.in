@@ -117,13 +117,7 @@ const repaired=reconcileExtraction(['a','c','c'].map(id=>({id,options:[{id:'1'},
 assert.equal(repaired.questions[1].id,'b');
 assert.equal(repaired.repairs.length,1);
 assert.equal(repaired.questions[1].reviewStatus,'pending');
-const historic={sourceId:'sheet:sample:1',kind:'mock',paperId:'demo',userId:'legacy-uid',loggedAt:'2025-01-01',original:{score:7,total_questions:10}};
-const historyRequest=async (row,apply)=>(await request('/admin/legacy-results','POST',{apply,rows:[row]})).json();
-assert.equal((await historyRequest(historic,false)).rows[0].state,'new');
-assert.equal((await historyRequest(historic,true)).rows[0].state,'matched');
-assert.equal((await historyRequest(historic,true)).rows[0].state,'matched');
-assert.equal((await historyRequest({...historic,original:{score:99}},true)).rows[0].state,'conflict');
-assert.equal(JSON.parse(sql.prepare('SELECT original FROM exam_legacy_results WHERE source_id=?').get(historic.sourceId).original).score,7);
+assert.equal((await request('/admin/legacy-results','POST',{apply:true,rows:[]})).status,404);
 
 // Optional sections, per-section selection limit & bilingual translations
 const optionalScheme={

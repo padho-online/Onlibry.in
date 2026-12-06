@@ -1,6 +1,5 @@
 import {uploadOrigin,verifyUploadGrant} from './source-upload.js';
 import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
-import {importLegacyResults} from './legacy-results.js';
 import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
 import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
@@ -240,10 +239,6 @@ export default {
       if(method==='POST'&&pathname==='/admin/activity'){
         const page=await readActivity(db,await readBody(request));
         return page ? json(page) : json({error:'Invalid activity filter'},400);
-      }
-      if(method==='POST'&&pathname==='/admin/legacy-results'){
-        const result=await importLegacyResults(db,await readBody(request));
-        return json(result,result.status);
       }
       if(method==='GET'&&pathname==='/admin/explanations'){
         const version=new URL(request.url).searchParams.get('version')||'';
