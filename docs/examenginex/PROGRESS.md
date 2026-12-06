@@ -189,3 +189,21 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 
 - Founder/admin: open ExamEngineX → Question Bank → a paper → "Quality Audit" and work through the findings from the source papers.
 - Still pending: source-backed repair of the 6 date-serial and 35 duplicate-option findings, `/admin/audit` summary across all versions, answer-key/diagram verification, authorized Gemini explanation sample, cutover approval.
+
+## Mock test / quiz timer fix (OpenCode continuation)
+
+### Problem
+- The student timer decremented local state in a `setInterval` that was recreated every second (`useEffect(..., [timeLeft])`). It drifted in background tabs/phones (browsers throttle timers), and the saved `startTime` was rewritten on every load, so reloading an in-progress paper could push the timer back up. Auto-submit ran as a side effect inside a state updater, which is unsafe.
+- `Duration` was used without numeric coercion; a non-numeric duration produced `NaN` and a frozen `00:00`.
+
+### Fix
+- New `src/utils/examTimer.js` (pure, tested): `examDeadline`, `remainingSeconds`, `elapsedSeconds`, `formatDuration`.
+- `ExamPage.jsx` and `QuizExamPage.jsx` now derive the timer from a fixed wall-clock deadline (`startTime + duration`), recalculate it on an interval and on `visibilitychange`, and keep the original start time when resuming from localStorage. Reloading no longer resets or extends the timer.
+- Auto-submit moved to a guarded `useEffect` that fires once when the deadline is reached; manual submit clears the deadline so the timer cannot restart.
+- Result `timeTaken` now comes from the elapsed portion of the paper (`elapsedSeconds`) instead of raw wall time, so resumed attempts report the real attempt time.
+- Removed dead code: duplicate `formatTime` in `ExamPlayerShell`, unused `React` imports, unused `progressPercent`/`currentQ` variables, and the unused `saveProgressToLocal` helper.
+
+### Verified
+- `node src/utils/examTimer.test.mjs` passed.
+- Production (commit `233d1bb`, Ready): free mock test timer ticked `1:23:34 -> 1:23:31` and after a full reload continued at `1:23:27` (no reset). Free quiz timer showed `29:59` and ticked.
+- `node examenginex/smoke.test.js`, `parser.test.js`, `quality-audit.test.js`, `lib/payment-rules.test.mjs` and `npm run build` passed; ESLint reports 0 errors on the changed files (only pre-existing hook-dependency warnings).

@@ -33,7 +33,14 @@
 - Marking schemes with fraction strings (`"1/3"`) are now accepted instead of falsely flagged.
 - Staging Worker deployed at version `e017855e-a94c-46bc-aa2a-be16ccac3ab8`; unauthenticated audit request returns 401.
 
+### 5. Mock test / quiz timer fix
+- Added `src/utils/examTimer.js` (deadline math, tested by `src/utils/examTimer.test.mjs`).
+- `ExamPage.jsx` and `QuizExamPage.jsx` now use a fixed wall-clock deadline, recalculate on `visibilitychange`, keep the original start time on resume, and auto-submit through a guarded effect at zero. Reloading no longer resets or extends the timer; `timeTaken` uses elapsed paper time.
+- Removed dead code: duplicate `formatTime`, unused React imports, unused `progressPercent`/`currentQ`, unused `saveProgressToLocal`.
+- Production verified at commit `233d1bb`: mock timer ticked and survived a reload without resetting; quiz timer ticked.
+
 ## Verified tests (after final code edit)
+- `node src/utils/examTimer.test.mjs` → passed
 - `node lib/payment-rules.test.mjs` → passed
 - `node examenginex/quality-audit.test.js` → passed
 - `node examenginex/smoke.test.js` → passed

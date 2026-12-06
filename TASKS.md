@@ -2,6 +2,13 @@
 
 ## Completed (Session 2026-12-06, OpenCode continuation)
 
+### Mock test & quiz timer fix
+- [x] Added `src/utils/examTimer.js` + `src/utils/examTimer.test.mjs` (passing): deadline-based remaining time, elapsed time and formatting.
+- [x] `ExamPage.jsx` / `QuizExamPage.jsx` now use a fixed wall-clock deadline, recalculate on `visibilitychange`, keep the original start time on resume, and reload no longer resets/extends the timer.
+- [x] Auto-submit is a guarded effect at zero; manual submit stops the timer. `timeTaken` is derived from elapsed paper time.
+- [x] Removed dead code (duplicate `formatTime`, unused imports/variables/helpers).
+- [x] Production verified (commit `233d1bb`): timer ticks, reload continues instead of resetting; quiz timer ticks too.
+
 ### Payment & entitlement security (Priority 3)
 - [x] Added `lib/payment-rules.js` (pure rules + `lib/payment-rules.test.mjs`) and `lib/payment-core.js` (`POST /api/payments`, routed via `api/indexx.js?engine=payments` with a `vercel.json` rewrite; Vercel function count stays 12).
 - [x] Server resolves prices itself (Firestore `config/plans` with reviewed fallback + D1 catalog `/api/files`, `/api/mock-tests`, `/api/quizzes`) and ignores any browser amount.
