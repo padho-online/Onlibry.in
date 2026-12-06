@@ -1,0 +1,212 @@
+import {consumeSources,processingStatus,registerSource} from './mockcreator.js';
+import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
+
+const NO_CACHE={'Cache-Control':'no-store'};
+const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
+const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+const kindOk=kind=>kind==='mock'||kind==='quiz';
+const idOk=id=>typeof id==='string'&&id.length>0&&id.length<=180;
+const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
+const first=(db,sql,...params)=>db.prepare(sql).bind(...params).first();
+const all=(db,sql,...params)=>db.prepare(sql).bind(...params).all().then(result=>result.results);
+const run=(db,sql,...params)=>db.prepare(sql).bind(...params).run();
+const summary=a=>({id:a.id,startedAt:a.started_at,expiresAt:a.expires_at,revision:a.revision,answers:JSON.parse(a.answers),submittedAt:a.submitted_at});
+class RequestError extends Error {
+  constructor(message,status=400){super(message);this.status=status;}
+}
+
+function gateway(request,env){
+  const provided=request.headers.get('Authorization')||'';
+  const key=env.EXAM_GATEWAY_SECRET;
+  if(typeof key!=='string'||key.length<32)return false;
+  const expected='Bearer '+key;
+  if(provided.length!==expected.length)return false;
+  let mismatch=0;
+  for(let i=0;i<provided.length;i++)mismatch|=provided.charCodeAt(i)^expected.charCodeAt(i);
+  return mismatch===0;
+}
+
+async function readBody(request){
+  const body=await request.text();
+  if(body.length>1_500_000)throw new RequestError('Request exceeds 1.5 MB',413);
+  try{return JSON.parse(body);}
+  catch{throw new RequestError('Invalid JSON');}
+}
+
+function ownerHeader(request){
+  const owner=request.headers.get('X-Exam-Owner')||'';
+  if(!/^(firebase|guest):[a-f0-9]{64}$/.test(owner))throw new RequestError('Session required',401);
+  return owner;
+}
+
+async function loadQuestions(db,versionId){
+  const rows=await all(db,'SELECT content FROM exam_questions WHERE version_id=? ORDER BY position',versionId);
+  return rows.map(row=>JSON.parse(row.content));
+}
+
+async function getAttempt(db,id,owner){
+  if(!uuid.test(id))throw new RequestError('Attempt not found',404);
+  const row=await first(db,`SELECT a.*,v.scheme,p.title FROM exam_attempts a JOIN exam_versions v ON v.id=a.version_id
+    JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE a.id=? AND a.owner=?`,id,owner);
+  if(!row)throw new RequestError('Attempt not found',404);
+  return row;
+}
+
+async function result(db,attempt){
+  const questions=await loadQuestions(db,attempt.version_id);
+  return {
+    ...summary(attempt),title:attempt.title,score:JSON.parse(attempt.score),
+    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,language,correctOptionId,explanation})=>({
+      id,sectionId,text,options,sourceAsset,passage,language,correctOptionId,explanation
+    }))
+  };
+}
+
+async function finish(db,attempt,provided){
+  if(attempt.submitted_at!==null)return result(db,attempt);
+  const questions=await loadQuestions(db,attempt.version_id);
+  const scheme=JSON.parse(attempt.scheme);
+  const now=Date.now();
+  const answers=provided&&attempt.expires_at>now?provided.answers:JSON.parse(attempt.answers);
+  if(provided&&attempt.expires_at>now&&provided.revision!==attempt.revision)throw new RequestError('Attempt was updated. Reload answers.',409);
+  let score;
+  try {score=gradePaper(scheme,questions,answers);}
+  catch(e){throw new RequestError(e.message);}
+  const update=await run(db,`UPDATE exam_attempts SET answers=?,score=?,submitted_at=?,revision=revision+1
+    WHERE id=? AND owner=? AND revision=? AND submitted_at IS NULL`,JSON.stringify(answers),JSON.stringify(score),now,attempt.id,attempt.owner,attempt.revision);
+  const latest=await getAttempt(db,attempt.id,attempt.owner);
+  if(!update.meta.changes&&latest.submitted_at===null)throw new RequestError('Attempt was updated. Reload answers.',409);
+  return result(db,latest);
+}
+
+async function start(db,body,request){
+  const owner=ownerHeader(request);
+  if(!kindOk(body.kind)||!idOk(body.paperId)||!uuid.test(body.attemptId))throw new RequestError('Invalid attempt request');
+  const prior=await first(db,'SELECT owner,version_id FROM exam_attempts WHERE id=?',body.attemptId);
+  if(prior){
+    if(prior.owner!==owner)throw new RequestError('Attempt not found',404);
+    return getAttempt(db,body.attemptId,owner);
+  }
+  const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
+    JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE p.kind=? AND p.id=?`,body.kind,body.paperId);
+  if(!paper)throw new RequestError('Paper not found',404);
+  if(!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
+  const now=Date.now();
+  await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
+    VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
+  return getAttempt(db,body.attemptId,owner);
+}
+
+function publicationBody(body){
+  if(!kindOk(body.kind)||!idOk(body.paperId)||!idOk(body.slug)||!idOk(body.title)||typeof body.free!=='boolean')throw new RequestError('Invalid paper metadata');
+  if(!Number.isInteger(body.durationSeconds)||body.durationSeconds<1||body.durationSeconds>86400||!['legacy','original','ai'].includes(body.origin))throw new RequestError('Invalid exam metadata');
+  if(!Number.isInteger(body.expectedQuestions)||body.expectedQuestions!==body.questions?.length)throw new RequestError('Question count must match the source');
+  try{paperMarking(body.scheme,body.questions);}
+  catch(e){throw new RequestError(e.message);}
+  for(const q of body.questions){
+    if(typeof q.text!=='string'||(!q.text.trim()&&!q.sourceAsset)||q.options.some(o=>typeof o.text!=='string'||(!o.text.trim()&&!o.sourceAsset)))throw new RequestError('Incomplete question content');
+    if(JSON.stringify(q).length>48_000)throw new RequestError('Individual question too large. Store binary assets in R2.');
+  }
+  if(body.origin==='original'&&!idOk(body.sourceKey))throw new RequestError('Original paper source required');
+}
+
+async function saveDraft(db,body){
+  publicationBody(body);
+  const definition={kind:body.kind,paperId:body.paperId,slug:body.slug,title:body.title,free:body.free,durationSeconds:body.durationSeconds,
+    origin:body.origin,sourceKey:body.sourceKey??null,scheme:body.scheme,questions:body.questions};
+  const versionId=await hash(JSON.stringify(definition));
+  const existing=await first(db,'SELECT id,slug,title,free FROM exam_papers WHERE kind=? AND id=?',body.kind,body.paperId);
+  if(existing&&(existing.slug!==body.slug||existing.title!==body.title||!!existing.free!==body.free))throw new RequestError('Existing paper metadata differs',409);
+  const version=await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId);
+  if(version)return {versionId,state:version.state};
+  const prepare=(sql,...params)=>db.prepare(sql).bind(...params);
+  const chunks=[];
+  let rows=[], bytes=0;
+  for(const [position,q] of body.questions.entries()){
+    const row=[position,q.id,q];
+    const size=new TextEncoder().encode(JSON.stringify(row)).byteLength;
+    if(rows.length&&bytes+size>80_000){chunks.push(rows);rows=[];bytes=0;}
+    rows.push(row);bytes+=size;
+  }
+  if(rows.length)chunks.push(rows);
+  const written=await db.batch([
+    prepare('INSERT INTO exam_papers (kind,id,slug,title,free) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING',body.kind,body.paperId,body.slug,body.title,body.free?1:0),
+    prepare('INSERT INTO exam_versions (id,kind,paper_id,duration_seconds,scheme,origin,source_key,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
+      versionId,body.kind,body.paperId,body.durationSeconds,JSON.stringify(body.scheme),body.origin,body.sourceKey??null,Date.now()),
+    ...chunks.map(chunk=>prepare(`INSERT INTO exam_questions (version_id,position,id,content)
+      SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
+      FROM json_each(?) WHERE EXISTS(SELECT 1 FROM exam_versions WHERE id=? AND state='draft')
+      ON CONFLICT(version_id,position) DO NOTHING`,versionId,JSON.stringify(chunk),versionId))
+  ]);
+  return {versionId,state:written[1].meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
+}
+
+async function publish(db,body,assets){
+  if(body.approved!==true||!/^[a-f0-9]{64}$/.test(body.versionId||''))throw new RequestError('Manual approval required');
+  const v=await first(db,'SELECT * FROM exam_versions WHERE id=?',body.versionId);
+  if(!v)throw new RequestError('Version not found',404);
+  if(v.state==='published')return {versionId:v.id,state:v.state};
+  const questions=await loadQuestions(db,v.id);
+  if(v.origin==='original'){
+    if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
+    const scheme=JSON.parse(v.scheme);
+    if(scheme.sectionSelection!=='all'||typeof scheme.markingEvidence!=='string'||!scheme.markingEvidence.trim())throw new RequestError('Review the original marking evidence and compulsory sections before publishing',409);
+  }
+  if(v.origin==='legacy')throw new RequestError('Legacy reconciliation required before publication',409);
+  if(questions.some(q=>typeof q.explanation!=='string'||!q.explanation.trim()||q.reviewStatus!=='approved'||q.conflicts?.length)){
+    throw new RequestError('Every question requires an approved explanation and resolved review flags',409);
+  }
+  await db.batch([
+    db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft'").bind(v.id),
+    db.prepare('UPDATE exam_papers SET active_version=? WHERE kind=? AND id=?').bind(v.id,v.kind,v.paper_id)
+  ]);
+  return {versionId:v.id,state:'published'};
+}
+
+async function attemptPayload(db,attempt){
+  if(attempt.submitted_at!==null)return result(db,attempt);
+  if(attempt.expires_at<=Date.now())return finish(db,attempt);
+  const questions=await loadQuestions(db,attempt.version_id);
+  return {...summary(attempt),title:attempt.title,...candidatePaper(JSON.parse(attempt.scheme),questions),serverNow:Date.now()};
+}
+
+export default {
+  queue:consumeSources,
+  async fetch(request,env){
+    if(!gateway(request,env))return json({error:'Unauthorized'},401);
+    const {pathname}=new URL(request.url);
+    const db=env.EXAMS;
+    const {method}=request;
+    try{
+      if(method==='POST'&&pathname==='/admin/sources')return await registerSource(request,env);
+      if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
+      if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
+      if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
+      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
+      const match=/^\/attempts\/([^/]+)(?:\/(answers|submit))?$/.exec(pathname);
+      if(!match)return json({error:'Not found'},404);
+      const owner=ownerHeader(request);
+      const attempt=await getAttempt(db,match[1],owner);
+      if(method==='GET'&&!match[2])return json(await attemptPayload(db,attempt));
+      if(method==='POST'&&match[2]==='submit')return json(await finish(db,attempt,await readBody(request)));
+      if(method==='PUT'&&match[2]==='answers'){
+        if(attempt.submitted_at!==null||attempt.expires_at<=Date.now())throw new RequestError('Attempt ended',409);
+        const body=await readBody(request);
+        if(body.revision!==attempt.revision)throw new RequestError('Attempt was updated. Reload answers.',409);
+        const questions=await loadQuestions(db,attempt.version_id);
+        try{validateAnswers(paperMarking(JSON.parse(attempt.scheme),questions),body.answers);}
+        catch(e){throw new RequestError(e.message);}
+        const update=await run(db,`UPDATE exam_attempts SET answers=?,revision=revision+1
+          WHERE id=? AND owner=? AND revision=? AND submitted_at IS NULL AND expires_at>?`,
+          JSON.stringify(body.answers),attempt.id,owner,attempt.revision,Date.now());
+        if(!update.meta.changes)throw new RequestError('Attempt ended or changed',409);
+        return json({revision:attempt.revision+1});
+      }
+      return json({error:'Not found'},404);
+    }catch(e){
+      if(e instanceof RequestError)return json({error:e.message},e.status);
+      console.error('ExamEngineX request failed',e.message);
+      return json({error:'Exam service temporarily unavailable'},503);
+    }
+  }
+};
