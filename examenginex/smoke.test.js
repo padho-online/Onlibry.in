@@ -163,7 +163,7 @@ assert.equal((await request('/admin/publish','POST',{versionId:trustedId,approve
 const trustedAttempt='9c224eda-9e27-42fb-984a-d63bf93d07a9';
 const started=await request('/attempts','POST',{kind:'mock',paperId:trusted.paperId,attemptId:trustedAttempt});
 assert.equal(started.status,200);
-const updated=await createTrusted({...trusted,title:'ICET|2022 corrected',
+const updated=await createTrusted({...trusted,identityKind:'mock',kind:'quiz',title:'ICET|2022 corrected',
   questions:trusted.questions.map((q,index)=>index===0?{...q,text:'Updated stem'}:q)});
 assert.notEqual(updated,trustedId);
 assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,200);
@@ -171,6 +171,18 @@ const row=sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(tru
 assert.equal(row.version_id,trustedId);
 const items=(await (await request('/admin/exams')).json()).items;
 assert.equal(items.find(item=>item.paperId===trusted.paperId).title,'ICET|2022 corrected');
+assert.equal(items.find(item=>item.paperId===trusted.paperId).kind,'quiz');
+assert.equal(items.find(item=>item.paperId===trusted.paperId).identityKind,'mock');
+assert.equal((await (await request('/catalog?kind=mock')).json()).items.some(item=>item.id===trusted.paperId),false);
+assert.equal((await (await request('/catalog?kind=quiz')).json()).items.find(item=>item.id===trusted.paperId).kind,'quiz');
+assert.equal((await (await request('/attempts/'+trustedAttempt)).json()).exam.kind,'mock');
+const reclassifiedAttempt='8f10db1b-51bc-49cd-9290-a9d6dd983013';
+assert.equal((await request('/attempts','POST',{kind:'mock',paperId:trusted.paperId,attemptId:reclassifiedAttempt})).status,404);
+assert.equal((await request('/attempts','POST',{kind:'quiz',paperId:trusted.paperId,attemptId:reclassifiedAttempt})).status,200);
+assert.equal(sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(reclassifiedAttempt).version_id,updated);
+const collision=await createTrusted({...trusted,kind:'quiz',paperId:'another-quiz'});
+assert.equal((await request('/admin/publish','POST',{versionId:collision,approved:true})).status,409);
+
 assert.equal((await request('/admin/unpublish','POST',{kind:'mock',paperId:trusted.paperId,versionId:updated})).status,200);
 assert.equal((await request('/admin/archive','POST',{kind:'mock',paperId:trusted.paperId,archived:true})).status,200);
 assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,409);

@@ -55,17 +55,25 @@ async function loadQuestions(db,versionId){
 
 async function getAttempt(db,id,owner){
   if(!uuid.test(id))throw new RequestError('Attempt not found',404);
-  const row=await first(db,`SELECT a.*,v.scheme,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title FROM exam_attempts a JOIN exam_versions v ON v.id=a.version_id
+  const row=await first(db,`SELECT a.*,v.scheme,p.id AS paperId,p.slug,p.free,v.duration_seconds AS durationSeconds,
+    coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS examKind,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title FROM exam_attempts a JOIN exam_versions v ON v.id=a.version_id
     JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE a.id=? AND a.owner=?`,id,owner);
   if(!row)throw new RequestError('Attempt not found',404);
   return row;
+}
+
+function attemptExam(attempt){
+  const scheme=JSON.parse(attempt.scheme);
+  return {id:attempt.paperId,slug:attempt.slug,kind:attempt.examKind,title:attempt.title,
+    durationSeconds:attempt.durationSeconds,free:scheme.examination?.free??!!attempt.free,
+    metadata:scheme.metadata,markingDefault:scheme.default};
 }
 
 async function result(db,attempt){
   const questions=await loadQuestions(db,attempt.version_id);
   const trust=JSON.parse(attempt.scheme).metadata?.sourceTrust;
   return {
-    ...summary(attempt),title:attempt.title,score:JSON.parse(attempt.score),
+    ...summary(attempt),exam:attemptExam(attempt),title:attempt.title,score:JSON.parse(attempt.score),
     questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation,reviewStatus})=>({
       id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation:reviewStatus==='approved'||['google-sheet','structured-file','manual','trusted-pdf'].includes(trust)?explanation:undefined
     }))
@@ -98,7 +106,7 @@ async function start(db,body,request,freeAccess=false){
     return getAttempt(db,body.attemptId,owner);
   }
   const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
-    JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE p.kind=? AND p.id=?`,body.kind,body.paperId);
+    JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
   if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
   const now=Date.now();
@@ -123,11 +131,15 @@ function publicationBody(body){
 
 async function saveDraft(db,body){
   publicationBody(body);
-  const scheme={...body.scheme,examination:{title:body.title,expectedQuestions:body.expectedQuestions,free:body.free}};
-  const definition={kind:body.kind,paperId:body.paperId,slug:body.slug,title:body.title,free:body.free,durationSeconds:body.durationSeconds,
+  const identityKind=body.identityKind??body.kind;
+  if(!kindOk(identityKind)||isRetiredExam(identityKind,body.paperId))throw new RequestError('Invalid exam identity');
+  const scheme={...body.scheme,examination:{title:body.title,expectedQuestions:body.expectedQuestions,free:body.free,
+    ...(body.kind!==identityKind?{kind:body.kind}:{})}};
+  const definition={kind:identityKind,paperId:body.paperId,slug:body.slug,title:body.title,free:body.free,durationSeconds:body.durationSeconds,
     origin:body.origin,sourceKey:body.sourceKey??null,scheme,questions:body.questions};
   const versionId=await hash(JSON.stringify(definition));
-  const existing=await first(db,'SELECT id,slug,title,free,active_version FROM exam_papers WHERE kind=? AND id=?',body.kind,body.paperId);
+  const existing=await first(db,'SELECT id,slug,title,free,active_version FROM exam_papers WHERE kind=? AND id=?',identityKind,body.paperId);
+  if(body.identityKind&&!existing)throw new RequestError('Exam identity not found',404);
   if(existing&&existing.slug!==body.slug)throw new RequestError('Catalog link is fixed for an existing exam',409);
   const version=await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId);
   if(version)return {versionId,state:version.state};
@@ -142,11 +154,11 @@ async function saveDraft(db,body){
   }
   if(rows.length)chunks.push(rows);
   const statements=[
-    prepare('INSERT INTO exam_papers (kind,id,slug,title,free) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING',body.kind,body.paperId,body.slug,body.title,body.free?1:0),
+    prepare('INSERT INTO exam_papers (kind,id,slug,title,free) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING',identityKind,body.paperId,body.slug,body.title,body.free?1:0),
   ];
   statements.push(
     prepare('INSERT INTO exam_versions (id,kind,paper_id,duration_seconds,scheme,origin,source_key,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-      versionId,body.kind,body.paperId,body.durationSeconds,JSON.stringify(scheme),body.origin,body.sourceKey??null,Date.now()),
+      versionId,identityKind,body.paperId,body.durationSeconds,JSON.stringify(scheme),body.origin,body.sourceKey??null,Date.now()),
     ...chunks.map(chunk=>prepare(`INSERT INTO exam_questions (version_id,position,id,content)
       SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
       FROM json_each(?) WHERE EXISTS(SELECT 1 FROM exam_versions WHERE id=? AND state='draft')
@@ -159,7 +171,8 @@ async function saveDraft(db,body){
 
 async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
   if(body.approved!==true||!/^[a-f0-9]{64}$/.test(body.versionId||''))throw new RequestError('Manual approval required');
-  const v=await first(db,'SELECT * FROM exam_versions WHERE id=?',body.versionId);
+  const v=await first(db,`SELECT v.*,p.slug,p.title FROM exam_versions v
+    JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE v.id=?`,body.versionId);
   if(!v)throw new RequestError('Version not found',404);
   if(isRetiredExam(v.kind,v.paper_id))throw new RequestError('Paper is retired',410);
   if(await first(db,'SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?',v.kind,v.paper_id)){
@@ -167,17 +180,23 @@ async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
   }
   const scheme=JSON.parse(v.scheme);
   const free=typeof scheme.examination?.free==='boolean'?Number(scheme.examination.free):null;
+  const displayKind=scheme.examination?.kind??v.kind;
+  if(isRetiredExam(displayKind,v.paper_id))throw new RequestError('Paper is retired',410);
+  const eligible=`NOT EXISTS(SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?)
+    AND NOT EXISTS(SELECT 1 FROM exam_papers p JOIN exam_versions current ON current.id=p.active_version
+      WHERE coalesce(json_extract(current.scheme,'$.examination.kind'),p.kind)=?
+      AND (p.id=? OR p.slug=?) AND (p.kind<>? OR p.id<>?))`;
+  const guard=[v.kind,v.paper_id,displayKind,v.paper_id,v.slug,v.kind,v.paper_id];
   if(v.state==='published'){
     if(!automatic){
-      const changed=await run(db,`UPDATE exam_papers SET active_version=?,free=coalesce(?,free) WHERE kind=? AND id=?
-        AND NOT EXISTS(SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?)`,v.id,free,v.kind,v.paper_id,v.kind,v.paper_id);
-      if(!changed.meta.changes)throw new RequestError('Restore the archived exam before publishing',409);
+      const changed=await run(db,`UPDATE exam_papers SET active_version=?,free=coalesce(?,free)
+        WHERE kind=? AND id=? AND ${eligible}`,v.id,free,v.kind,v.paper_id,...guard);
+      if(!changed.meta.changes)throw new RequestError('The destination exam type already uses this ID or link, or the exam is archived',409);
     }
     return {versionId:v.id,state:v.state};
   }
   const questions=await loadQuestions(db,v.id);
-  const paper=await first(db,'SELECT title FROM exam_papers WHERE kind=? AND id=?',v.kind,v.paper_id);
-  const validation=validateExamDraft({scheme,title:scheme.examination?.title??paper.title,durationSeconds:v.duration_seconds,
+  const validation=validateExamDraft({scheme,title:scheme.examination?.title??v.title,durationSeconds:v.duration_seconds,
     expectedQuestions:scheme.examination?.expectedQuestions??questions.length,questions});
   if(validation.errors.length)throw new RequestError(validation.errors[0],409);
   if(v.origin==='original'){
@@ -207,24 +226,19 @@ async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
   if(v.origin==='original'&&(automatic||body.acceptTrusted!==true)&&questions.some(q=>q.reviewStatus!=='approved'||q.conflicts?.length)){
     throw new RequestError('Resolve the PDF issues or accept the examination as trusted content',409);
   }
-  if(automatic){
-    await db.batch([
-      db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft' AND EXISTS (SELECT 1 FROM exam_papers WHERE kind=? AND id=? AND active_version IS NULL) AND NOT EXISTS(SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?)")
-        .bind(v.id,v.kind,v.paper_id,v.kind,v.paper_id),
-      db.prepare("UPDATE exam_papers SET active_version=? WHERE kind=? AND id=? AND active_version IS NULL AND EXISTS (SELECT 1 FROM exam_versions WHERE id=? AND state='published')")
-        .bind(v.id,v.kind,v.paper_id,v.id)
-    ]);
-    const active=await first(db,'SELECT active_version FROM exam_papers WHERE kind=? AND id=?',v.kind,v.paper_id);
-    if(active?.active_version!==v.id)throw new RequestError('This exam already has a published version',409);
-    return {versionId:v.id,state:'published'};
-  }
+  const autoGuard=automatic?' AND active_version IS NULL':'';
   const updated=await db.batch([
     db.prepare(`UPDATE exam_versions SET state='published' WHERE id=? AND state='draft'
-      AND NOT EXISTS(SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?)`).bind(v.id,v.kind,v.paper_id),
-    db.prepare(`UPDATE exam_papers SET active_version=?,free=coalesce(?,free) WHERE kind=? AND id=?
-      AND NOT EXISTS(SELECT 1 FROM exam_archives WHERE kind=? AND paper_id=?)`).bind(v.id,free,v.kind,v.paper_id,v.kind,v.paper_id)
+      AND EXISTS(SELECT 1 FROM exam_papers WHERE kind=? AND id=?${autoGuard}) AND ${eligible}`)
+      .bind(v.id,v.kind,v.paper_id,...guard),
+    db.prepare(`UPDATE exam_papers SET active_version=?,free=coalesce(?,free) WHERE kind=? AND id=?${autoGuard}
+      AND EXISTS(SELECT 1 FROM exam_versions WHERE id=? AND state='published') AND ${eligible}`)
+      .bind(v.id,free,v.kind,v.paper_id,v.id,...guard)
   ]);
-  if(!updated[1].meta.changes)throw new RequestError('Restore the archived exam before publishing',409);
+  if(!updated[1].meta.changes){
+    const active=automatic&&await first(db,'SELECT active_version FROM exam_papers WHERE kind=? AND id=?',v.kind,v.paper_id);
+    if(active?.active_version!==v.id)throw new RequestError('The exam is archived, already active, or its destination type already uses this ID or link',409);
+  }
   return {versionId:v.id,state:'published'};
 }
 
@@ -232,7 +246,7 @@ async function attemptPayload(db,attempt){
   if(attempt.submitted_at!==null)return result(db,attempt);
   if(attempt.expires_at<=Date.now())return finish(db,attempt);
   const questions=await loadQuestions(db,attempt.version_id);
-  return {...summary(attempt),title:attempt.title,...candidatePaper(JSON.parse(attempt.scheme),questions),serverNow:Date.now()};
+  return {...summary(attempt),exam:attemptExam(attempt),title:attempt.title,...candidatePaper(JSON.parse(attempt.scheme),questions),serverNow:Date.now()};
 }
 
 export default {
@@ -287,18 +301,18 @@ export default {
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind')||'';
         if(kind&&!kindOk(kind))throw new RequestError('Invalid catalog kind');
-        const rows=await all(db,`SELECT p.kind,p.id,p.slug,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,p.free,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
+        const rows=await all(db,`SELECT coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS kind,p.id,p.slug,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,p.free,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
           json_extract(v.scheme,'$.metadata') AS metadata,json_extract(v.scheme,'$.default') AS markingDefault,
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
-          WHERE (?='' OR p.kind=?) ORDER BY p.kind,p.title`,kind,kind);
+          WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
         return json({items:rows.map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
       }
       if(method==='GET'&&pathname==='/admin/exams'){
         const rows=await all(db,`WITH versions AS (
           SELECT v.*, row_number() OVER(PARTITION BY kind,paper_id ORDER BY created_at DESC,id DESC) AS position
           FROM exam_versions v
-        ) SELECT p.kind,p.id AS paperId,p.active_version AS activeVersion,v.id AS versionId,a.archived_at AS archivedAt,
+        ) SELECT p.kind AS identityKind,coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS kind,p.id AS paperId,p.active_version AS activeVersion,v.id AS versionId,a.archived_at AS archivedAt,
           coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,
           json_extract(v.scheme,'$.metadata') AS metadata,v.duration_seconds AS durationSeconds,
           v.created_at AS updatedAt,v.state AS versionState,
@@ -306,7 +320,7 @@ export default {
           FROM exam_papers p JOIN versions v ON v.kind=p.kind AND v.paper_id=p.id AND v.position=1
           LEFT JOIN exam_archives a ON a.kind=p.kind AND a.paper_id=p.id
           ORDER BY v.created_at DESC`);
-        return json({items:rows.filter(row=>!isRetiredExam(row.kind,row.paperId)).map(row=>({
+        return json({items:rows.filter(row=>!isRetiredExam(row.identityKind,row.paperId)).map(row=>({
           ...row,metadata:row.metadata?JSON.parse(row.metadata):null
         }))});
       }
@@ -411,7 +425,7 @@ export default {
           JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE v.id=?`,draftMatch[1]);
         if(!row)return json({error:'Version not found'},404);
         const questions=await loadQuestions(db,row.id);
-        return json({versionId:row.id,state:row.state,draft:{kind:row.kind,paperId:row.paper_id,slug:row.slug,title:JSON.parse(row.scheme).examination?.title??row.title,
+        return json({versionId:row.id,state:row.state,draft:{identityKind:row.kind,kind:JSON.parse(row.scheme).examination?.kind??row.kind,paperId:row.paper_id,slug:row.slug,title:JSON.parse(row.scheme).examination?.title??row.title,
           free:JSON.parse(row.scheme).examination?.free??!!row.free,durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
           sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
       }

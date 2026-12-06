@@ -22,7 +22,7 @@ async function inflateRaw(bytes) {
   return new Uint8Array(inflateRawSync(bytes));
 }
 
-export async function readZipEntries(arrayBuffer) {
+export async function readZipEntries(arrayBuffer, {maxUncompressedBytes=Infinity}={}) {
   const bytes = new Uint8Array(arrayBuffer);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let eocdOffset = -1;
@@ -38,11 +38,14 @@ export async function readZipEntries(arrayBuffer) {
   const decoder = new TextDecoder();
   const entries = new Map();
   let ptr = cdOffset;
+  let expanded = 0;
 
   for (let idx = 0; idx < totalEntries; idx++) {
     if (view.getUint32(ptr, true) !== 0x02014b50) break;
     const method = view.getUint16(ptr + 10, true);
     const compSize = view.getUint32(ptr + 20, true);
+    expanded += view.getUint32(ptr + 24, true);
+    if(expanded > maxUncompressedBytes)throw Error('Workbook exceeds the import size limit');
     const nameLen = view.getUint16(ptr + 28, true);
     const extraLen = view.getUint16(ptr + 30, true);
     const commentLen = view.getUint16(ptr + 32, true);
@@ -91,7 +94,7 @@ function parseSharedStringsXml(xml) {
   return items;
 }
 
-function parseWorksheetXml(xml, sharedStrings) {
+function parseWorksheetXml(xml, sharedStrings, trustedStyles) {
   const rows = [];
   const rowRegex = /<row\b[^>]*>([\s\S]*?)<\/row>/g;
   let rMatch;
@@ -107,6 +110,7 @@ function parseWorksheetXml(xml, sharedStrings) {
       const colIdx = refMatch ? colRefToIndex(refMatch[1]) : row.length;
       const cellType = typeMatch ? typeMatch[1] : '';
 
+      if(trustedStyles&&colIdx>=256)continue;
       let value = '';
       if (cellType === 'inlineStr') {
         const texts = [];
@@ -124,7 +128,15 @@ function parseWorksheetXml(xml, sharedStrings) {
         }
       }
       while (row.length < colIdx) row.push('');
-      row[colIdx] = String(value ?? '').trim();
+      if(trustedStyles){
+        const formula=decodeXmlEntities(/<f\b[^>]*>([\s\S]*?)<\/f>/.exec(inner)?.[1]||'');
+        const style=Number(/\bs="(\d+)"/.exec(attrs)?.[1]||0);
+        if(/^(?:_xlfn\.)?IMAGE\(/i.test(formula))value='='+formula.replace(/^_xlfn\./i,'');
+        else if(cellType==='e')value='#INVALID_SHEET_CELL';
+        else if(value!==''&&(!cellType||cellType==='n'||cellType==='d')&&(cellType==='d'||trustedStyles.has(style)))value='#SHEET_DATE_CHECK';
+        else if((!cellType||cellType==='n')&&/^-?\d+\.0+$/.test(value))value=String(Number(value));
+      }
+      row[colIdx] = trustedStyles?String(value??''):String(value ?? '').trim();
     }
     if (row.some((cell) => cell !== '')) rows.push(row);
   }
@@ -149,6 +161,31 @@ export async function parseXlsxRows(arrayBuffer) {
     if (rows.length) sheets.push({ name, rows });
   }
   return sheets;
+}
+
+export async function readNamedXlsxSheets(buffer,names) {
+  const entries=await readZipEntries(buffer,{maxUncompressedBytes:24*1024*1024});
+  const styles=entries.get('xl/styles.xml')||'';
+  const cellStyles=/<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(styles)?.[1]||'';
+  const dateFormats=new Set([14,15,16,17,18,19,20,21,22,27,28,29,30,31,32,33,34,35,36,45,46,47,50,51,52,53,54,55,56,57,58]);
+  const attr=(tag,name)=>decodeXmlEntities(new RegExp('(?:^|\\s)'+name+'="([^"]*)"').exec(tag)?.[1]||'');
+  for(const tag of styles.match(/<numFmt\b[^>]*>/g)||[]){
+    const code=attr(tag,'formatCode').replace(/"[^"]*"|\\.|\[[^\]]*\]/g,'');
+    if(/[dyhs]|m{2,}/i.test(code))dateFormats.add(Number(attr(tag,'numFmtId')));
+  }
+  const dateStyles=new Set((cellStyles.match(/<xf\b[^>]*>/g)||[]).flatMap((tag,index)=>dateFormats.has(Number(attr(tag,'numFmtId')))?[index]:[]));
+  const workbook=entries.get('xl/workbook.xml')||'';
+  const relations=entries.get('xl/_rels/workbook.xml.rels')||'';
+  const files=new Map((relations.match(/<Relationship\b[^>]*>/g)||[]).map(tag=>[attr(tag,'Id'),attr(tag,'Target')]));
+  const sheets=new Map((workbook.match(/<sheet\b[^>]*>/g)||[]).map(tag=>[attr(tag,'name'),attr(tag,'r:id')]));
+  const shared=parseSharedStringsXml(entries.get('xl/sharedStrings.xml'));
+  return names.map(name=>{
+    const target=files.get(sheets.get(name));
+    const path=target?.startsWith('/')?target.slice(1):'xl/'+target;
+    const xml=entries.get(path);
+    if(!xml)throw Error('Missing tab '+name);
+    return parseWorksheetXml(xml,shared,dateStyles);
+  });
 }
 
 export function parseDelimitedText(rawText, preferredDelimiter = '') {

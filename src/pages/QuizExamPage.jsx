@@ -9,6 +9,7 @@ import {
   answerMapByIndex,
   answersById,
   getAttempt,
+  getExamForResume,
   playerQuestions,
   resultConfig,
   saveAttemptAnswers,
@@ -57,7 +58,9 @@ function QuizExamPage() {
   const checkAccess = async (name) => {
     setCheckingAccess(true);
     try {
-      const paper = (await getAllPapers()).find(item => item.originalName === name);
+      const saved = localStorage.getItem(`examenginex_quiz_attempt_id_${user?.uid || 'guest'}_${name}`);
+      const paper = (await getAllPapers()).find(item => item.originalName === name) ||
+        await getExamForResume(saved, 'quiz', name);
       paperRef.current = paper;
       setPaperInfo(paper);
       if (!paper) setError('Exam not found');

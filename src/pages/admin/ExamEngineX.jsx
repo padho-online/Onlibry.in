@@ -693,6 +693,7 @@ export default function ExamEngineX() {
       scheme:{...review.scheme,metadata:{...review.scheme.metadata,sourceTrust}}}:review;
     const saved = await request('draft', { data: payload });
     setVersion(saved.versionId);
+    setReview(previous=>({...previous,identityKind:previous.identityKind??previous.kind}));
     setDraft(JSON.stringify(review, null, 2));
     if (publishNow) await request('publish', {data:{versionId:saved.versionId,approved:true,acceptTrusted}});
     setStatus(publishNow ? 'Exam published.' : 'Draft saved.');
@@ -701,7 +702,7 @@ export default function ExamEngineX() {
   function duplicateExam(draftObj) {
     const id = 'exam-' + crypto.randomUUID();
     setVersion('');
-    loadDraftIntoEditor({...draftObj,paperId:id,slug:id,title:draftObj.title+' (copy)',origin:'ai',
+    loadDraftIntoEditor({...draftObj,identityKind:undefined,paperId:id,slug:id,title:draftObj.title+' (copy)',origin:'ai',
       scheme:{...draftObj.scheme,metadata:{...draftObj.scheme.metadata,sourceTrust:'manual'}}}, 'Exam copied. Save it as a new draft.');
   }
 
@@ -1061,7 +1062,7 @@ export default function ExamEngineX() {
                   return (examStatus?status===examStatus:status!=='archived')&&(!examCategory||item.metadata?.category===examCategory)&&
                     item.title.toLowerCase().includes(examSearch.trim().toLowerCase());
                 }).map(item=>(
-                  <tr key={item.kind+'/'+item.paperId} className="border-t border-slate-200">
+                  <tr key={item.identityKind+'/'+item.paperId} className="border-t border-slate-200">
                     <td className="p-2 font-medium">{item.title}</td><td className="p-2">{item.kind === 'quiz' ? 'Quiz' : 'Mock test'}</td>
                     <td className="p-2">{item.metadata?.category || '—'}</td><td className="p-2">{item.questionCount}</td>
                     <td className="p-2">{item.durationSeconds/60} min</td><td className="p-2">{item.metadata?.price ?? '—'}</td>
@@ -1072,12 +1073,12 @@ export default function ExamEngineX() {
                       <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})}>Preview</button>
                       <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>duplicateExam((await request('loadDraft',{id:item.versionId})).draft))}>Duplicate</button>
                       {item.activeVersion ? <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
-                        await request('unpublish',{data:{kind:item.kind,paperId:item.paperId,versionId:item.activeVersion}});
+                        await request('unpublish',{data:{kind:item.identityKind??item.kind,paperId:item.paperId,versionId:item.activeVersion}});
                         setExams((await request('exams')).items);
                         setStatus('Exam unpublished. Existing attempts retain their versions.');
                       })}>Unpublish</button> : <button className={secondaryBtn} disabled={busy||!!item.archivedAt} onClick={()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})}>Publish</button>}
                       {!item.activeVersion&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
-                        await request('archive',{data:{kind:item.kind,paperId:item.paperId,archived:!item.archivedAt}});
+                        await request('archive',{data:{kind:item.identityKind??item.kind,paperId:item.paperId,archived:!item.archivedAt}});
                         setExams((await request('exams')).items);
                       })}>{item.archivedAt?'Restore':'Archive'}</button>}
                     </div></td>
@@ -1505,7 +1506,7 @@ export default function ExamEngineX() {
                 </label>
                 <div className="grid gap-2 sm:grid-cols-3">
                   <label className="text-sm">Type
-                    <select className={input} value={review.kind} disabled={!!version} onChange={event=>setReview({...review,kind:event.target.value})}>
+                    <select className={input} value={review.kind} onChange={event=>setReview({...review,kind:event.target.value})}>
                       <option value="mock">Mock test</option><option value="quiz">Quiz</option>
                     </select>
                   </label>

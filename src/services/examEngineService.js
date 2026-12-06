@@ -89,6 +89,18 @@ export function mapCatalogItem(item) {
   };
 }
 
+export async function getExamForResume(attemptId, kind, slug) {
+  if (!attemptId) return null;
+  try {
+    const attempt = await getAttempt(attemptId);
+    if (attempt.exam?.kind !== kind || attempt.exam?.slug !== slug) return null;
+    return mapCatalogItem({...attempt.exam,questionCount:attempt.questions?.length});
+  } catch (error) {
+    if (error.status === 404) return null;
+    throw error;
+  }
+}
+
 export async function getCatalog(kind) {
   const key = kind === 'quiz' ? 'quiz' : 'mock';
   if (catalogCache[key] && Date.now() - catalogCache.at < CATALOG_TTL) return catalogCache[key];
