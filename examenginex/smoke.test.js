@@ -145,4 +145,35 @@ const explanationState=await (await request('/admin/explanations/'+missingVersio
 assert.equal(explanationState.batches[0].state,'review');
 assert.equal(explanationState.batches[0].explanations[0].reviewStatus,'pending');
 assert.equal((await (await request('/admin/bank?version='+missingVersion)).json()).items[0].question.explanation,'');
+
+// Optional sections, per-section selection limit & bilingual translations
+const optionalScheme={
+  scoreFloor:'zero',
+  sectionSelection:{mode:'choose',count:1},
+  default:{correct:2,incorrect:0.5,unanswered:0},
+  sections:[
+    {id:'core',title:'Core',optional:false,selectionLimit:1},
+    {id:'opt-a',title:'Optional A',optional:true},
+    {id:'opt-b',title:'Optional B',optional:true}
+  ]
+};
+const optQuestions=[
+  {...question('c1','core',{translations:{hi:{text:'उदाहरण c1',options:[{id:'A',text:'एक'},{id:'B',text:'दो'}]}}})},
+  question('c2','core'),
+  question('oa1','opt-a'),
+  question('ob1','opt-b')
+];
+const optGrade=gradePaper(optionalScheme,optQuestions,{c1:'A',ob1:'A'});
+assert.equal(optGrade.maxMarks,4);
+assert.equal(optGrade.score,4);
+assert.throws(()=>gradePaper(optionalScheme,optQuestions,{c1:'A',c2:'A'}),/Attempt at most 1/);
+assert.throws(()=>gradePaper(optionalScheme,optQuestions,{c1:'A',oa1:'A',ob1:'A'}),/Select at most 1 optional/);
+
+// Draft metadata update allowed before publish, blocked after publish
+const editableDraft={...draft,paperId:'editable-meta',slug:'editable-meta',title:'Initial Draft Title',free:true,expectedQuestions:2,questions:[questions[0],questions[2]]};
+assert.equal((await request('/admin/drafts','POST',editableDraft)).status,200);
+assert.equal((await request('/admin/drafts','POST',{...editableDraft,title:'Updated Draft Title',free:false})).status,200);
+const catalog=await (await request('/catalog?kind=mock')).json();
+assert.ok(catalog.items.some(item=>item.id==='demo'&&item.title==='Demo exam'));
+
 console.log('ExamEngineX smoke passed');

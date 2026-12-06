@@ -1,243 +1,1149 @@
-import {useEffect,useState} from 'react';
-import {auth} from '../../config/firebase';
+import { useEffect, useState } from 'react';
+import { auth } from '../../config/firebase';
 import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
+import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Plus,
+  Save,
+  Trash2,
+  Upload
+} from 'lucide-react';
 
-const button='rounded bg-emerald-800 px-3 py-2 text-white disabled:opacity-50';
-const input='w-full rounded border border-slate-300 px-2 py-1.5';
-async function request(action,fields={}){
-  const token=await auth.currentUser?.getIdToken();
-  if(!token)throw Error('Admin session required');
-  const response=await fetch('/api/examenginex',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action,...fields})});
-  const result=await response.json();
-  if(!response.ok)throw Error(result.error||'Exam request failed');
+const button = 'rounded-lg bg-emerald-800 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-900 disabled:opacity-50 inline-flex items-center gap-1.5';
+const secondaryBtn = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5';
+const input = 'w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-emerald-600 focus:outline-none';
+
+async function request(action, fields = {}) {
+  const token = await auth.currentUser?.getIdToken();
+  if (!token) throw Error('Admin session required');
+  const response = await fetch('/api/examenginex', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action, ...fields })
+  });
+  const result = await response.json();
+  if (!response.ok) throw Error(result.error || 'Exam request failed');
   return result;
 }
-const loadCrop=id=>request('crop',{id});
-function encode(file){
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader();
-    reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-    reader.onerror=()=>reject(Error('Source could not be read'));
+
+const loadCrop = (id) => request('crop', { id });
+
+function encode(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1]);
+    reader.onerror = () => reject(Error('Source could not be read'));
     reader.readAsDataURL(file);
   });
 }
 
-export default function ExamEngineX(){
-  const [tab,setTab]=useState('MockCreatorX');
-  const [source,setSource]=useState(null);
-  const [sourceUrl,setSourceUrl]=useState('');
-  const [jobId,setJobId]=useState('');
-  const [job,setJob]=useState(null);
-  const [draft,setDraft]=useState('');
-  const [review,setReview]=useState(null);
-  const [reviewIndex,setReviewIndex]=useState(0);
-  const [keyInput,setKeyInput]=useState('');
-  const [explanationBatches,setExplanationBatches]=useState(null);
-  const [bankItems,setBankItems]=useState([]);
-  const [bankSearch,setBankSearch]=useState('');
-  const [bankVersion,setBankVersion]=useState('');
-  const [bankNext,setBankNext]=useState(null);
-  const [version,setVersion]=useState('');
-  const [kind,setKind]=useState('mock');
-  const [paperId,setPaperId]=useState('');
-  const [attempt,setAttempt]=useState(null);
-  const [answers,setAnswers]=useState({});
-  const [activeExplanation,setActiveExplanation]=useState(null);
-  const [reviewTab,setReviewTab]=useState('incorrect');
-  const [busy,setBusy]=useState(false);
-  const [status,setStatus]=useState('');
-  const attemptKey='examenginex-staging-attempt';
-  useEffect(()=>{
-    if(!sourceUrl)return;
-    return ()=>URL.revokeObjectURL(sourceUrl);
-  },[sourceUrl]);
-  useEffect(()=>{
-    if(!attempt||attempt.submittedAt||busy||status||JSON.stringify(attempt.answers)===JSON.stringify(answers))return;
-    const timer=setTimeout(async()=>{
+function guessMime(file) {
+  if (file.type) return file.type;
+  const ext = file.name?.split('.').pop()?.toLowerCase();
+  if (ext === 'csv') return 'text/csv';
+  if (ext === 'tsv') return 'text/tab-separated-values';
+  if (ext === 'md') return 'text/markdown';
+  if (ext === 'json') return 'application/json';
+  return 'text/plain';
+}
+
+function makeBlankQuestion(sectionId = 'general', nextNum = 1) {
+  return {
+    id: `q${nextNum}-${Date.now().toString(36).slice(-4)}`,
+    sectionId,
+    text: 'New question text',
+    options: [
+      { id: '1', text: 'Option A' },
+      { id: '2', text: 'Option B' },
+      { id: '3', text: 'Option C' },
+      { id: '4', text: 'Option D' }
+    ],
+    correctOptionId: '1',
+    explanation: '',
+    reviewStatus: 'pending',
+    conflicts: []
+  };
+}
+
+function QuestionEditorPanel({
+  question,
+  index,
+  sections,
+  onChange,
+  onDelete,
+  onMove,
+  totalCount,
+  onSaveDraft,
+  busy
+}) {
+  const [showBilingual, setShowBilingual] = useState(Boolean(question.translations?.hi?.text));
+  const hiEntry = question.translations?.hi || { text: '', options: [] };
+
+  const updateHi = (patch) => {
+    const nextHi = { ...hiEntry, ...patch };
+    const hasContent = Boolean(nextHi.text?.trim() || nextHi.options?.some((o) => o.text?.trim()));
+    const nextTranslations = { ...(question.translations || {}) };
+    if (hasContent) nextTranslations.hi = nextHi;
+    else delete nextTranslations.hi;
+    onChange({
+      translations: Object.keys(nextTranslations).length ? nextTranslations : undefined,
+      reviewStatus: 'pending'
+    });
+  };
+
+  return (
+    <div className="space-y-3 rounded-xl border border-emerald-200 bg-white p-4 shadow-sm">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <div>
+          <span className="text-xs font-semibold uppercase tracking-wide text-emerald-800">
+            Editing Question #{index + 1} (ID: {question.id})
+          </span>
+          <span className={`ml-2 rounded-full px-2 py-0.5 text-xs ${question.reviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+            {question.reviewStatus || 'pending'}
+          </span>
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {onMove && (
+            <>
+              <button type="button" className={secondaryBtn} disabled={busy || index === 0} onClick={() => onMove(-1)} title="Move up">
+                <ChevronUp size={14} />
+              </button>
+              <button type="button" className={secondaryBtn} disabled={busy || index >= totalCount - 1} onClick={() => onMove(1)} title="Move down">
+                <ChevronDown size={14} />
+              </button>
+            </>
+          )}
+          {onDelete && totalCount > 1 && (
+            <button type="button" className="rounded-lg border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-medium text-red-700 hover:bg-red-100" disabled={busy} onClick={onDelete}>
+              <Trash2 size={14} className="inline mr-1" /> Delete
+            </button>
+          )}
+          {onSaveDraft && (
+            <button type="button" className={button} disabled={busy} onClick={onSaveDraft}>
+              <Save size={14} /> Save Draft
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="block text-xs font-medium text-slate-600">
+          Section
+          <select className={input + ' mt-1'} value={question.sectionId} onChange={(e) => onChange({ sectionId: e.target.value, reviewStatus: 'pending' })}>
+            {sections.map((s) => (
+              <option key={s.id} value={s.id}>{s.title}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Language
+          <input className={input + ' mt-1'} placeholder="e.g. en, hi, bilingual" value={question.language || ''} onChange={(e) => onChange({ language: e.target.value || undefined })} />
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Original Crop ID / Image URL
+          <input className={input + ' mt-1'} placeholder="crop/<hash>/<hash> or https://..." value={question.sourceAsset || ''} onChange={(e) => onChange({ sourceAsset: e.target.value || null, reviewStatus: 'pending' })} />
+        </label>
+      </div>
+
+      <label className="block text-xs font-medium text-slate-600">
+        Shared Passage / Comprehension Context (optional)
+        <textarea className={input + ' mt-1'} rows={2} value={question.passage || ''} onChange={(e) => onChange({ passage: e.target.value || undefined })} placeholder="Optional reading comprehension passage..." />
+      </label>
+
+      <label className="block text-xs font-medium text-slate-600">
+        Question Text (supports KaTeX `$...$` / `$$...$$` and `^sup^` / `^^sub^^`)
+        <textarea className={input + ' mt-1'} rows={3} value={question.text} onChange={(e) => onChange({ text: e.target.value, reviewStatus: 'pending' })} />
+      </label>
+      <div className="rounded-lg bg-slate-50 p-2.5 text-sm border border-slate-200">
+        <p className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Live Preview</p>
+        <ExamContent text={question.text} sourceAsset={question.sourceAsset} loadCrop={loadCrop} />
+      </div>
+
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-700">Options</span>
+          {question.options.length < 8 && (
+            <button
+              type="button"
+              className="text-xs font-medium text-emerald-800 hover:underline"
+              onClick={() => {
+                const nextId = String(question.options.length + 1);
+                onChange({ options: [...question.options, { id: nextId, text: '' }], reviewStatus: 'pending' });
+              }}
+            >
+              + Add Option
+            </button>
+          )}
+        </div>
+        {question.options.map((option, i) => (
+          <div key={option.id} className="rounded-lg border border-slate-200 p-2.5 bg-slate-50/50 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-bold text-slate-700 w-16 shrink-0">Option {option.id}</span>
+              <input
+                className={input}
+                value={option.text}
+                onChange={(e) => onChange({ options: question.options.map((o, j) => (i === j ? { ...o, text: e.target.value } : o)), reviewStatus: 'pending' })}
+              />
+              {question.options.length > 2 && option.id !== question.correctOptionId && (
+                <button
+                  type="button"
+                  className="text-xs text-red-600 px-2 py-1 hover:bg-red-50 rounded"
+                  onClick={() => onChange({ options: question.options.filter((_, j) => j !== i), reviewStatus: 'pending' })}
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            <input
+              aria-label={'Original crop ID for option ' + option.id}
+              className={input + ' text-xs'}
+              placeholder="Optional option crop ID"
+              value={option.sourceAsset || ''}
+              onChange={(e) => onChange({ options: question.options.map((o, j) => (i === j ? { ...o, sourceAsset: e.target.value || null } : o)), reviewStatus: 'pending' })}
+            />
+            <ExamContent text={option.text} sourceAsset={option.sourceAsset} loadCrop={loadCrop} className="text-xs text-slate-700" />
+          </div>
+        ))}
+      </div>
+
+      <div className="grid gap-3 md:grid-cols-3">
+        <label className="block text-xs font-medium text-slate-600">
+          Correct Option
+          <select className={input + ' mt-1'} value={question.correctOptionId} onChange={(e) => onChange({ correctOptionId: e.target.value, reviewStatus: 'pending' })}>
+            {question.options.map((o) => (
+              <option key={o.id} value={o.id}>Option {o.id}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Override +Marks (optional)
+          <input
+            type="number"
+            step="0.25"
+            className={input + ' mt-1'}
+            placeholder="Use section/default"
+            value={question.marking?.correct ?? ''}
+            onChange={(e) => {
+              const val = e.target.value === '' ? undefined : Number(e.target.value);
+              const nextMarking = { ...(question.marking || {}) };
+              if (val === undefined) delete nextMarking.correct;
+              else nextMarking.correct = val;
+              onChange({ marking: Object.keys(nextMarking).length ? nextMarking : undefined });
+            }}
+          />
+        </label>
+        <label className="block text-xs font-medium text-slate-600">
+          Override -Negative (optional)
+          <input
+            type="number"
+            step="0.25"
+            min="0"
+            className={input + ' mt-1'}
+            placeholder="Use section/default"
+            value={question.marking?.incorrect ?? ''}
+            onChange={(e) => {
+              const val = e.target.value === '' ? undefined : Number(e.target.value);
+              const nextMarking = { ...(question.marking || {}) };
+              if (val === undefined) delete nextMarking.incorrect;
+              else nextMarking.incorrect = val;
+              onChange({ marking: Object.keys(nextMarking).length ? nextMarking : undefined });
+            }}
+          />
+        </label>
+      </div>
+
+      <label className="block text-xs font-medium text-slate-600">
+        Explanation / Solution
+        <textarea className={input + ' mt-1'} rows={3} value={question.explanation || ''} onChange={(e) => onChange({ explanation: e.target.value, reviewStatus: 'pending' })} placeholder="Step-by-step explanation..." />
+      </label>
+      {question.explanation && (
+        <div className="rounded-lg bg-emerald-50/60 p-2.5 text-sm border border-emerald-100">
+          <p className="text-[11px] font-semibold uppercase text-emerald-700 mb-1">Explanation Preview</p>
+          <ExamContent text={question.explanation} className="text-xs" />
+        </div>
+      )}
+
+      <div>
+        <button type="button" className="text-xs font-medium text-blue-700 hover:underline" onClick={() => setShowBilingual((v) => !v)}>
+          {showBilingual ? 'Hide Hindi / Secondary Translation' : '+ Add / Edit Hindi Translation (Bilingual)'}
+        </button>
+        {showBilingual && (
+          <div className="mt-2 space-y-2 rounded-lg border border-blue-200 bg-blue-50/40 p-3">
+            <label className="block text-xs font-medium text-slate-700">
+              Hindi Question Text
+              <textarea className={input + ' mt-1'} rows={2} value={hiEntry.text || ''} onChange={(e) => updateHi({ text: e.target.value })} />
+            </label>
+            {question.options.map((opt, i) => {
+              const hiOpts = hiEntry.options || [];
+              const existing = hiOpts.find((o) => o.id === opt.id)?.text || '';
+              return (
+                <label key={opt.id} className="block text-xs text-slate-600">
+                  Hindi Option {opt.id}
+                  <input
+                    className={input + ' mt-0.5'}
+                    value={existing}
+                    onChange={(e) => {
+                      const nextOpts = question.options.map((o, j) => ({
+                        id: o.id,
+                        text: j === i ? e.target.value : hiOpts.find((h) => h.id === o.id)?.text || ''
+                      }));
+                      updateHi({ options: nextOpts });
+                    }}
+                  />
+                </label>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {!!question.conflicts?.length && (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-900">
+          <ul className="list-disc pl-5 mb-2">
+            {question.conflicts.map((c) => <li key={c}>{c}</li>)}
+          </ul>
+          <button type="button" className="rounded border border-amber-400 bg-white px-2 py-1 text-xs font-medium" onClick={() => onChange({ conflicts: [], reviewStatus: 'pending' })}>
+            Mark conflicts reviewed
+          </button>
+        </div>
+      )}
+
+      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
+        <input
+          type="checkbox"
+          checked={question.reviewStatus === 'approved'}
+          disabled={!question.explanation?.trim() || !!question.conflicts?.length}
+          onChange={(e) => onChange({ reviewStatus: e.target.checked ? 'approved' : 'pending' })}
+        />
+        Wording, options and explanation reviewed & approved
+      </label>
+    </div>
+  );
+}
+
+export default function ExamEngineX() {
+  const [tab, setTab] = useState('MockCreatorX');
+  const [source, setSource] = useState(null);
+  const [sourceUrl, setSourceUrl] = useState('');
+  const [importMeta, setImportMeta] = useState({ kind: 'mock', category: '', subCategory: '', durationMinutes: 90, positiveMark: 1, negativeMark: 0, free: true });
+  const [parsedImport, setParsedImport] = useState(null);
+  const [jobId, setJobId] = useState('');
+  const [job, setJob] = useState(null);
+  const [draft, setDraft] = useState('');
+  const [review, setReview] = useState(null);
+  const [reviewIndex, setReviewIndex] = useState(0);
+  const [keyInput, setKeyInput] = useState('');
+  const [explanationBatches, setExplanationBatches] = useState(null);
+
+  const [bankItems, setBankItems] = useState([]);
+  const [bankSearch, setBankSearch] = useState('');
+  const [bankKind, setBankKind] = useState('');
+  const [bankState, setBankState] = useState('');
+  const [bankVersion, setBankVersion] = useState('');
+  const [bankPaperTitle, setBankPaperTitle] = useState('');
+  const [bankNext, setBankNext] = useState(null);
+  const [bankDraft, setBankDraft] = useState(null);
+  const [expandedBankQId, setExpandedBankQId] = useState(null);
+
+  const [version, setVersion] = useState('');
+  const [kind, setKind] = useState('mock');
+  const [paperId, setPaperId] = useState('');
+  const [attempt, setAttempt] = useState(null);
+  const [answers, setAnswers] = useState({});
+  const [activeExplanation, setActiveExplanation] = useState(null);
+  const [reviewTab, setReviewTab] = useState('incorrect');
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const attemptKey = 'examenginex-staging-attempt';
+
+  useEffect(() => {
+    if (!sourceUrl) return;
+    return () => URL.revokeObjectURL(sourceUrl);
+  }, [sourceUrl]);
+
+  useEffect(() => {
+    if (!attempt || attempt.submittedAt || busy || status || JSON.stringify(attempt.answers) === JSON.stringify(answers)) return;
+    const timer = setTimeout(async () => {
       setBusy(true);
-      try{
-        const data=await request('save',{id:attempt.id,data:{revision:attempt.revision,answers}});
-        setAttempt(old=>old?.id===attempt.id?{...old,answers,revision:data.revision}:old);
-      }catch(e){setStatus(e.message);}
-      finally{setBusy(false);}
-    },1000);
-    return ()=>clearTimeout(timer);
-  },[attempt,answers,busy,status]);
-  function applyAttempt(data){
-    setAttempt(data);setAnswers(data.answers||{});
-    localStorage.setItem(attemptKey,data.id);
+      try {
+        const data = await request('save', { id: attempt.id, data: { revision: attempt.revision, answers } });
+        setAttempt((old) => (old?.id === attempt.id ? { ...old, answers, revision: data.revision } : old));
+      } catch (e) { setStatus(e.message); }
+      finally { setBusy(false); }
+    }, 1000);
+    return () => clearTimeout(timer);
+  }, [attempt, answers, busy, status]);
+
+  function applyAttempt(data) {
+    setAttempt(data);
+    setAnswers(data.answers || {});
+    localStorage.setItem(attemptKey, data.id);
   }
-  async function work(operation){
-    setBusy(true);setStatus('');
-    try{await operation();}
-    catch(e){setStatus(e.message);}
-    finally{setBusy(false);}
+
+  async function work(operation) {
+    setBusy(true);
+    setStatus('');
+    try { await operation(); }
+    catch (e) { setStatus(e.message); }
+    finally { setBusy(false); }
   }
-  async function upload(){
-    if(!source||source.size>3_000_000)throw Error('Select a source under 3 MB');
-    const result=await request('source',{mime:source.type,base64:await encode(source)});
+
+  async function handleFileSelect(file) {
+    setSource(file);
+    setParsedImport(null);
+    setSourceUrl(file && (file.type === 'application/pdf' || file.type.startsWith('image/')) ? URL.createObjectURL(file) : '');
+    if (!file) return;
+    const ext = file.name?.split('.').pop()?.toLowerCase() || '';
+    if (['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'json', 'docx', 'txt', 'md'].includes(ext)) {
+      try {
+        const result = await parseExamFile(file, importMeta);
+        setParsedImport(result);
+        if (result.draft) {
+          setStatus(`Parsed ${result.draft.questions.length} questions (${result.format.toUpperCase()}) locally — ready to edit & save!`);
+        } else if (result.warnings?.length) {
+          setStatus(result.warnings[0]);
+        }
+      } catch (e) {
+        setStatus(e.message);
+      }
+    }
+  }
+
+  async function uploadToGemini() {
+    if (!source) throw Error('Select a source file first');
+    const ext = source.name?.split('.').pop()?.toLowerCase();
+    if (['xlsx', 'xlsm', 'xls', 'docx'].includes(ext) && !parsedImport?.rawText) {
+      throw Error('Spreadsheets should be opened directly in Question Editor (no Gemini upload needed).');
+    }
+    let mime = guessMime(source);
+    let base64;
+    if (parsedImport?.rawText) {
+      mime = 'text/plain';
+      base64 = btoa(unescape(encodeURIComponent(parsedImport.rawText)));
+    } else {
+      if (source.size > 3_000_000) throw Error('Select a source under 3 MB');
+      base64 = await encode(source);
+    }
+    const result = await request('source', { mime, base64 });
     setJobId(result.id);
     setJob(result);
   }
-  async function loadVersion(id){
-    const result=await request('loadDraft',{id});
-    setVersion(id);setReview(result.draft);setReviewIndex(0);
-    setDraft(JSON.stringify(result.draft,null,2));
+
+  function loadDraftIntoEditor(draftObj, msg = 'Draft loaded into editor.') {
+    setReview(draftObj);
+    setReviewIndex(0);
+    setDraft(JSON.stringify(draftObj, null, 2));
     setTab('Review drafts');
-    setStatus('Loaded '+result.state+' version.');
+    setStatus(msg);
   }
-  function editQuestion(changes){
-    setReview(prev=>({...prev,questions:prev.questions.map((q,i)=>i===reviewIndex?{...q,...changes}:q)}));
+
+  async function loadVersion(id) {
+    const result = await request('loadDraft', { id });
+    setVersion(id);
+    loadDraftIntoEditor(result.draft, `Loaded ${result.state} version.`);
   }
-  async function listBank(version='',after=''){
-    const result=await request('bank',{version,after,q:bankSearch});
-    setBankVersion(version);setBankItems(result.items);setBankNext(result.next);
+
+  function editReviewQuestion(index, changes) {
+    setReview((prev) => ({
+      ...prev,
+      questions: prev.questions.map((q, i) => (i === index ? { ...q, ...changes } : q))
+    }));
   }
-  const selected=review?.questions[reviewIndex];
-  async function submit(){
-    const result=await request('submit',{id:attempt.id,data:{revision:attempt.revision,answers}});
+
+  async function listBank(ver = '', after = '', title = '') {
+    const result = await request('bank', { version: ver, after, q: bankSearch, kind: bankKind, state: bankState });
+    setBankVersion(ver);
+    setBankItems(result.items);
+    setBankNext(result.next);
+    if (!ver) {
+      setBankPaperTitle('');
+      setBankDraft(null);
+      setExpandedBankQId(null);
+    } else {
+      if (title) setBankPaperTitle(title);
+      if (!after) {
+        try {
+          const loaded = await request('loadDraft', { id: ver });
+          setBankDraft(loaded.draft);
+        } catch {
+          setBankDraft(null);
+        }
+      }
+    }
+  }
+
+  async function openBankQuestion(questionId) {
+    if (expandedBankQId === questionId) {
+      setExpandedBankQId(null);
+      return;
+    }
+    if (!bankDraft && bankVersion) {
+      const loaded = await request('loadDraft', { id: verOr(bankVersion) });
+      setBankDraft(loaded.draft);
+    }
+    setExpandedBankQId(questionId);
+  }
+
+  const verOr = (v) => v;
+
+  function editBankDraftQuestion(questionId, changes) {
+    setBankDraft((prev) => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        questions: prev.questions.map((q) => (q.id === questionId ? { ...q, ...changes } : q))
+      };
+    });
+  }
+
+  async function saveBankDraft(nextDraft = bankDraft) {
+    if (!nextDraft) throw Error('Draft not loaded');
+    const payload = { ...nextDraft, expectedQuestions: nextDraft.questions.length };
+    const result = await request('draft', { data: payload });
+    setVersion(result.versionId);
+    setBankVersion(result.versionId);
+    setBankDraft(payload);
+    await listBank(result.versionId, '', payload.title);
+    setStatus(`Saved new ${result.state} version (${result.versionId.slice(0, 10)}...).`);
+  }
+
+  function addQuestionToBankDraft() {
+    if (!bankDraft) return;
+    const defaultSec = bankDraft.scheme?.sections?.[0]?.id || 'general';
+    const newQ = makeBlankQuestion(defaultSec, bankDraft.questions.length + 1);
+    const updated = { ...bankDraft, expectedQuestions: bankDraft.questions.length + 1, questions: [...bankDraft.questions, newQ] };
+    setBankDraft(updated);
+    setBankItems((prev) => [...prev, { id: newQ.id, position: prev.length, question: newQ }]);
+    setExpandedBankQId(newQ.id);
+  }
+
+  function downloadTemplate() {
+    const csv = generateSampleCsvTemplate();
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'onlibry-exam-template.csv';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const selected = review?.questions?.[reviewIndex];
+
+  async function submit() {
+    const result = await request('submit', { id: attempt.id, data: { revision: attempt.revision, answers } });
     applyAttempt(result);
   }
-  return <section className="space-y-4 text-slate-800">
-    <header><h1 className="text-2xl font-bold">ExamEngineX</h1><p className="text-sm text-slate-600">Staging</p></header>
-    <nav className="flex flex-wrap gap-2" aria-label="ExamEngineX">
-      {['MockCreatorX','Question Bank','Review drafts','Test an attempt'].map(label=><button key={label} className={tab===label?button:'rounded border px-3 py-2'} onClick={()=>setTab(label)}>{label}</button>)}
-    </nav>
-    {status&&<p role="status" className="rounded border px-3 py-2">{status}</p>}
-    {tab==='MockCreatorX'&&<div className="space-y-3">
-      <label className="block">Source PDF, image or text<input className={input} type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.txt" onChange={e=>{
-        const file=e.target.files?.[0];
-        setSource(file);
-        setSourceUrl(file?URL.createObjectURL(file):'');
-      }}/></label>
-      <button className={button} disabled={busy||!source} onClick={()=>work(upload)}>Queue extraction</button>
-      <div className="flex flex-wrap gap-2">
-        <input aria-label="Processing job ID" className={input+' flex-1'} value={jobId} onChange={e=>setJobId(e.target.value)}/>
-        <button className={button} disabled={busy||!jobId} onClick={()=>work(async()=>setJob(await request('job',{id:jobId})))}>Check job</button>
-      </div>
-      {job&&<p role="status">{job.state}{job.last_error?' · '+job.last_error:''}</p>}
-      {job?.state==='review'&&<details className="rounded border p-3">
-        <summary>Attach verified official final answer key</summary>
-        <label className="block">JSON with a source reference and question ID / option ID pairs
-          <textarea className={input} rows={4} value={keyInput} onChange={e=>setKeyInput(e.target.value)} placeholder='{"reference":"Official final key, notice identifier","answers":[{"questionId":"10","optionId":"2"}]}'/>
-        </label>
-        <button className={button} disabled={busy||!keyInput} onClick={()=>work(async()=>{
-          await request('finalKey',{id:job.id,data:JSON.parse(keyInput)});
-          setJob(await request('job',{id:job.id}));
-        })}>Attach final key</button>
-      </details>}
-      {!!job?.repairs?.length&&<ul className="list-disc rounded border px-7 py-3 text-sm">{job.repairs.map(flag=><li key={flag}>{flag}</li>)}</ul>}
-      {!!job?.draft?.reviewFlags?.length&&<ul className="list-disc rounded border border-amber-400 bg-amber-50 p-3 pl-7 text-sm">
-        {job.draft.reviewFlags.map(flag=><li key={String(flag)}>{String(flag)}</li>)}
-      </ul>}
-      <div className="grid gap-3 lg:grid-cols-2">
-        {sourceUrl&&source?.type==='application/pdf'&&<iframe title="Original source PDF" className="h-[560px] w-full rounded border" src={sourceUrl}/>}
-        {sourceUrl&&source?.type.startsWith('image/')&&<img className="max-h-[560px] rounded border object-contain" alt="Original source" src={sourceUrl}/>}
-        {job?.draft&&<pre className="max-h-[560px] overflow-auto whitespace-pre-wrap rounded border p-3 text-xs">{JSON.stringify(job.draft,null,2)}</pre>}
-      </div>
-    </div>}
-    {tab==='Question Bank'&&<div className="space-y-3">
-      <label>Search {bankVersion?'questions':'paper titles'} <input className={input} value={bankSearch} onChange={e=>setBankSearch(e.target.value)}/></label>
-      <div className="flex flex-wrap gap-2">
-        <button className={button} disabled={busy} onClick={()=>work(()=>listBank(bankVersion))}>Search</button>
-        {bankVersion&&<button className={button} disabled={busy} onClick={()=>work(()=>listBank())}>Back to papers</button>}
-        {bankNext!==null&&<button className={button} disabled={busy} onClick={()=>work(()=>listBank(bankVersion,bankNext))}>Next page</button>}
-      </div>
-      {bankItems.map(item=><article key={item.id} className="rounded border p-3">
-        {item.question?<ExamContent text={item.question.text}/>:
-          <><p className="font-semibold">{item.title}</p><p className="text-sm">{item.kind} · {item.state} · {item.questionCount} questions</p></>}
-        {!bankVersion&&<div className="mt-2 flex flex-wrap gap-2">
-          <button className="rounded border px-2 py-1" disabled={busy} onClick={()=>work(()=>listBank(item.id))}>Browse questions</button>
-          <button className="rounded border px-2 py-1" disabled={busy} onClick={()=>work(()=>loadVersion(item.id))}>Review</button>
-        </div>}
-      </article>)}
-    </div>}
-    {tab==='Review drafts'&&<div className="space-y-3">
-      {review&&<div className="space-y-2 rounded border p-3">
-        <div className="flex flex-wrap gap-2">
-          <button className={button} disabled={busy||!version} onClick={()=>work(async()=>{
-            setExplanationBatches(await request('explain',{id:version}));
-          })}>Queue missing AI explanations</button>
-          <button className="rounded border px-3 py-2" disabled={busy||!version} onClick={()=>work(async()=>{
-            setExplanationBatches(await request('explanationStatus',{id:version}));
-          })}>Check explanation jobs</button>
+
+  return (
+    <section className="space-y-4 text-slate-800">
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-900">ExamEngineX</h1>
+          <p className="text-xs text-slate-500">Multi-format Importer · Clickable Question Bank · Staging Scoring Engine</p>
         </div>
-        {explanationBatches?.version===version&&<>
-          <p className="text-sm">{explanationBatches.batches.length} batches · {explanationBatches.batches.filter(b=>b.state==='review').length} ready for review</p>
-          {explanationBatches.batches.filter(b=>b.error).map(b=><p key={b.id} className="text-sm text-red-700">{b.error}</p>)}
-          <button className="rounded border px-3 py-2" disabled={busy} onClick={()=>{
-            const results=new Map(explanationBatches.batches.flatMap(b=>b.explanations).map(e=>[e.id,e]));
-            setReview(prev=>({...prev,questions:prev.questions.map(q=>{
-              const value=results.get(q.id);
-              return value&&!q.explanation?.trim()?{...q,explanation:value.explanation,conflicts:[...(q.conflicts||[]),...value.conflicts],reviewStatus:'pending'}:q;
-            })}));
-          }}>Apply completed suggestions for review</button>
-        </>}
-      </div>}
-      {selected&&<div className="space-y-2 rounded border p-3">
-        <label className="block">Question<select className={input} value={reviewIndex} onChange={e=>setReviewIndex(Number(e.target.value))}>
-          {review.questions.map((q,i)=><option key={q.id} value={i}>{i+1} · {q.id} · {q.reviewStatus||'pending'}</option>)}
-        </select></label>
-        <label className="block">Question text<textarea className={input} value={selected.text} onChange={e=>editQuestion({text:e.target.value,reviewStatus:'pending'})}/></label>
-        <label className="block">Original question crop ID
-          <input className={input} value={selected.sourceAsset||''} onChange={e=>editQuestion({sourceAsset:e.target.value||null,reviewStatus:'pending'})}/>
-        </label>
-        <ExamContent text={selected.text} sourceAsset={selected.sourceAsset} loadCrop={loadCrop}/>
-        {selected.options.map((option,i)=><label className="block" key={option.id}>Option {option.id}
-          <input className={input} value={option.text} onChange={e=>editQuestion({options:selected.options.map((o,j)=>i===j?{...o,text:e.target.value}:o),reviewStatus:'pending'})}/>
-          <input aria-label={'Original crop ID for option '+option.id} className={input} placeholder="Original option crop ID" value={option.sourceAsset||''} onChange={e=>editQuestion({options:selected.options.map((o,j)=>i===j?{...o,sourceAsset:e.target.value||null}:o),reviewStatus:'pending'})}/>
-          <ExamContent text={option.text} sourceAsset={option.sourceAsset} loadCrop={loadCrop}/>
-        </label>)}
-        <label className="block">Correct option<select className={input} value={selected.correctOptionId} onChange={e=>editQuestion({correctOptionId:e.target.value,reviewStatus:'pending'})}>
-          {selected.options.map(o=><option key={o.id}>{o.id}</option>)}
-        </select></label>
-        <label className="block">Explanation<textarea className={input} value={selected.explanation||''} onChange={e=>editQuestion({explanation:e.target.value,reviewStatus:'pending'})}/></label>
-        <ExamContent text={selected.explanation}/>
-        {!!selected.conflicts?.length&&<ul className="list-disc pl-5 text-sm">{selected.conflicts.map(c=><li key={c}>{c}</li>)}</ul>}
-        <label className="block"><input type="checkbox" checked={selected.reviewStatus==='approved'} disabled={!selected.explanation?.trim()||!!selected.conflicts?.length} onChange={e=>editQuestion({reviewStatus:e.target.checked?'approved':'pending'})}/> Wording, options and explanation reviewed</label>
-        {!!selected.conflicts?.length&&<button className="rounded border px-2 py-1" onClick={()=>editQuestion({conflicts:[],reviewStatus:'pending'})}>Mark conflicts reviewed</button>}
-        <button className={button} disabled={busy} onClick={()=>work(async()=>{
-          const result=await request('draft',{data:review});setVersion(result.versionId);setDraft(JSON.stringify(review,null,2));setStatus('Reviewed version saved.');
-        })}>Save review as a new version</button>
-      </div>}
-      <label className="block">Reviewed exam JSON<textarea className={input+' font-mono text-sm'} rows="15" value={draft} onChange={e=>setDraft(e.target.value)}/></label>
-      <button className={button} disabled={busy||!draft} onClick={()=>work(async()=>{const data=await request('draft',{data:JSON.parse(draft)});setVersion(data.versionId);setStatus('Draft saved.');})}>Save draft</button>
-      <label className="block">Version ID<input className={input} value={version} onChange={e=>setVersion(e.target.value)}/></label>
-      <button className="rounded border px-3 py-2" disabled={busy||!version} onClick={()=>work(async()=>{
-        await loadVersion(version);
-      })}>Load version for review</button>{' '}
-      <button className={button} disabled={busy||!version} onClick={()=>work(async()=>{await request('publish',{data:{versionId:version,approved:true}});setStatus('Published in staging.');})}>Approve and publish to staging</button>
-    </div>}
-    {tab==='Test an attempt'&&<div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2">
-        <label>Type<select className={input} value={kind} onChange={e=>setKind(e.target.value)}><option value="mock">Mock test</option><option value="quiz">Quiz</option></select></label>
-        <label>Paper ID<input className={input} value={paperId} onChange={e=>setPaperId(e.target.value)}/></label>
-        <button className={button} disabled={busy||!paperId} onClick={()=>work(async()=>{applyAttempt(await request('start',{data:{kind,paperId,attemptId:crypto.randomUUID()}}));})}>Start staging attempt</button>
-        <button className={button} disabled={busy} onClick={()=>work(async()=>{const id=localStorage.getItem(attemptKey);if(!id)throw Error('No staging attempt on this device');applyAttempt(await request('attempt',{id}));})}>Resume saved attempt</button>
-      </div>
-      {attempt&&!attempt.submittedAt&&<>
-        <p className="text-sm">Deadline {new Date(attempt.expiresAt).toLocaleTimeString()}</p>
-        {attempt.questions.map(q=><fieldset key={q.id} className="space-y-1 rounded border p-3">
-          <legend className="px-1 font-semibold">Question</legend>
-          <ExamContent text={q.passage}/>
-          <ExamContent text={q.text} sourceAsset={q.sourceAsset} loadCrop={loadCrop}/>
-          <p className="text-sm">Correct +{q.marking.correct} · Incorrect −{q.marking.incorrect} · Unanswered −{q.marking.unanswered}</p>
-          {q.options.map(o=><label key={o.id} className="flex items-start gap-2"><input type="radio" name={q.id} disabled={busy} checked={answers[q.id]===o.id} onChange={()=>{setStatus('');setAnswers({...answers,[q.id]:o.id});}}/><ExamContent text={o.text} sourceAsset={o.sourceAsset} loadCrop={loadCrop}/></label>)}
-        </fieldset>)}
-        <button className={button} disabled={busy} onClick={()=>work(async()=>{const data=await request('save',{id:attempt.id,data:{revision:attempt.revision,answers}});setAttempt({...attempt,answers,revision:data.revision});})}>Save answers</button>
-        {' '}<button className={button} disabled={busy} onClick={()=>work(submit)}>Submit</button>
-      </>}
-      {attempt?.submittedAt&&<>
-        <p className="text-lg font-semibold">Score {attempt.score.score} / {attempt.score.maxMarks}</p>
-        <SectionMarks sections={attempt.score.sections}/>
-        <div className="flex gap-2">{['incorrect','correct','unanswered'].map(value=><button key={value} className={reviewTab===value?button:'rounded border px-3 py-2'} onClick={()=>{setReviewTab(value);setActiveExplanation(null);}}>{value}</button>)}</div>
-        {attempt.questions.filter(q=>(answers[q.id]==null?'unanswered':answers[q.id]===q.correctOptionId?'correct':'incorrect')===reviewTab).map(q=><article key={q.id} className="rounded border p-3">
-          <ExamContent text={q.text} sourceAsset={q.sourceAsset} loadCrop={loadCrop}/>
-          <button className="rounded border px-2 py-1" aria-label="Show explanation" aria-expanded={activeExplanation===q.id} onClick={()=>setActiveExplanation(activeExplanation===q.id?null:q.id)}>ⓘ Explanation</button>
-          {activeExplanation===q.id&&<div className="mt-2"><ExamContent text={q.explanation} sourceAsset={q.sourceAsset} loadCrop={loadCrop}/></div>}
-        </article>)}
-      </>}
-    </div>}
-  </section>;
+        <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
+          <Download size={14} /> Sample Excel/CSV Template
+        </button>
+      </header>
+
+      <nav className="flex flex-wrap gap-2" aria-label="ExamEngineX">
+        {['MockCreatorX', 'Question Bank', 'Review drafts', 'Test an attempt'].map((label) => (
+          <button
+            key={label}
+            className={tab === label ? button : secondaryBtn}
+            onClick={() => {
+              setTab(label);
+              if (label === 'Question Bank' && !bankItems.length && !bankVersion) work(() => listBank());
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      {status && (
+        <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
+          {status}
+        </p>
+      )}
+
+      {tab === 'MockCreatorX' && (
+        <div className="space-y-4">
+          <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3 lg:grid-cols-6">
+            <label className="text-xs font-medium text-slate-600">
+              Type
+              <select className={input + ' mt-1'} value={importMeta.kind} onChange={(e) => setImportMeta((m) => ({ ...m, kind: e.target.value, durationMinutes: e.target.value === 'quiz' ? 30 : 90 }))}>
+                <option value="mock">Mock test</option>
+                <option value="quiz">Quiz</option>
+              </select>
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Category
+              <input className={input + ' mt-1'} placeholder="e.g. CPGET, SSC" value={importMeta.category} onChange={(e) => setImportMeta((m) => ({ ...m, category: e.target.value }))} />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Sub-Category
+              <input className={input + ' mt-1'} placeholder="e.g. Data Science" value={importMeta.subCategory} onChange={(e) => setImportMeta((m) => ({ ...m, subCategory: e.target.value }))} />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              Duration (min)
+              <input type="number" min="1" className={input + ' mt-1'} value={importMeta.durationMinutes} onChange={(e) => setImportMeta((m) => ({ ...m, durationMinutes: Number(e.target.value) || 30 }))} />
+            </label>
+            <label className="text-xs font-medium text-slate-600">
+              +Marks / -Neg
+              <div className="mt-1 flex gap-1">
+                <input type="number" step="0.25" className={input} value={importMeta.positiveMark} onChange={(e) => setImportMeta((m) => ({ ...m, positiveMark: Number(e.target.value) || 1 }))} />
+                <input type="number" step="0.25" min="0" className={input} value={importMeta.negativeMark} onChange={(e) => setImportMeta((m) => ({ ...m, negativeMark: Number(e.target.value) || 0 }))} />
+              </div>
+            </label>
+            <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-4">
+              <input type="checkbox" checked={importMeta.free} onChange={(e) => setImportMeta((m) => ({ ...m, free: e.target.checked }))} />
+              Free Paper
+            </label>
+          </div>
+
+          <label className="block rounded-xl border-2 border-dashed border-slate-300 bg-white p-5 text-center cursor-pointer hover:border-emerald-500 transition">
+            <Upload className="mx-auto mb-2 text-emerald-700" size={24} />
+            <span className="block text-sm font-semibold text-slate-800">
+              Upload Excel (.xlsx, .xls), CSV/TSV, JSON, Word (.docx), Text (.txt, .md), PDF, or Image
+            </span>
+            <span className="block text-xs text-slate-500 mt-1">
+              Spreadsheets & structured text parse instantly in browser with zero AI cost. PDFs/images queue through Gemini AI.
+            </span>
+            <input
+              className="hidden"
+              type="file"
+              accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.xls,.csv,.tsv,.json,.docx,.txt,.md"
+              onChange={(e) => handleFileSelect(e.target.files?.[0] || null)}
+            />
+          </label>
+
+          {source && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white p-3 text-sm">
+              <div className="flex items-center gap-2">
+                {source.name.match(/\.(xlsx|xlsm|xls|csv|tsv)$/i) ? <FileSpreadsheet className="text-emerald-700" size={18} /> : <FileText className="text-slate-600" size={18} />}
+                <span className="font-medium">{source.name}</span>
+                <span className="text-xs text-slate-500">({Math.round(source.size / 1024)} KB)</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {parsedImport?.draft && (
+                  <button
+                    type="button"
+                    className={button}
+                    onClick={() => loadDraftIntoEditor(parsedImport.draft, `Loaded ${parsedImport.draft.questions.length} parsed questions into editor.`)}
+                  >
+                    <CheckCircle2 size={14} /> Open {parsedImport.draft.questions.length} Questions in Editor
+                  </button>
+                )}
+                {(source.type === 'application/pdf' || source.type.startsWith('image/') || !parsedImport?.draft || parsedImport?.rawText) && (
+                  <button type="button" className={parsedImport?.draft ? secondaryBtn : button} disabled={busy || !source} onClick={() => work(uploadToGemini)}>
+                    Queue Gemini AI Extraction
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          {parsedImport?.warnings?.length > 0 && (
+            <ul className="list-disc rounded-lg border border-amber-300 bg-amber-50 p-3 pl-7 text-xs text-amber-900">
+              {parsedImport.warnings.map((w, idx) => <li key={idx}>{w}</li>)}
+            </ul>
+          )}
+
+          {parsedImport?.draft && (
+            <div className="rounded-xl border border-emerald-200 bg-white p-4">
+              <h3 className="text-sm font-bold text-slate-800 mb-2">
+                Instant Preview — {parsedImport.draft.title} ({parsedImport.draft.questions.length} questions, {parsedImport.draft.scheme.sections.length} section(s))
+              </h3>
+              <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 text-xs">
+                {parsedImport.draft.questions.slice(0, 20).map((q, i) => (
+                  <div key={q.id} className="py-2">
+                    <span className="font-semibold text-emerald-800">Q{i + 1}.</span> {q.text}{' '}
+                    <span className="text-slate-500">({q.options.length} options · Ans: {q.correctOptionId})</span>
+                  </div>
+                ))}
+                {parsedImport.draft.questions.length > 20 && (
+                  <p className="py-2 text-slate-500">...and {parsedImport.draft.questions.length - 20} more questions</p>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2">
+            <input aria-label="Processing job ID" placeholder="Processing Job ID (for PDF/Image/AI jobs)" className={input + ' flex-1'} value={jobId} onChange={(e) => setJobId(e.target.value)} />
+            <button className={secondaryBtn} disabled={busy || !jobId} onClick={() => work(async () => setJob(await request('job', { id: jobId })))}>
+              Check job
+            </button>
+          </div>
+          {job && <p role="status" className="text-sm font-medium">{job.state}{job.last_error ? ' · ' + job.last_error : ''}</p>}
+          {job?.state === 'review' && (
+            <div className="space-y-3">
+              <button
+                type="button"
+                className={button}
+                onClick={() => {
+                  const normalized = {
+                    kind: importMeta.kind,
+                    paperId: (job.draft.title || job.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
+                    slug: (job.draft.title || job.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
+                    title: job.draft.title || 'Extracted Paper',
+                    free: importMeta.free,
+                    durationSeconds: job.draft.durationSeconds || importMeta.durationMinutes * 60,
+                    expectedQuestions: job.draft.questions.length,
+                    origin: source?.type === 'application/pdf' ? 'original' : 'ai',
+                    sourceKey: job.draft.sourceKey,
+                    scheme: {
+                      scoreFloor: 'zero',
+                      sectionSelection: 'all',
+                      markingEvidence: job.draft.markingEvidence || '',
+                      default: { correct: importMeta.positiveMark, incorrect: importMeta.negativeMark, unanswered: 0 },
+                      sections: (job.draft.sections?.length ? job.draft.sections : [{ id: 'general', title: 'General' }]).map((s) => ({ id: s.id, title: s.title }))
+                    },
+                    questions: job.draft.questions.map((q) => ({
+                      ...q,
+                      sectionId: q.sectionId || job.draft.sections?.[0]?.id || 'general',
+                      correctOptionId: q.correctOptionId || q.proposedCorrectOptionId || q.options?.[0]?.id || '1'
+                    }))
+                  };
+                  loadDraftIntoEditor(normalized, 'AI extraction loaded into Question Editor.');
+                }}
+              >
+                Open Extracted Draft in Editor
+              </button>
+              <details className="rounded-lg border p-3">
+                <summary className="cursor-pointer text-sm font-medium">Attach verified official final answer key</summary>
+                <label className="mt-2 block text-xs">
+                  JSON with a source reference and question ID / option ID pairs
+                  <textarea className={input + ' mt-1'} rows={4} value={keyInput} onChange={(e) => setKeyInput(e.target.value)} placeholder='{"reference":"Official final key, notice identifier","answers":[{"questionId":"10","optionId":"2"}]}' />
+                </label>
+                <button className={button + ' mt-2'} disabled={busy || !keyInput} onClick={() => work(async () => {
+                  await request('finalKey', { id: job.id, data: JSON.parse(keyInput) });
+                  setJob(await request('job', { id: job.id }));
+                })}>
+                  Attach final key
+                </button>
+              </details>
+            </div>
+          )}
+          {!!job?.repairs?.length && <ul className="list-disc rounded border px-7 py-3 text-sm">{job.repairs.map((flag) => <li key={flag}>{flag}</li>)}</ul>}
+          {!!job?.draft?.reviewFlags?.length && (
+            <ul className="list-disc rounded border border-amber-400 bg-amber-50 p-3 pl-7 text-sm">
+              {job.draft.reviewFlags.map((flag) => <li key={String(flag)}>{String(flag)}</li>)}
+            </ul>
+          )}
+          <div className="grid gap-3 lg:grid-cols-2">
+            {sourceUrl && source?.type === 'application/pdf' && <iframe title="Original source PDF" className="h-[560px] w-full rounded border" src={sourceUrl} />}
+            {sourceUrl && source?.type.startsWith('image/') && <img className="max-h-[560px] rounded border object-contain" alt="Original source" src={sourceUrl} />}
+            {job?.draft && <pre className="max-h-[560px] overflow-auto whitespace-pre-wrap rounded border p-3 text-xs">{JSON.stringify(job.draft, null, 2)}</pre>}
+          </div>
+        </div>
+      )}
+
+      {tab === 'Question Bank' && (
+        <div className="space-y-3">
+          <div className="grid gap-2 sm:grid-cols-4">
+            <input
+              aria-label={bankVersion ? 'Search questions' : 'Search paper titles'}
+              placeholder={bankVersion ? 'Search question text...' : 'Search paper titles or categories...'}
+              className={input + ' sm:col-span-2'}
+              value={bankSearch}
+              onChange={(e) => setBankSearch(e.target.value)}
+            />
+            {!bankVersion && (
+              <>
+                <select className={input} value={bankKind} onChange={(e) => setBankKind(e.target.value)}>
+                  <option value="">All Types (Mock & Quiz)</option>
+                  <option value="mock">Mock Tests</option>
+                  <option value="quiz">Quizzes</option>
+                </select>
+                <select className={input} value={bankState} onChange={(e) => setBankState(e.target.value)}>
+                  <option value="">All States</option>
+                  <option value="draft">Drafts</option>
+                  <option value="published">Published</option>
+                </select>
+              </>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap gap-2">
+              <button className={button} disabled={busy} onClick={() => work(() => listBank(bankVersion))}>Search / Refresh</button>
+              {bankVersion && (
+                <button className={secondaryBtn} disabled={busy} onClick={() => work(() => listBank())}>
+                  ← Back to Papers
+                </button>
+              )}
+              {bankNext !== null && (
+                <button className={secondaryBtn} disabled={busy} onClick={() => work(() => listBank(bankVersion, bankNext))}>
+                  Next Page
+                </button>
+              )}
+            </div>
+            {bankVersion && bankDraft && (
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className={secondaryBtn} disabled={busy} onClick={addQuestionToBankDraft}>
+                  <Plus size={14} /> Add Question
+                </button>
+                <button type="button" className={button} disabled={busy} onClick={() => work(() => saveBankDraft())}>
+                  <Save size={14} /> Save Draft Changes
+                </button>
+                <button type="button" className={secondaryBtn} disabled={busy} onClick={() => loadDraftIntoEditor(bankDraft, 'Opened full paper editor.')}>
+                  Open Full Paper Editor
+                </button>
+              </div>
+            )}
+          </div>
+
+          {bankVersion && bankPaperTitle && (
+            <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-700">
+              <strong>{bankPaperTitle}</strong> · Click any question below to open & edit it inline.
+            </div>
+          )}
+
+          <div className="space-y-2">
+            {bankItems.map((item, idx) => {
+              if (!bankVersion) {
+                return (
+                  <article
+                    key={item.id}
+                    onClick={() => work(() => listBank(item.id, '', item.title))}
+                    className="cursor-pointer rounded-xl border border-slate-200 bg-white p-3.5 hover:border-emerald-500 hover:shadow-sm transition"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-slate-900">{item.title}</p>
+                        <p className="text-xs text-slate-500 mt-0.5">
+                          {item.kind.toUpperCase()} · {item.state} · {item.questionCount} questions · {item.free ? 'Free' : 'Paid'}
+                          {item.metadata?.category ? ` · ${item.metadata.category}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap gap-2" onClick={(e) => e.stopPropagation()}>
+                        <button className={secondaryBtn} disabled={busy} onClick={() => work(() => listBank(item.id, '', item.title))}>
+                          Browse & Edit Questions
+                        </button>
+                        <button className={button} disabled={busy} onClick={() => work(() => loadVersion(item.id))}>
+                          Full Review
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              }
+
+              const liveQ = bankDraft?.questions?.find((q) => q.id === item.id) || item.question;
+              const qIndex = bankDraft?.questions?.findIndex((q) => q.id === item.id) ?? idx;
+              const isExpanded = expandedBankQId === item.id;
+
+              return (
+                <article key={item.id} className={`rounded-xl border transition ${isExpanded ? 'border-emerald-500 bg-emerald-50/20' : 'border-slate-200 bg-white hover:border-emerald-400'}`}>
+                  <button
+                    type="button"
+                    onClick={() => work(() => openBankQuestion(item.id))}
+                    className="w-full text-left p-3 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-1">
+                        <span className="rounded bg-slate-100 px-1.5 py-0.5 text-xs font-bold text-slate-700">Q{(item.position ?? idx) + 1}</span>
+                        <span className="text-xs text-slate-400">ID: {liveQ.id}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${liveQ.reviewStatus === 'approved' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                          {liveQ.reviewStatus || 'pending'}
+                        </span>
+                        <span className="text-[11px] text-slate-500">Ans: {liveQ.correctOptionId}</span>
+                      </div>
+                      <ExamContent text={liveQ.text} className="text-sm text-slate-800" />
+                    </div>
+                    <span className="shrink-0 text-xs font-medium text-emerald-800">
+                      {isExpanded ? 'Close ▲' : 'Edit ▼'}
+                    </span>
+                  </button>
+
+                  {isExpanded && bankDraft && (
+                    <div className="border-t border-emerald-200 p-3">
+                      <QuestionEditorPanel
+                        question={liveQ}
+                        index={qIndex}
+                        sections={bankDraft.scheme?.sections || [{ id: liveQ.sectionId, title: liveQ.sectionId }]}
+                        totalCount={bankDraft.questions.length}
+                        busy={busy}
+                        onChange={(changes) => editBankDraftQuestion(liveQ.id, changes)}
+                        onDelete={() => {
+                          const nextQs = bankDraft.questions.filter((q) => q.id !== liveQ.id);
+                          setBankDraft({ ...bankDraft, expectedQuestions: nextQs.length, questions: nextQs });
+                          setBankItems((prev) => prev.filter((x) => x.id !== liveQ.id));
+                          setExpandedBankQId(null);
+                        }}
+                        onSaveDraft={() => work(() => saveBankDraft())}
+                      />
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+            {!bankItems.length && (
+              <p className="rounded-xl border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">
+                No papers or questions loaded. Click &ldquo;Search / Refresh&rdquo; to browse staging Question Bank.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {tab === 'Review drafts' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
+            <label className="flex-1 min-w-[220px] text-xs font-medium text-slate-600">
+              Version ID
+              <input className={input + ' mt-1'} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="64-char SHA-256 version ID" />
+            </label>
+            <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(() => loadVersion(version))}>
+              Load Version
+            </button>
+            <button className={button} disabled={busy || !version} onClick={() => work(async () => { await request('publish', { data: { versionId: version, approved: true } }); setStatus('Published in staging.'); })}>
+              Approve & Publish to Staging
+            </button>
+          </div>
+
+          {review && (
+            <>
+              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-bold text-slate-800">Paper Metadata & Marking Scheme</h2>
+                  <div className="flex flex-wrap gap-2">
+                    <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(async () => setExplanationBatches(await request('explain', { id: version })))}>
+                      Queue Missing AI Explanations
+                    </button>
+                    <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(async () => setExplanationBatches(await request('explanationStatus', { id: version })))}>
+                      Check Explanation Jobs
+                    </button>
+                    <button
+                      className={button}
+                      disabled={busy}
+                      onClick={() => work(async () => {
+                        const payload = { ...review, expectedQuestions: review.questions.length };
+                        const result = await request('draft', { data: payload });
+                        setVersion(result.versionId);
+                        setDraft(JSON.stringify(payload, null, 2));
+                        setStatus(`Saved ${result.state} version (${result.versionId.slice(0, 10)}...).`);
+                      })}
+                    >
+                      <Save size={14} /> Save Draft Version
+                    </button>
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+                  <label className="text-xs font-medium text-slate-600 lg:col-span-2">
+                    Paper Title
+                    <input className={input + ' mt-1'} value={review.title || ''} onChange={(e) => setReview((p) => ({ ...p, title: e.target.value }))} />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    Category
+                    <input
+                      className={input + ' mt-1'}
+                      value={review.scheme?.metadata?.category || ''}
+                      onChange={(e) => setReview((p) => ({ ...p, scheme: { ...p.scheme, metadata: { ...(p.scheme?.metadata || {}), category: e.target.value } } }))}
+                    />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    Duration (minutes)
+                    <input
+                      type="number"
+                      min="1"
+                      className={input + ' mt-1'}
+                      value={Math.round((review.durationSeconds || 1800) / 60)}
+                      onChange={(e) => setReview((p) => ({ ...p, durationSeconds: Math.max(60, (Number(e.target.value) || 30) * 60) }))}
+                    />
+                  </label>
+                  <label className="flex items-center gap-2 text-xs font-medium text-slate-700 pt-5">
+                    <input type="checkbox" checked={!!review.free} onChange={(e) => setReview((p) => ({ ...p, free: e.target.checked }))} />
+                    Free Paper
+                  </label>
+                </div>
+
+                {explanationBatches?.version === version && (
+                  <div className="rounded-lg bg-slate-50 p-2.5 text-xs">
+                    <p>{explanationBatches.batches.length} batches · {explanationBatches.batches.filter((b) => b.state === 'review').length} ready for review</p>
+                    {explanationBatches.batches.filter((b) => b.error).map((b) => <p key={b.id} className="text-red-700">{b.error}</p>)}
+                    <button
+                      className={secondaryBtn + ' mt-2'}
+                      disabled={busy}
+                      onClick={() => {
+                        const results = new Map(explanationBatches.batches.flatMap((b) => b.explanations).map((e) => [e.id, e]));
+                        setReview((prev) => ({
+                          ...prev,
+                          questions: prev.questions.map((q) => {
+                            const value = results.get(q.id);
+                            return value && !q.explanation?.trim()
+                              ? { ...q, explanation: value.explanation, conflicts: [...(q.conflicts || []), ...value.conflicts], reviewStatus: 'pending' }
+                              : q;
+                          })
+                        }));
+                      }}
+                    >
+                      Apply Completed AI Explanations
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
+                <aside className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 max-h-[760px] overflow-y-auto">
+                  <div className="flex items-center justify-between pb-2 border-b border-slate-200">
+                    <span className="text-xs font-bold uppercase text-slate-600">Questions ({review.questions.length})</span>
+                    <button
+                      type="button"
+                      className="text-xs font-semibold text-emerald-800 hover:underline inline-flex items-center gap-1"
+                      onClick={() => {
+                        const defaultSec = review.scheme?.sections?.[0]?.id || 'general';
+                        const nextQ = makeBlankQuestion(defaultSec, review.questions.length + 1);
+                        setReview((prev) => ({ ...prev, expectedQuestions: prev.questions.length + 1, questions: [...prev.questions, nextQ] }));
+                        setReviewIndex(review.questions.length);
+                      }}
+                    >
+                      <Plus size={13} /> Add
+                    </button>
+                  </div>
+                  {review.questions.map((q, i) => (
+                    <button
+                      key={q.id}
+                      type="button"
+                      onClick={() => setReviewIndex(i)}
+                      className={`w-full text-left rounded-lg border p-2 text-xs transition ${
+                        i === reviewIndex ? 'border-emerald-600 bg-emerald-50' : 'border-slate-200 hover:bg-slate-50'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between font-semibold mb-0.5">
+                        <span>Q{i + 1} · {q.id}</span>
+                        <span className={q.reviewStatus === 'approved' ? 'text-emerald-700' : 'text-amber-700'}>
+                          {q.reviewStatus === 'approved' ? '✓' : '•'}
+                        </span>
+                      </div>
+                      <p className="line-clamp-2 text-slate-600">{q.text}</p>
+                    </button>
+                  ))}
+                </aside>
+
+                <div>
+                  {selected && (
+                    <QuestionEditorPanel
+                      question={selected}
+                      index={reviewIndex}
+                      sections={review.scheme?.sections || [{ id: selected.sectionId, title: selected.sectionId }]}
+                      totalCount={review.questions.length}
+                      busy={busy}
+                      onChange={(changes) => editReviewQuestion(reviewIndex, changes)}
+                      onMove={(dir) => {
+                        const targetIdx = reviewIndex + dir;
+                        if (targetIdx < 0 || targetIdx >= review.questions.length) return;
+                        setReview((prev) => {
+                          const arr = [...prev.questions];
+                          [arr[reviewIndex], arr[targetIdx]] = [arr[targetIdx], arr[reviewIndex]];
+                          return { ...prev, questions: arr };
+                        });
+                        setReviewIndex(targetIdx);
+                      }}
+                      onDelete={() => {
+                        const nextQs = review.questions.filter((_, i) => i !== reviewIndex);
+                        setReview((prev) => ({ ...prev, expectedQuestions: nextQs.length, questions: nextQs }));
+                        setReviewIndex((idx) => Math.max(0, Math.min(idx, nextQs.length - 1)));
+                      }}
+                      onSaveDraft={() => work(async () => {
+                        const payload = { ...review, expectedQuestions: review.questions.length };
+                        const result = await request('draft', { data: payload });
+                        setVersion(result.versionId);
+                        setDraft(JSON.stringify(payload, null, 2));
+                        setStatus('Reviewed version saved.');
+                      })}
+                    />
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+
+          <details className="rounded-xl border border-slate-200 bg-white p-3">
+            <summary className="cursor-pointer text-sm font-medium text-slate-700">Advanced: Raw Exam JSON</summary>
+            <div className="mt-3 space-y-2">
+              <textarea className={input + ' font-mono text-xs'} rows="12" value={draft} onChange={(e) => setDraft(e.target.value)} />
+              <button className={button} disabled={busy || !draft} onClick={() => work(async () => {
+                const parsed = JSON.parse(draft);
+                const data = await request('draft', { data: parsed });
+                setVersion(data.versionId);
+                setReview(parsed);
+                setStatus('Draft saved.');
+              })}>
+                Save Raw JSON Draft
+              </button>
+            </div>
+          </details>
+        </div>
+      )}
+
+      {tab === 'Test an attempt' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="text-xs font-medium">Type<select className={input + ' mt-1'} value={kind} onChange={(e) => setKind(e.target.value)}><option value="mock">Mock test</option><option value="quiz">Quiz</option></select></label>
+            <label className="text-xs font-medium flex-1 min-w-[200px]">Paper ID<input className={input + ' mt-1'} value={paperId} onChange={(e) => setPaperId(e.target.value)} /></label>
+            <button className={button} disabled={busy || !paperId} onClick={() => work(async () => { applyAttempt(await request('start', { data: { kind, paperId, attemptId: crypto.randomUUID() } })); })}>Start staging attempt</button>
+            <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => { const id = localStorage.getItem(attemptKey); if (!id) throw Error('No staging attempt on this device'); applyAttempt(await request('attempt', { id })); })}>Resume saved attempt</button>
+          </div>
+          {attempt && !attempt.submittedAt && (
+            <>
+              <p className="text-sm">Deadline {new Date(attempt.expiresAt).toLocaleTimeString()}</p>
+              {attempt.questions.map((q) => (
+                <fieldset key={q.id} className="space-y-1 rounded border p-3">
+                  <legend className="px-1 font-semibold">Question {q.id}</legend>
+                  <ExamContent text={q.passage} />
+                  <ExamContent text={q.text} sourceAsset={q.sourceAsset} loadCrop={loadCrop} />
+                  <p className="text-sm">Correct +{q.marking.correct} · Incorrect −{q.marking.incorrect} · Unanswered −{q.marking.unanswered}</p>
+                  {q.options.map((o) => (
+                    <label key={o.id} className="flex items-start gap-2">
+                      <input type="radio" name={q.id} disabled={busy} checked={answers[q.id] === o.id} onChange={() => { setStatus(''); setAnswers({ ...answers, [q.id]: o.id }); }} />
+                      <ExamContent text={o.text} sourceAsset={o.sourceAsset} loadCrop={loadCrop} />
+                    </label>
+                  ))}
+                </fieldset>
+              ))}
+              <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => { const data = await request('save', { id: attempt.id, data: { revision: attempt.revision, answers } }); setAttempt({ ...attempt, answers, revision: data.revision }); })}>Save answers</button>{' '}
+              <button className={button} disabled={busy} onClick={() => work(submit)}>Submit</button>
+            </>
+          )}
+          {attempt?.submittedAt && (
+            <>
+              <p className="text-lg font-semibold">Score {attempt.score.score} / {attempt.score.maxMarks}</p>
+              <SectionMarks sections={attempt.score.sections} />
+              <div className="flex gap-2">
+                {['incorrect', 'correct', 'unanswered'].map((value) => (
+                  <button key={value} className={reviewTab === value ? button : secondaryBtn} onClick={() => { setReviewTab(value); setActiveExplanation(null); }}>
+                    {value}
+                  </button>
+                ))}
+              </div>
+              {attempt.questions.filter((q) => (answers[q.id] == null ? 'unanswered' : answers[q.id] === q.correctOptionId ? 'correct' : 'incorrect') === reviewTab).map((q) => (
+                <article key={q.id} className="rounded border p-3">
+                  <ExamContent text={q.text} sourceAsset={q.sourceAsset} loadCrop={loadCrop} />
+                  <button className="mt-2 rounded border px-2 py-1 text-xs" aria-label="Show explanation" aria-expanded={activeExplanation === q.id} onClick={() => setActiveExplanation(activeExplanation === q.id ? null : q.id)}>
+                    ⓘ Explanation
+                  </button>
+                  {activeExplanation === q.id && (
+                    <div className="mt-2">
+                      <ExamContent text={q.explanation} sourceAsset={q.sourceAsset} loadCrop={loadCrop} />
+                    </div>
+                  )}
+                </article>
+              ))}
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }

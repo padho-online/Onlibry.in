@@ -3,6 +3,20 @@ import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
 const mathToken=/(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$[^$\n]+?\$)/g;
+const scriptToken=/(\^\^[^^\n]+\^\^|\^[^^\n]+\^)/g;
+
+function renderFormattedText(text){
+  return String(text||'').split(scriptToken).map((part,i)=>{
+    if(part.startsWith('^^')&&part.endsWith('^^')&&part.length>4){
+      return <sub key={i}>{part.slice(2,-2)}</sub>;
+    }
+    if(part.startsWith('^')&&part.endsWith('^')&&part.length>2){
+      return <sup key={i}>{part.slice(1,-1)}</sup>;
+    }
+    return <span key={i}>{part}</span>;
+  });
+}
+
 function safeImage(value){
   if(typeof value!=='string')return null;
   try{
@@ -10,7 +24,7 @@ function safeImage(value){
     return url.protocol==='https:'&&!url.username&&!url.password&&['res.cloudinary.com','cdn.onlibry.in'].includes(url.hostname)?url.href:null;
   }catch{return null;}
 }
-export default function ExamContent({text,sourceAsset,loadCrop}){
+export default function ExamContent({text,sourceAsset,loadCrop,className=''}){
   const [crop,setCrop]=useState(null);
   const [cropError,setCropError]=useState(false);
   const [zoom,setZoom]=useState(false);
@@ -25,9 +39,9 @@ export default function ExamContent({text,sourceAsset,loadCrop}){
   },[sourceAsset,loadCrop,privateCrop]);
   const image=privateCrop?(crop?.id===sourceAsset?crop.url:null):safeImage(sourceAsset);
   const fragments=String(text||'').split(mathToken);
-  return <div className="min-w-0 overflow-x-auto whitespace-pre-wrap break-words">
+  return <div className={`min-w-0 overflow-x-auto whitespace-pre-wrap break-words ${className}`}>
     {fragments.map((fragment,index)=>{
-      if(index%2===0)return <span key={index}>{fragment}</span>;
+      if(index%2===0)return <span key={index}>{renderFormattedText(fragment)}</span>;
       const display=fragment.startsWith('$$')||fragment.startsWith('\\[');
       const width=fragment.startsWith('$$')||fragment.startsWith('\\')?2:1;
       try{

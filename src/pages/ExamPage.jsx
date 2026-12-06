@@ -2,7 +2,8 @@ import {useRef} from 'react';
 import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
-// src/pages/ExamPage.jsx - Mobile optimized
+import ExamPlayerShell from '../components/ExamPlayerShell';
+// src/pages/ExamPage.jsx - Upgraded ExamPlayerShell integration
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getExamData, getAllPapers } from '../services/mockTestService';
@@ -10,7 +11,6 @@ import { logMockTestResult } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
-import { Clock, CheckCircle, XCircle, AlertCircle, Flag, ChevronLeft, ChevronRight } from 'lucide-react';
 
 function ExamPage() {
   const { examName } = useParams();
@@ -174,29 +174,29 @@ function ExamPage() {
     }
   };
 
-  const formatTime = (seconds) => {
-    if (!seconds && seconds !== 0) return '00:00';
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
-
-  const formatText = (text) => {
-    if (!text) return '';
-    return String(text)
-      .replace(/\^\^([^\^]+)\^\^/g, '<sub>$1</sub>')
-      .replace(/\^([^\^]+)\^?/g, '<sup>$1</sup>')
-      .replace(/\r?\n/g, '<br>');
-  };
+  useEffect(() => {
+    const decodedName = getDecodedExamName();
+    if (decodedName && examStartTime && !submitting.current) {
+      localStorage.setItem(`exam_progress_${decodedName}`, JSON.stringify({
+        answers, markedQuestions, currentQuestion, startTime: examStartTime
+      }));
+    }
+  }, [answers, markedQuestions, currentQuestion, examStartTime]);
 
   const selectOption = (option) => {
     setAnswers(prev => ({ ...prev, [currentQuestion]: option }));
-    saveProgressToLocal();
+  };
+
+  const clearOption = () => {
+    setAnswers(prev => {
+      const next = { ...prev };
+      delete next[currentQuestion];
+      return next;
+    });
   };
 
   const markQuestion = () => {
     setMarkedQuestions(prev => ({ ...prev, [currentQuestion]: !prev[currentQuestion] }));
-    saveProgressToLocal();
   };
 
   const nextQuestion = () => {
@@ -319,110 +319,26 @@ function ExamPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="sticky top-0 z-10 bg-white shadow-md p-3 flex justify-between items-center">
-        <h2 className="text-sm font-semibold text-gray-800 truncate max-w-[60%]">{displayName}</h2>
-        <div className="flex items-center gap-2 bg-red-500 text-white px-3 py-1 rounded-full text-sm font-bold">
-          <Clock size={14} />
-          {formatTime(timeLeft)}
-        </div>
-      </div>
-
-      <div className="max-w-6xl mx-auto px-3 py-4">
-        <div className="flex flex-col lg:grid lg:grid-cols-[minmax(0,1fr)_280px] gap-4">
-          {/* Question Section */}
-          <div className="flex-1">
-            <div className="bg-white rounded-xl shadow-sm p-4">
-              <div className="mb-3 pb-2 border-b border-gray-100 flex justify-between items-center">
-                <span className="text-xs text-gray-500">Q{currentQuestion + 1}/{totalQuestions}</span>
-                <button onClick={markQuestion} className={`text-xs px-2 py-1 rounded-lg ${markedQuestions[currentQuestion] ? 'bg-yellow-100 text-yellow-700' : 'bg-gray-100 text-gray-600'}`}>
-                  <Flag size={12} className="inline mr-1" /> {markedQuestions[currentQuestion] ? 'Marked' : 'Mark'}
-                </button>
-              </div>
-              
-              <p className="text-gray-800 text-sm mb-4" dangerouslySetInnerHTML={{ __html: formatText(currentQ?.text) }} />
-              
-              {currentQ?.image && <img src={currentQ.image} alt="Question" className="max-w-full max-h-48 my-3 rounded-lg" />}
-              
-              <div className="space-y-2">
-                {['A', 'B', 'C', 'D'].map(opt => (
-                  <button
-                    key={opt}
-                    onClick={() => selectOption(opt)}
-                    className={`w-full text-left p-3 rounded-lg border text-sm transition ${
-                      answers[currentQuestion] === opt
-                        ? 'border-green-500 bg-green-50'
-                        : 'border-gray-200 hover:border-green-300'
-                    }`}
-                  >
-                    <strong>{opt})</strong>{' '}
-                    <span dangerouslySetInnerHTML={{ __html: formatText(currentQ?.options?.[opt]) }} />
-                  </button>
-                ))}
-              </div>
-              
-              <div className="flex gap-2 mt-4">
-                <button onClick={previousQuestion} disabled={currentQuestion === 0} className="px-3 py-2 bg-gray-500 text-white rounded-lg text-sm disabled:opacity-50">Prev</button>
-                <button onClick={nextQuestion} className="flex-1 px-3 py-2 bg-green-600 text-white rounded-lg text-sm">
-                  {currentQuestion === totalQuestions - 1 ? 'Finish' : 'Next'}
-                </button>
-              </div>
-            </div>
-          </div>
-          
-          {/* Navigation Sidebar */}
-          <div className="lg:relative lg:min-h-0">
-            <div className="bg-white rounded-xl shadow-sm p-3 lg:absolute lg:inset-0 lg:overflow-y-auto">
-              <div className="flex justify-between text-xs mb-2">
-                <span>Answered: {answeredCount}</span>
-                <span>Marked: {Object.keys(markedQuestions).length}</span>
-              </div>
-              <div className="h-1.5 bg-gray-200 rounded-full mb-3 overflow-hidden">
-                <div className="h-full bg-green-500 transition-all" style={{ width: `${progressPercent}%` }}></div>
-              </div>
-              <div className="grid grid-cols-5 gap-1.5">
-                {examData.questions.map((_, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => gotoQuestion(idx)}
-                    className={`w-8 h-8 rounded-full text-xs font-medium transition ${
-                      currentQuestion === idx ? 'bg-blue-600 text-white' :
-                      answers[idx] ? 'bg-green-500 text-white' :
-                      markedQuestions[idx] ? 'bg-yellow-500 text-white' :
-                      'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                    }`}
-                  >
-                    {idx + 1}
-                  </button>
-                ))}
-              </div>
-              <button onClick={() => setShowSubmitModal(true)} className="w-full mt-3 py-2 bg-red-500 text-white rounded-lg text-sm">Submit Exam</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Mobile Nav Buttons */}
-      <div className="fixed bottom-4 right-4 flex gap-2 md:hidden">
-        <button onClick={previousQuestion} disabled={currentQuestion === 0} className="w-10 h-10 bg-gray-700 text-white rounded-full shadow-lg disabled:opacity-50 flex items-center justify-center"><ChevronLeft size={20} /></button>
-        <button onClick={nextQuestion} className="w-10 h-10 bg-green-600 text-white rounded-full shadow-lg flex items-center justify-center"><ChevronRight size={20} /></button>
-      </div>
-
-      {/* Submit Modal */}
-      {showSubmitModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl p-5 max-w-sm w-full">
-            <h3 className="text-lg font-bold mb-3">Submit Exam?</h3>
-            <p className="text-sm text-gray-600 mb-4">You answered {answeredCount} of {totalQuestions} questions.</p>
-            <div className="flex gap-3">
-              <button onClick={() => setShowSubmitModal(false)} className="flex-1 py-2 bg-gray-500 text-white rounded-lg text-sm">Cancel</button>
-              <button onClick={submitExam} className="flex-1 py-2 bg-red-500 text-white rounded-lg text-sm">Submit</button>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
+    <ExamPlayerShell
+      kind="mock"
+      displayName={displayName}
+      questions={examData.questions}
+      config={examData.config}
+      currentQuestion={currentQuestion}
+      answers={answers}
+      markedQuestions={markedQuestions}
+      timeLeft={timeLeft}
+      onSelectOption={selectOption}
+      onClearOption={clearOption}
+      onToggleMark={markQuestion}
+      onGotoQuestion={gotoQuestion}
+      onPrev={previousQuestion}
+      onNext={nextQuestion}
+      onRequestSubmit={() => setShowSubmitModal(true)}
+      showSubmitModal={showSubmitModal}
+      onCancelSubmit={() => setShowSubmitModal(false)}
+      onConfirmSubmit={submitExam}
+    />
   );
 }
 

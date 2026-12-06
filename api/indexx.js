@@ -16,6 +16,10 @@ export default async function handler(req, res) {
     const {default: examEngineHandler} = await import('../lib/examenginex-admin.js');
     return examEngineHandler(req, res);
   }
+  if (req.query?.engine === 'examenginex-public') {
+    const {default: publicExamHandler} = await import('../lib/examenginex-public.js');
+    return publicExamHandler(req, res);
+  }
   if (req.query?.engine === 'currentaffairsx') {
     const {default: handler} = await import('../lib/currentaffairsx-core.js');
     return handler(req, res);

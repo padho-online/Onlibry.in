@@ -1,0 +1,18 @@
+# PROJECT_CONTEXT.md — Onlibry.in Architecture Overview
+
+## Stack & Deployment
+- **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 (`src/`), deployed on Vercel.
+- **Vercel API Layer:** `api/` (12-function Hobby cap). Shared router `api/indexx.js` dispatches `examenginex`, `examenginex-public`, `currentaffairsx`, `adsmanagerx`, and `recruitfetchx` via `vercel.json` rewrites.
+- **Auth & Client DB:** Firebase Auth + Firestore (`src/config/firebase.js`, `lib/firebase-admin.js`).
+- **Main Cloudflare Worker & D1:** `onlibry-main-api` serves `/api/mock-tests`, `/api/quizzes`, `/api/files`, and `/api/purchase/*` (`src/services/d1Service.js`).
+- **ExamEngineX Staging Worker:** `examenginex/` (`examenginex-staging` Worker, D1 `examenginex-staging`, R2 `examenginex-staging`, Queue `examenginex-staging`).
+
+## Key Modules
+- **ExamEngineX (`examenginex/`, `lib/examenginex-admin.js`, `lib/examenginex-public.js`, `src/pages/admin/ExamEngineX.jsx`):**
+  - Immutable draft -> published versioning in D1 (`0001_exams.sql`–`0004_legacy_result_guard.sql`).
+  - Scoring engine (`examenginex/scoring.js`): paper/section/question marking precedence, optional section selection (`choose N`), per-section `selectionLimit`, bilingual `translations`, and shared passages.
+  - Multi-format importer (`src/utils/examImportParser.js`): pure-JS parsing for `.xlsx`, `.xlsm`, HTML/XML `.xls`, `.csv`, `.tsv`, `.json`, `.docx`, `.txt`, `.md` plus Gemini queue extraction for PDFs/images.
+- **Public Exam & Quiz Experience:**
+  - Catalog (`src/pages/MockTestsPage.jsx`, `src/pages/QuizzesPage.jsx`, `src/components/CatalogBrowser.jsx`, `src/utils/examCatalog.js`): automated category-wise grouping, topic sub-filters, access filters, sorting, resume & last-score indicators.
+  - Player & Results (`src/pages/ExamPage.jsx`, `src/pages/QuizExamPage.jsx`, `src/components/ExamPlayerShell.jsx`, `src/pages/ExamResultsPage.jsx`, `src/pages/QuizResultsPage.jsx`, `src/components/ExamResultsShell.jsx`): KaTeX + safe superscript/subscript rendering, bilingual switch, palette filters, keyboard shortcuts, and per-question `ⓘ Explanation` toggles while preserving `AdsManagerX` (`ExamTransition`) and `loggerService`.
+- **Other Active Modules:** `AdsManagerX` (`src/adsmanagerx/`), `InstaPublishX` (`src/pages/admin/InstaPublishX.jsx`), `CurrentAffairsX`, `RecruitFetchX` / `AutoBlogX`, `IndexX` SEO, `RenderX` (`api/render.js`).

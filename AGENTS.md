@@ -1,0 +1,17 @@
+# AGENTS.md — Onlibry.in Multi-Agent Engineering Rules
+
+## Mandatory Onboarding Before Any Task
+1. Read `AGENTS.md`, `PROJECT_CONTEXT.md`, `TASKS.md`, `HANDOVER.md`, and relevant module `docs/*/PROGRESS.md`.
+2. Run `git status` and `git log -n 10 --oneline` to inspect active branch, latest verified commit, and any pre-existing uncommitted work.
+3. Resume existing work rather than rebuilding working modules.
+
+## Safety & Architecture Guardrails
+- **Vercel Hobby Function Cap (12 functions):** `api/` currently has 12 serverless functions. Do NOT add new `.js` files directly under `api/`; route new endpoints via `api/indexx.js?engine=<name>` and `vercel.json` rewrites.
+- **Preserve Production Student Routes:** `/mock-tests`, `/mock-test/:examName`, `/mock-test-results`, `/quizzes`, `/quiz/:quizName`, `/quiz-results` currently use the existing D1 catalog + Apps Script / localStorage flow. Do NOT switch student traffic to ExamEngineX until reconciliation, regression checks, and founder approval are complete.
+- **Pre-existing Unrelated Dirty Files:** Do not modify or revert pre-existing uncommitted work in `api/render.js`, `blog-api/`, `src/pages/FilesPage.jsx`, `src/pages/FoldersPage.jsx`, `src/pages/admin/FilesManager.jsx`, or `lib/sheet-catalog.js` unless explicitly asked.
+- **Secrets:** Never commit or print `.env`, `GEMINI_API_KEY`, `EXAM_GATEWAY_SECRET`, Firebase admin credentials, or Razorpay secrets.
+- **Payment/Firestore Coupling:** `src/services/purchaseService.js` currently writes client-side purchase grants to Firestore `users/{uid}`. Do not lock down `users/{uid}` in `firestore.rules` without migrating Razorpay payment grant writes to a verified server endpoint first.
+
+## Verification & Handover Rules
+- Always run relevant unit tests (`node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`) and `npm run build` before finishing.
+- Update `TASKS.md`, `HANDOVER.md`, and module `PROGRESS.md` with completed work, pending tasks, blockers, modified files, verified commit, and exact continuation steps.

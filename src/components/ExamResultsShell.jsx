@@ -1,0 +1,323 @@
+import React, { useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { AlertCircle, CheckCircle, Info, Printer, RotateCcw, Search, XCircle } from 'lucide-react';
+import ExamContent from './ExamContent';
+
+export default function ExamResultsShell({
+  kind = 'mock',
+  paperName,
+  results,
+  questions,
+  config
+}) {
+  const navigate = useNavigate();
+  const [reviewTab, setReviewTab] = useState('incorrect');
+  const [searchFilter, setSearchFilter] = useState('');
+  const [expandedExplanations, setExpandedExplanations] = useState({});
+  const [showAllExplanations, setShowAllExplanations] = useState(false);
+
+  const isQuiz = kind === 'quiz';
+  const backPath = isQuiz ? '/quizzes' : '/mock-tests';
+  const retakePath = isQuiz ? `/quiz/${encodeURIComponent(paperName || '')}` : `/mock-test/${encodeURIComponent(paperName || '')}`;
+
+  const pos = config?.PositiveMark || 1;
+  const neg = config?.NegativeMark || 0;
+  const rawTotal = (results.score * pos) - ((results.answeredCount - results.score) * neg);
+  const maxTotal = results.totalQuestions * pos;
+  const obtainedScore = Math.max(0, rawTotal).toFixed(2);
+
+  const counts = {
+    correct: results.score,
+    incorrect: results.answeredCount - results.score,
+    unanswered: results.unansweredCount,
+    all: results.totalQuestions
+  };
+  const total = results.totalQuestions;
+  const percent = (n) => (total ? (100 * n) / total : 0);
+  const green = percent(counts.correct);
+  const red = green + percent(counts.incorrect);
+
+  const reviewQuestions = useMemo(() => {
+    const qLower = searchFilter.trim().toLowerCase();
+    return questions
+      .map((question, idx) => {
+        const userAns = results.answers[idx];
+        const status = userAns == null ? 'unanswered' : userAns === question.correct ? 'correct' : 'incorrect';
+        return { question, idx, status };
+      })
+      .filter(({ question, status }) => {
+        if (reviewTab !== 'all' && status !== reviewTab) return false;
+        if (!qLower) return true;
+        return `${question.text || ''} ${question.notes || ''} ${question.explanation || ''}`.toLowerCase().includes(qLower);
+      });
+  }, [questions, results.answers, reviewTab, searchFilter]);
+
+  const toggleExplanation = (idx) => {
+    setExpandedExplanations((prev) => ({ ...prev, [idx]: !prev[idx] }));
+  };
+
+  const toggleAllExplanations = () => {
+    const next = !showAllExplanations;
+    setShowAllExplanations(next);
+    const map = {};
+    if (next) questions.forEach((_, idx) => { map[idx] = true; });
+    setExpandedExplanations(map);
+  };
+
+  const handleRetake = () => {
+    const prefix = isQuiz ? 'quiz' : 'exam';
+    localStorage.removeItem(`${prefix}_progress_${paperName}`);
+    navigate(retakePath);
+  };
+
+  const timeFormatted = isQuiz
+    ? `${Math.floor((results.timeTaken || 0) / 60)}m ${(results.timeTaken || 0) % 60}s`
+    : `${results.timeTaken || 0} min`;
+
+  return (
+    <div className="py-4 md:py-6 max-w-6xl mx-auto px-3 space-y-5">
+      <div className="text-center">
+        <h1 className="text-lg md:text-2xl font-bold text-slate-900 mb-1 break-words">{paperName}</h1>
+        <p className="text-xs text-slate-500">Detailed {isQuiz ? 'Quiz' : 'Mock Test'} Performance & Answer Review</p>
+      </div>
+
+      {/* Score Banner */}
+      <div className={`rounded-2xl p-4 md:p-5 border ${isQuiz ? 'bg-gradient-to-r from-purple-50 to-pink-50 border-purple-200' : 'bg-gradient-to-r from-emerald-50 to-blue-50 border-emerald-200'}`}>
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-center">
+          <div className="rounded-xl bg-white/80 p-3">
+            <div className="text-xl font-bold text-slate-900">{obtainedScore}</div>
+            <div className="text-[11px] text-slate-500">Score / {maxTotal}</div>
+          </div>
+          <div className="rounded-xl bg-white/80 p-3">
+            <div className="text-xl font-bold text-emerald-600">{counts.correct}</div>
+            <div className="text-[11px] text-slate-500">Correct</div>
+          </div>
+          <div className="rounded-xl bg-white/80 p-3">
+            <div className="text-xl font-bold text-rose-600">{counts.incorrect}</div>
+            <div className="text-[11px] text-slate-500">Incorrect</div>
+          </div>
+          <div className="rounded-xl bg-white/80 p-3">
+            <div className="text-xl font-bold text-amber-600">{counts.unanswered}</div>
+            <div className="text-[11px] text-slate-500">Unanswered</div>
+          </div>
+          <div className="col-span-2 md:col-span-1 rounded-xl bg-white/80 p-3">
+            <div className="text-xl font-bold text-blue-600">{timeFormatted}</div>
+            <div className="text-[11px] text-slate-500">Time Taken</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Visual Breakdown */}
+      <section className="bg-white border border-slate-200 rounded-2xl p-4 md:p-5 grid md:grid-cols-2 gap-5 items-center shadow-sm">
+        <div>
+          <h2 className="font-bold text-slate-900 mb-3">Performance Analysis</h2>
+          <div
+            role="img"
+            aria-label={`Correct ${counts.correct}, incorrect ${counts.incorrect}, unanswered ${counts.unanswered}`}
+            className="w-40 h-40 rounded-full mx-auto shadow-inner"
+            style={{
+              background: total
+                ? `conic-gradient(#16a34a 0% ${green}%, #dc2626 ${green}% ${red}%, #9ca3af ${red}% 100%)`
+                : '#9ca3af'
+            }}
+          />
+          <div className="mt-4 space-y-2">
+            {[
+              ['correct', '#16a34a'],
+              ['incorrect', '#dc2626'],
+              ['unanswered', '#9ca3af']
+            ].map(([key, color]) => (
+              <div key={key} className="flex items-center gap-2 text-sm">
+                <span className="w-3 h-3 rounded-full" style={{ background: color }} />
+                <span className="capitalize flex-1 text-slate-700">{key}</span>
+                <strong className="text-slate-900">{counts[key]} ({percent(counts[key]).toFixed(1)}%)</strong>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          {[
+            ['Total Questions', total],
+            ['Attempted', results.answeredCount],
+            ['Total Marks', maxTotal],
+            ['Marks Obtained', obtainedScore],
+            ['Negative Marks', (counts.incorrect * neg).toFixed(2)],
+            ['Accuracy', (results.answeredCount ? (100 * counts.correct) / results.answeredCount : 0).toFixed(1) + '%'],
+            ['Score %', (maxTotal ? (100 * Number(obtainedScore)) / maxTotal : 0).toFixed(1) + '%'],
+            ['Duration', (config?.Duration || (isQuiz ? 30 : 90)) + ' min']
+          ].map(([label, value]) => (
+            <div key={label} className="bg-slate-50 border border-slate-100 rounded-xl p-3 text-center">
+              <div className="font-bold text-lg text-slate-900">{value}</div>
+              <div className="text-xs text-slate-500">{label}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Detailed Analysis Header & Controls */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base md:text-lg font-bold text-slate-900">Detailed Question Review</h2>
+          <button
+            type="button"
+            onClick={toggleAllExplanations}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+          >
+            <Info size={14} /> {showAllExplanations ? 'Hide All Explanations' : 'Show All Explanations'}
+          </button>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2">
+          <div className="grid grid-cols-4 gap-1.5 flex-1" role="group" aria-label="Filter question review">
+            {['incorrect', 'correct', 'unanswered', 'all'].map((key) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={reviewTab === key}
+                onClick={() => setReviewTab(key)}
+                className={`rounded-xl border px-2 py-2 text-xs sm:text-sm font-semibold capitalize transition ${
+                  reviewTab === key ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                }`}
+              >
+                {key} ({counts[key]})
+              </button>
+            ))}
+          </div>
+
+          <div className="relative sm:w-64">
+            <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={searchFilter}
+              onChange={(e) => setSearchFilter(e.target.value)}
+              placeholder="Filter questions..."
+              className="w-full pl-8 pr-3 py-2 text-xs border border-slate-300 rounded-xl bg-white"
+            />
+          </div>
+        </div>
+      </div>
+
+      {/* Review List */}
+      <div className="space-y-3">
+        {!reviewQuestions.length && (
+          <p className="text-center text-slate-500 py-8 bg-white rounded-2xl border border-slate-200">
+            No {reviewTab === 'all' ? '' : reviewTab} questions match your filter.
+          </p>
+        )}
+
+        {reviewQuestions.map(({ question, idx }) => {
+          const userAnswer = results.answers[idx];
+          const isCorrect = userAnswer === question.correct;
+          const isAnswered = userAnswer != null;
+          const explanationText = question.explanation || question.notes || '';
+          const isExpOpen = !!expandedExplanations[idx];
+
+          let statusClass = '';
+          let statusIcon = null;
+          let statusText = '';
+          if (!isAnswered) {
+            statusClass = 'border-amber-400 bg-amber-50/40';
+            statusIcon = <AlertCircle size={14} className="text-amber-600" />;
+            statusText = 'Not Answered';
+          } else if (isCorrect) {
+            statusClass = 'border-emerald-500 bg-emerald-50/40';
+            statusIcon = <CheckCircle size={14} className="text-emerald-600" />;
+            statusText = 'Correct';
+          } else {
+            statusClass = 'border-rose-500 bg-rose-50/40';
+            statusIcon = <XCircle size={14} className="text-rose-600" />;
+            statusText = 'Incorrect';
+          }
+
+          return (
+            <article key={idx} className={`border-l-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm ${statusClass}`}>
+              <div className="flex justify-between items-start mb-2">
+                <h3 className="font-bold text-sm text-slate-900">Question {idx + 1}</h3>
+                <span className={`flex items-center gap-1 text-xs font-semibold ${!isAnswered ? 'text-amber-700' : isCorrect ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {statusIcon} {statusText}
+                </span>
+              </div>
+
+              <div className="text-slate-800 text-sm mb-3">
+                <ExamContent text={question.text} sourceAsset={question.image} />
+              </div>
+
+              <div className="space-y-1.5 text-sm">
+                {['A', 'B', 'C', 'D'].map((opt) => {
+                  const optText = question.options?.[opt];
+                  if (optText === undefined || optText === '') return null;
+                  let optClass = 'border-slate-200 bg-slate-50/60';
+                  if (opt === question.correct) optClass = 'border-emerald-300 bg-emerald-100/70 text-emerald-900 font-medium';
+                  else if (isAnswered && opt === userAnswer && opt !== question.correct) optClass = 'border-rose-300 bg-rose-100/70 text-rose-900';
+
+                  return (
+                    <div key={opt} className={`p-2 rounded-lg border flex items-start gap-2 text-xs md:text-sm ${optClass}`}>
+                      <strong className="shrink-0">{opt})</strong>
+                      <div className="flex-1 min-w-0">
+                        <ExamContent text={optText} />
+                      </div>
+                      {opt === question.correct && <span className="text-emerald-700 font-bold shrink-0">✓</span>}
+                      {isAnswered && opt === userAnswer && opt !== question.correct && <span className="text-rose-700 text-xs font-semibold shrink-0">(Your answer)</span>}
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
+                <p className="text-xs text-slate-600">
+                  Your answer: <strong>{userAnswer || 'Not answered'}</strong> · Correct answer: <strong className="text-emerald-700">{question.correct}</strong>
+                </p>
+                <button
+                  type="button"
+                  aria-expanded={isExpOpen}
+                  onClick={() => toggleExplanation(idx)}
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                    isExpOpen ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-50'
+                  }`}
+                >
+                  <Info size={13} /> {isExpOpen ? 'Hide Explanation' : 'Explanation'}
+                </button>
+              </div>
+
+              {isExpOpen && (
+                <div className="mt-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs md:text-sm text-slate-700">
+                  <p className="font-bold text-slate-900 mb-1">Explanation</p>
+                  {explanationText ? (
+                    <ExamContent text={explanationText} />
+                  ) : (
+                    <p className="text-slate-500 italic">Explanation for this question is not yet available in this legacy paper.</p>
+                  )}
+                </div>
+              )}
+            </article>
+          );
+        })}
+      </div>
+
+      {/* Action Buttons */}
+      <div className="flex flex-wrap gap-3 justify-center pt-4">
+        <button
+          type="button"
+          onClick={handleRetake}
+          className="px-5 py-2.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5"
+        >
+          <RotateCcw size={14} /> Retake {isQuiz ? 'Quiz' : 'Test'}
+        </button>
+        <Link
+          to={backPath}
+          className={`px-5 py-2.5 text-white rounded-xl text-sm font-semibold ${isQuiz ? 'bg-purple-600 hover:bg-purple-700' : 'bg-emerald-600 hover:bg-emerald-700'}`}
+        >
+          Browse More {isQuiz ? 'Quizzes' : 'Mock Tests'}
+        </Link>
+        <button
+          type="button"
+          onClick={() => window.print()}
+          className="px-5 py-2.5 bg-slate-600 hover:bg-slate-700 text-white rounded-xl text-sm font-semibold flex items-center gap-1.5"
+        >
+          <Printer size={14} /> Print
+        </button>
+      </div>
+    </div>
+  );
+}

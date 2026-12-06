@@ -61,8 +61,8 @@ async function result(db,attempt){
   const questions=await loadQuestions(db,attempt.version_id);
   return {
     ...summary(attempt),title:attempt.title,score:JSON.parse(attempt.score),
-    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,language,correctOptionId,explanation})=>({
-      id,sectionId,text,options,sourceAsset,passage,language,correctOptionId,explanation
+    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation})=>({
+      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation
     }))
   };
 }
@@ -120,10 +120,11 @@ async function saveDraft(db,body){
   const definition={kind:body.kind,paperId:body.paperId,slug:body.slug,title:body.title,free:body.free,durationSeconds:body.durationSeconds,
     origin:body.origin,sourceKey:body.sourceKey??null,scheme:body.scheme,questions:body.questions};
   const versionId=await hash(JSON.stringify(definition));
-  const existing=await first(db,'SELECT id,slug,title,free FROM exam_papers WHERE kind=? AND id=?',body.kind,body.paperId);
-  if(existing&&(existing.slug!==body.slug||existing.title!==body.title||!!existing.free!==body.free))throw new RequestError('Existing paper metadata differs',409);
+  const existing=await first(db,'SELECT id,slug,title,free,active_version FROM exam_papers WHERE kind=? AND id=?',body.kind,body.paperId);
+  const metadataDiffers=existing&&(existing.slug!==body.slug||existing.title!==body.title||!!existing.free!==body.free);
+  if(metadataDiffers&&existing.active_version)throw new RequestError('Existing published paper metadata differs',409);
   const version=await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId);
-  if(version)return {versionId,state:version.state};
+  if(version&&!metadataDiffers)return {versionId,state:version.state};
   const prepare=(sql,...params)=>db.prepare(sql).bind(...params);
   const chunks=[];
   let rows=[], bytes=0;
@@ -134,16 +135,23 @@ async function saveDraft(db,body){
     rows.push(row);bytes+=size;
   }
   if(rows.length)chunks.push(rows);
-  const written=await db.batch([
+  const statements=[
     prepare('INSERT INTO exam_papers (kind,id,slug,title,free) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING',body.kind,body.paperId,body.slug,body.title,body.free?1:0),
+  ];
+  if(metadataDiffers&&!existing.active_version){
+    statements.push(prepare('UPDATE exam_papers SET slug=?,title=?,free=? WHERE kind=? AND id=? AND active_version IS NULL',body.slug,body.title,body.free?1:0,body.kind,body.paperId));
+  }
+  statements.push(
     prepare('INSERT INTO exam_versions (id,kind,paper_id,duration_seconds,scheme,origin,source_key,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
       versionId,body.kind,body.paperId,body.durationSeconds,JSON.stringify(body.scheme),body.origin,body.sourceKey??null,Date.now()),
     ...chunks.map(chunk=>prepare(`INSERT INTO exam_questions (version_id,position,id,content)
       SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
       FROM json_each(?) WHERE EXISTS(SELECT 1 FROM exam_versions WHERE id=? AND state='draft')
       ON CONFLICT(version_id,position) DO NOTHING`,versionId,JSON.stringify(chunk),versionId))
-  ]);
-  return {versionId,state:written[1].meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
+  );
+  const written=await db.batch(statements);
+  const versionInsertResult=written[metadataDiffers&&!existing.active_version?2:1];
+  return {versionId,state:versionInsertResult.meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
 }
 
 async function publish(db,body,assets){
@@ -169,7 +177,8 @@ async function publish(db,body,assets){
       if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
       if(differences.length)throw new RequestError(differences[0],409);
     }
-    if(scheme.sectionSelection!=='all'||typeof scheme.markingEvidence!=='string'||!scheme.markingEvidence.trim())throw new RequestError('Review the original marking evidence and compulsory sections before publishing',409);
+    const validSelection=scheme.sectionSelection==='all'||(scheme.sectionSelection?.mode==='choose'&&Number.isInteger(scheme.sectionSelection.count));
+    if(!validSelection||typeof scheme.markingEvidence!=='string'||!scheme.markingEvidence.trim())throw new RequestError('Review the original marking evidence and section selection rules before publishing',409);
   }
   if(v.origin==='legacy')throw new RequestError('Legacy reconciliation required before publication',409);
   if(questions.some(q=>typeof q.explanation!=='string'||!q.explanation.trim()||q.reviewStatus!=='approved'||q.conflicts?.length)){
@@ -210,12 +219,25 @@ export default {
       }
       const explanationMatch=/^\/admin\/explanations\/([a-f0-9]{64})$/.exec(pathname);
       if(explanationMatch&&['GET','POST'].includes(method))return await explanationJob(explanationMatch[1],method,env);
+      if(method==='GET'&&pathname==='/catalog'){
+        const params=new URL(request.url).searchParams;
+        const kind=params.get('kind')||'';
+        if(kind&&!kindOk(kind))throw new RequestError('Invalid catalog kind');
+        const rows=await all(db,`SELECT p.kind,p.id,p.slug,p.title,p.free,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
+          json_extract(v.scheme,'$.metadata') AS metadata,json_extract(v.scheme,'$.default') AS markingDefault,
+          (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
+          FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
+          WHERE (?='' OR p.kind=?) ORDER BY p.kind,p.title`,kind,kind);
+        return json({items:rows.map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
+      }
       if(method==='GET'&&pathname==='/admin/bank'){
         const params=new URL(request.url).searchParams;
         const after=params.get('after')||'';
         const version=params.get('version')||'';
         const search=(params.get('q')||'').trim();
-        if(search.length>120||after.length>128)throw new RequestError('Invalid bank filter');
+        const kindFilter=params.get('kind')||'';
+        const stateFilter=params.get('state')||'';
+        if(search.length>120||after.length>128||(kindFilter&&!kindOk(kindFilter))||(stateFilter&&!['draft','published'].includes(stateFilter)))throw new RequestError('Invalid bank filter');
         if(version){
           if(!/^[a-f0-9]{64}$/.test(version)||after&&!/^\d{1,8}$/.test(after))throw new RequestError('Invalid bank cursor');
           const rows=await all(db,`SELECT id,position,content FROM exam_questions WHERE version_id=? AND position>?
@@ -224,12 +246,15 @@ export default {
           return json({items:rows.slice(0,25).map(r=>({id:r.id,position:r.position,question:JSON.parse(r.content)})),next:rows.length>25?String(rows[24].position):null});
         }
         if(after&&!/^[a-f0-9]{64}$/.test(after))throw new RequestError('Invalid bank cursor');
-        const rows=await all(db,`SELECT v.id,v.state,v.origin,p.kind,p.id AS paperId,p.title,
+        const rows=await all(db,`SELECT v.id,v.state,v.origin,v.duration_seconds AS durationSeconds,v.created_at AS createdAt,
+          p.kind,p.id AS paperId,p.slug,p.title,p.free,p.active_version AS activeVersion,
+          json_extract(v.scheme,'$.metadata') AS metadata,
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=v.id) AS questionCount
           FROM exam_versions v JOIN exam_papers p ON v.kind=p.kind AND v.paper_id=p.id
-          WHERE v.id>? AND (?='' OR instr(lower(p.title),lower(?))>0)
-          ORDER BY v.id LIMIT 26`,after,search,search);
-        return json({items:rows.slice(0,25),next:rows.length>25?rows[24].id:null});
+          WHERE v.id>? AND (?='' OR p.kind=?) AND (?='' OR v.state=?)
+            AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(coalesce(json_extract(v.scheme,'$.metadata.category'),'')),lower(?))>0)
+          ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
+        return json({items:rows.slice(0,25).map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
       }
       if(method==='POST'&&pathname==='/admin/sources')return await registerSource(request,env);
       const cropWrite=/^\/admin\/jobs\/([a-f0-9]{64})\/crops$/.exec(pathname);

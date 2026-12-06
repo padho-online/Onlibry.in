@@ -5,6 +5,10 @@
       "destination": "/api/indexx?engine=examenginex"
     },
     {
+      "source": "/api/exam-engine",
+      "destination": "/api/indexx?engine=examenginex-public"
+    },
+    {
       "source": "/api/currentaffairsx",
       "destination": "/api/indexx?engine=currentaffairsx"
     },
