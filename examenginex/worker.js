@@ -7,6 +7,7 @@ import {sourceDifferences} from './source-audit.js';
 import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 import {auditPaper} from './audit-rules.js';
+import {readActivity,writeActivity} from './activity.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
@@ -231,6 +232,15 @@ export default {
     const db=env.EXAMS;
     const {method}=request;
     try{
+      if(method==='POST'&&pathname==='/activity'){
+        const owner=ownerHeader(request);
+        if(!owner.startsWith('firebase:'))return json({error:'Sign-in required'},401);
+        return await writeActivity(db,owner,await readBody(request)) ? json({ok:true}) : json({error:'Invalid activity'},400);
+      }
+      if(method==='POST'&&pathname==='/admin/activity'){
+        const page=await readActivity(db,await readBody(request));
+        return page ? json(page) : json({error:'Invalid activity filter'},400);
+      }
       if(method==='POST'&&pathname==='/admin/legacy-results'){
         const result=await importLegacyResults(db,await readBody(request));
         return json(result,result.status);
