@@ -15,7 +15,7 @@
 
 - docs/examenginex/ARCHITECTURE.md and PROGRESS.md
 - examenginex/worker.js, scoring.js, legacy.js, migrate.js, mockcreator.js, smoke.test.js, wrangler.toml and migrations/
-- api/examenginex.js
+- lib/examenginex-admin.js, api/indexx.js and vercel.json (dedicated dispatch through an existing Vercel function)
 - src/components/ExamContent.jsx and SectionMarks.jsx
 - src/pages/admin/ExamEngineX.jsx, src/pages/admin/AdminDashboard.jsx and src/App.jsx
 - package.json and package-lock.json for pinned KaTeX
@@ -32,12 +32,12 @@
 
 - node examenginex/smoke.test.js passed using SQLite and the Worker request handler.
 - Remote Cloudflare staging smoke passed. A student payload omitted answers and explanations, a different owner could not read an attempt, saved answers resumed, repeat submission returned the same result, and the weighted fixture scored 2.66666667.
-- npm run build passed.
+- npm run build passed. The first Vercel deployment failed after the build with the separate 13th API function. The admin endpoint now uses the existing Vercel dispatcher.
 - Production student exam and quiz routes still use their current service. No live catalog, question, purchase, result or Apps Script writes were changed.
 
 ## Pending and known issues
 
-- Configure the staging Gemini model and key then validate a real digital, scanned and mixed paper with an official answer key. Gemini has not been called in staging.
+- Configure the staging Gemini model and key then validate a real digital, scanned and mixed paper with an official answer key. The workbook entry labelled Gemini did not match a Google AI API credential, so it was not submitted to Google. Gemini has not been called in staging.
 - Finish official answer key precedence and independent explanation verification, source PDF crop/extraction, native structured question and passage editing, and resumable explanation backfill. Gemini output is a review checkpoint. It cannot publish automatically.
 - Implement optional question groups and optional section scoring before accepting such papers, and validate candidate content for bilingual/diagram-heavy inputs.
 - Obtain protected legacy result exports. Historical import, authoritative purchase reconciliation, full catalog/question migration, counts/checksums reconciliation and rollback drill are pending. The legacy snapshot/import CLI handles question drafts, not production result transfer.

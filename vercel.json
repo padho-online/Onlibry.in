@@ -1,6 +1,10 @@
 {
   "rewrites": [
     {
+      "source": "/api/examenginex",
+      "destination": "/api/indexx?engine=examenginex"
+    },
+    {
       "source": "/api/currentaffairsx",
       "destination": "/api/indexx?engine=currentaffairsx"
     },
