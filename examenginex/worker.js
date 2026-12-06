@@ -1,5 +1,9 @@
+import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
+import {importLegacyResults} from './legacy-results.js';
+import {consumeExplanation,explanationJob} from './explanations.js';
+import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
-import {consumeSources,processingStatus,registerSource,saveSourceAudit} from './mockcreator.js';
+import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
@@ -151,10 +155,17 @@ async function publish(db,body,assets){
   if(v.origin==='original'){
     if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
     const scheme=JSON.parse(v.scheme);
-    const audit=await assets?.get('source-audit/'+v.source_key.slice(7)+'.json');
+    if(await missingSourceCrop(v.source_key,questions,assets))throw new RequestError('A referenced crop is missing or belongs to a different paper',409);
+    const finalKeyObject=await assets.get('official-key/'+v.source_key.slice(7)+'.json');
+    const officialKey=finalKeyObject?await finalKeyObject.json():null;
+    if(officialKey){
+      const issues=officialKeyDifferences(officialKey,questions);
+      if(issues.length)throw new RequestError(issues[0],409);
+    }
+    const audit=await assets.get('source-audit/'+v.source_key.slice(7)+'.json');
     if(audit){
       const manifest=await audit.json();
-      const differences=sourceDifferences(manifest,questions,scheme);
+      const differences=sourceDifferences(manifest,questions,scheme,officialKey);
       if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
       if(differences.length)throw new RequestError(differences[0],409);
     }
@@ -179,14 +190,54 @@ async function attemptPayload(db,attempt){
 }
 
 export default {
-  queue:consumeSources,
+  async queue(batch,env){
+    const extraction=[];
+    for(const message of batch.messages){
+      if(message.body?.kind==='explanation')await consumeExplanation(message,env);
+      else extraction.push(message);
+    }
+    if(extraction.length)await consumeSources({messages:extraction},env);
+  },
   async fetch(request,env){
     if(!gateway(request,env))return json({error:'Unauthorized'},401);
     const {pathname}=new URL(request.url);
     const db=env.EXAMS;
     const {method}=request;
     try{
+      if(method==='POST'&&pathname==='/admin/legacy-results'){
+        const result=await importLegacyResults(db,await readBody(request));
+        return json(result,result.status);
+      }
+      const explanationMatch=/^\/admin\/explanations\/([a-f0-9]{64})$/.exec(pathname);
+      if(explanationMatch&&['GET','POST'].includes(method))return await explanationJob(explanationMatch[1],method,env);
+      if(method==='GET'&&pathname==='/admin/bank'){
+        const params=new URL(request.url).searchParams;
+        const after=params.get('after')||'';
+        const version=params.get('version')||'';
+        const search=(params.get('q')||'').trim();
+        if(search.length>120||after.length>128)throw new RequestError('Invalid bank filter');
+        if(version){
+          if(!/^[a-f0-9]{64}$/.test(version)||after&&!/^\d{1,8}$/.test(after))throw new RequestError('Invalid bank cursor');
+          const rows=await all(db,`SELECT id,position,content FROM exam_questions WHERE version_id=? AND position>?
+            AND (?='' OR instr(lower(json_extract(content,'$.text')),lower(?))>0)
+            ORDER BY position LIMIT 26`,version,after?Number(after):-1,search,search);
+          return json({items:rows.slice(0,25).map(r=>({id:r.id,position:r.position,question:JSON.parse(r.content)})),next:rows.length>25?String(rows[24].position):null});
+        }
+        if(after&&!/^[a-f0-9]{64}$/.test(after))throw new RequestError('Invalid bank cursor');
+        const rows=await all(db,`SELECT v.id,v.state,v.origin,p.kind,p.id AS paperId,p.title,
+          (SELECT count(*) FROM exam_questions q WHERE q.version_id=v.id) AS questionCount
+          FROM exam_versions v JOIN exam_papers p ON v.kind=p.kind AND v.paper_id=p.id
+          WHERE v.id>? AND (?='' OR instr(lower(p.title),lower(?))>0)
+          ORDER BY v.id LIMIT 26`,after,search,search);
+        return json({items:rows.slice(0,25),next:rows.length>25?rows[24].id:null});
+      }
       if(method==='POST'&&pathname==='/admin/sources')return await registerSource(request,env);
+      const cropWrite=/^\/admin\/jobs\/([a-f0-9]{64})\/crops$/.exec(pathname);
+      if(method==='POST'&&cropWrite)return await uploadCrop(cropWrite[1],await readBody(request),env);
+      const cropRead=/^\/admin\/assets\/(crop\/[a-f0-9]{64}\/[a-f0-9]{64})$/.exec(pathname);
+      if(method==='GET'&&cropRead)return await readCrop(cropRead[1],env);
+      const officialKeyPath=/^\/admin\/jobs\/([a-f0-9]{64})\/official-key$/.exec(pathname);
+      if(method==='PUT'&&officialKeyPath)return await storeFinalKey(officialKeyPath[1],await readBody(request),env);
       const sourceAuditPath=/^\/admin\/jobs\/([a-f0-9]{64})\/source-audit$/.exec(pathname);
       if(method==='PUT'&&sourceAuditPath)return await saveSourceAudit(sourceAuditPath[1],await readBody(request),env);
       const draftMatch=/^\/admin\/drafts\/([a-f0-9]{64})$/.exec(pathname);

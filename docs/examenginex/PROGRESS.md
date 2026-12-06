@@ -82,3 +82,40 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - The real staging job now automatically flags Q4's source-ID mismatch and Q27's missing option without another Gemini request. A publication with an attached audit must match the source question order, option IDs, key, positive scores, deductions and duration.
 - Added loading saved staging versions for review. The corrected 100-question draft matches the audit and remains unpublished while wording and explanation review are pending.
 - Local smoke, Vite build and the real staging regression check passed. No production student cutover.
+
+## Question bank, source recovery and legacy import checkpoint
+
+### Completed and tested
+
+- Question Bank lists versioned mock and quiz drafts with server-side pagination, title search and paginated question lookup. The staging admin can load a version into a question-level editor and save a new draft with KaTeX preview, option edits, original crop references, and per-question review.
+- A duplicate-next-ID pattern can be repaired as a proposal only when both neighbors, source option order, and the printed answer support it. The original extraction is retained, repair is visible, and approval still requires review. Missing option text is flagged for transcription or source crop. The live CPGET extraction detected the Q4 repair and Q27 omission without another AI call.
+- Independently supplied final-key records are immutable and bound to a source checksum. They take precedence over the PDF's printed key and extracted answer. Disagreements are flagged in review, and staging publication requires agreement with all final-key entries and resolution of review flags.
+- Source region crops are generated from the original PDF by Poppler, stored privately in R2 with source checksum, page and coordinates, and rendered with zoom in the staging question/result view. A real CPGET page 12 option crop was inspected, retrieved through authenticated staging, and attached to an unpublished draft. No AI reconstruction was used.
+- Explanation backfill queues only answers missing a stored explanation, checkpoints version batches in D1, deduplicates retries, and independently requests an answer without sending the stored answer. Conflicts remain reviewable. Mocked-provider smoke passed including duplicate delivery, resume and persistence; a full legacy Gemini backfill was not started.
+- Historic result import preserves the supplied original result representation and provenance with a unique source ID and checksum. Dry-run, repeat apply, detection of changed historical records and protection of the stored score passed in SQLite. Real history export remains unavailable.
+- One tiny synthetic mixed PDF exercised both a digital page and an image-only page in the same Gemini extraction. OCR, corrected final-key precedence and conflict flagging passed. This used one Gemini request, and no new request was made for the real CPGET paper.
+- Read-only legacy snapshot returned 113 of 119 paper responses. Reconciled 112 papers / 8,950 questions and imported them as immutable-version drafts, with no exam activation. Direct staging D1 count confirms 39 mocks / 4,200 questions and 73 quizzes / 4,750 questions.
+- pnpm is not needed. npm run build and node examenginex/smoke.test.js passed. The live Worker bank, original crop storage/read, auth rejection, source repair, and mixed-PDF/key conflict were checked. No new student route was switched.
+
+### Recovery
+
+- Legacy backup manifest: %TEMP%\onlibry-exam-snapshot-dec06\manifest.json. Rerun snapshot in the same directory to reuse saved papers and retry missing responses. Review status counts before importing. Use the staging EXAM_GATEWAY_SECRET without printing or committing it.
+- Legacy reconciliation exceptions: cpget-english-part-a, cpget-english-part-b, cpget-history-part-b1-4, cpget-history-part-b5-8, cpget-history-part-b9-12 and quiz-battle-sunday-14/9/2025-english have no usable Apps Script response. cpget-economics-part-5 returned a question count different from its configuration. None of the seven has a question backup in the D1 catalog response. Request the original sheet exports or a verified correction for the count before importing these rows.
+- Historical result input is private NDJSON. Each row uses sourceId (stable source row identity), kind (mock or quiz), optional paperId/userId/loggedAt, and original (unchanged exported object). Commands:
+
+      node examenginex\import-results.js "<private-export.ndjson>" https://examenginex-staging.mdhabibul12212141.workers.dev validate
+      node examenginex\import-results.js "<private-export.ndjson>" https://examenginex-staging.mdhabibul12212141.workers.dev apply
+
+- CPGET draft with the verified original Q27 option crop: 59b3cb920316babe5309ed80d1cd93c4fcf9eeed4cfc9cfb04ef4f3943a883c7. Original corrected draft preserved. Both remain unpublished.
+- Mixed synthetic fixture job: 528c5de4d003d06eb35aee204499b1e83569fae34816d0a4ca3b1f6e1a7e41df. Its supplied revised answer is deliberately wrong to exercise the conflict gate; never publish it as a real exam.
+- New additive staging D1 migrations: 0003_explanation_batches.sql and 0004_legacy_result_guard.sql. No new production resources.
+- Manual original crop command (normalized top-left rectangle; page and crop boundaries require checking against the original):
+
+      node examenginex\crop-source.js "<original.pdf>" 12 0.116 0.038 0.50 0.017 https://examenginex-staging.mdhabibul12212141.workers.dev
+
+### Still pending
+
+- Individual wording and explanation approval for the CPGET draft, pure-scanned paper acceptance and real mixed-paper acceptance, automatic region attachment for arbitrary diagrams, independent verification of all existing AI explanations, optional question selection rules, and bilingual/shared-passage acceptance.
+- Original exports for seven legacy questions sets and all protected historical result logs. Confirm entitlements and paid access against trusted records, then reconcile historical imports and run a staging rollback drill.
+- Full legacy explanation backfill, authenticated public candidate integration, guest capability issuance, production result info buttons, AdsManagerX parity and cutover regression suite. The explanation buttons are available in the staging attempt result. Existing public exams and results continue to use their existing flow.
+- The admin workflow has paginated bank and review functions. Full source/AI mock generation, production examination analytics and admin management coverage remain incomplete. Leave production routing unchanged until reconciliation, regression testing and explicit approval.

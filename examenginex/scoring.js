@@ -90,9 +90,9 @@ export function candidatePaper(scheme,questions){
   return {
     sections:[...paper.sections.values()].map(({id,title})=>({id,title})),
     questions:paper.entries.map(({question,rule})=>({
-      id:question.id,sectionId:question.sectionId,text:question.text,sourceAsset:question.sourceAsset??null,
-      passage:question.passage??null,language:question.language??null,marking:rule,
-      options:question.options.map(({id,text,sourceAsset})=>({id,text,sourceAsset:sourceAsset??null}))
+      id:question.id,sectionId:question.sectionId,text:question.text,sourceAsset:typeof question.sourceAsset==='string'?question.sourceAsset:null,
+      passage:typeof question.passage==='string'?question.passage:null,language:typeof question.language==='string'?question.language:null,marking:rule,
+      options:question.options.map(({id,text,sourceAsset})=>({id,text,sourceAsset:typeof sourceAsset==='string'?sourceAsset:null}))
     }))
   };
 }

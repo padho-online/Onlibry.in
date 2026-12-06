@@ -28,20 +28,36 @@ if(mode==='snapshot'){
     if(!liveUrl)throw Error('Apps Script source not found');
     const data=await fetchJson(catalog+'/api/'+route);
     if(!Array.isArray(data[field]))throw Error('Invalid catalog response');
-    for(const item of data[field]){
-      try {
-        const url=new URL(liveUrl);
-        url.search=new URLSearchParams({action:'getExamData',examName:item.sheet_name||item.name});
-        const payload=await fetchJson(url);
-        if(payload.status!=='success'||!Array.isArray(payload.questions))throw Error('Invalid paper response');
-        const name=kind+'-'+digest(String(item.id)).slice(0,24)+'.json';
-        const content=JSON.stringify({kind,item,payload});
-        await writeFile(join(directory,name),content,{flag:'wx'});
-        report.items.push({kind,sourceId:String(item.id),name,checksum:digest(content),questions:payload.questions.length});
-      } catch(e){report.failed.push({kind,sourceId:String(item.id),reason:issue(e)});}
-    }
+    const pending=[...data[field]];
+    await Promise.all(Array.from({length:3},async()=>{
+      while(pending.length){
+        const item=pending.shift();
+        try{
+          const name=kind+'-'+digest(String(item.id)).slice(0,24)+'.json';
+          const file=join(directory,name);
+          let payload,content;
+          try{content=await readFile(file,'utf8');}
+          catch(e){if(e.code!=='ENOENT')throw e;}
+          if(content){
+            const saved=JSON.parse(content);
+            if(saved.kind!==kind||String(saved.item?.id)!==String(item.id))throw Error('Snapshot identity differs');
+            payload=saved.payload;
+          }else{
+            const url=new URL(liveUrl);
+            url.search=new URLSearchParams({action:'getExamData',examName:item.sheet_name||item.name});
+            payload=await fetchJson(url);
+            if(payload.status!=='success'||!Array.isArray(payload.questions)||!payload.questions.length)throw Error('Invalid paper response');
+            content=JSON.stringify({kind,item,payload});
+            await writeFile(file,content,{flag:'wx'});
+          }
+          if(payload.status!=='success'||!Array.isArray(payload.questions)||!payload.questions.length)throw Error('Invalid paper response');
+          report.items.push({kind,sourceId:String(item.id),name,checksum:digest(content),questions:payload.questions.length});
+        }catch(e){report.failed.push({kind,sourceId:String(item.id),reason:issue(e)});}
+      }
+    }));
   }
-  await writeFile(join(directory,'manifest.json'),JSON.stringify(report,null,2),{flag:'wx'});
+  report.items.sort((a,b)=>a.name.localeCompare(b.name));
+  await writeFile(join(directory,'manifest.json'),JSON.stringify(report,null,2));
   console.log(JSON.stringify({saved:report.items.length,failed:report.failed.length}));
   if(report.failed.length)process.exitCode=1;
 }else{
@@ -66,6 +82,7 @@ if(mode==='snapshot'){
       if(duplicates.has(identity))throw Error('Duplicate legacy paper ID');
       duplicates.add(identity);
       paperMarking(draft.scheme,draft.questions);
+      if(draft.questions.length!==entry.questions)throw Error('Manifest question count differs');
       if(destination)await fetchJson(new URL('/admin/drafts',destination),{
         method:'POST',headers:{Authorization:'Bearer '+process.env.EXAM_GATEWAY_SECRET,'Content-Type':'application/json'},
         body:JSON.stringify(draft)

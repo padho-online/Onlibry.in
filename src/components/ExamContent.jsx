@@ -1,3 +1,4 @@
+import {useEffect,useState} from 'react';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
 
@@ -9,8 +10,20 @@ function safeImage(value){
     return url.protocol==='https:'&&!url.username&&!url.password&&['res.cloudinary.com','cdn.onlibry.in'].includes(url.hostname)?url.href:null;
   }catch{return null;}
 }
-export default function ExamContent({text,sourceAsset}){
-  const image=safeImage(sourceAsset);
+export default function ExamContent({text,sourceAsset,loadCrop}){
+  const [crop,setCrop]=useState(null);
+  const [cropError,setCropError]=useState(false);
+  const [zoom,setZoom]=useState(false);
+  const privateCrop=typeof sourceAsset==='string'&&/^crop\/[a-f0-9]{64}\/[a-f0-9]{64}$/.test(sourceAsset);
+  useEffect(()=>{
+    if(!privateCrop||!loadCrop)return;
+    let current=true;
+    loadCrop(sourceAsset).then(value=>{
+      if(current){setCrop({id:sourceAsset,url:'data:image/png;base64,'+value.base64});setCropError(false);}
+    }).catch(()=>{if(current)setCropError(true);});
+    return ()=>{current=false;};
+  },[sourceAsset,loadCrop,privateCrop]);
+  const image=privateCrop?(crop?.id===sourceAsset?crop.url:null):safeImage(sourceAsset);
   const fragments=String(text||'').split(mathToken);
   return <div className="min-w-0 overflow-x-auto whitespace-pre-wrap break-words">
     {fragments.map((fragment,index)=>{
@@ -22,9 +35,14 @@ export default function ExamContent({text,sourceAsset}){
         return <span key={index} dangerouslySetInnerHTML={{__html:html}}/>;
       }catch{return <span key={index}>{fragment}</span>;}
     })}
+    {privateCrop&&cropError&&!image&&<p role="status">Source crop unavailable</p>}
     {image&&<details className="mt-2">
       <summary className="cursor-zoom-in text-sm text-emerald-900">View source diagram</summary>
-      <a href={image} target="_blank" rel="noopener noreferrer"><img src={image} alt="Original question diagram" loading="lazy" className="mt-2 max-h-[60vh] max-w-full object-contain"/></a>
+      {privateCrop?<div className="mt-2 overflow-auto">
+        <button type="button" className="my-1 rounded border px-2 py-1 text-sm" onClick={()=>setZoom(value=>!value)} aria-pressed={zoom}>{zoom?'Fit to panel':'Zoom source crop'}</button>
+        <img src={image} alt="Original source crop" loading="lazy" className={zoom?'max-w-none':'max-w-full'} style={zoom?{width:'200%'}:undefined}/>
+      </div>:
+        <a href={image} target="_blank" rel="noopener noreferrer"><img src={image} alt="Original question diagram" loading="lazy" className="mt-2 max-h-[60vh] max-w-full object-contain"/></a>}
     </details>}
   </div>;
 }

@@ -1,6 +1,6 @@
 import {paperMarking} from './scoring.js';
 
-export function sourceDifferences(manifest,questions,scheme){
+export function sourceDifferences(manifest,questions,scheme,officialKey){
   const differences=[];
   if(!Array.isArray(manifest.questions)||!manifest.questions.length||!Array.isArray(questions))return ['Source question inventory unavailable'];
   const ids=new Set();
@@ -10,6 +10,7 @@ export function sourceDifferences(manifest,questions,scheme){
     ids.add(id);
   }
   if(questions.length!==manifest.questions.length)differences.push('Source question count differs');
+  const override=new Set(officialKey?.answers.map(row=>row.questionId));
   const rules=scheme?paperMarking(scheme,questions).entries:null;
   for(const [index,source] of manifest.questions.entries()){
     const q=questions[index];
@@ -17,7 +18,7 @@ export function sourceDifferences(manifest,questions,scheme){
     if(String(q.id)!==source.id)differences.push('Question '+source.number+' has a different source ID');
     if(JSON.stringify(q.options?.map(o=>String(o.id)))!==JSON.stringify(source.options))differences.push('Question '+source.number+' has missing or reordered options');
     const selected=String(q.correctOptionId??q.proposedCorrectOptionId??'');
-    if(source.answer&&selected!==source.answer)differences.push('Question '+source.number+' differs from the printed answer key');
+    if(!override.has(source.id)&&source.answer&&selected!==source.answer)differences.push('Question '+source.number+' differs from the printed answer key');
     if(rules&&(rules[index].rule.correct!==source.correct||rules[index].rule.incorrect!==source.incorrect)){
       differences.push('Question '+source.number+' differs from printed marks');
     }
