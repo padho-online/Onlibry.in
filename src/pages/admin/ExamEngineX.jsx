@@ -343,11 +343,138 @@ function QuestionEditorPanel({
         <input
           type="checkbox"
           checked={question.reviewStatus === 'approved'}
-          disabled={!question.explanation?.trim() || !!question.conflicts?.length}
+          disabled={!!question.conflicts?.length}
           onChange={(e) => onChange({ reviewStatus: e.target.checked ? 'approved' : 'pending' })}
         />
-        Wording, options and explanation reviewed & approved
+        Wording and options reviewed & approved
       </label>
+      <p className="text-[11px] text-slate-500">
+        AI explanations are generated on demand after publication and are reviewed separately below.
+      </p>
+    </div>
+  );
+}
+
+function AttemptExplanation({attemptId,question}){
+  const [result,setResult]=useState({status:'checking'});
+  const details={id:attemptId,data:{questionId:question.id,language:'en'}};
+  const waiting=['checking','generating'].includes(result.status);
+  useEffect(()=>{
+    if(!waiting)return;
+    let alive=true,timer;
+    let polls=0;
+    async function refresh(){
+      try{
+        const value=await request('attemptExplanationStatus',{id:attemptId,data:{questionId:question.id,language:'en'}});
+        if(!alive)return;
+        if(value.status==='generating'&&++polls<80){
+          setResult(value);timer=setTimeout(refresh,2500);
+        }else setResult(value.status==='generating'?{status:'failed'}:value);
+      }catch{if(alive)setResult({status:'failed'});}
+    }
+    timer=setTimeout(refresh,result.status==='checking'?0:2400);
+    return ()=>{alive=false;clearTimeout(timer);};
+  },[attemptId,question.id,waiting]);
+  async function generate(){
+    setResult({status:'generating'});
+    try{setResult(await request('attemptExplanation',details));}
+    catch{setResult({status:'failed'});}
+  }
+  if(result.status==='ready')return <ExamContent text={result.explanation} sourceAsset={question.sourceAsset} loadCrop={loadCrop}/>;
+  if(result.status==='generating')return <p role="status">Generating explanation…</p>;
+  if(result.status==='checking')return <p role="status">Checking for a saved explanation…</p>;
+  if(result.status==='needs_review')return <p role="status">This question requires review.</p>;
+  return <div>
+    {result.status==='failed'&&<p role="status">Explanation is temporarily unavailable. Please try again.</p>}
+    <button type="button" className="rounded border px-2 py-1" onClick={generate}>{result.status==='failed'?'Retry':'Generate explanation'}</button>
+  </div>;
+}
+
+const EXPLANATION_TONE = {
+  ready: 'bg-emerald-100 text-emerald-800',
+  generating: 'bg-blue-100 text-blue-800',
+  failed: 'bg-rose-100 text-rose-800',
+  needs_review: 'bg-amber-100 text-amber-900',
+  outdated: 'bg-slate-200 text-slate-700',
+  not_generated: 'bg-slate-100 text-slate-600'
+};
+
+function ExplanationPanel({ versionId, questionId, entry, onRefresh }) {
+  const [text, setText] = useState(entry?.explanation || '');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+
+  if (!versionId || !questionId) return null;
+  const status = entry?.status || 'not_generated';
+
+  const run = async (action, extra = {}) => {
+    setBusy(true);
+    setMessage('');
+    try {
+      await request('explanation', { data: { versionId, questionId, language: entry?.language || 'en', action, ...extra } });
+      await onRefresh?.();
+      setMessage(action === 'save' ? 'Saved manual explanation.' : action === 'approve' ? 'Approved.' : action === 'invalidate' ? 'Marked outdated.' : 'Queued for this question only.');
+    } catch (error) {
+      setMessage(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-700">AI Explanation</span>
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${EXPLANATION_TONE[status] || EXPLANATION_TONE.not_generated}`}>
+            {status.replace('_', ' ')}
+          </span>
+          {entry?.manual && <span className="text-[10px] text-slate-500">manual edit</span>}
+          {entry?.attempts > 0 && <span className="text-[10px] text-slate-500">attempts: {entry.attempts}</span>}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          <button type="button" className={secondaryBtn + ' !px-2 !py-1 !text-xs'} disabled={busy} onClick={() => run('regenerate')}>
+            {status === 'ready' ? 'Regenerate' : 'Generate'}
+          </button>
+          {status === 'failed' && (
+            <button type="button" className={secondaryBtn + ' !px-2 !py-1 !text-xs'} disabled={busy} onClick={() => run('regenerate')}>
+              Retry
+            </button>
+          )}
+          {entry?.explanation && status !== 'ready' && (
+            <button type="button" className={secondaryBtn + ' !px-2 !py-1 !text-xs'} disabled={busy} onClick={() => run('approve')}>
+              Approve
+            </button>
+          )}
+          {entry?.explanation && (
+            <button type="button" className={secondaryBtn + ' !px-2 !py-1 !text-xs'} disabled={busy} onClick={() => run('invalidate')}>
+              Invalidate
+            </button>
+          )}
+        </div>
+      </div>
+
+      {entry?.failure && (
+        <p className="text-[11px] text-rose-700">Last issue: {entry.failure}</p>
+      )}
+      {status === 'needs_review' && (
+        <p className="text-[11px] text-amber-800">
+          The deterministic audit found a content/answer-key problem. No explanation is auto-generated until an admin fixes it.
+        </p>
+      )}
+
+      <textarea
+        className={input + ' min-h-[110px] font-mono !text-xs'}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="No explanation stored yet. Generate for this question, or write one manually."
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className={button + ' !px-3 !py-1.5 !text-xs'} disabled={busy || !text.trim()} onClick={() => run('save', { text })}>
+          <Save size={12} /> Save manual
+        </button>
+        {message && <span className="text-[11px] text-slate-600">{message}</span>}
+      </div>
     </div>
   );
 }
@@ -365,7 +492,6 @@ export default function ExamEngineX() {
   const [review, setReview] = useState(null);
   const [reviewIndex, setReviewIndex] = useState(0);
   const [keyInput, setKeyInput] = useState('');
-  const [explanationBatches, setExplanationBatches] = useState(null);
 
   const [bankItems, setBankItems] = useState([]);
   const [bankSearch, setBankSearch] = useState('');
@@ -376,6 +502,8 @@ export default function ExamEngineX() {
   const [bankNext, setBankNext] = useState(null);
   const [bankDraft, setBankDraft] = useState(null);
   const [expandedBankQId, setExpandedBankQId] = useState(null);
+  const [bankExplanations, setBankExplanations] = useState({});
+  const [bankExplanationsVersion, setBankExplanationsVersion] = useState(null);
 
   const [version, setVersion] = useState('');
   const [kind, setKind] = useState('mock');
@@ -537,6 +665,24 @@ export default function ExamEngineX() {
     }));
   }
 
+  async function loadExplanationMap(ver) {
+    if (!ver) {
+      setBankExplanations({});
+      setBankExplanationsVersion(null);
+      return;
+    }
+    try {
+      const result = await request('explanationList', { version: ver });
+      const map = {};
+      for (const item of result.items || []) map[item.questionId] = item;
+      setBankExplanations(map);
+      setBankExplanationsVersion(ver);
+    } catch {
+      setBankExplanations({});
+      setBankExplanationsVersion(ver);
+    }
+  }
+
   async function listBank(ver = '', after = '', title = '') {
     const result = await request('bank', { version: ver, after, q: bankSearch, kind: bankKind, state: bankState });
     setBankVersion(ver);
@@ -546,6 +692,8 @@ export default function ExamEngineX() {
       setBankPaperTitle('');
       setBankDraft(null);
       setExpandedBankQId(null);
+      setBankExplanations({});
+      setBankExplanationsVersion(null);
     } else {
       if (title) setBankPaperTitle(title);
       if (!after) {
@@ -555,6 +703,7 @@ export default function ExamEngineX() {
         } catch {
           setBankDraft(null);
         }
+        await loadExplanationMap(ver);
       }
     }
   }
@@ -947,6 +1096,9 @@ export default function ExamEngineX() {
                           {liveQ.reviewStatus || 'pending'}
                         </span>
                         <span className="text-[11px] text-slate-500">Ans: {liveQ.correctOptionId}</span>
+                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${EXPLANATION_TONE[(bankExplanationsVersion === bankVersion && bankExplanations[liveQ.id]?.status) || 'not_generated']}`}>
+                          AI: {((bankExplanationsVersion === bankVersion && bankExplanations[liveQ.id]?.status) || 'not_generated').replace('_', ' ')}
+                        </span>
                       </div>
                       <ExamContent text={liveQ.text} className="text-sm text-slate-800" />
                     </div>
@@ -971,6 +1123,13 @@ export default function ExamEngineX() {
                           setExpandedBankQId(null);
                         }}
                         onSaveDraft={() => work(() => saveBankDraft())}
+                      />
+                      <ExplanationPanel
+                        key={`${bankVersion}-${liveQ.id}-${bankExplanations[liveQ.id]?.updatedAt || 'new'}`}
+                        versionId={bankVersion}
+                        questionId={liveQ.id}
+                        entry={bankExplanationsVersion === bankVersion ? bankExplanations[liveQ.id] : null}
+                        onRefresh={() => loadExplanationMap(bankVersion)}
                       />
                     </div>
                   )}
@@ -1007,12 +1166,6 @@ export default function ExamEngineX() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <h2 className="text-sm font-bold text-slate-800">Paper Metadata & Marking Scheme</h2>
                   <div className="flex flex-wrap gap-2">
-                    <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(async () => setExplanationBatches(await request('explain', { id: version })))}>
-                      Queue Missing AI Explanations
-                    </button>
-                    <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(async () => setExplanationBatches(await request('explanationStatus', { id: version })))}>
-                      Check Explanation Jobs
-                    </button>
                     <button
                       className={button}
                       disabled={busy}
@@ -1028,6 +1181,10 @@ export default function ExamEngineX() {
                     </button>
                   </div>
                 </div>
+                <p className="text-xs text-slate-500">
+                  AI explanations are not generated during import or publishing. They are created only when an authorised
+                  student opens a specific question after submitting an attempt, then shared by every student.
+                </p>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <label className="text-xs font-medium text-slate-600 lg:col-span-2">
@@ -1058,30 +1215,6 @@ export default function ExamEngineX() {
                   </label>
                 </div>
 
-                {explanationBatches?.version === version && (
-                  <div className="rounded-lg bg-slate-50 p-2.5 text-xs">
-                    <p>{explanationBatches.batches.length} batches · {explanationBatches.batches.filter((b) => b.state === 'review').length} ready for review</p>
-                    {explanationBatches.batches.filter((b) => b.error).map((b) => <p key={b.id} className="text-red-700">{b.error}</p>)}
-                    <button
-                      className={secondaryBtn + ' mt-2'}
-                      disabled={busy}
-                      onClick={() => {
-                        const results = new Map(explanationBatches.batches.flatMap((b) => b.explanations).map((e) => [e.id, e]));
-                        setReview((prev) => ({
-                          ...prev,
-                          questions: prev.questions.map((q) => {
-                            const value = results.get(q.id);
-                            return value && !q.explanation?.trim()
-                              ? { ...q, explanation: value.explanation, conflicts: [...(q.conflicts || []), ...value.conflicts], reviewStatus: 'pending' }
-                              : q;
-                          })
-                        }));
-                      }}
-                    >
-                      Apply Completed AI Explanations
-                    </button>
-                  </div>
-                )}
               </div>
 
               <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
@@ -1225,7 +1358,7 @@ export default function ExamEngineX() {
                   </button>
                   {activeExplanation === q.id && (
                     <div className="mt-2">
-                      <ExamContent text={q.explanation} sourceAsset={q.sourceAsset} loadCrop={loadCrop} />
+                      <AttemptExplanation key={attempt.id+q.id} attemptId={attempt.id} question={q} />
                     </div>
                   )}
                 </article>

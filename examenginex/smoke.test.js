@@ -4,11 +4,10 @@ import {DatabaseSync} from 'node:sqlite';
 import worker from './worker.js';
 import {gradePaper} from './scoring.js';
 import {checkedAnswerKey,officialKeyDifferences,reconcileExtraction} from './answer-review.js';
-import {checkedExplanations,planExplanationBatches} from './explanations.js';
 import {extractionFlags,sourceDifferences} from './source-audit.js';
 
 const sql=new DatabaseSync(':memory:');
-for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
+for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql','0005_ondemand_explanations.sql','0006_explanation_run_claim.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
 const prepare=query=>({bind:(...params)=>({
   first:async()=>sql.prepare(query).get(...params)||null,
   all:async()=>({results:sql.prepare(query).all(...params)}),
@@ -113,10 +112,6 @@ const repaired=reconcileExtraction(['a','c','c'].map(id=>({id,options:[{id:'1'},
 assert.equal(repaired.questions[1].id,'b');
 assert.equal(repaired.repairs.length,1);
 assert.equal(repaired.questions[1].reviewStatus,'pending');
-assert.equal(planExplanationBatches(questions).length,0);
-assert.deepEqual(planExplanationBatches([{...questions[0],explanation:''}]),[['m1']]);
-assert.equal(checkedExplanations({explanations:[{id:'m1',text:'Reasoning',independentAnswer:'B'}]},[questions[0]])[0].conflicts.length,1);
-assert.throws(()=>checkedExplanations({explanations:[]},[questions[0]]),/incomplete/);
 const historic={sourceId:'sheet:sample:1',kind:'mock',paperId:'demo',userId:'legacy-uid',loggedAt:'2025-01-01',original:{score:7,total_questions:10}};
 const historyRequest=async (row,apply)=>(await request('/admin/legacy-results','POST',{apply,rows:[row]})).json();
 assert.equal((await historyRequest(historic,false)).rows[0].state,'new');
@@ -124,34 +119,6 @@ assert.equal((await historyRequest(historic,true)).rows[0].state,'matched');
 assert.equal((await historyRequest(historic,true)).rows[0].state,'matched');
 assert.equal((await historyRequest({...historic,original:{score:99}},true)).rows[0].state,'conflict');
 assert.equal(JSON.parse(sql.prepare('SELECT original FROM exam_legacy_results WHERE source_id=?').get(historic.sourceId).original).score,7);
-const missingDraft={...draft,paperId:'missing',slug:'missing',expectedQuestions:2,
-  questions:[{...questions[0],explanation:''},questions[2]]};
-const missingVersion=(await (await request('/admin/drafts','POST',missingDraft)).json()).versionId;
-const sent=[];
-env.EXAM_QUEUE={sendBatch:async messages=>sent.push(...messages)};
-env.GEMINI_MODEL='gemini-test';
-env.GEMINI_API_KEY='fake-test-key';
-assert.equal((await request('/admin/explanations/'+missingVersion,'POST',{})).status,202);
-assert.equal(sent.length,1);
-const realFetch=globalThis.fetch;
-let providerCalls=0,acks=0;
-try{
-  globalThis.fetch=async (_endpoint,options)=>{
-    providerCalls++;
-    assert.ok(!options.body.includes('correctOptionId'));
-    const text=JSON.stringify({explanations:[{id:'m1',text:'One follows from the reviewed reasoning.',independentAnswer:'A'}]});
-    return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text}]}}]});
-  };
-  const message={...sent[0],ack:()=>acks++,retry:()=>{throw Error('unexpected retry');}};
-  await worker.queue({messages:[message]},env);
-  await worker.queue({messages:[message]},env);
-}finally{globalThis.fetch=realFetch;}
-assert.equal(providerCalls,1);
-assert.equal(acks,2);
-const explanationState=await (await request('/admin/explanations/'+missingVersion)).json();
-assert.equal(explanationState.batches[0].state,'review');
-assert.equal(explanationState.batches[0].explanations[0].reviewStatus,'pending');
-assert.equal((await (await request('/admin/bank?version='+missingVersion)).json()).items[0].question.explanation,'');
 
 // Optional sections, per-section selection limit & bilingual translations
 const optionalScheme={

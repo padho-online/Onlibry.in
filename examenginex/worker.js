@@ -1,6 +1,6 @@
 import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
 import {importLegacyResults} from './legacy-results.js';
-import {consumeExplanation,explanationJob} from './explanations.js';
+import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
 import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
 import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
@@ -181,9 +181,10 @@ async function publish(db,body,assets){
     const validSelection=scheme.sectionSelection==='all'||(scheme.sectionSelection?.mode==='choose'&&Number.isInteger(scheme.sectionSelection.count));
     if(!validSelection||typeof scheme.markingEvidence!=='string'||!scheme.markingEvidence.trim())throw new RequestError('Review the original marking evidence and section selection rules before publishing',409);
   }
-  if(v.origin==='legacy')throw new RequestError('Legacy reconciliation required before publication',409);
-  if(questions.some(q=>typeof q.explanation!=='string'||!q.explanation.trim()||q.reviewStatus!=='approved'||q.conflicts?.length)){
-    throw new RequestError('Every question requires an approved explanation and resolved review flags',409);
+  // Explanations are generated on demand. They are no longer a publication gate.
+  if(v.origin==='legacy')throw new RequestError('Legacy activation requires completed migration reconciliation',409);
+  if(questions.some(q=>q.reviewStatus!=='approved'||q.conflicts?.length)){
+    throw new RequestError('Every question requires a completed manual review and resolved review flags',409);
   }
   await db.batch([
     db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft'").bind(v.id),
@@ -203,7 +204,7 @@ export default {
   async queue(batch,env){
     const extraction=[];
     for(const message of batch.messages){
-      if(message.body?.kind==='explanation')await consumeExplanation(message,env);
+      if(message.body?.kind==='explanation-ondemand')await consumeOnDemandExplanation(message,env);
       else extraction.push(message);
     }
     if(extraction.length)await consumeSources({messages:extraction},env);
@@ -218,8 +219,12 @@ export default {
         const result=await importLegacyResults(db,await readBody(request));
         return json(result,result.status);
       }
-      const explanationMatch=/^\/admin\/explanations\/([a-f0-9]{64})$/.exec(pathname);
-      if(explanationMatch&&['GET','POST'].includes(method))return await explanationJob(explanationMatch[1],method,env);
+      if(method==='GET'&&pathname==='/admin/explanations'){
+        const version=new URL(request.url).searchParams.get('version')||'';
+        if(!/^[a-f0-9]{64}$/.test(version))throw new RequestError('Invalid explanation version');
+        return json(await adminExplanationList(db,version));
+      }
+      if(method==='POST'&&pathname==='/admin/explanations')return json(await adminExplanationAction(db,env,await readBody(request)));
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind')||'';
@@ -293,6 +298,18 @@ export default {
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
       if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
+      const explanationPath=/^\/attempts\/([a-f0-9-]{36})\/explanations$/.exec(pathname);
+      if(explanationPath&&['GET','POST'].includes(method)){
+        const owner=ownerHeader(request);
+        const attempt=await getAttempt(db,explanationPath[1],owner);
+        const params=new URL(request.url).searchParams;
+        const body=method==='POST'?await readBody(request):{};
+        const explanation=await requestExplanation({db,env,attempt,
+          questionId:String(body.questionId||params.get('questionId')||''),
+          language:String(body.language||params.get('language')||'en'),method});
+        if(explanation.error)throw new RequestError(explanation.error,explanation.status||400);
+        return json(explanation);
+      }
       const match=/^\/attempts\/([^/]+)(?:\/(answers|submit))?$/.exec(pathname);
       if(!match)return json({error:'Not found'},404);
       const owner=ownerHeader(request);

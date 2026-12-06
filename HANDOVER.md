@@ -72,3 +72,9 @@
 3. **Content QA:** run the CLI audit (`node examenginex\quality-audit.js <snapshot> --out <report>`) and work source-backed findings only (6 date-serial, 35 duplicate-option, placeholder stems). The admin panel was removed on request.
 4. Still blocked: 6 legacy question sheets + historical result exports; real scanned/mixed PDF acceptance; diagram auto-crop; paid Gemini explanation sample approval.
 5. Student route cutover is approved but not activated: 6 papers are missing and content findings are unresolved, so flipping traffic now would drop papers. Configure production `EXAM_ENGINE_URL` + `EXAM_GATEWAY_SECRET` and keep the Apps Script path as rollback until one full cycle is verified.
+
+## On-demand release handover
+- Staging Worker version c48f9774-4701-4aa7-ac80-e042b4c14c8d. Applied 0005 and 0006 only to staging D1. A synthetic free paper with two separate completed guest attempts reused one D1 result after concurrent clicks; the row recorded one claim. Mock tests simultaneously delivered one Queue message twice and observed one provider call.
+- The 233d1bb timer implementation remains in deployed source. The candidate ExamPage, QuizExamPage, result pages, ExamResultsShell, examEngineService and catalog service edits remain local because they replace legacy paths and would cut over at build time.
+- EXAM_STUDENT_CUTOVER defaults off. Remove no legacy runtime until rollback and history checks pass. The currently guarded public bridge also declines paid access until a trusted migration is implemented. Production D1 exists but migrations were not applied, and the production Worker does not exist.
+- Recovery: see docs/examenginex/PROGRESS.md. Next use verified Razorpay/locked entitlement data, recover historical records and active attempts, reconcile all intended papers, and stage the rollback drill before routing students.

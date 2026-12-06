@@ -15,3 +15,8 @@
 ## Verification & Handover Rules
 - Always run relevant unit tests (`node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`) and `npm run build` before finishing.
 - Update `TASKS.md`, `HANDOVER.md`, and module `PROGRESS.md` with completed work, pending tasks, blockers, modified files, verified commit, and exact continuation steps.
+
+## On-demand explanation release guard
+- Only stage verified ExamEngineX backend/admin changes. Keep the candidate student route files local until reconciliation, entitlement verification, active-attempt recovery and a rollback drill pass.
+- Keep EXAM_STUDENT_CUTOVER unset until release. Explanation Queue access is granted only after an owned submitted attempt or for an explicit per-question admin action.
+- No bulk explanation generation on import, publish, result load or Show All.

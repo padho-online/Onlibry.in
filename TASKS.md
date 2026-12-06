@@ -58,3 +58,9 @@
 - [ ] **Explanations:** small authorized real-Gemini sample with cost report, then resumable backfill (founder approval required before paid usage).
 - [ ] **Cutover:** staging rollback drill, entitlement/historical reconciliation, then explicit approval to switch student routes to `/api/exam-engine`.
 - [ ] **InstaPublishX Cloudinary cleanup verification** (priority after ExamEngineX work).
+
+## On-demand AI checkpoint
+- [x] Reused and hardened the existing on-demand implementation. Added a separate atomic execution claim so simultaneous Queue deliveries cannot initiate two provider calls for one active lease.
+- [x] Verified guest ownership rejection, submitted-only generation, cached reuse, failure cooldown, changed content hashing, corrupted content rejection, and reviewed explanation reuse.
+- [ ] Student cutover blocked on trusted paid entitlement parity, protected historical result export/reconciliation, legacy active-attempt recovery and rollback drill. Production Worker is absent and production migrations 0001–0006 were listed as unapplied.
+- [ ] Candidate frontend and migration edits remain in the working tree. Rebase them onto the guarded public API after the cutover prerequisites are satisfied.
