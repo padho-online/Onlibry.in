@@ -1,25 +1,20 @@
-import React, { createContext, useState, useContext, useEffect } from 'react';
+import { createContext, useState, useEffect, useContext } from 'react';
 
 const ThemeContext = createContext();
 
 export function ThemeProvider({ children }) {
-  const [darkMode, setDarkMode] = useState(false);
+  // The app ships a single, consistent light theme. There is no dark-mode toggle
+  // in the UI, and many admin pages only had `dark:` background utilities (with
+  // no matching text colours), which made text unreadable on dark-mode devices.
+  // Keep the provider for compatibility but never add the `dark` class.
+  const [darkMode] = useState(false);
 
   useEffect(() => {
-    const savedTheme = localStorage.getItem('theme');
-    const isDark = savedTheme === 'dark';
-
-    setDarkMode(isDark);
-    document.documentElement.classList.toggle('dark', isDark);
+    document.documentElement.classList.remove('dark');
+    if (localStorage.getItem('theme') === 'dark') localStorage.removeItem('theme');
   }, []);
 
-  const toggleDarkMode = () => {
-    const newDarkMode = !darkMode;
-
-    setDarkMode(newDarkMode);
-    document.documentElement.classList.toggle('dark', newDarkMode);
-    localStorage.setItem('theme', newDarkMode ? 'dark' : 'light');
-  };
+  const toggleDarkMode = () => {};
 
   return (
     <ThemeContext.Provider value={{ darkMode, toggleDarkMode }}>
@@ -28,6 +23,7 @@ export function ThemeProvider({ children }) {
   );
 }
 
+// eslint-disable-next-line react-refresh/only-export-components
 export function useTheme() {
   const context = useContext(ThemeContext);
 

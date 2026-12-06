@@ -24,6 +24,19 @@ assert.equal(fromPdf.meta.durationMinutes, 90);
 assert.equal(fromPdf.meta.positiveMark, 1);
 assert.equal(fromPdf.meta.negativeMark, 0);
 
+// Real Osmania/CPGET PDF layout: long-form category, bare duration, Correct/Wrong Marks.
+const cpgetPdf = detectExamMeta({
+  fileName: '68_QP_26.pdf',
+  text: 'Common Post Graduate Entrance Tests. Question Paper Name : M Sc Mathematics 8th July 2026 Shift 2. Subject Name : M.Sc. Mathematics. Duration : 90. Number of Questions : 100. Correct Marks : 1 Wrong Marks : 0'
+});
+assert.equal(cpgetPdf.meta.kind, 'mock');
+assert.equal(cpgetPdf.meta.category, 'CPGET');
+assert.equal(cpgetPdf.meta.subCategory, 'Mathematics');
+assert.equal(cpgetPdf.meta.durationMinutes, 90);
+assert.equal(cpgetPdf.meta.positiveMark, 1);
+assert.equal(cpgetPdf.meta.negativeMark, 0);
+assert.equal(parseMarkingText('Wrong Marks : -0.33').negativeMark, 0.33);
+
 const hours = parseDurationMinutes('Time allowed: 2 hours 15 minutes');
 assert.equal(hours, 135);
 assert.equal(parseDurationMinutes('Duration: 1 hour 30 minutes'), 90);

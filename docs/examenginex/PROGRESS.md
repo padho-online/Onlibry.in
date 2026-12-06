@@ -100,7 +100,7 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 ### Recovery
 
 - Legacy backup manifest: %TEMP%\onlibry-exam-snapshot-dec06\manifest.json. Rerun snapshot in the same directory to reuse saved papers and retry missing responses. Review status counts before importing. Use the staging EXAM_GATEWAY_SECRET without printing or committing it.
-- Legacy reconciliation exceptions: cpget-english-part-a, cpget-english-part-b, cpget-history-part-b1-4, cpget-history-part-b5-8, cpget-history-part-b9-12 and quiz-battle-sunday-14/9/2025-english have no usable Apps Script response. cpget-economics-part-5 returned a question count different from its configuration. None of the seven has a question backup in the D1 catalog response. Request the original sheet exports or a verified correction for the count before importing these rows.
+- Legacy reconciliation: the 6 sheets with no usable Apps Script response (cpget-english-part-a, cpget-english-part-b, cpget-history-part-b1-4, cpget-history-part-b5-8, cpget-history-part-b9-12, quiz-battle-sunday-14/9/2025-english) are **intentionally dropped per founder decision (2026-12-06)** — not required, not blockers, do not request/import them again. Only cpget-economics-part-5's count mismatch remains tracked.
 - Historical result input is private NDJSON. Each row uses sourceId (stable source row identity), kind (mock or quiz), optional paperId/userId/loggedAt, and original (unchanged exported object). Commands:
 
       node examenginex\import-results.js "<private-export.ndjson>" https://examenginex-staging.mdhabibul12212141.workers.dev validate
@@ -216,3 +216,11 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - Added `dark:` variants to the mock/quiz catalog and exam player (header, cards, options, palette Q1/Q2, submit modal) and an `is-exam-area` dark gutter in `MainLayout`.
 - Local verification: Start Test white-on-green, Q1 badge white-on-slate, palette 1 white-on-blue, timer ticking; all required tests and `npm run build` pass.
 - Student cutover remains approved but NOT activated: 6 legacy papers are still missing, so routing production students to ExamEngineX now would drop papers.
+
+## Homepage slider templates, admin light theme, real-PDF detection (2026-12-06)
+
+- Added `src/utils/bannerTemplates.js` (+ `bannerTemplates.test.mjs`): 6 ready gradients (Emerald, Sunset, Ocean, Violet, Rose, Midnight). Home Editor -> Slider Cards has a template picker; stored as `template:<key>` in the existing `image_url` column, so no migration. Live preview and active ring; admins can paste an image URL or remove the template.
+- `NotificationSlider.jsx`: renders templates, uses a strong fallback gradient plus a dark overlay so white slide text is readable even when an image is missing; dots/arrows are white.
+- Admin coloring fixed at the root: `src/index.css` now uses `@custom-variant dark (&:where(.dark, .dark *))` and `ThemeContext` no longer adds `.dark`. The app stays on the readable light theme regardless of OS `prefers-color-scheme`, fixing dark cards/rows with dark text in FileUploadManager and FilesManager.
+- Real PDF `68_QP_26.pdf` (46 pages, CPGET Mathematics) verified: detection recognises "Common Post Graduate Entrance Tests" -> CPGET, bare "Duration : 90" -> 90 minutes, "Correct Marks : 1 / Wrong Marks : 0" -> +1 / -0.
+- Founder decision: the 6 missing legacy sheets are permanently dropped (not required); they are removed from cutover blockers.

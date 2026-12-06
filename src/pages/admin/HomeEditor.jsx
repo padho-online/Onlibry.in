@@ -1,7 +1,6 @@
 import "./AdminResponsive.css";
 // src/pages/admin/HomeEditor.jsx - D1 Database Version
-import React, { useState, useEffect, useRef } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import { useState, useEffect, useRef } from 'react';
 import { 
   getAllQuickAccessAdminFromD1,
   addQuickAccessButtonToD1,
@@ -24,6 +23,7 @@ import {
 } from '../../services/d1Service';
 import * as Icons from 'lucide-react';
 import IconPicker, { AVAILABLE_ICONS, CATEGORY_ICONS, getIconComponent } from '../../components/IconPicker';
+import { BANNER_TEMPLATES, bannerTemplateValue, getBannerTemplate } from '../../utils/bannerTemplates';
 
 // Cloudinary configuration
 const CLOUDINARY_CLOUD_NAME = 'djnwoi3hk';
@@ -33,7 +33,6 @@ const CLOUDINARY_UPLOAD_PRESET = 'onlibry_blog';
 const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY || 'HabibulAdmin@2025';
 
 function HomeEditor() {
-  const { user } = useAuth();
   const [activeTab, setActiveTab] = useState('buttons');
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -120,21 +119,6 @@ function HomeEditor() {
     fileInputRef.current.click();
   };
 
-  useEffect(() => {
-    loadAllData();
-  }, []);
-
-  const loadAllData = async () => {
-    setLoading(true);
-    await Promise.all([
-      loadButtons(),
-      loadCategories(),
-      loadNotifications(),
-      loadSliderCards()
-    ]);
-    setLoading(false);
-  };
-
   const loadButtons = async () => {
     const data = await getAllQuickAccessAdminFromD1(ADMIN_KEY);
     setButtons(data);
@@ -155,6 +139,23 @@ function HomeEditor() {
     setSliderCards(data);
   };
 
+  const loadAllData = async () => {
+    setLoading(true);
+    await Promise.all([
+      loadButtons(),
+      loadCategories(),
+      loadNotifications(),
+      loadSliderCards()
+    ]);
+    setLoading(false);
+  };
+
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    loadAllData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   // ============================================
   // QUICK ACCESS BUTTONS CRUD
   // ============================================
@@ -162,7 +163,7 @@ function HomeEditor() {
   const handleSaveButton = async () => {
     const path = buttonForm.path.trim();
     const label = buttonForm.label.trim();
-    if (!label || !(/^(\/(?![\/\\])|https?:\/\/)/i.test(path)) || /[\\\s]/.test(path)) {
+    if (!label || !(/^(\/(?![/\\])|https?:\/\/)/i.test(path)) || /[\\\s]/.test(path)) {
       alert('Enter a label and a valid internal path or HTTP(S) URL.');
       return;
     }
@@ -203,7 +204,7 @@ function HomeEditor() {
     try {
       await reorderQuickAccessButtonsInD1(updated, ADMIN_KEY);
       await loadButtons();
-    } catch (err) { alert('Unable to save order.'); }
+    } catch { alert('Unable to save order.'); }
     finally { setReordering(false); }
   };
   const moveButtonUp = index => moveButton(index, -1);
@@ -662,7 +663,9 @@ function HomeEditor() {
                   <span className="text-gray-400 text-sm w-8">#{idx + 1}</span>
                   <div className="cursor-move text-gray-400 text-2xl">⋮⋮</div>
                 </div>
-                {card.image_url ? (
+                {getBannerTemplate(card.image_url) ? (
+                  <div className={`w-20 h-16 rounded-lg ${getBannerTemplate(card.image_url).gradient}`} />
+                ) : card.image_url ? (
                   <img src={card.image_url} alt={card.title} className="w-20 h-16 object-cover rounded-lg" />
                 ) : (
                   <div className="w-20 h-16 bg-gray-100 rounded-lg flex items-center justify-center">
@@ -811,12 +814,37 @@ function HomeEditor() {
                 rows="3"
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg"
               />
-              
+
+              <div>
+                <label className="block text-sm font-medium mb-1">Banner Template (optional)</label>
+                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                  {BANNER_TEMPLATES.map((template) => {
+                    const active = cardForm.image_url === bannerTemplateValue(template.key);
+                    return (
+                      <button
+                        type="button"
+                        key={template.key}
+                        onClick={() => setCardForm({ ...cardForm, image_url: bannerTemplateValue(template.key) })}
+                        className={`rounded-lg px-2 py-3 text-xs font-semibold text-white ${template.gradient} ${active ? 'ring-2 ring-green-600 ring-offset-2' : 'hover:opacity-90'}`}
+                      >
+                        {template.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-gray-500 mt-1">
+                  Pick a ready banner — no image upload needed. Or paste an image URL below.
+                  {getBannerTemplate(cardForm.image_url) && (
+                    <button type="button" onClick={() => setCardForm({ ...cardForm, image_url: '' })} className="ml-2 font-medium text-red-600">Remove template</button>
+                  )}
+                </p>
+              </div>
+
               <div className="admin-inline-field flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
-                  placeholder="Image URL"
-                  value={cardForm.image_url}
+                  placeholder="Image URL (overrides template)"
+                  value={getBannerTemplate(cardForm.image_url) ? '' : cardForm.image_url}
                   onChange={(e) => setCardForm({ ...cardForm, image_url: e.target.value })}
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
                 />
@@ -829,7 +857,16 @@ function HomeEditor() {
                 </button>
               </div>
               
-              {cardForm.image_url && (
+              {getBannerTemplate(cardForm.image_url) && (
+                <div className={`relative rounded-lg p-4 text-white overflow-hidden ${getBannerTemplate(cardForm.image_url).gradient}`}>
+                  <div className="text-base font-bold">{cardForm.title || 'Your banner title'}</div>
+                  <div className="text-xs text-white/90 mt-1">{cardForm.description || 'Short description'}</div>
+                  {cardForm.button_text && (
+                    <span className="inline-block mt-2 rounded bg-white px-2 py-1 text-xs font-medium text-green-700">{cardForm.button_text} →</span>
+                  )}
+                </div>
+              )}
+              {cardForm.image_url && !getBannerTemplate(cardForm.image_url) && (
                 <img src={cardForm.image_url} alt="Preview" className="w-full h-32 object-cover rounded-lg" />
               )}
               

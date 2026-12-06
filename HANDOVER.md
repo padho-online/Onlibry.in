@@ -46,9 +46,16 @@
 - Root cause of the invisible text: `src/index.css` contained unlayered `* { color: black }`, `input { background:white }`, `.text-center { background:white }`, `.py-16`, `main { background:#fff }` plus duplicated `@import`/`:root`/`.dark`. Unlayered rules beat Tailwind utilities, so `text-white` on the hero, Start buttons, timer, `Q1` badge and the Q1/Q2 palette was rendered black. CSS was rewritten cleanly and the exam/catalog surfaces got `dark:` variants for `prefers-color-scheme: dark`.
 - Verified locally: Start Test white-on-green, Q1 badge white-on-slate, palette 1 white-on-blue, timer ticking.
 
+### 7. Homepage slider templates, admin light theme, real-PDF detection
+- `src/utils/bannerTemplates.js` (+ passing test) defines 6 simple gradients. Home Editor → Slider Cards now has a "Banner Template" picker; the choice is stored as `template:<key>` in the existing `image_url` column (no migration). `NotificationSlider.jsx` renders the template, falls back to a strong gradient and adds a dark overlay so white slide text is always readable.
+- Admin coloring root cause: Tailwind v4's `dark:` variant defaults to the OS setting, while admin pages only had `dark:` background utilities. `src/index.css` now uses `@custom-variant dark (&:where(.dark, .dark *))` and `ThemeContext` no longer adds `.dark`, so the app stays on the readable light theme on every device.
+- Real PDF `68_QP_26.pdf` (46-page CPGET Mathematics) verified: detection now recognises "Common Post Graduate Entrance Tests" (→ CPGET), bare `Duration : 90` (→ 90 minutes) and `Correct Marks : 1 / Wrong Marks : 0` (→ +1 / -0). No AI cost.
+- The 6 missing legacy sheets are permanently dropped per founder decision and removed from cutover blockers.
+
 ## Verified tests (after final code edit)
 - `node src/utils/examTimer.test.mjs` → passed
 - `node src/utils/examMetaDetect.test.mjs` → passed
+- `node src/utils/bannerTemplates.test.mjs` → passed
 - `node lib/payment-rules.test.mjs` → passed
 - `node examenginex/quality-audit.test.js` → passed
 - `node examenginex/smoke.test.js` → passed

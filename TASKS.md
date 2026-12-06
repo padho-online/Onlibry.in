@@ -2,6 +2,14 @@
 
 ## Completed (Session 2026-12-06, OpenCode continuation)
 
+### Homepage slider templates, admin light theme, dropped legacy papers (2026-12-06)
+- [x] Added 6 simple banner templates to Home Editor → Slider Cards (Emerald, Sunset, Ocean, Violet, Rose, Midnight). Choosing one stores `template:<key>` in the existing `image_url` column — no DB migration, no image upload needed. Live gradient preview + active ring; admins can still paste an image URL or remove the template.
+- [x] `NotificationSlider.jsx` renders templates and now uses a strong fallback gradient + dark overlay, so white slide text stays readable even when an image is missing/broken. Dots/arrows changed to white for contrast (`src/utils/bannerTemplates.js` + passing `bannerTemplates.test.mjs`).
+- [x] Fixed admin coloring at the root: Tailwind v4's default `dark:` variant follows the OS setting, but admin pages only had `dark:` backgrounds (no matching text), so dark-mode devices showed dark cards/rows with dark text. `src/index.css` now binds `dark:` to an explicit `.dark` class and `ThemeContext` no longer adds it; the app is consistently the readable light theme (fixes the FileUploadManager and FilesManager screenshots).
+- [x] Real PDF acceptance on `68_QP_26.pdf` (46 pages, CPGET Mathematics): detection improved to recognise "Common Post Graduate Entrance Tests", bare `Duration : 90`, and `Correct Marks : 1 / Wrong Marks : 0`. It now auto-fills Mock, CPGET, Mathematics, 90 min, +1 / -0 locally.
+- [x] Founder decision: the 6 missing legacy sheets are permanently dropped (not required); cutover no longer lists them as blockers.
+- [x] All required tests + `npm run build` pass; ESLint clean on changed files.
+
 ### Mock test & quiz timer fix
 - [x] Added `src/utils/examTimer.js` + `src/utils/examTimer.test.mjs` (passing): deadline-based remaining time, elapsed time and formatting.
 - [x] `ExamPage.jsx` / `QuizExamPage.jsx` now use a fixed wall-clock deadline, recalculate on `visibilitychange`, keep the original start time on resume, and reload no longer resets/extends the timer.
@@ -33,16 +41,17 @@
 - [x] Exposed the same audit inside ExamEngineX: pure rules in `examenginex/audit-rules.js`, `GET /admin/audit?version=<id>` in the Worker, `audit` action in `lib/examenginex-admin.js`, and a "Quality Audit" panel in the admin Question Bank detail view. Staging Worker version `e017855e-a94c-46bc-aa2a-be16ccac3ab8` deployed; route returns 401 without the gateway secret.
 
 ### Legacy migration exceptions (Priority 2)
-- [x] Re-checked all 7 exceptions against the live Apps Script endpoint. `cpget-economics-part-5` now validates (59 questions vs configured 60, reported as `SOURCE_COUNT_MISMATCH` warning, not silent). The other 6 sheets genuinely do not exist in the Apps Script spreadsheet ("Question sheet ... not found"): `cpget-english-part-a`, `cpget-english-part-b`, `cpget-history-part-b1-4`, `cpget-history-part-b5-8`, `cpget-history-part-b9-12`, `quiz-battle-sunday-14/9/2025-english`.
+- [x] Re-checked all 7 exceptions against the live Apps Script endpoint. `cpget-economics-part-5` now validates (59 questions vs configured 60, reported as `SOURCE_COUNT_MISMATCH` warning, not silent).
+- [x] **Founder decision (2026-12-06): permanently drop the 6 missing sheets** — `cpget-english-part-a`, `cpget-english-part-b`, `cpget-history-part-b1-4`, `cpget-history-part-b5-8`, `cpget-history-part-b9-12`, `quiz-battle-sunday-14/9/2025-english` are no longer required, are not blockers, and should not be imported or requested again.
 - [x] Verified production Vercel deployment of `098ca72` and `5d07225` are Ready and aliased to onlibry.in.
 
 ## Pending / Next
-- [ ] **Student route cutover (approved by founder, NOT activated):** ExamEngineX still lacks 6 legacy papers and has unresolved source-backed content findings, so flipping `/mock-tests`, `/mock-test/:name`, `/quizzes`, `/quiz/:name` to the ExamEngineX Worker now would drop papers for students. Prerequisites: import the 6 missing sheets, re-run the quality audit, run the regression pass, configure production `EXAM_ENGINE_URL` + `EXAM_GATEWAY_SECRET`, and keep the Apps Script path as the rollback (revert the two route components) until one full exam cycle is verified.
+- [ ] **Student route cutover (approved by founder, NOT activated):** the 6 legacy papers are intentionally dropped (not required), so they no longer block cutover. Remaining prerequisites: re-run the quality audit, run the regression pass across the migrated catalog, configure production `EXAM_ENGINE_URL` + `EXAM_GATEWAY_SECRET`, and keep the Apps Script path as the rollback (revert the two route components) until one full exam cycle is verified.
 - [ ] **Founder action:** run the economics draft import with the staging gateway secret (not present in local env):
       `set EXAM_GATEWAY_SECRET=<staging secret>` then
       `node examenginex\migrate.js validate "%TEMP%\onlibry-exam-snapshot-dec06" --only cpget-economics-part-5 --allow-count-mismatch`
       `node examenginex\migrate.js import-drafts "%TEMP%\onlibry-exam-snapshot-dec06" https://examenginex-staging.mdhabibul12212141.workers.dev --only cpget-economics-part-5 --allow-count-mismatch`
-- [ ] **Blocked on Founder Exports:** original question sheets for the 6 missing legacy papers above (Google Sheets export as `.xlsx`/`.csv` with question id/text/options A–D/correct answer/image columns) and protected historical result exports (`node examenginex\import-results.js`).
+- [ ] **Blocked on Founder Exports:** protected historical result exports (`node examenginex\import-results.js`). The 6 legacy question sheets are intentionally dropped and no longer requested.
 - [ ] **Founder action:** one real ₹1 purchase test (single file or mock test) on production to confirm the server grant writes `users/{uid}` and the D1 mirror; then deploy `firebase deploy --only firestore:rules` and only afterwards consider locking `users/{uid}`.
 - [ ] **Content QA:** the admin "Quality Audit" panel was removed on founder request. Run the CLI instead (`node examenginex\quality-audit.js <snapshot> --out <report>`) and repair only source-backed findings; the 6 date-serial and 35 duplicate-option findings plus 65 placeholder stems still need original papers.
 - [ ] **PDF/diagram processing:** real scanned + mixed PDF acceptance, automatic diagram region detection/cropping, answer-key precedence checks on real keys.

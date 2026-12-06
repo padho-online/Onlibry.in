@@ -1,13 +1,22 @@
 // src/components/NotificationSlider.jsx - D1 Database Version
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { getSliderCardsFromD1 } from '../services/d1Service';
+import { getBannerTemplate, FALLBACK_BANNER_GRADIENT } from '../utils/bannerTemplates';
 
 function NotificationSlider() {
   const [slides, setSlides] = useState([]);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [loading, setLoading] = useState(true);
 
+  const loadSlides = async () => {
+    setLoading(true);
+    const data = await getSliderCardsFromD1();
+    setSlides(data);
+    setLoading(false);
+  };
+
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     loadSlides();
   }, []);
 
@@ -19,13 +28,6 @@ function NotificationSlider() {
       return () => clearInterval(interval);
     }
   }, [slides.length]);
-
-  const loadSlides = async () => {
-    setLoading(true);
-    const data = await getSliderCardsFromD1();
-    setSlides(data);
-    setLoading(false);
-  };
 
   const goToPrev = () => {
     setCurrentIndex((prev) => (prev - 1 + slides.length) % slides.length);
@@ -65,10 +67,12 @@ function NotificationSlider() {
     <div className="relative mb-8 group">
       <div className="relative overflow-hidden rounded-xl cursor-pointer" onClick={() => handleSlideClick(slides[currentIndex])}>
         <div className="flex transition-transform duration-500 ease-out" style={{ transform: `translateX(-${currentIndex * 100}%)` }}>
-          {slides.map((slide, index) => (
+          {slides.map((slide) => {
+            const template = getBannerTemplate(slide.image_url);
+            return (
             <div key={slide.id} className="w-full flex-shrink-0">
-              <div className="relative h-48 md:h-56 bg-gradient-to-r from-orange-100 to-green-100 rounded-xl overflow-hidden">
-                {slide.image_url && (
+              <div className={`relative h-48 md:h-56 rounded-xl overflow-hidden ${template ? template.gradient : FALLBACK_BANNER_GRADIENT}`}>
+                {!template && slide.image_url && (
                   <img 
                     src={slide.image_url} 
                     alt={slide.title}
@@ -76,7 +80,7 @@ function NotificationSlider() {
                     onError={(e) => { e.target.style.display = 'none'; }}
                   />
                 )}
-                <div className="absolute inset-0 bg-transparent"></div>
+                <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/25 to-black/10"></div>
                 <div className="relative z-10 flex flex-col justify-center h-full px-6 text-white">
                   <h2 className="text-xl md:text-2xl font-bold mb-2 line-clamp-2">{slide.title}</h2>
                   {/* <p className="text-sm md:text-base text-white/90 mb-4 line-clamp-4">{slide.description}</p> */}
@@ -89,7 +93,8 @@ function NotificationSlider() {
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -98,13 +103,13 @@ function NotificationSlider() {
         <>
           <button 
             onClick={(e) => { e.stopPropagation(); goToPrev(); }} 
-            className="absolute left-2 top-1/2 -translate-y-1/2 bg-transparent text-white p-2 rounded-full transition hover:bg-black/70 z-10 md:opacity-0 md:group-hover:opacity-100 opacity-100"
+            className="absolute left-2 top-1/2 -translate-y-1/2 bg-black/30 text-white p-2 rounded-full transition hover:bg-black/60 z-10 md:opacity-0 md:group-hover:opacity-100 opacity-100"
           >
             ◀
           </button>
           <button 
             onClick={(e) => { e.stopPropagation(); goToNext(); }} 
-            className="absolute right-2 top-1/2 -translate-y-1/2 bg-transparent text-white p-2 rounded-full transition hover:bg-black/70 z-10 md:opacity-0 md:group-hover:opacity-100 opacity-100"
+            className="absolute right-2 top-1/2 -translate-y-1/2 bg-black/30 text-white p-2 rounded-full transition hover:bg-black/60 z-10 md:opacity-0 md:group-hover:opacity-100 opacity-100"
           >
             ▶
           </button>
@@ -119,7 +124,7 @@ function NotificationSlider() {
               key={index} 
               onClick={(e) => { e.stopPropagation(); goToSlide(index); }} 
               className={`w-2 h-2 rounded-full transition-all ${
-                index === currentIndex ? 'bg-black w-4' : 'bg-black/50'
+                index === currentIndex ? 'bg-white w-4' : 'bg-white/60'
               }`}
             />
           ))}

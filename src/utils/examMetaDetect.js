@@ -4,6 +4,7 @@
 // suggestion only: the admin form stays fully editable.
 
 const CATEGORY_RULES = [
+  [/\bCommon\s+Post\s+Graduate\s+Entrance\s+Tests?\b/i, 'CPGET'],
   [/\bCPGET\b/i, 'CPGET'],
   [/\bICET\b/i, 'ICET'],
   [/\bTS\s?PGECET\b|\bPGECET\b/i, 'PGECET'],
@@ -112,7 +113,11 @@ export function parseDurationMinutes(value) {
 
   const minutes = text.match(/(?:duration|time allowed|total time|exam time)[^.\n]{0,40}?\b(\d{1,3})\s*(?:minutes?|mins?)\b/i)
     || text.match(/\b(\d{1,3})\s*(?:minutes?|mins?)\b/i);
-  return minutes ? clampMinutes(minutes[1]) : null;
+  if (minutes) return clampMinutes(minutes[1]);
+
+  // Real exam PDFs often print a bare number, e.g. "Duration : 90" (minutes).
+  const bare = text.match(/(?:duration|time allowed|total time|exam time)\s*[:-]?\s*(\d{1,3})\b/i);
+  return bare ? clampMinutes(bare[1]) : null;
 }
 
 function fractionValue(raw) {
@@ -135,6 +140,7 @@ export function parseMarkingText(value) {
   if (!text) return result;
 
   const positivePatterns = [
+    /(?:correct|right)\s+marks?\s*[:-]?\s*\+?([\d.]+)/i,
     /(?:each|every)\s+question\s+carries?\s+([\d.]+)/i,
     /([\d.]+)\s*marks?\s*(?:for|per)\s*(?:each\s+)?correct/i,
     /([\d.]+)\s*marks?\s*(?:will\s+be\s+)?(?:awarded|given)\s*(?:for|to)?\s*(?:each\s+)?correct/i,
@@ -154,6 +160,7 @@ export function parseMarkingText(value) {
     result.negativeMark = 0;
   } else {
     const negativePatterns = [
+      /(?:wrong|incorrect)\s+marks?\s*[:-]?\s*(-?[\d.]+)/i,
       /([\d.]+)\s*\/\s*(\d+)\s*negative\s*marking/i,
       /([\d.]+)\s*negative\s*marking/i,
       /([\d.]+)\s*marks?\s*(?:will\s+be\s+)?deducted/i,
@@ -164,7 +171,8 @@ export function parseMarkingText(value) {
     for (const pattern of negativePatterns) {
       const match = text.match(pattern);
       if (!match) continue;
-      const score = fractionValue(match[2] ? `${match[1]}/${match[2]}` : match[1]);
+      const raw = fractionValue(match[2] ? `${match[1]}/${match[2]}` : match[1]);
+      const score = raw == null ? null : Math.abs(raw);
       if (score != null && score >= 0 && score <= 10) {
         result.negativeMark = score;
         break;

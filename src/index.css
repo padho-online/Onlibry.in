@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Tailwind v4 defaults `dark:` to the OS setting (prefers-color-scheme).
+   The app is designed as a light/white theme, but many admin pages only had
+   `dark:` background utilities (no matching text colours), so on a dark-mode
+   device they rendered dark panels with dark text. Bind `dark:` to an explicit
+   `.dark` class instead: with no dark-mode toggle in the UI it never activates,
+   and every page keeps the readable light theme. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* =========================
    THEME VARIABLES
 ========================= */
@@ -13,8 +21,8 @@
   --border: #e2e8f0;
 }
 
-/* The app keeps light surfaces. Exam and catalog pages add their own
-   `dark:` styles for devices that prefer a dark colour scheme. */
+/* The app is a light/white theme. `dark:` utilities only activate under an
+   explicit `.dark` ancestor, which the UI never adds. */
 .dark {
   --background: #ffffff;
   --foreground: #171717;
@@ -114,13 +122,6 @@ body {
 main {
   min-width: 0;
   max-width: 100%;
-}
-
-/* Dark surface in the gutter around exam/catalog pages on dark devices. */
-@media (prefers-color-scheme: dark) {
-  main.is-exam-area {
-    background-color: #020617;
-  }
 }
 
 header {
