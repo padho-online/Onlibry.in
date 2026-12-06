@@ -2,19 +2,22 @@
 
 ## Current Deployment State (2026-12-06)
 
-Verified code commit: `ab1f5ce`.
+Verified code commit: `a38ec1c`.
 
 | Item | Status |
 | --- | --- |
 | D1 database | Created: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`) |
 | Migration 0001 | Applied remotely. |
 | Migration 0002 | Applied remotely (13 commands). |
-| Worker | Deployed: `onlibry-subscriptionx` at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` |
+| Migration 0003 | Applied remotely (15 queries; LoggerX identity/Saved Files). |
+| Worker | Deployed: `onlibry-subscriptionx` at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`). |
 | Worker gateway secret | `SUBSCRIPTION_GATEWAY_SECRET` set. Direct unauthenticated calls return 401. |
-| Vercel production env | `SUBSCRIPTION_GATEWAY_SECRET` added (same value as Worker). Takes effect on the next Vercel deployment. |
-| Razorpay keys in Worker | **Not set - paid checkout is disabled until explicitly authorized.** |
-| Frontend routes | Present in the branch but not deployed to production. Legacy `/pricing` remains live. |
-| Catalog data | Empty by design; plans/packages must be created in the admin console. |
+| Vercel production env | `SUBSCRIPTION_GATEWAY_SECRET` set; `VITE_LOGS_SHEET_API_URL` removed from Production and Preview. |
+| Razorpay keys in Worker | **Set** (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`) after founder authorization. |
+| Razorpay webhook | **Active**: `U8qVvpMwViPDdB` -> `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=razorpay_webhook`; `payment.authorized`, `payment.captured`, `payment.failed`, `refund.created`, `refund.processed`. |
+| Real payments | Keys and webhook are configured, but no real transaction or refund has been initiated. Founder confirmation is still required before the first live payment. |
+| Frontend routes | Prepared in the branch but not deployed to production. Legacy `/pricing` remains live. See `FRONTEND_DEPLOYMENT.md`. |
+| Catalog data | Empty by design; plans/packages/coupons must be created in the admin console. |
 
 ## Resources
 
@@ -34,13 +37,20 @@ Verified code commit: `ab1f5ce`.
 | `RAZORPAY_KEY_SECRET` | for paid checkout | Razorpay API key secret (also used for payment signature HMAC). |
 | `RAZORPAY_WEBHOOK_SECRET` | for webhooks | Razorpay webhook signing secret. |
 
-Set secrets without printing them:
+Set secrets without printing them (Windows CMD, run from the repository root).
+Each command prompts for the value; paste it at the prompt and press Enter:
 
-```bash
-npx wrangler@4 secret put SUBSCRIPTION_GATEWAY_SECRET --config subscriptionx/wrangler.toml
-npx wrangler@4 secret put RAZORPAY_KEY_ID --config subscriptionx/wrangler.toml
-npx wrangler@4 secret put RAZORPAY_KEY_SECRET --config subscriptionx/wrangler.toml
-npx wrangler@4 secret put RAZORPAY_WEBHOOK_SECRET --config subscriptionx/wrangler.toml
+```bat
+npx wrangler@4 secret put SUBSCRIPTION_GATEWAY_SECRET --config subscriptionx\wrangler.toml
+npx wrangler@4 secret put RAZORPAY_KEY_ID --config subscriptionx\wrangler.toml
+npx wrangler@4 secret put RAZORPAY_KEY_SECRET --config subscriptionx\wrangler.toml
+npx wrangler@4 secret put RAZORPAY_WEBHOOK_SECRET --config subscriptionx\wrangler.toml
+```
+
+Verify names only (values are never shown):
+
+```bat
+npx wrangler@4 secret list --config subscriptionx\wrangler.toml
 ```
 
 ### Vercel
@@ -67,18 +77,31 @@ node subscriptionx/test.js
 npm run build
 ```
 
-## Razorpay Webhook Setup (requires founder authorization)
+## Razorpay Webhook Setup (configured)
 
-1. In the Razorpay dashboard create a webhook:
-   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=razorpay_webhook`
-2. Subscribe to `payment.captured`, `payment.authorized`, `payment.failed`,
-   `refund.created`, `refund.processed`.
-3. Generate a webhook secret and store it as `RAZORPAY_WEBHOOK_SECRET` on the Worker.
-4. Add the Razorpay key id/secret to the Worker only after explicit approval to
-   enable real SubscriptionX payments.
+Webhook URL (the `?action=razorpay_webhook` query string is required):
+
+```
+https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=razorpay_webhook
+```
+
+Required events:
+
+- `payment.authorized`
+- `payment.captured`
+- `payment.failed`
+- `refund.created`
+- `refund.processed`
+
+The webhook secret is the same `RAZORPAY_WEBHOOK_SECRET` already used by the
+legacy Vercel endpoint, so the Worker and the legacy route stay in sync. It must
+never be committed; set it only through `wrangler secret put` and the Razorpay
+dashboard.
 
 The webhook endpoint deliberately bypasses the internal gateway secret because
 Razorpay cannot send it. It is authenticated by `X-Razorpay-Signature` instead.
+A synthetic signed request with an unknown order returns
+`{"success":true,"ignored":"unknown_order"}` without creating a payment.
 
 ## Verification
 
@@ -88,7 +111,7 @@ curl -s -o - -w '\n%{http_code}\n' \
   'https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=public_settings'
 # -> 401 {"error":"Unauthorized gateway"}
 
-# Webhook route must reach signature verification (503 until its secret is set).
+# Webhook route must reject unsigned bodies with 401 once its secret is set.
 curl -s -o - -w '\n%{http_code}\n' -X POST -H 'Content-Type: application/json' \
   -d '{}' \
   'https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=razorpay_webhook'
@@ -99,8 +122,8 @@ After the frontend is deployed, verify through the site:
 1. `/subscriptionx` loads plans (or the documented empty state).
 2. Admin can create a plan/package in `/admin/subscriptionx`.
 3. A zero-price plan activates without Razorpay.
-4. A paid plan returns a clear "payment gateway is not configured" error until keys
-   are authorized and set.
+4. A paid checkout creates a Razorpay order; completing a real payment still
+   requires founder confirmation per transaction.
 
 ## Rollback
 

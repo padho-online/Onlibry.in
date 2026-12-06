@@ -93,8 +93,13 @@ Do not edit `0001`/`0002`; they are already applied remotely.
   (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
 - `SUBSCRIPTION_GATEWAY_SECRET` set on the Worker and in Vercel production.
 - Direct Worker calls without the gateway secret return 401.
-- Razorpay webhook route bypasses the gateway secret and is signature-verified;
-  without `RAZORPAY_WEBHOOK_SECRET` it returns 503.
+- Razorpay live keys and webhook secret set on the Worker (founder authorized).
+  A synthetic signed webhook request returns
+  `{"success":true,"ignored":"unknown_order"}`; an invalid signature returns 401.
+- Razorpay webhook `U8qVvpMwViPDdB` is active for `payment.authorized`,
+  `payment.captured`, `payment.failed`, `refund.created` and `refund.processed`.
+- `VITE_LOGS_SHEET_API_URL` removed from Vercel Production and Preview; no code
+  references remain.
 - `node subscriptionx/test.js` passes (17 sections).
 - `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`,
   `node src/adsmanagerx/config.test.mjs`,
@@ -108,17 +113,21 @@ Do not edit `0001`/`0002`; they are already applied remotely.
 Worker (names only):
 
 - `SUBSCRIPTION_GATEWAY_SECRET` (set)
-- `RAZORPAY_KEY_ID` (not set)
-- `RAZORPAY_KEY_SECRET` (not set)
-- `RAZORPAY_WEBHOOK_SECRET` (not set)
+- `RAZORPAY_KEY_ID` (set)
+- `RAZORPAY_KEY_SECRET` (set)
+- `RAZORPAY_WEBHOOK_SECRET` (set)
 
 Vercel:
 
 - `SUBSCRIPTION_GATEWAY_SECRET` (set for Production; applies on next deploy)
+- `VITE_RAZORPAY_KEY_ID` (set)
+- `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` (set, used by the legacy server-side flow)
+- `RAZORPAY_WEBHOOK_SECRET` (set, used by the legacy webhook route)
 - `SUBSCRIPTION_WORKER_URL` (optional; default matches the deployed Worker)
 - `SUBSCRIPTION_FIRESTORE_MIRROR` (optional)
 
-Never commit or print secret values.
+Never commit or print secret values. See `RAZORPAY_CREDENTIALS.md` for the
+credential locations, reuse verdict and rotation procedure.
 
 ## Continuation Steps
 
@@ -137,12 +146,12 @@ Never commit or print secret values.
    packages, coupons and settings.
 5. Verify `/subscriptionx` shows the configured catalog and that a free/zero-price
    plan activates end-to-end.
-6. Obtain explicit founder authorization before enabling real payments, then:
-   - set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET` on the
-     Worker;
-   - register the webhook URL with the supported events;
-   - run one real low-value purchase and confirm D1 + Firestore mirror + refund path.
+6. Razorpay keys and the webhook are already configured. Before the first real
+   payment, confirm with the founder, then run one low-value live purchase and a
+   test refund, and verify D1 + Firestore mirror + LoggerX + refund status.
 7. Decide whether legacy Firestore purchases must be imported into the portal.
+8. Rotate the Razorpay live key at your convenience (see `RAZORPAY_CREDENTIALS.md`)
+   because the old secret exists in Git history.
 
 ## Important Behaviour
 
@@ -155,7 +164,7 @@ Never commit or print secret values.
 
 ## Blockers
 
-- No Razorpay keys in the Worker (intentional until authorization).
-- No frontend deployment yet.
-- No production catalog data yet (business decision).
+- No frontend deployment yet (waits for ExamEngineX reconciliation and approval).
+- No production catalog data yet (business decision; create it in the admin console).
 - Legacy purchase reconciliation not implemented.
+- Remote deletion of the retired logging Apps Script needs Google account access.

@@ -6,7 +6,10 @@
 // subscription flags. Use createPaymentOrder()/verifyPayment() from
 // src/services/paymentService.js instead of the removed helpers.
 
-const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID || 'rzp_live_SiS2QOdZl6zCUx';
+// The publishable key id is injected at build time from Vercel/`.env`. It is not
+// a secret, but it is still kept out of source so test and live keys cannot be
+// confused. The matching key secret never leaves the server.
+const RAZORPAY_KEY_ID = import.meta.env.VITE_RAZORPAY_KEY_ID;
 
 // Load Razorpay script
 export const loadRazorpayScript = () => {

@@ -46,6 +46,12 @@
 - Worker `onlibry-subscriptionx` deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
   (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
+- Razorpay live keys and webhook secret set on the Worker. Webhook
+  `U8qVvpMwViPDdB` is active for `payment.authorized`, `payment.captured`,
+  `payment.failed`, `refund.created`, `refund.processed`. See
+  `RAZORPAY_CREDENTIALS.md`.
+- No real payment or refund has been initiated. The first live transaction needs
+  explicit founder confirmation.
 - `SUBSCRIPTION_GATEWAY_SECRET` configured on the Worker and in Vercel production.
 - Direct unauthenticated Worker calls return 401; the Razorpay webhook route is
   reachable and waits for its own secret.

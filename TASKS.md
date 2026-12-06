@@ -1,5 +1,19 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Completed (SubscriptionX production config, 2026-12-06)
+
+### Razorpay, logging retirement and release preparation
+- [x] Verified Razorpay credentials are retrievable and reusable without printing values: Vercel Production has `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `VITE_RAZORPAY_KEY_ID`; the main `.env` has all three. Razorpay accepted the credentials for a read-only webhook API call.
+- [x] Set `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` and `RAZORPAY_WEBHOOK_SECRET` on the SubscriptionX Worker via stdin piping (values never printed).
+- [x] Created active Razorpay webhook `U8qVvpMwViPDdB` -> `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev/?action=razorpay_webhook` with `payment.authorized`, `payment.captured`, `payment.failed`, `refund.created`, `refund.processed`.
+- [x] Verified end-to-end webhook auth: a synthetic signed request returns `{"success":true,"ignored":"unknown_order"}`; an invalid signature returns 401. No real transaction was created.
+- [x] Removed hardcoded live Razorpay fallbacks from `server.js` and `src/services/razorpay.js`; credentials now come only from the environment. Documented that the old secret remains in Git history and prepared a rotation procedure in `docs/subscriptionx/RAZORPAY_CREDENTIALS.md` (no key was regenerated or revoked).
+- [x] Removed obsolete `VITE_LOGS_SHEET_API_URL` from Vercel Production and Preview. Confirmed no code references remain; documented which Sheets endpoints must be preserved in `docs/subscriptionx/LEGACY_LOGGING_RETIREMENT.md`.
+- [x] Prepared `docs/subscriptionx/FRONTEND_DEPLOYMENT.md` with the release identity, ExamEngineX isolation guardrails, merge/CLI options, post-deploy smoke checks and rollback. Frontend was not deployed.
+- [x] Kept the catalog empty. No plans, packages or coupons were created.
+- [ ] Remote deletion of the retired logging Apps Script deployment needs Google account access.
+- [ ] First real payment/refund needs explicit founder confirmation.
+
 ## Completed (SubscriptionX V1.1, 2026-12-06)
 
 ### LoggerX as the single authoritative activity system

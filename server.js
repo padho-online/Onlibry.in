@@ -10,10 +10,16 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Initialize Razorpay
+// Initialize Razorpay. Credentials come from the environment only; never commit
+// live keys to source. The local .env file supplies them for this dev server.
+const razorpayKeyId = process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID;
+const razorpayKeySecret = process.env.RAZORPAY_KEY_SECRET;
+if (!razorpayKeyId || !razorpayKeySecret) {
+  throw new Error('Razorpay credentials are not configured. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET.');
+}
 const razorpay = new Razorpay({
-  key_id: process.env.VITE_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || 'rzp_live_SiS2QOdZl6zCUx',
-  key_secret: process.env.RAZORPAY_KEY_SECRET || '3akTUrS9604ASY0afBzEhGny',
+  key_id: razorpayKeyId,
+  key_secret: razorpayKeySecret,
 });
 
 // Create Order API
