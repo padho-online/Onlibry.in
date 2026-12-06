@@ -81,12 +81,25 @@
 
 - Direct upload fix is staged on Worker 3b20fdeb-32dd-4026-809d-a915e391e666. Existing 68_QP_26.pdf job is 2907051fe6e0522e099a51333777edfcf87b9213e75e5fb5a3ec09af20ec560e. Check that job without re-uploading. Student cutover remains disabled.
 
+## Fresh student cutover checkpoint
+
+- Owner approved final student cutover and cancelled historical student migration. Main `bd83a87` removes the historical import CLI and Worker route. Production Worker `fd842637-abcf-45e6-af63-4e68480a5e5e` returns 404 for the retired endpoint. Production Vercel `EXAM_ENGINE_URL` is configured; the student gate remains disabled.
+- Live comparison found 39 legacy mocks and 80 legacy quizzes, versus 23 D1 mocks and 64 D1 quizzes. The difference is 32 IDs, including 15 paid mocks. See `docs/examenginex/CUTOVER-GAPS.md`. Paid verification remains open. The present gateway denies paid starts, and the legacy purchase/profile records alone are not trusted proof of purchase.
+- Production D1 free mock and quiz passed start, no answer leak, owned access, autosave, reload/resume with unchanged deadline, submit, repeat-submit grading and post-submit explanation access. Both temporary attempts were removed and the live D1 attempt count returned to zero. Smoke, on-demand, parser, AdsManagerX tests and build passed.
+- Legacy Sheets backups and deletions remain pending access to the original examination result and marks sheets. The legacy practice sessions live in browser storage and cannot be centrally inventoried. Stage a no-new-starts maintenance window with the existing maximum paper duration before retiring old routes, then run a routing rollback drill. Next: reconcile the listed paper sources and independently verify paid purchase/subscription grants before switching routes.
+
+## Approved paper retirement and paid access
+
+- Owner permanently retired all 32 IDs in CUTOVER-GAPS.md. Production retirement commit `e97a03f` excludes them from listings, new purchases and migrations. The legacy D1 catalog has 23 active mocks and 64 active quizzes, matching ExamEngineX exactly after excluding stale legacy cache entries. Four D1 triggers prevent reactivation by sync. Unexpired existing browser attempts can still resume through the legacy player. No paper source recovery is required.
+- Legacy D1 showed 14 purchase records across 13 accounts for retired paid mocks. All 44 purchase rows remained intact. Customer reconciliation is in the private local `onlibry-retired-exam-purchases-private.json` file outside Git. These records need provider confirmation and an owner decision on refunds or replacement access.
+- The new student gateway can verify captured exam item purchases against Razorpay order notes, matching UID, exact item, amount, status and no refunds. Tests used fixtures; legacy mirrors and subscriptions are not yet reconciled, and no real paid student access was certified. Public student routes were preserved pending paid parity and a full route rollback drill. Historical results and missing retired papers are no longer launch blockers.
+
 ## SubscriptionX handover (branch `subscriptionx-v1`)
 
-- Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`. Baseline commit `bb9eca2`; verified SubscriptionX commit `ab1f5ce`; changes are isolated from the ExamEngineX branch.
-- D1: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`); migrations 0001 + 0002 applied remotely.
-- Worker: `onlibry-subscriptionx` deployed at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `1750c2df-9acc-42c6-b8f1-4158e8180d5d`) with `SUBSCRIPTION_GATEWAY_SECRET`. Unauthenticated direct calls return 401; the Razorpay webhook route is signature-authenticated and returns 503 until its own secret is set.
-- Vercel: `SUBSCRIPTION_GATEWAY_SECRET` added to Production (same value), effective on the next frontend deployment. Legacy `/pricing` remains the live flow.
+- Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`. Baseline commit `bb9eca2`; verified SubscriptionX commit `eace4e7`.
+- D1: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`); migrations 0001 + 0002 + 0003 applied remotely.
+- Worker: `onlibry-subscriptionx` deployed at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`) with `SUBSCRIPTION_GATEWAY_SECRET`, `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`. Unauthenticated direct calls return 401; Razorpay webhook `U8qVvpMwViPDdB` is active and signature-authenticated.
+- Vercel: `SUBSCRIPTION_GATEWAY_SECRET` added to Production (same value); `VITE_LOGS_SHEET_API_URL` removed. Legacy `/pricing` remains the live flow.
 - Code: `subscriptionx/worker.js`, `lib/subscriptionx-core.js`, `src/services/subscriptionService.js`, `src/pages/SubscriptionXPage.jsx`, `src/pages/MySubscriptionsPage.jsx`, `src/pages/admin/SubscriptionManager.jsx`; routes wired in `src/App.jsx`/`AdminDashboard.jsx`.
-- Verified: `node subscriptionx/test.js` passes; `npm run build` passes; targeted ESLint clean for new files (Header/App/AdminDashboard retain pre-existing lint errors); live Worker checks return 401/503 as expected.
-- Not done: frontend deployment, production plans/packages/coupons, Razorpay keys/webhook/real purchase (needs explicit authorization), legacy-purchase reconciliation. Full instructions: `docs/subscriptionx/HANDOVER.md`.
+- Verified: `node subscriptionx/test.js` passes; `npm run build` passes; targeted ESLint clean for new files; live Worker checks return 401 as expected.
+- Documentation: `docs/subscriptionx/` (including `FRONTEND_DEPLOYMENT.md`, `LEGACY_LOGGING_RETIREMENT.md`, `RAZORPAY_CREDENTIALS.md`).

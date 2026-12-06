@@ -50,10 +50,12 @@ export function reconcileExtraction(questions,manifest,officialKey){
     if(finalAnswer&&row?.answer&&finalAnswer!==row.answer)conflicts.push('Official final key differs from the printed paper key');
     if(correct&&proposed&&correct!==proposed)conflicts.push('Verified answer differs from the extracted answer');
     if(row&&JSON.stringify(row.options)!==JSON.stringify(options.map(o=>o.id)))conflicts.push('Source option is missing or out of order');
-    if(!options.some(o=>o.id===correct))conflicts.push('Verified answer option is missing');
+    if(!correct)conflicts.push('No answer could be read from the source');
+    else if(!options.some(o=>o.id===correct))conflicts.push('Verified answer option is missing');
     if(!id||(counts.get(id)>1&&!(expected?.id===id&&source.length===questions.length)))conflicts.push('Question ID requires review');
     if(conflicts.length)issues.push(...conflicts.map(flag=>'Question '+(index+1)+': '+flag));
     return {...q,id,options,correctOptionId:correct,proposedCorrectOptionId:proposed,
+      ...(row?{marking:{correct:row.correct,incorrect:row.incorrect,unanswered:0}}:{}),
       reviewStatus:'pending',conflicts:unique([...(Array.isArray(q.conflicts)?q.conflicts:[]),...conflicts]),
       answerEvidence:finalAnswer?officialKey.reference:row?.answer?'Printed answer key in the source paper':q.answerEvidence};
   });

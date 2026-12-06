@@ -1,12 +1,13 @@
+import {isRetiredExam} from './retired-papers.js';
 import {uploadOrigin,verifyUploadGrant} from './source-upload.js';
 import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
-import {importLegacyResults} from './legacy-results.js';
 import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
 import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
-import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
+import {consumeSources,processingStatus,readFinalKey,readSourceInventory,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 import {auditPaper} from './audit-rules.js';
+import {readActivity,writeActivity} from './activity.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
@@ -63,8 +64,8 @@ async function result(db,attempt){
   const questions=await loadQuestions(db,attempt.version_id);
   return {
     ...summary(attempt),title:attempt.title,score:JSON.parse(attempt.score),
-    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation})=>({
-      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation
+    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation,reviewStatus})=>({
+      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation:reviewStatus==='approved'?explanation:undefined
     }))
   };
 }
@@ -86,7 +87,7 @@ async function finish(db,attempt,provided){
   return result(db,latest);
 }
 
-async function start(db,body,request){
+async function start(db,body,request,freeAccess=false){
   const owner=ownerHeader(request);
   if(!kindOk(body.kind)||!idOk(body.paperId)||!uuid.test(body.attemptId))throw new RequestError('Invalid attempt request');
   const prior=await first(db,'SELECT owner,version_id FROM exam_attempts WHERE id=?',body.attemptId);
@@ -97,7 +98,7 @@ async function start(db,body,request){
   const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
     JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE p.kind=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
-  if(!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
+  if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
   const now=Date.now();
   await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
     VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
@@ -105,10 +106,11 @@ async function start(db,body,request){
 }
 
 function publicationBody(body){
+  if(isRetiredExam(body.kind,body.paperId))throw new RequestError('Paper is retired',410);
   if(!kindOk(body.kind)||!idOk(body.paperId)||!idOk(body.slug)||!idOk(body.title)||typeof body.free!=='boolean')throw new RequestError('Invalid paper metadata');
   if(!Number.isInteger(body.durationSeconds)||body.durationSeconds<1||body.durationSeconds>86400||!['legacy','original','ai'].includes(body.origin))throw new RequestError('Invalid exam metadata');
   if(!Number.isInteger(body.expectedQuestions)||body.expectedQuestions!==body.questions?.length)throw new RequestError('Question count must match the source');
-  try{paperMarking(body.scheme,body.questions);}
+  try{paperMarking(body.scheme,body.questions,{allowUnresolvedAnswers:body.origin==='original'});}
   catch(e){throw new RequestError(e.message);}
   for(const q of body.questions){
     if(typeof q.text!=='string'||(!q.text.trim()&&!q.sourceAsset)||q.options.some(o=>typeof o.text!=='string'||(!o.text.trim()&&!o.sourceAsset)))throw new RequestError('Incomplete question content');
@@ -156,26 +158,29 @@ async function saveDraft(db,body){
   return {versionId,state:versionInsertResult.meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
 }
 
-async function publish(db,body,assets){
+async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
   if(body.approved!==true||!/^[a-f0-9]{64}$/.test(body.versionId||''))throw new RequestError('Manual approval required');
   const v=await first(db,'SELECT * FROM exam_versions WHERE id=?',body.versionId);
   if(!v)throw new RequestError('Version not found',404);
   if(v.state==='published')return {versionId:v.id,state:v.state};
   const questions=await loadQuestions(db,v.id);
+  try{paperMarking(JSON.parse(v.scheme),questions);}
+  catch(error){throw new RequestError(error.message,409);}
   if(v.origin==='original'){
     if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
     const scheme=JSON.parse(v.scheme);
     if(await missingSourceCrop(v.source_key,questions,assets))throw new RequestError('A referenced crop is missing or belongs to a different paper',409);
-    const finalKeyObject=await assets.get('official-key/'+v.source_key.slice(7)+'.json');
-    const officialKey=finalKeyObject?await finalKeyObject.json():null;
+    const officialKey=await readFinalKey(v.source_key.slice(7),{EXAM_ASSETS:assets});
     if(officialKey){
       const issues=officialKeyDifferences(officialKey,questions);
       if(issues.length)throw new RequestError(issues[0],409);
     }
-    const audit=await assets.get('source-audit/'+v.source_key.slice(7)+'.json');
-    if(audit){
-      const manifest=await audit.json();
-      const differences=sourceDifferences(manifest,questions,scheme,officialKey);
+    const manifest=await readSourceInventory(v.source_key.slice(7),{EXAM_ASSETS:assets});
+    if(manifest){
+      if(manifest.method==='official-documents'&&(scheme.sectionSelection!=='all'||scheme.scoreFloor!==manifest.scoreFloor)){
+        throw new RequestError('Section or scoring rules differ from the official bulletin',409);
+      }
+      const differences=sourceDifferences(manifest,questions,scheme,officialKey||(automatic?{answers:editorialAnswers}:null));
       if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
       if(differences.length)throw new RequestError(differences[0],409);
     }
@@ -186,6 +191,17 @@ async function publish(db,body,assets){
   if(v.origin==='legacy')throw new RequestError('Legacy activation requires completed migration reconciliation',409);
   if(questions.some(q=>q.reviewStatus!=='approved'||q.conflicts?.length)){
     throw new RequestError('Every question requires a completed manual review and resolved review flags',409);
+  }
+  if(automatic){
+    await db.batch([
+      db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft' AND EXISTS (SELECT 1 FROM exam_papers WHERE kind=? AND id=? AND active_version IS NULL)")
+        .bind(v.id,v.kind,v.paper_id),
+      db.prepare("UPDATE exam_papers SET active_version=? WHERE kind=? AND id=? AND active_version IS NULL AND EXISTS (SELECT 1 FROM exam_versions WHERE id=? AND state='published')")
+        .bind(v.id,v.kind,v.paper_id,v.id)
+    ]);
+    const active=await first(db,'SELECT active_version FROM exam_papers WHERE kind=? AND id=?',v.kind,v.paper_id);
+    if(active?.active_version!==v.id)throw new RequestError('This exam already has a published version',409);
+    return {versionId:v.id,state:'published'};
   }
   await db.batch([
     db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft'").bind(v.id),
@@ -208,7 +224,10 @@ export default {
       if(message.body?.kind==='explanation-ondemand')await consumeOnDemandExplanation(message,env);
       else extraction.push(message);
     }
-    if(extraction.length)await consumeSources({messages:extraction},env);
+    if(extraction.length)await consumeSources({messages:extraction},env,async (draft,editorialAnswers)=>{
+      const saved=await saveDraft(env.EXAMS,draft);
+      return publish(env.EXAMS,{versionId:saved.versionId,approved:true},env.EXAM_ASSETS,{automatic:true,editorialAnswers});
+    });
   },
   async fetch(request,env){
     if(new URL(request.url).pathname==='/source-upload'){
@@ -231,9 +250,14 @@ export default {
     const db=env.EXAMS;
     const {method}=request;
     try{
-      if(method==='POST'&&pathname==='/admin/legacy-results'){
-        const result=await importLegacyResults(db,await readBody(request));
-        return json(result,result.status);
+      if(method==='POST'&&pathname==='/activity'){
+        const owner=ownerHeader(request);
+        if(!owner.startsWith('firebase:'))return json({error:'Sign-in required'},401);
+        return await writeActivity(db,owner,await readBody(request)) ? json({ok:true}) : json({error:'Invalid activity'},400);
+      }
+      if(method==='POST'&&pathname==='/admin/activity'){
+        const page=await readActivity(db,await readBody(request));
+        return page ? json(page) : json({error:'Invalid activity filter'},400);
       }
       if(method==='GET'&&pathname==='/admin/explanations'){
         const version=new URL(request.url).searchParams.get('version')||'';
@@ -250,7 +274,7 @@ export default {
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE (?='' OR p.kind=?) ORDER BY p.kind,p.title`,kind,kind);
-        return json({items:rows.map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
+        return json({items:rows.map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
       }
       if(method==='GET'&&pathname==='/admin/bank'){
         const params=new URL(request.url).searchParams;
@@ -276,7 +300,7 @@ export default {
           WHERE v.id>? AND (?='' OR p.kind=?) AND (?='' OR v.state=?)
             AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(coalesce(json_extract(v.scheme,'$.metadata.category'),'')),lower(?))>0)
           ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
-        return json({items:rows.slice(0,25).map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
+        return json({items:rows.slice(0,25).map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
       }
       if(method==='GET'&&pathname==='/admin/audit'){
         const version=new URL(request.url).searchParams.get('version')||'';
@@ -302,12 +326,21 @@ export default {
       if(method==='POST'&&retrySource){
         if(!env.EXAM_QUEUE)throw new RequestError('Processing queue unavailable',503);
         const id=retrySource[1],now=Date.now();
-        const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=?
-          WHERE id=? AND state='failed'`,now,id);
-        if(!changed.meta.changes)throw new RequestError('Only a failed extraction can be retried',409);
+        const {verifyExisting=false}=request.body?await readBody(request):{};
+        let prior=null;
+        if(verifyExisting){
+          const row=await first(db,"SELECT result_key FROM exam_processing_jobs WHERE id=? AND state='review' AND mime_type='application/pdf'",id);
+          prior=row?.result_key;
+          const checkpoint=prior&&await env.EXAM_ASSETS.get(prior);
+          const result=checkpoint&&await checkpoint.json();
+          if(!result)throw new RequestError('A saved PDF extraction is required',409);
+        }
+        const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,
+          attempts=0,updated_at=? WHERE id=? AND (state='failed' OR (state='review' AND result_key=?))`,now,id,prior);
+        if(!changed.meta.changes)throw new RequestError('This processing job is already running or cannot be retried',409);
         try{await env.EXAM_QUEUE.send({id});}
         catch{
-          await run(db,"UPDATE exam_processing_jobs SET state='failed',last_error='Queue unavailable' WHERE id=? AND state='queued' AND updated_at=?",id,now);
+          await run(db,"UPDATE exam_processing_jobs SET state=?,last_error='Queue unavailable' WHERE id=? AND state='queued' AND updated_at=?",prior?'review':'failed',id,now);
           throw new RequestError('Processing queue unavailable',503);
         }
         return json({id,state:'queued'},202);
@@ -325,9 +358,13 @@ export default {
           sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
       }
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
+      if(method==='GET'&&pathname==='/admin/jobs'){
+        const jobs=await all(db,'SELECT id,state,mime_type AS mimeType,updated_at AS updatedAt FROM exam_processing_jobs ORDER BY updated_at DESC LIMIT 30');
+        return json({jobs});
+      }
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
-      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
+      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request,env.EXAM_FREE_ACCESS==='true')));
       const explanationPath=/^\/attempts\/([a-f0-9-]{36})\/explanations$/.exec(pathname);
       if(explanationPath&&['GET','POST'].includes(method)){
         const owner=ownerHeader(request);

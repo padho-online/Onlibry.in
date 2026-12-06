@@ -4,6 +4,7 @@
 // Purchase/Saved/Cart/Logs - No caching (real-time data)
 
 import { getCachedData, clearCache } from './cacheService';
+import { logSavedFile } from './loggerService';
 
 const D1_API_URL = import.meta.env.VITE_D1_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
 
@@ -105,18 +106,22 @@ export async function checkPurchasedInD1(userId, fileId) {
 
 export async function saveFileToD1(userId, fileId, fileName) {
   if (!userId || !fileId) return { success: false, error: 'userId and fileId required' };
-  return await callAPI('/api/saved/save', {
+  const result = await callAPI('/api/saved/save', {
     method: 'POST',
     body: JSON.stringify({ userId, fileId, fileName }),
   });
+  if (result.success) void logSavedFile({fileId,fileName,action:'save'});
+  return result;
 }
 
 export async function removeSavedFileFromD1(userId, fileId, fileName = '') {
   if (!userId || !fileId) return { success: false, error: 'userId and fileId required' };
-  return await callAPI('/api/saved/remove', {
+  const result = await callAPI('/api/saved/remove', {
     method: 'DELETE',
     body: JSON.stringify({ userId, fileId, fileName }),
   });
+  if (result.success) void logSavedFile({fileId,fileName,action:'unsave'});
+  return result;
 }
 
 export async function getUserSavedFromD1(userId) {
@@ -373,29 +378,9 @@ export async function deleteCategoryFromD1(id, adminKey) {
 // 8. MOCK TESTS & QUIZZES API (WITH CACHE)
 // ============================================
 
-export async function getMockTestsFromD1(forceRefresh = false) {
-  const result = await getCachedData('mockTests', async () => {
-    return await callAPI('/api/mock-tests');
-  }, forceRefresh);
-  return result.success ? result.tests : [];
-}
 
-export async function getMockTestFromD1(id) {
-  const result = await callAPI(`/api/mock-tests/${encodeURIComponent(id)}`);
-  return result.success ? result.test : null;
-}
 
-export async function getQuizzesFromD1(forceRefresh = false) {
-  const result = await getCachedData('quizzes', async () => {
-    return await callAPI('/api/quizzes');
-  }, forceRefresh);
-  return result.success ? result.quizzes : [];
-}
 
-export async function getQuizFromD1(id) {
-  const result = await callAPI(`/api/quizzes/${encodeURIComponent(id)}`);
-  return result.success ? result.quiz : null;
-}
 
 // ============================================
 // 9. SYNC API (Admin)

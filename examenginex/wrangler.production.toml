@@ -1,0 +1,40 @@
+# Production ExamEngineX Worker.
+# Deploy with: npx wrangler deploy --config examenginex/wrangler.production.toml
+# Apply migrations first:
+#   npx wrangler d1 migrations apply examenginex --remote --config examenginex/wrangler.production.toml
+#
+# Create the resources once:
+#   npx wrangler d1 create examenginex
+#   npx wrangler r2 bucket create examenginex
+#   npx wrangler queues create examenginex
+#   npx wrangler queues create examenginex-dlq
+# Then replace REPLACE_WITH_PRODUCTION_D1_ID below with the printed database_id.
+name = "examenginex"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[vars]
+EXAM_FREE_ACCESS = "true"
+
+[[d1_databases]]
+binding = "EXAMS"
+database_name = "examenginex"
+database_id = "6ad738e3-cccb-4634-94db-805b6f3ded20"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "EXAM_ASSETS"
+bucket_name = "examenginex"
+
+[[queues.producers]]
+binding = "EXAM_QUEUE"
+queue = "examenginex-prod"
+
+[[queues.consumers]]
+queue = "examenginex-prod"
+max_batch_size = 1
+max_batch_timeout = 5
+max_retries = 6
+dead_letter_queue = "examenginex-prod-dlq"

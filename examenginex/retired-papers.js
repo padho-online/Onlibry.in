@@ -1,0 +1,38 @@
+const retired = new Set([
+  'mock:cpget-biotechnology',
+  'mock:cpget-computer-science',
+  'mock:cpget-data-science',
+  'mock:cpget-economics-2',
+  'mock:cpget-geo-informatics',
+  'mock:cpget-hr-management',
+  'mock:cpget-library-science-and-information',
+  'mock:cpget-linguistics',
+  'mock:cpget-m.com',
+  'mock:cpget-m.sc.mathematics',
+  'mock:cpget-master-of-education',
+  'mock:cpget-microbiology',
+  'mock:cpget-nutrition-n-dietetics-2',
+  'mock:cpget-political-science-2',
+  'mock:icet-2022',
+  'mock:icet-2024',
+  'quiz:cpget-computer-science-part-1',
+  'quiz:cpget-computer-science-part-2',
+  'quiz:cpget-computer-science-part-6',
+  'quiz:cpget-data-science-3n4',
+  'quiz:cpget-economics-part-5',
+  'quiz:cpget-english-part-a',
+  'quiz:cpget-english-part-b',
+  'quiz:cpget-history-part-b1-4',
+  'quiz:cpget-history-part-b5-8',
+  'quiz:cpget-history-part-b9-12',
+  'quiz:cpget-physics-unit-6',
+  'quiz:cpget-political-science-part-b',
+  'quiz:cpget-zoology-part-b',
+  'quiz:quiz-battle-saturday-13/9/2025-english',
+  'quiz:quiz-battle-sunday-14/9/2025-english',
+  'quiz:quantitative-ability-number-system-1',
+]);
+
+export function isRetiredExam(kind,id) {
+  return retired.has(kind + ':' + String(id));
+}

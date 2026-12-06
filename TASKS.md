@@ -99,14 +99,26 @@
 
 - [x] Replace the 3 MB admin source upload gate with signed, direct Worker uploads. Verified the exact affected 68_QP_26.pdf. The current Gemini inline ceiling is 14 MiB.
 
+## Fresh student cutover checkpoint
+
+- Owner approved final student cutover and cancelled historical student migration. Main `bd83a87` removes the historical import CLI and Worker route. Production Worker `fd842637-abcf-45e6-af63-4e68480a5e5e` returns 404 for the retired endpoint. Production Vercel `EXAM_ENGINE_URL` is configured; the student gate remains disabled.
+- Live comparison found 39 legacy mocks and 80 legacy quizzes, versus 23 D1 mocks and 64 D1 quizzes. The difference is 32 IDs, including 15 paid mocks. See `docs/examenginex/CUTOVER-GAPS.md`. Paid verification remains open. The present gateway denies paid starts, and the legacy purchase/profile records alone are not trusted proof of purchase.
+- Production D1 free mock and quiz passed start, no answer leak, owned access, autosave, reload/resume with unchanged deadline, submit, repeat-submit grading and post-submit explanation access. Both temporary attempts were removed and the live D1 attempt count returned to zero. Smoke, on-demand, parser, AdsManagerX tests and build passed.
+- Legacy Sheets backups and deletions remain pending access to the original examination result and marks sheets. The legacy practice sessions live in browser storage and cannot be centrally inventoried. Stage a no-new-starts maintenance window with the existing maximum paper duration before retiring old routes, then run a routing rollback drill. Next: reconcile the listed paper sources and independently verify paid purchase/subscription grants before switching routes.
+
+## Approved paper retirement and paid access
+
+- Owner permanently retired all 32 IDs in CUTOVER-GAPS.md. Production retirement commit `e97a03f` excludes them from listings, new purchases and migrations. The legacy D1 catalog has 23 active mocks and 64 active quizzes, matching ExamEngineX exactly after excluding stale legacy cache entries. Four D1 triggers prevent reactivation by sync. Unexpired existing browser attempts can still resume through the legacy player. No paper source recovery is required.
+- Legacy D1 showed 14 purchase records across 13 accounts for retired paid mocks. All 44 purchase rows remained intact. Customer reconciliation is in the private local `onlibry-retired-exam-purchases-private.json` file outside Git. These records need provider confirmation and an owner decision on refunds or replacement access.
+- The new student gateway can verify captured exam item purchases against Razorpay order notes, matching UID, exact item, amount, status and no refunds. Tests used fixtures; legacy mirrors and subscriptions are not yet reconciled, and no real paid student access was certified. Public student routes were preserved pending paid parity and a full route rollback drill. Historical results and missing retired papers are no longer launch blockers.
+
 ## SubscriptionX (isolated branch `subscriptionx-v1`)
-- Verified commit: `ab1f5ce`.
-- [x] Added an independent D1 ledger (`onlibry-subscriptionx-db`) with migrations 0001 + 0002 applied remotely.
+- Verified commit: `eace4e7`.
+- [x] Added an independent D1 ledger (`onlibry-subscriptionx-db`) with migrations 0001, 0002 and 0003 applied remotely.
 - [x] Built the SubscriptionX Worker (entitlement engine, Razorpay lifecycle, LoggerX, CRM/analytics, admin actions) and deployed `onlibry-subscriptionx` with `SUBSCRIPTION_GATEWAY_SECRET` protection.
+- [x] Set Razorpay live keys and webhook secret on Worker; webhook `U8qVvpMwViPDdB` is active.
+- [x] Removed obsolete `VITE_LOGS_SHEET_API_URL` from Vercel Production and Preview; LoggerX is the single authoritative activity system.
 - [x] Added the Vercel proxy (`lib/subscriptionx-core.js`) with Firebase admin checks and a Firestore entitlement mirror for new purchases.
 - [x] Added `/subscriptionx`, `/my-subscriptions` and the 21-tab `/admin/subscriptionx` console without changing `/pricing` or existing gating.
 - [x] `node subscriptionx/test.js`, targeted ESLint and `npm run build` pass.
-- [ ] Frontend routes not deployed; production catalog not seeded (prices/packages are founder decisions).
-- [ ] Razorpay keys/webhook not configured on the Worker; real payments require explicit authorization and one verification purchase.
-- [ ] Legacy Firestore purchases are not yet reconciled into the SubscriptionX portal; they continue to work on the existing pages.
 - Details: `docs/subscriptionx/PROGRESS.md`, `docs/subscriptionx/HANDOVER.md`, `docs/subscriptionx/DEPLOYMENT.md`.

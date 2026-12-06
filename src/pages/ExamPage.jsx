@@ -3,39 +3,46 @@ import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 import ExamPlayerShell from '../components/ExamPlayerShell';
-// src/pages/ExamPage.jsx - Upgraded ExamPlayerShell integration
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { getExamData, getAllPapers } from '../services/mockTestService';
-import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logMockTestResult, logExamStart } from '../services/loggerService';
+import { getAllPapers } from '../services/mockTestService';
+import {
+  answerMapByIndex,
+  answersById,
+  getAttempt,
+  playerQuestions,
+  resultConfig,
+  saveAttemptAnswers,
+  startAttempt,
+  submitAttempt
+} from '../services/examEngineService';
+import { remainingSeconds } from '../utils/examTimer';
+import { logExamStart } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
-import { db } from '../config/firebase';
-import { doc, getDoc } from 'firebase/firestore';
 
 function ExamPage() {
   const { examName } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
-  const { user, isSubscribed } = useAuth();
-  
+  const { user, isSubscribed, loading: authLoading } = useAuth();
+
   const adsConfig=useAdsConfig();
   const submitting=useRef(false);
+  const revisionRef=useRef(0);
   const [resultHref,setResultHref]=useState(null);
   const [startGate,setStartGate]=useState(false);
+  const [attemptId,setAttemptId]=useState(null);
   const [examData, setExamData] = useState({ questions: [], config: {} });
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
   const [markedQuestions, setMarkedQuestions] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
   const [endsAt, setEndsAt] = useState(null);
-  const [examDuration, setExamDuration] = useState(0);
+  const [examStartTime, setExamStartTime] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
-  const [examStartTime, setExamStartTime] = useState(null);
   const paperRef=useRef(null);
   const [paperInfo, setPaperInfo] = useState(null);
-  const [accessDenied, setAccessDenied] = useState(false);
   const [checkingAccess, setCheckingAccess] = useState(true);
 
   const getDecodedExamName = () => {
@@ -47,63 +54,19 @@ function ExamPage() {
     return decoded;
   };
 
-  const checkPurchasedMockTest = async (userId, testId) => {
-    if (!userId) return false;
-    console.log('🔍 Checking purchase for mock test:', { userId, testId });
-    
-    try {
-      // ✅ FIRST check D1
-      const { checkPurchasedInD1 } = await import('../services/d1Service');
-      const d1Result = await checkPurchasedInD1(userId, testId);
-      console.log('📦 D1 purchase check result:', d1Result);
-      
-      if (d1Result.success && d1Result.purchased) {
-        console.log('✅ Mock test found in D1 purchases');
-        return true;
-      }
-      
-      // ✅ FALLBACK to Firestore (for old purchases)
-      const userDoc = await getDoc(doc(db, 'users', userId));
-      const purchasedMockTests = userDoc.data()?.purchasedMockTests || [];
-      console.log('📦 Firestore purchasedMockTests:', purchasedMockTests);
-      
-      const isPurchased = purchasedMockTests === 'all' || 
-                          (Array.isArray(purchasedMockTests) && purchasedMockTests.includes(testId));
-      
-      if (isPurchased) {
-        console.log('✅ Mock test found in Firestore purchases');
-      }
-      
-      return isPurchased;
-    } catch (error) {
-      console.error('Error checking purchased mock test:', error);
-      return false;
-    }
-  };
-
-  const checkAccess = async (decodedName) => {
+  const checkAccess = async (name) => {
     setCheckingAccess(true);
     try {
-      const papers = await getAllPapers();
-      const paper = papers.find(p => p.originalName === decodedName);
-      paperRef.current=paper;
+      const paper = (await getAllPapers()).find(item => item.originalName === name);
+      paperRef.current = paper;
       setPaperInfo(paper);
-      
-      if (!paper) { setError('Exam not found'); setCheckingAccess(false); return false; }
-      if (paper.isFree) { setCheckingAccess(false); return true; }
-      if (isSubscribed) { setCheckingAccess(false); return true; }
-      if (!user) { setAccessDenied(true); setCheckingAccess(false); return false; }
-      
-      const purchased = await checkPurchasedMockTest(user.uid, paper.id);
-      if (purchased) { setCheckingAccess(false); return true; }
-      
-      setAccessDenied(true);
-      setCheckingAccess(false);
+      if (!paper) setError('Exam not found');
+      return Boolean(paper);
+    } catch (failure) {
+      setError(failure.message);
       return false;
-    } catch (error) {
-      console.error('Error checking access:', error);
+    } finally {
       setCheckingAccess(false);
-      return false;
     }
   };
 
@@ -120,73 +83,99 @@ function ExamPage() {
     };
   }, [endsAt]);
 
-  const loadExam = async () => {
+  const loadExam = async (paper, decodedName) => {
     setLoading(true);
     setError(null);
-    const decodedName = getDecodedExamName();
-    if (!decodedName) { setError('No exam specified'); setLoading(false); return; }
-    
     try {
-      const data = await getExamData(decodedName);
-      if (!data.questions || data.questions.length === 0) { setError('No questions found.'); setLoading(false); return; }
-      
-      setExamData(data);
-      const duration = Number(data.config?.Duration) || 90;
-      const durationSeconds = duration * 60;
-      setExamDuration(durationSeconds);
+      const attemptKey = `examenginex_exam_attempt_id_${user?.uid || 'guest'}_${decodedName}`;
+      const savedAttempt = localStorage.getItem(attemptKey);
+      const id = savedAttempt || crypto.randomUUID();
+      localStorage.setItem(attemptKey, id);
+      const attempt = await startAttempt('mock', paper.id, id);
 
-      const saved = localStorage.getItem(`exam_progress_${decodedName}`);
-      let startTime = Date.now();
+      setAttemptId(id);
+      revisionRef.current = Number(attempt.revision) || 0;
+
+      if (attempt.submittedAt) {
+        localStorage.removeItem(`examenginex_exam_attempt_id_${user?.uid || 'guest'}_${decodedName}`);
+        navigate(`/mock-test-results?exam=${encodeURIComponent(decodedName)}&attempt=${encodeURIComponent(id)}`, { replace: true });
+        return;
+      }
+
+      const questions = playerQuestions(attempt);
+      if (!questions.length) { setError('No questions found.'); setLoading(false); return; }
+      const config = resultConfig(paper);
+      const restoredAnswers = answerMapByIndex(attempt.answers, attempt.questions);
+
+      const saved = localStorage.getItem(`examenginex_exam_progress_${decodedName}`);
       if (saved) {
         try {
           const progress = JSON.parse(saved);
-          setAnswers(progress.answers || {});
           setMarkedQuestions(progress.markedQuestions || {});
           setCurrentQuestion(progress.currentQuestion || 0);
-          if (Number.isFinite(progress.startTime)) startTime = progress.startTime;
         } catch (e) { console.error('Error parsing saved progress:', e); }
       }
-      setExamStartTime(startTime);
-      const deadline = examDeadline(startTime, durationSeconds);
+      setAnswers(restoredAnswers);
+      setExamData({ questions, config, serverQuestions: attempt.questions });
+      setExamStartTime(Number(attempt.startedAt) || Date.now());
+      const deadline = Number(attempt.expiresAt) || Date.now();
       setEndsAt(deadline);
       setTimeLeft(remainingSeconds(deadline));
       if (!saved) {
         logExamStart({
           resourceType: 'mock',
           resourceId: decodedName,
-          resourceName: data.displayName || data.config?.Name || decodedName,
-          category: data.category || data.config?.Category || ''
+          resourceName: paper?.displayName || paper?.Name || decodedName,
+          category: paper?.category || paper?.Category || ''
         });
       }
     } catch (err) {
-      console.error('Error loading exam:', err);
+      if (err.status === 404) localStorage.removeItem(`examenginex_exam_attempt_id_${user?.uid || 'guest'}_${decodedName}`);
       setError(err.message || 'Failed to load exam');
     } finally { setLoading(false); }
   };
 
   useEffect(() => {
+    if (authLoading) return;
     const init = async () => {
       const decodedName = getDecodedExamName();
       if (!decodedName) { setError('No exam specified'); setLoading(false); setCheckingAccess(false); return; }
 
       const hasAccess = await checkAccess(decodedName);
       if (hasAccess) {
-        if(adsConfig.enabled && adsConfig.placements?.['mock_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`exam_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
-        else await loadExam();
+        if(adsConfig.enabled && adsConfig.placements?.['mock_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`examenginex_exam_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
+        else await loadExam(paperRef.current, decodedName);
       }
       else setLoading(false);
     };
     init();
-  }, []);
+  }, [authLoading, examName, searchParams]);
 
   useEffect(() => {
     const decodedName = getDecodedExamName();
     if (decodedName && examStartTime) {
-      localStorage.setItem(`exam_progress_${decodedName}`, JSON.stringify({
+      localStorage.setItem(`examenginex_exam_progress_${decodedName}`, JSON.stringify({
         answers, markedQuestions, currentQuestion, startTime: examStartTime
       }));
     }
   }, [answers, markedQuestions, currentQuestion, examStartTime]);
+
+  // Server-side autosave keeps progress recoverable across devices and tab closes.
+  useEffect(() => {
+    if (!attemptId || submitting.current) return;
+    const timer = setTimeout(async () => {
+      try {
+        const serverAnswers = answersById(answers, examData.serverQuestions);
+        const result = await saveAttemptAnswers(attemptId, revisionRef.current, serverAnswers);
+        if (result?.revision) revisionRef.current = result.revision;
+      } catch (err) {
+        if (err.status === 409) {
+          try { revisionRef.current = Number((await getAttempt(attemptId)).revision) || 0; } catch { /* keep local answers */ }
+        }
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [answers, attemptId, examData.serverQuestions]);
 
   const selectOption = (option) => {
     setAnswers(prev => ({ ...prev, [currentQuestion]: option }));
@@ -215,61 +204,39 @@ function ExamPage() {
 
   const gotoQuestion = (index) => setCurrentQuestion(index);
 
-  const calculateResults = () => {
-    let correct = 0, incorrect = 0, unanswered = 0;
-    examData.questions.forEach((q, i) => {
-      const userAns = answers[i];
-      if (!userAns) unanswered++;
-      else if (userAns === q.correct) correct++;
-      else incorrect++;
-    });
-    const timeTaken = Math.round(elapsedSeconds(examDuration, timeLeft) / 60);
-    return { correct, incorrect, unanswered, totalQuestions: examData.questions.length, timeTaken };
-  };
-
-  // ✅ FIXED: Only log once - removed duplicate logExamResult call
   const submitExam = async () => {
     if(submitting.current)return;
-    const results = calculateResults();
     const decodedName = getDecodedExamName();
-    if (!decodedName) return;
+    if (!decodedName || !attemptId) return;
     submitting.current=true;
+    setShowSubmitModal(false);
     setEndsAt(null);
     setTimeLeft(0);
-    
-    // ✅ Only log to Google Sheet once
 
-    
-    const examResultPayload = {
-      score: results.correct,
-      answeredCount: results.correct + results.incorrect,
-      unansweredCount: results.unanswered,
-      totalQuestions: results.totalQuestions,
-      timeTaken: results.timeTaken,
-      answers: answers,
-      config: examData.config
-    };
-    
-    localStorage.setItem(`exam_result_${decodedName}`, JSON.stringify(examResultPayload));
-    localStorage.setItem('activeResultKey', `exam_result_${decodedName}`);
-    
-    // ❌ REMOVED: await logExamResult(examResultPayload, 'mock'); - this was causing duplicates
-    
-    localStorage.removeItem(`exam_progress_${decodedName}`);
+    const serverAnswers = answersById(answers, examData.serverQuestions);
     try {
-    await logMockTestResult({
-      testName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: results.timeTaken
-    });
-    } catch(e) {console.error('Result logging failed',e);}
-    const href=`/mock-test-results?exam=${encodeURIComponent(decodedName)}`;
-    if(adsConfig.enabled && adsConfig.placements?.['mock_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
-    else navigate(href);
+      try {
+        await submitAttempt(attemptId, revisionRef.current, serverAnswers);
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        revisionRef.current = Number((await getAttempt(attemptId)).revision) || 0;
+        await submitAttempt(attemptId, revisionRef.current, serverAnswers);
+      }
+      localStorage.removeItem(`examenginex_exam_progress_${decodedName}`);
+      localStorage.removeItem(`examenginex_exam_attempt_id_${user?.uid || 'guest'}_${decodedName}`);
+      const href=`/mock-test-results?exam=${encodeURIComponent(decodedName)}&attempt=${encodeURIComponent(attemptId)}`;
+      if(adsConfig.enabled && adsConfig.placements?.['mock_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
+      else navigate(href);
+    } catch (err) {
+      console.error('Submit failed:', err);
+      submitting.current=false;
+      alert(err.message || 'Unable to submit right now. Your answers are saved; please try again.');
+      if (examStartTime) {
+        const { examDeadline } = await import('../utils/examTimer');
+        const deadline = examDeadline(examStartTime, (paperInfo?.duration || 90) * 60);
+        if (deadline > Date.now()) setEndsAt(deadline);
+      }
+    }
   };
 
   const autoSubmit = () => { alert('Time is up! Submitting your exam...'); submitExam(); };
@@ -279,34 +246,6 @@ function ExamPage() {
   }, [timeLeft, endsAt]);
 
   const displayName = getDecodedExamName() || 'Exam';
-
-  // Access Denied State
-  if (accessDenied && paperInfo && !paperInfo.isFree && !checkingAccess) {
-    if (!user) {
-      return (
-        <div className="text-center py-12 max-w-md mx-auto">
-          <div className="text-yellow-500 text-5xl mb-3">🔒</div>
-          <h2 className="text-lg font-semibold mb-2">Login Required</h2>
-          <p className="text-sm text-gray-500 mb-5">Please login to access this mock test.</p>
-          <div className="flex gap-3 justify-center">
-            <button onClick={() => navigate('/login', { state: { from: `/mock-test/${encodeURIComponent(paperInfo.originalName)}` } })} className="px-5 py-2 bg-green-600 text-white rounded-lg text-sm">Login Now</button>
-            <button onClick={() => navigate('/mock-tests')} className="px-5 py-2 bg-gray-500 text-white rounded-lg text-sm">Back</button>
-          </div>
-        </div>
-      );
-    }
-    return (
-      <div className="text-center py-12 max-w-md mx-auto">
-        <div className="text-yellow-500 text-5xl mb-3">🔒</div>
-        <h2 className="text-lg font-semibold mb-2">Premium Content</h2>
-        <p className="text-sm text-gray-500 mb-5">Subscribe or purchase to access this mock test.</p>
-        <div className="flex gap-3 justify-center flex-wrap">
-          <button onClick={() => navigate('/pricing')} className="px-5 py-2 bg-orange-500 text-white rounded-lg text-sm">Subscribe</button>
-          <button onClick={() => navigate('/mock-tests')} className="px-5 py-2 bg-gray-500 text-white rounded-lg text-sm">Back</button>
-        </div>
-      </div>
-    );
-  }
 
   if(resultHref)return <ExamTransition paper={paperInfo} placement="mock_test_result" href={resultHref} kind="mock" />;
   if(startGate)return <ExamTransition paper={paperInfo} placement="mock_test_start" href={location.pathname+'?amxStart=1'} kind="mock" />;
