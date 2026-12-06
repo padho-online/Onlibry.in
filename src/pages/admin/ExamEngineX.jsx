@@ -358,16 +358,18 @@ function AttemptExplanation({attemptId,question}){
     if(!waiting)return;
     let alive=true,timer;
     let polls=0;
-    async function refresh(){
+    async function refresh(action='attemptExplanationStatus'){
       try{
-        const value=await request('attemptExplanationStatus',{id:attemptId,data:{questionId:question.id,language:'en'}});
+        const value=await request(action,{id:attemptId,data:{questionId:question.id,language:'en'}});
         if(!alive)return;
         if(value.status==='generating'&&++polls<80){
           setResult(value);timer=setTimeout(refresh,2500);
         }else setResult(value.status==='generating'?{status:'failed'}:value);
       }catch{if(alive)setResult({status:'failed'});}
     }
-    timer=setTimeout(refresh,result.status==='checking'?0:2400);
+    timer=result.status==='checking'
+      ? setTimeout(()=>refresh('attemptExplanation'),0)
+      : setTimeout(refresh,2400);
     return ()=>{alive=false;clearTimeout(timer);};
   },[attemptId,question.id,waiting]);
   async function generate(){
@@ -377,7 +379,7 @@ function AttemptExplanation({attemptId,question}){
   }
   if(result.status==='ready')return <ExamContent text={result.explanation} sourceAsset={question.sourceAsset} loadCrop={loadCrop}/>;
   if(result.status==='generating')return <p role="status">Generating explanation…</p>;
-  if(result.status==='checking')return <p role="status">Checking for a saved explanation…</p>;
+  if(result.status==='checking')return <p role="status">Loading explanation…</p>;
   if(result.status==='needs_review')return <p role="status">This question requires review.</p>;
   return <div>
     {result.status==='failed'&&<p role="status">Explanation is temporarily unavailable. Please try again.</p>}
