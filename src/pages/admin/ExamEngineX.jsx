@@ -1128,10 +1128,20 @@ export default function ExamEngineX() {
             <div className="rounded-lg border p-3 text-sm">
               <p>{job.publication.state === 'published' ? 'Published automatically' : 'Publication held'} · Final audit {job.publication.finalChecked}/{job.publication.expected} · {job.publication.corrected} editorial corrections</p>
               {!!job.publication.reasons?.length && <ul className="list-disc pl-5">{job.publication.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+              {job.canRetryAudit && <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => {
+                setJob(await request('retryJob', { id: job.id, data: { verifyExisting: true } }));
+              })}>Retry source checks and audit</button>}
               {job.publication.versionId && <button className={secondaryBtn} onClick={() => work(() => loadVersion(job.publication.versionId))}>Open Published Version</button>}
             </div>
           )}
-          {job?.sourceAudit && <p className="text-sm text-emerald-800">Read {job.sourceAudit.questionCount} marked answers directly from the PDF.</p>}
+          {job?.sourceAudit && <p className="text-sm text-emerald-800">{job.sourceAudit.questionCount} questions matched to the {job.sourceAudit.method === 'official-documents' ? 'official documents' : 'PDF inventory'}.</p>}
+          {job?.officialEvidence?.references && (
+            <div className="flex flex-wrap gap-3 text-sm">
+              <a className="underline" href={job.officialEvidence.references.key} target="_blank" rel="noreferrer">Official final key</a>
+              <a className="underline" href={job.officialEvidence.references.pattern} target="_blank" rel="noreferrer">Official exam bulletin</a>
+            </div>
+          )}
+          {job?.officialEvidence?.issue && <p className="text-sm">{job.officialEvidence.issue}</p>}
           {job?.state === 'review' && (
             <div className="space-y-3">
               <button

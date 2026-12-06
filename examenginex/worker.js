@@ -4,7 +4,7 @@ import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
 import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
 import {officialKeyDifferences} from './answer-review.js';
 import {sourceDifferences} from './source-audit.js';
-import {consumeSources,processingStatus,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
+import {consumeSources,processingStatus,readFinalKey,readSourceInventory,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 import {auditPaper} from './audit-rules.js';
 import {readActivity,writeActivity} from './activity.js';
@@ -170,15 +170,16 @@ async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
     if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
     const scheme=JSON.parse(v.scheme);
     if(await missingSourceCrop(v.source_key,questions,assets))throw new RequestError('A referenced crop is missing or belongs to a different paper',409);
-    const finalKeyObject=await assets.get('official-key/'+v.source_key.slice(7)+'.json');
-    const officialKey=finalKeyObject?await finalKeyObject.json():null;
+    const officialKey=await readFinalKey(v.source_key.slice(7),{EXAM_ASSETS:assets});
     if(officialKey){
       const issues=officialKeyDifferences(officialKey,questions);
       if(issues.length)throw new RequestError(issues[0],409);
     }
-    const audit=await assets.get('source-audit/'+v.source_key.slice(7)+'.json');
-    if(audit){
-      const manifest=await audit.json();
+    const manifest=await readSourceInventory(v.source_key.slice(7),{EXAM_ASSETS:assets});
+    if(manifest){
+      if(manifest.method==='official-documents'&&(scheme.sectionSelection!=='all'||scheme.scoreFloor!==manifest.scoreFloor)){
+        throw new RequestError('Section or scoring rules differ from the official bulletin',409);
+      }
       const differences=sourceDifferences(manifest,questions,scheme,officialKey||(automatic?{answers:editorialAnswers}:null));
       if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
       if(differences.length)throw new RequestError(differences[0],409);

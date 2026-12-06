@@ -94,7 +94,8 @@ export function applyPdfReview(questions,report,manifest,extractionFlags=[],answ
     const replacement=row?.replacement;
     const page=Number.isInteger(row?.page)&&row.page>=1&&row.page<=1000?row.page:null;
     const source=exactInventory?manifest.questions[index]:null;
-    const matches=!!source&&source.answer===question.correctOptionId&&source.answer===idOf(row?.printedAnswerId)&&
+    const matches=!!source&&source.answer===question.correctOptionId&&(source.answer===idOf(row?.printedAnswerId)||
+        (manifest.method==='official-documents'&&!idOf(row?.printedAnswerId)))&&
       sameIds(source.options,originalOptionIds);
     if(row?.status==='corrected'&&matches&&page&&textOf(row?.issue,500)&&textOf(replacement?.text,20000)&&Array.isArray(replacement.options)&&
       sameIds(replacement.options.map(o=>idOf(o?.id)),originalOptionIds)&&replacement.options.every(o=>textOf(o?.text,10000))){

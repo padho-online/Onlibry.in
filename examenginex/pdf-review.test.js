@@ -60,6 +60,7 @@ const report={paperFlags:[],questions:[
 const originalFetch=globalThis.fetch;
 let extractionCalls=0,recoveryCalls=0,verificationCalls=0,answerCalls=0,acknowledged=0,retries=0;
 let autoDisputed=false,scanInventory=false,wrongPrintedKey=false,finalCalls=0;
+let duplicateRecovery=false,disputeRounds=0,duplicateReads=0;
 try{
   globalThis.fetch=async(_url,{body})=>{
     const payload=JSON.parse(body);
@@ -72,15 +73,29 @@ try{
         const result=scanInventory?{...manifest,declaredCount:3,allCompulsory:true,evidence:'Number of Questions: 3. Mandatory.'}:null;
         return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(result)}]}}]});
       }
+      const instruction=payload.systemInstruction?.parts[0].text||'';
+      if(instruction.includes('transcribe every option verbatim')){
+        duplicateReads++;
+        assert.deepEqual(JSON.parse(parts[1].text).map(q=>q.id),['101']);
+        const recovered={questions:[{id:'101',options}]};
+        return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(recovered)}]}}]});
+      }
+      const dispute=instruction.includes('first principles')||instruction.includes('Try to disprove');
+      const final=instruction.includes('final audit for publication');
+      if(dispute){
+        disputeRounds++;
+        assert.deepEqual(JSON.parse(parts[0].text).map(q=>q.id),['101']);
+      }
       const result=solving?{questions:JSON.parse(parts[0].text).map(q=>({
         id:q.id,status:autoDisputed&&q.id==='103'?'multiple':'unique',
-        optionIds:autoDisputed&&q.id==='103'?['2','3']:['2'],
+        optionIds:autoDisputed&&q.id==='103'?['2','3']:duplicateRecovery&&q.id==='101'&&!dispute&&!final?['1']:['2'],
         issue:autoDisputed&&q.id==='103'?'Two defensible answers':''
       }))}:verifying?{...report,questions:report.questions.map(({id,page})=>({
         id,page,status:'verified',printedAnswerId:wrongPrintedKey&&id==='101'?'1':'2'
       }))}:wrongPrintedKey?{...extraction,questions:extraction.questions.map(q=>q.id==='101'?{
         ...q,text:'What is 2 + 2?',proposedCorrectOptionId:'1',options:['3','4','5','6'].map((text,i)=>({id:String(i+1),text}))
-      }:q)}:extraction;
+      }:q)}:duplicateRecovery?{...extraction,questions:extraction.questions.map(q=>q.id==='101'?
+        {...q,options:options.map((o,i)=>i===0?{...o,text:options[1].text}:o)}:q)}:extraction;
       if(payload.systemInstruction?.parts[0].text.includes('final audit for publication'))finalCalls++;
       return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(result)}]}}]});
     }
@@ -170,8 +185,10 @@ try{
   assert.ok(wrong.questions[0].conflicts.some(flag=>flag.includes('differs from the source key')));
 
   env.EXAM_AUTO_PUBLISH='true';
-  for(const scenario of ['clean','disputed','no-inventory','scan-with-inventory','corrected-key']){
+  for(const scenario of ['clean','disputed','no-inventory','scan-with-inventory','corrected-key','recovered-duplicate']){
     autoDisputed=scenario==='disputed';
+    duplicateRecovery=scenario==='recovered-duplicate';
+    env.EXAM_SOURCE_RECOVERY=String(duplicateRecovery);
     scanInventory=scenario==='scan-with-inventory';
     wrongPrintedKey=scenario==='corrected-key';
     const binary='%PDF-autonomous-'+scenario;
@@ -192,7 +209,7 @@ try{
     const result=await (await call('/admin/jobs/'+id)).json();
     assert.ok(result.publication,JSON.stringify({state:result.state,error:result.last_error,scenario}));
     assert.equal(result.publication.finalChecked,3);
-    assert.equal(result.publication.state,['clean','scan-with-inventory','corrected-key'].includes(scenario)?'published':'held');
+    assert.equal(result.publication.state,['clean','scan-with-inventory','corrected-key','recovered-duplicate'].includes(scenario)?'published':'held');
     const duplicateUpload=await call('/admin/sources','POST',binary,'application/pdf');
     assert.equal(duplicateUpload.status,200);
     assert.equal(messages.length-firstMessage,3,'duplicate source must not run another publication job');
@@ -200,13 +217,19 @@ try{
       const active=sql.prepare('SELECT active_version FROM exam_papers WHERE active_version=?').get(result.publication.versionId);
       assert.ok(active);
     }
+    if(duplicateRecovery){
+      const stored=await (await call('/admin/drafts/'+result.publication.versionId)).json();
+      assert.deepEqual(stored.draft.questions[0].options,options);
+    }
     if(wrongPrintedKey){
       const stored=await (await call('/admin/drafts/'+result.publication.versionId)).json();
       assert.equal(stored.draft.questions[0].correctOptionId,'2');
       assert.equal(stored.draft.questions[0].editorialCorrection.before.answerId,'1');
     }
   }
-  assert.equal(finalCalls,5,'every candidate receives the final independent audit');
+  assert.equal(duplicateReads,1);
+  assert.equal(disputeRounds,2);
+  assert.equal(finalCalls,6,'every candidate receives the final independent audit');
 }finally{
   globalThis.fetch=originalFetch;
   sql.close();

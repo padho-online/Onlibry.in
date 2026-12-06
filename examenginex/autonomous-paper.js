@@ -86,6 +86,10 @@ export function autonomousCandidate(id,draft,reviewed,manifest,officialKey){
   if(!payload.scheme.markingEvidence&&manifest?.method==='pdf-marks'){
     payload.scheme.markingEvidence='The checksum-bound PDF inventory records the mandatory paper and each question’s printed correct and wrong marks.';
   }
+  if(manifest?.method==='official-documents'){
+    payload.scheme.markingEvidence=manifest.evidence;
+    payload.scheme.scoreFloor=manifest.scoreFloor;
+  }
   if(!payload.scheme.markingEvidence&&manifest?.method==='gemini-pdf-inventory'&&manifest.evidence){
     payload.scheme.markingEvidence=manifest.evidence+' · The independent PDF inventory records the printed marks for every question.';
   }
