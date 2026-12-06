@@ -109,7 +109,7 @@ async function resolveOfficialEvidence(job,draft,env){
     const hint=await env.EXAM_ASSETS.get('source-hint/'+job.id+'.json');
     const examHint=hint?(await hint.json()).examHint:null;
     evidence=await discoverOfficialEvidence({...draft,examHint},(bytes,instruction)=>
-      geminiJson([{inlineData:{mimeType:'application/pdf',data:base64(bytes)}}],env,instruction,60_000));
+      geminiJson([{inlineData:{mimeType:'application/pdf',data:base64(bytes)}}],env,instruction,60_000),env.EXAM_ASSETS);
   }catch(error){
     if((error.retryable||error.name==='TimeoutError')&&job.attempts<5)throw error;
     const detail=/^(?:Official document HTTP \d+|Gemini HTTP \d+|Official document exceeds the size limit|Year-matched PDF link not found on the issuing authority website)$/.test(error.message)?
