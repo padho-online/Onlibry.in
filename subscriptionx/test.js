@@ -14,7 +14,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -381,6 +381,63 @@ async function runTests() {
   const analytics = await callWorker('admin_analytics', { headers: adminHeaders, query: '&section=overview' });
   assert.equal(analytics.status, 200);
   assert.ok(analytics.data.data.totalRevenue >= 299);
+
+  // 15. Trusted identity: with the gateway secret configured, the Worker must
+  //     use the proxy-forwarded name/email and ignore spoofed body identity.
+  const identityEnv = { ...env, SUBSCRIPTION_GATEWAY_SECRET: 'gateway_secret_test' };
+  const identityResponse = await worker.fetch(workerRequest('log_event', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer gateway_secret_test',
+      'X-User-Id': 'real_user_1',
+      'X-User-Name': 'Real Name',
+      'X-User-Email': 'real@example.com'
+    },
+    body: {
+      user_id: 'spoofed_user',
+      user_name: 'Spoofed Name',
+      user_email: 'spoof@example.com',
+      event_type: 'file_saved',
+      module: 'files',
+      resource_type: 'file',
+      resource_id: 'file_9',
+      resource_name: 'Trusted Save'
+    }
+  }), identityEnv);
+  assert.equal(identityResponse.status, 200);
+  const trustedRow = sql.prepare("SELECT * FROM sub_activity_events WHERE user_id='real_user_1'").get();
+  assert.ok(trustedRow);
+  assert.equal(trustedRow.user_name, 'Real Name');
+  assert.equal(trustedRow.user_email, 'real@example.com');
+  assert.equal(sql.prepare("SELECT COUNT(*) AS c FROM sub_activity_events WHERE user_id='spoofed_user'").get().c, 0);
+
+  // 16. Current saved-file snapshot + full CRM profile endpoint
+  await callWorker('sync_saved_file', {
+    method: 'POST',
+    headers: { 'X-User-Id': 'real_user_1' },
+    body: { fileId: 'file_9', fileName: 'Trusted Save', category: 'CPGET', isSaved: true }
+  });
+  const savedState = sql.prepare("SELECT * FROM sub_customer_saved_files WHERE user_id='real_user_1' AND file_id='file_9'").get();
+  assert.ok(savedState);
+  assert.equal(savedState.is_saved, 1);
+
+  const customerProfile = await callWorker('admin_customer_profile', {
+    headers: { ...adminHeaders, 'X-User-Id': 'real_user_1' },
+    query: '&userId=real_user_1'
+  });
+  assert.equal(customerProfile.status, 200);
+  assert.equal(customerProfile.data.saved_files.length, 1);
+  assert.equal(customerProfile.data.saved_files[0].file_name, 'Trusted Save');
+  assert.ok(Array.isArray(customerProfile.data.timeline));
+  assert.ok(customerProfile.data.recommendations);
+
+  // 17. Event filters used by the LoggerX admin table
+  const filteredEvents = await callWorker('admin_events', {
+    headers: adminHeaders,
+    query: '&q=real_user_1&auth=authenticated&status=ok&limit=50'
+  });
+  assert.equal(filteredEvents.status, 200);
+  assert.ok(filteredEvents.data.events.every((event) => event.user_id));
 
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }

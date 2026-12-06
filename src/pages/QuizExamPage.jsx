@@ -7,7 +7,7 @@ import ExamPlayerShell from '../components/ExamPlayerShell';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getQuizData, getAllPapers } from '../services/quizService';
 import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logQuizResult as logQuizResultToLogger } from '../services/loggerService';
+import { logQuizResult as logQuizResultToLogger, logExamStart } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -150,6 +150,14 @@ function QuizExamPage() {
       const deadline = examDeadline(startTime, durationSeconds);
       setEndsAt(deadline);
       setTimeLeft(remainingSeconds(deadline));
+      if (!saved) {
+        logExamStart({
+          resourceType: 'quiz',
+          resourceId: decodedName,
+          resourceName: data.displayName || data.config?.Name || decodedName,
+          category: data.category || data.config?.Category || ''
+        });
+      }
     } catch (err) {
       console.error('Error loading quiz:', err);
       setError(err.message || 'Failed to load quiz');

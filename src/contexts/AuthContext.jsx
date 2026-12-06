@@ -13,7 +13,9 @@ import {
   setDoc,
   serverTimestamp,
 } from 'firebase/firestore';
-import { logUserLogin } from '../services/loggerService';
+import { logUserLogin, logUserRegistration, logUserLogout, syncSavedFilesSnapshot } from '../services/loggerService';
+
+const AUTH_SESSION_KEY = 'loggerx_auth_uid';
 
 const AuthContext = createContext();
 
@@ -114,6 +116,7 @@ export function AuthProvider({ children }) {
           },
         });
         setSavedFiles([]);
+        logUserRegistration(firebaseUser);
       } else {
         const userData = userDoc.data();
         setSavedFiles(userData.savedFiles || []);
@@ -134,7 +137,9 @@ export function AuthProvider({ children }) {
   // Logout
   const logout = async () => {
     try {
+      logUserLogout();
       await signOut(auth);
+      try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch { /* ignore */ }
       setIsSubscribed(false);
       setSubscriptionType(null);
       setSavedFiles([]);
@@ -259,32 +264,56 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
-      
+
       if (currentUser) {
         console.log('✅ User logged in:', currentUser.email);
-        await logUserLogin(currentUser);
-        
+
+        // Firebase persists the session across reloads. Log a real `login` only
+        // when the browser session has not already recorded this user, so a
+        // refresh does not create endless login events.
+        let seenUid = null;
+        try { seenUid = sessionStorage.getItem(AUTH_SESSION_KEY); } catch { /* ignore */ }
+        if (seenUid !== currentUser.uid) {
+          logUserLogin(currentUser);
+          try { sessionStorage.setItem(AUTH_SESSION_KEY, currentUser.uid); } catch { /* ignore */ }
+        }
+
         const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
         if (userDoc.exists()) {
           const userData = userDoc.data();
           setSavedFiles(userData.savedFiles || []);
         }
-        
+
         await checkUserSubscription(currentUser.uid);
-        
-        // ❌ REMOVED: syncUserToSheet - No longer sync on every login
-        // Users will be synced via hourly bulk sync only
+
+        // Keep LoggerX CRM's current saved-file snapshot in sync with the
+        // authoritative D1 saved list. This is display state only, never an
+        // entitlement source, and failures are ignored.
+        import('../services/d1Service').then(({ getUserSavedFromD1 }) =>
+          getUserSavedFromD1(currentUser.uid)
+            .then((result) => {
+              if (result?.success && Array.isArray(result.saved)) {
+                syncSavedFilesSnapshot(result.saved.map((item) => ({
+                  fileId: item.file_id,
+                  fileName: item.file_name,
+                  savedAt: item.saved_at
+                })));
+              }
+            })
+            .catch(() => {})
+        ).catch(() => {});
       } else {
+        try { sessionStorage.removeItem(AUTH_SESSION_KEY); } catch { /* ignore */ }
         setIsSubscribed(false);
         setSubscriptionType(null);
         setSavedFiles([]);
         localStorage.setItem('isSubscribed', 'false');
         localStorage.removeItem('subscriptionType');
       }
-      
+
       setLoading(false);
     });
-    
+
     return unsubscribe;
   }, []);
 

@@ -20,8 +20,11 @@ gateway Bearer secret on every action except `razorpay_webhook`.
 - **Optional user** actions verify a token when present; otherwise they run as guest.
 - **Admin** actions (`admin_*`) require a verified IndexX admin. The proxy forwards
   the verified admin uid as `X-Admin-Id`.
+- The proxy also forwards the verified Firebase `X-User-Name` and `X-User-Email`
+  claims. LoggerX stores those snapshots for search and CRM display.
 - Client-supplied `userId` / `adminId` are removed by the proxy and are ignored by
-  the Worker whenever `SUBSCRIPTION_GATEWAY_SECRET` is configured.
+  the Worker whenever `SUBSCRIPTION_GATEWAY_SECRET` is configured. Client-supplied
+  names/emails are ignored as well.
 
 ## Public / Storefront
 
@@ -33,7 +36,9 @@ gateway Bearer secret on every action except `razorpay_webhook`.
 | POST | `validate_coupon` | optional | Validate a coupon for `itemType` + `itemId`; returns discount and final amount. |
 | POST | `evaluate_access` | optional | Evaluate `resourceType`, `resourceId`, `category`, `subject`, `isFreeResource`. |
 | GET | `recommendations` | optional | Personalized plans/packages, top categories/subjects and reason. |
-| POST | `log_event` | optional | Ingest one event or an array (max 50) into LoggerX. |
+| POST | `log_event` | optional | Ingest one event or an array (max 50) into LoggerX. Trusted identity comes from proxy headers. |
+| POST | `sync_saved_files` | user | Replace the current saved-file snapshot (max 500 files) for CRM display. |
+| POST | `sync_saved_file` | user | Add/remove one current saved file (`fileId`, `isSaved`). |
 
 ## Checkout & Customer
 
@@ -56,7 +61,7 @@ All admin endpoints require a verified IndexX admin.
 | --- | --- | --- |
 | GET | `admin_settings` | Storefront and policy settings. |
 | POST | `admin_save_settings` | Update settings key/value pairs. |
-| GET | `admin_analytics` | `section` = overview, revenue, crm, content, exams, funnel, retention, recommendations, conversion. |
+| GET | `admin_analytics` | `section` = overview, revenue, crm, content, search, exams, funnel, retention, recommendations, conversion. |
 | GET | `admin_plans` | All plans including inactive/archived. |
 | POST | `admin_save_plan` | Create/update a plan, package links and version snapshot. |
 | POST | `admin_archive_plan` | Set plan status (`archived` by default). |
@@ -69,6 +74,7 @@ All admin endpoints require a verified IndexX admin.
 | GET | `admin_subscriptions` | Subscription list with filters. |
 | POST | `admin_update_subscription` | Change status/expiry/auto-renew and optionally revoke entitlements. |
 | GET | `admin_customers` | Searchable CRM profiles with segments and spend. |
+| GET | `admin_customer_profile` | Full CRM profile: identity, dates, sessions, current saved files, save/unsave history, views, downloads, searches, exam performance, orders, subscriptions, refunds, preferences, recommendations and timeline (`userId`). |
 | POST | `admin_save_customer` | Save notes/segments/contact fields. |
 | GET | `admin_payments` | Payment list filtered by status. |
 | GET | `admin_refunds` | Refund records. |
@@ -79,7 +85,7 @@ All admin endpoints require a verified IndexX admin.
 | GET | `admin_entitlements` | Entitlement list with user/resource filters. |
 | POST | `admin_grant_access` | Manual entitlement grant (mirrored to Firestore). |
 | POST | `admin_revoke_entitlement` | Revoke an entitlement. |
-| GET | `admin_events` | LoggerX event explorer. |
+| GET | `admin_events` | LoggerX event explorer. Server pagination and filters: `q`, `event_type`, `module`, `category`, `resource_type`, `status`, `auth` (`authenticated`/`guest`), `from`, `to`, `limit`, `offset`. `format=csv` returns an authorized CSV export capped at 5000 rows. |
 | GET | `admin_notifications` | Recent outbound notifications. |
 | POST | `admin_send_notification` | Send an in-app notification. |
 | GET | `admin_audit_logs` | Admin audit trail. |

@@ -12,6 +12,7 @@ import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
+import { logFileDownload } from '../services/loggerService';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
@@ -179,6 +180,7 @@ setCanView(hasAccess);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    logFileDownload(actualFileId || file.id, file.name || 'File', file.category);
   };
 
   // 🔥 Handle subscribe from masked page (add to cart and open cart)

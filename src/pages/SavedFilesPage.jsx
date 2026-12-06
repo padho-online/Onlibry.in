@@ -3,6 +3,7 @@ import PageSkeleton from '../components/PageSkeleton';
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { logSavedFile, syncSingleSavedFileState } from '../services/loggerService';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { getAllFilesFromSheet } from '../services/cloudflareFileService';
@@ -228,6 +229,8 @@ function SavedFilesPage() {
       
       if (result.success) {
         setSavedFiles(prev => prev.filter(f => f.id !== fileId));
+        logSavedFile({ fileId, fileName }, 'unsaved');
+        syncSingleSavedFileState({ fileId, fileName, isSaved: false });
       } else {
         console.error('Unsave failed:', result.error);
       }

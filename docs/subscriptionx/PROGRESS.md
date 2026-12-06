@@ -1,5 +1,31 @@
 # SubscriptionX - Progress Tracking
 
+## V1.1 - LoggerX single source of truth
+
+- [x] Activity logging moved fully off Google Sheets; LoggerX-only client with
+  batching, retry, dedupe and keepalive flush.
+- [x] Migration `0003_loggerx_identity_savedfiles.sql` adds trusted identity
+  snapshots, richer event/resource columns, saved-file state and indexes.
+- [x] Proxy forwards verified Firebase name/email; Worker ignores client identity
+  when the gateway secret is set. Guests are stored as anonymous sessions.
+- [x] Producers added for auth, files, saved files, search, exams/quizzes,
+  checkout, blog, current affairs and ads. Saved/unsaved events are written only
+  after the underlying save/unsave succeeds.
+- [x] CRM profile API returns current saved files, save/unsave history, views,
+  downloads, searches, exam performance, orders, subscriptions, refunds,
+  preferences, recommendations and a full timeline.
+- [x] LoggerX admin UI: search, filters, date range, server pagination,
+  expandable details, clickable profiles and authorized CSV export (IST display).
+- [x] Content/search analytics report most viewed/downloaded/saved,
+  save-to-download conversion, categories/subjects, demand and zero results.
+- [x] Recommendations weight saves highest, decay over time, subtract unsaves and
+  exclude owned plans/packages.
+- [x] Admin plan/package UI now has preview, duplicate and version history.
+- [x] Migration `0003` applied to the remote D1 database and the V1.1 Worker
+  deployed (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
+- [ ] Frontend production deploy still waits for ExamEngineX reconciliation and
+  explicit cutover approval.
+
 ## Active Branch / Worktree
 
 - Branch: `subscriptionx-v1`
@@ -13,12 +39,13 @@
   (`80f083c2-2040-4dc2-a573-da512bc51bf9`)
 - `0001_subscriptionx_init.sql`: applied remotely.
 - `0002_subscriptionx_hardening.sql`: applied remotely (13 commands).
+- `0003_loggerx_identity_savedfiles.sql`: applied remotely (15 queries, V1.1).
 
 ## Deployment
 
 - Worker `onlibry-subscriptionx` deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
-  (version `1750c2df-9acc-42c6-b8f1-4158e8180d5d`).
+  (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
 - `SUBSCRIPTION_GATEWAY_SECRET` configured on the Worker and in Vercel production.
 - Direct unauthenticated Worker calls return 401; the Razorpay webhook route is
   reachable and waits for its own secret.
@@ -43,10 +70,14 @@
 
 ## Verified Checks
 
-- `node subscriptionx/test.js` - passing (14 sections; free/unauth/direct access,
-  LoggerX dedupe, recommendations, coupons, Razorpay HMAC, admin catalog, free plan,
-  idempotent package fulfillment, dynamic package scoping, scheduled-plan guard,
-  webhook auth bypass, analytics).
+- `node subscriptionx/test.js` - passing (17 sections; free/unauth/direct access,
+  LoggerX dedupe, trusted proxy identity, saved-state sync, CRM profile endpoint,
+  admin event filters, recommendations, coupons, Razorpay HMAC, admin catalog,
+  free plan, idempotent package fulfillment, dynamic package scoping,
+  scheduled-plan guard, webhook auth bypass, analytics).
+- `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`,
+  `node src/adsmanagerx/config.test.mjs`,
+  `node src/adsmanagerx/services/gptService.test.mjs` - passing.
 - `npm run build` - passing.
 - Targeted ESLint on new SubscriptionX files - no errors. Pre-existing React lint
   errors remain in `Header.jsx`, `App.jsx` and `AdminDashboard.jsx` (unrelated

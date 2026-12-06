@@ -125,11 +125,32 @@ double-count usage.
 `0002` adds nullable `event_key` with a unique index for optional client-side
 idempotency.
 
+`0003` adds trusted identity and display columns plus query indexes:
+
+- `user_name`, `user_email` - snapshots of the proxy-verified Firebase profile.
+- `resource_name` - human-readable file/plan/package/quiz name.
+- `status` - normalised outcome (`ok`, `success`, `failed`, `pending`,
+  `abandoned`, `cached`, `generated`, `served`, `no_results`, ...).
+- Indexes on `timestamp`, `event_type`, `module`, `user_id`, `category`,
+  `resource_type/resource_id` and `event_key` so admin search, CRM timelines and
+  analytics run as indexed queries instead of full-table scans.
+
+### `sub_customer_saved_files`
+
+Added by `0003`. Current saved-file snapshot for CRM display only
+(`user_id`, `file_id`, `file_name`, `category`, `saved_at`, `updated_at`,
+`is_saved`). It is never consulted for entitlement or purchase decisions; those
+stay on `sub_entitlements` / `sub_subscriptions` / Firestore.
+
 ### `sub_customer_profiles`
 
 `user_id` PK, `name`, `email`, `phone`, `registered_at`, `last_active_at`,
 `total_spend`, `segments` (JSON), `preferred_categories` (JSON), `notes`,
 `updated_at`. Upserted by LoggerX ingestion and payment fulfillment.
+
+`0003` adds `display_name`, `first_seen_at` and `total_sessions` so CRM can show
+the verified identity, first activity and session count even before the customer
+has registered a full profile.
 
 ### `sub_notifications`
 
@@ -149,6 +170,13 @@ precomputation; current analytics are computed on read.
 ### `sub_settings`
 
 Added by `0002`: `key` PK, `value` TEXT, `updated_at`.
+
+`0003` seeds LoggerX/privacy policy keys:
+
+- `logger_retention_days = 365`
+- `logger_rate_limit_per_minute = 300`
+- `privacy_personalization = true`
+- `recommendation_saved_weight = 6`
 
 Default rows inserted by `0002`:
 

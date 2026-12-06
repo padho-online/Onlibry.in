@@ -16,6 +16,8 @@
 - `subscriptionx/worker.js` - complete SubscriptionX Cloudflare Worker.
 - `subscriptionx/migrations/0001_subscriptionx_init.sql` - base schema (applied).
 - `subscriptionx/migrations/0002_subscriptionx_hardening.sql` - hardening (applied).
+- `subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql` - LoggerX identity,
+  saved-file state, indexes and policy settings (V1.1).
 - `subscriptionx/wrangler.toml` - Worker name, D1 binding, migrations dir.
 - `subscriptionx/test.js` - test suite.
 - `lib/subscriptionx-core.js` - Vercel auth proxy + Firestore mirror.
@@ -31,8 +33,52 @@
 - `src/App.jsx` - routes (`/subscriptionx`, `/my-subscriptions`, `/admin/subscriptionx`).
 - `src/pages/admin/AdminDashboard.jsx` - SubscriptionX admin tab.
 - `src/components/Header.jsx` - Plans / My Plan links.
-- `src/services/loggerService.js` - legacy exports + LoggerX ingestion.
+- `src/services/loggerService.js` - LoggerX-only batched/retrying activity client
+  (Google Sheets logging retired).
+- `src/services/subscriptionService.js` - client API surface (including
+  `adminFetchCustomerProfile` and `adminDownloadEventsCsv`).
 - `src/services/recommendationService.js` - compatibility wrapper.
+
+## V1.1 - LoggerX single source of truth
+
+- Google Sheets activity logging is retired. `VITE_LOGS_SHEET_API_URL` is no
+  longer referenced by code and the unused hardcoded Apps Script logger
+  (`src/services/firebaseLogger.js`) was deleted.
+- `loggerService.js` queues events, batches up to 20 per request, retries with
+  capped exponential backoff, caps the queue at 200 and flushes on
+  `visibilitychange` / `pagehide` / `beforeunload`. Logging failures never block
+  the user action that produced them.
+- Real producers exist for account (login/registration/logout/session), page
+  views, files (view/read/download), saved files (save/unsave after success plus
+  current-state sync), search, mock/quiz start/complete, checkout/coupon/abandon/
+  failure, blog, current affairs and ads.
+- Identity is trusted only from the Vercel proxy headers `X-User-Id`,
+  `X-User-Name`, `X-User-Email`; the Worker ignores body identity whenever
+  `SUBSCRIPTION_GATEWAY_SECRET` is set. Guests are stored as anonymous sessions
+  with `user_id = NULL` and shown as `Guest`.
+- Current saved files live in `sub_customer_saved_files` (display only) and are
+  kept separate from `file_saved` / `file_unsaved` event history in the CRM.
+- Admin LoggerX tab: text search across UID/name/email/resource, event/module/
+  category/status/auth/date filters, server pagination, expandable event details,
+  clickable customer profiles and an authorized CSV export capped at 5000 rows.
+  Timestamps are stored in UTC and rendered in IST.
+- CRM profile drawer exposes identity/dates/sessions, current saved files,
+  save/unsave + view/download/search history, exam performance, orders,
+  subscriptions, refunds, preferred categories/subjects, recommendations and a
+  full timeline.
+- Admin plan/package manager gained preview, duplicate and version history.
+- Recommendations weight saves highest, apply time decay, subtract unsaves and
+  exclude already-owned plans/packages. Routine recommendations never call Gemini.
+
+### Applying V1.1
+
+```bash
+npx wrangler@4 d1 execute onlibry-subscriptionx-db \
+  --remote --file=subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql
+npx wrangler@4 deploy --config subscriptionx/wrangler.toml
+```
+
+Do not edit `0001`/`0002`; they are already applied remotely.
 
 ### Documentation
 
@@ -41,15 +87,18 @@
 
 ## Verified State
 
-- D1 migrations 0001 + 0002 applied remotely.
+- D1 migrations 0001 + 0002 + 0003 applied remotely.
 - Worker deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
-  (version `1750c2df-9acc-42c6-b8f1-4158e8180d5d`).
+  (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
 - `SUBSCRIPTION_GATEWAY_SECRET` set on the Worker and in Vercel production.
 - Direct Worker calls without the gateway secret return 401.
 - Razorpay webhook route bypasses the gateway secret and is signature-verified;
   without `RAZORPAY_WEBHOOK_SECRET` it returns 503.
-- `node subscriptionx/test.js` passes.
+- `node subscriptionx/test.js` passes (17 sections).
+- `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`,
+  `node src/adsmanagerx/config.test.mjs`,
+  `node src/adsmanagerx/services/gptService.test.mjs` pass.
 - `npm run build` passes.
 - Targeted ESLint is clean for the new SubscriptionX files. Header/App/
   AdminDashboard still have pre-existing lint errors.
@@ -80,6 +129,8 @@ Never commit or print secret values.
    node subscriptionx/test.js
    npm run build
    ```
+   Migration `0003` and the V1.1 Worker are already deployed; re-run the commands
+   in the "Applying V1.1" section only if the Worker or migration changes again.
 3. Deploy the frontend through the normal review/merge process. Do not replace the
    legacy `/pricing` flow.
 4. As an IndexX admin, open `/admin/subscriptionx` and create the real plans,

@@ -7,7 +7,7 @@ import ExamPlayerShell from '../components/ExamPlayerShell';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getExamData, getAllPapers } from '../services/mockTestService';
 import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logMockTestResult } from '../services/loggerService';
+import { logMockTestResult, logExamStart } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -150,6 +150,14 @@ function ExamPage() {
       const deadline = examDeadline(startTime, durationSeconds);
       setEndsAt(deadline);
       setTimeLeft(remainingSeconds(deadline));
+      if (!saved) {
+        logExamStart({
+          resourceType: 'mock',
+          resourceId: decodedName,
+          resourceName: data.displayName || data.config?.Name || decodedName,
+          category: data.category || data.config?.Category || ''
+        });
+      }
     } catch (err) {
       console.error('Error loading exam:', err);
       setError(err.message || 'Failed to load exam');

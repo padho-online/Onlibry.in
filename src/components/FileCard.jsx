@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { saveFileToD1, removeSavedFileFromD1, getUserSavedFromD1, checkPurchasedInD1 } from '../services/d1Service';
+import { logSavedFile, syncSingleSavedFileState } from '../services/loggerService';
 import { BookOpenText, ShoppingCart, Trash2, Star, Bookmark, Lock } from 'lucide-react';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
@@ -141,6 +142,9 @@ const handleSaveToggle = async (e) => {
       console.log('Unsave result:', result);
       if (result.success) {
         setIsSaved(false);
+        // Log only after the unsave actually succeeded.
+        logSavedFile({ fileId: file.id, fileName: file.name, category: file.category }, 'unsaved');
+        syncSingleSavedFileState({ fileId: file.id, fileName: file.name, category: file.category, isSaved: false });
         // Show success message
         // toast.success('Removed from saved files');
       }
@@ -150,6 +154,8 @@ const handleSaveToggle = async (e) => {
       console.log('Save result:', result);
       if (result.success) {
         setIsSaved(true);
+        logSavedFile({ fileId: file.id, fileName: file.name, category: file.category }, 'saved');
+        syncSingleSavedFileState({ fileId: file.id, fileName: file.name, category: file.category, isSaved: true });
         // toast.success('Added to saved files');
       }
     }

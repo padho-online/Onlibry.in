@@ -1,10 +1,22 @@
-// src/services/loggerService.js - GOOGLE SHEET + LOGGERX
-// Sheet logs stay as the backup/analytics sheet. Every event is also sent to
-// LoggerX (/api/loggerx) which stores it in SubscriptionX D1 for CRM/analytics.
-// Logging is always non-blocking: it must never break a user flow.
+// src/services/loggerService.js - LoggerX only
+//
+// LoggerX is the single authoritative activity system. Google Sheets activity
+// logging has been retired. Every event is queued in memory, batched, retried
+// with backoff, and sent to /api/loggerx (Vercel proxy -> Cloudflare Worker ->
+// D1). Logging is always non-blocking: it must never break a user flow.
+//
+// Identity is never taken from the browser: the proxy verifies the Firebase ID
+// token and forwards X-User-Id / X-User-Name / X-User-Email to the Worker.
+// Guests simply send no token and are stored as anonymous sessions.
 
-const LOGS_SHEET_API_URL = import.meta.env.VITE_LOGS_SHEET_API_URL;
 const LOGGERX_API_URL = '/api/loggerx';
+const MAX_QUEUE = 200;
+const MAX_BATCH = 20;
+const FLUSH_DELAY_MS = 2500;
+const MAX_RETRY_DELAY_MS = 60000;
+
+// Pages that would create noise (admin tooling, auth hand-off, error pages).
+const IGNORED_PATH_PREFIXES = ['/admin', '/login', '/register', '/reset-password'];
 
 let sessionId = null;
 let pageViewStartTime = null;
@@ -12,14 +24,49 @@ let currentPagePath = null;
 let lastLoggedPath = null;
 let lastLoggedTime = 0;
 
+let queue = [];
+let flushTimer = null;
+let flushing = false;
+let retryCount = 0;
+
+function randomId() {
+  try {
+    if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  } catch { /* ignore */ }
+  return `${Date.now()}_${Math.random().toString(36).slice(2, 12)}`;
+}
+
 function getSessionId() {
-  if (!sessionId) {
-    sessionId = 'session_' + Date.now() + '_' + Math.random().toString(36).substring(2, 10);
-  }
+  if (sessionId) return sessionId;
+  try {
+    const existing = sessionStorage.getItem('loggerx_session_id');
+    if (existing) {
+      sessionId = existing;
+      return sessionId;
+    }
+  } catch { /* ignore */ }
+  sessionId = 'anon_' + randomId();
+  try { sessionStorage.setItem('loggerx_session_id', sessionId); } catch { /* ignore */ }
   return sessionId;
 }
 
-async function getCurrentUser() {
+function isIgnoredPath(path) {
+  if (!path) return false;
+  return IGNORED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?'));
+}
+
+// Keep search demand useful without storing personal data. Queries that look
+// like an email, phone number or token are not recorded as search terms.
+function sanitizeSearchQuery(query) {
+  const text = String(query || '').trim().slice(0, 120);
+  if (!text) return null;
+  if (/@/.test(text)) return null;
+  if (/^\+?\d[\d\s-]{6,}$/.test(text)) return null;
+  if (/(password|passwd|token|secret|api[_-]?key)/i.test(text)) return null;
+  return text;
+}
+
+async function getAuthUser() {
   try {
     const { getAuth } = await import('firebase/auth');
     await import('../config/firebase');
@@ -29,51 +76,94 @@ async function getCurrentUser() {
   }
 }
 
-async function sendToLogsSheet(action, data) {
-  if (!LOGS_SHEET_API_URL) return false;
-
+async function getAuthHeaders() {
   try {
-    await fetch(LOGS_SHEET_API_URL, {
-      method: 'POST',
-      mode: 'no-cors',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, ...data, timestamp: new Date().toISOString() })
-    });
-    return true;
-  } catch (error) {
-    console.error(`Error sending log to sheet (${action}):`, error);
-    return false;
+    const user = await getAuthUser();
+    if (!user) return {};
+    const token = await user.getIdToken().catch(() => null);
+    return token ? { Authorization: 'Bearer ' + token } : {};
+  } catch {
+    return {};
   }
 }
 
-// Fire-and-forget LoggerX ingestion. Never throws into the caller.
+function scheduleFlush(delay = FLUSH_DELAY_MS) {
+  if (flushTimer) return;
+  flushTimer = setTimeout(() => {
+    flushTimer = null;
+    flushQueue();
+  }, delay);
+}
+
+function enqueueEvent(eventType, module, data = {}) {
+  if (!eventType || !module) return;
+  const path = data.page_path || currentPagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
+  if (isIgnoredPath(path)) return;
+
+  const metadata = { ...data };
+  delete metadata.resource_type;
+  delete metadata.resource_id;
+  delete metadata.resource_name;
+  delete metadata.category;
+  delete metadata.event_type;
+  delete metadata.module;
+
+  queue.push({
+    event_id: randomId(),
+    event_type: eventType,
+    schema_version: 'v1',
+    module,
+    session_id: getSessionId(),
+    resource_type: data.resource_type || null,
+    resource_id: data.resource_id ? String(data.resource_id).slice(0, 160) : null,
+    resource_name: data.resource_name || data.file_name || data.test_name || data.quiz_name || null,
+    category: data.category || null,
+    status: data.status || 'ok',
+    source: 'web',
+    metadata: { ...metadata, page_path: path },
+    timestamp: Date.now()
+  });
+
+  if (queue.length > MAX_QUEUE) {
+    queue = queue.slice(queue.length - MAX_QUEUE);
+  }
+  if (queue.length >= MAX_BATCH) flushQueue();
+  else scheduleFlush();
+}
+
+async function flushQueue({ keepalive = false } = {}) {
+  if (flushing || queue.length === 0) return;
+  flushing = true;
+  const batch = queue.splice(0, MAX_BATCH);
+
+  try {
+    const headers = await getAuthHeaders();
+    const response = await fetch(`${LOGGERX_API_URL}?action=log_event`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(batch),
+      keepalive
+    });
+
+    if (!response.ok) throw new Error(`LoggerX responded ${response.status}`);
+    retryCount = 0;
+  } catch {
+    // Put the batch back at the front so ordering is preserved, then retry with
+    // capped exponential backoff. The UI never waits on this.
+    queue = [...batch, ...queue].slice(0, MAX_QUEUE);
+    retryCount += 1;
+    const backoff = Math.min(MAX_RETRY_DELAY_MS, FLUSH_DELAY_MS * 2 ** retryCount);
+    scheduleFlush(backoff);
+  } finally {
+    flushing = false;
+    if (queue.length && retryCount === 0) scheduleFlush();
+  }
+}
+
+// Legacy fire-and-forget entry point. Kept for existing callers.
 export function sendToLoggerX(eventType, module, data = {}) {
   try {
-    getCurrentUser().then((user) => {
-      const payload = {
-        event_type: eventType,
-        module,
-        user_id: user?.uid || null,
-        user_email: user?.email || null,
-        session_id: getSessionId(),
-        resource_type: data.resource_type || null,
-        resource_id: data.resource_id || null,
-        category: data.category || null,
-        source: 'web',
-        metadata: {
-          ...data,
-          page_path: data.page_path || currentPagePath || window.location.pathname
-        },
-        timestamp: Date.now()
-      };
-
-      fetch(`${LOGGERX_API_URL}?action=log_event`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-        keepalive: true
-      }).catch(() => {});
-    }).catch(() => {});
+    enqueueEvent(eventType, module, data);
   } catch {
     // LoggerX must never break the page.
   }
@@ -83,106 +173,92 @@ export function sendToLoggerX(eventType, module, data = {}) {
 // PAGE VIEW LOGGING
 // ============================================
 
-export async function logPageView(pagePath, pageTitle) {
+export function logPageView(pagePath, pageTitle) {
   try {
-    const user = await getCurrentUser();
+    const path = pagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
+    if (isIgnoredPath(path)) return;
     const now = Date.now();
+    if (lastLoggedPath === path && now - lastLoggedTime < 500) return;
 
-    if (lastLoggedPath === pagePath && (now - lastLoggedTime) < 500) return;
-
-    if (currentPagePath && pageViewStartTime && currentPagePath !== pagePath) {
+    if (currentPagePath && pageViewStartTime && currentPagePath !== path) {
       const timeSpent = Math.floor((now - pageViewStartTime) / 1000);
       if (timeSpent > 0) {
-        await sendToLogsSheet('pageView', {
-          user_id: user?.uid || 'guest',
-          user_email: user?.email || 'guest',
+        enqueueEvent('page_leave', 'engagement', {
           page_path: currentPagePath,
-          page_title: document.title,
-          time_spent: timeSpent,
-          session_id: getSessionId()
-        });
-        sendToLoggerX('page_leave', 'engagement', {
-          page_path: currentPagePath,
+          page_title: pageTitle || document.title,
           time_spent: timeSpent
         });
       }
     }
 
-    currentPagePath = pagePath;
+    currentPagePath = path;
     pageViewStartTime = now;
-    lastLoggedPath = pagePath;
+    lastLoggedPath = path;
     lastLoggedTime = now;
 
-    await sendToLogsSheet('pageView', {
-      user_id: user?.uid || 'guest',
-      user_email: user?.email || 'guest',
-      page_path: pagePath,
-      page_title: pageTitle || document.title,
-      time_spent: 0,
-      session_id: getSessionId()
+    enqueueEvent('page_view', 'engagement', {
+      page_path: path,
+      page_title: pageTitle || (typeof document !== 'undefined' ? document.title : '')
     });
-
-    sendToLoggerX('page_view', 'engagement', {
-      page_path: pagePath,
-      page_title: pageTitle || document.title
-    });
-  } catch (error) {
-    console.error('Error logging page view:', error);
+    flushQueue({ keepalive: true });
+  } catch {
+    // ignore
   }
 }
 
 export function logCurrentPageView() {
-  logPageView(window.location.pathname, document.title);
+  logPageView(typeof window !== 'undefined' ? window.location.pathname : '', typeof document !== 'undefined' ? document.title : '');
 }
 
 export function initPageViewLogger() {
   logPageView(window.location.pathname, document.title);
 
   window.addEventListener('popstate', () => {
-    setTimeout(() => {
-      logPageView(window.location.pathname, document.title);
-    }, 100);
+    setTimeout(() => logPageView(window.location.pathname, document.title), 100);
   });
 
-  window.addEventListener('beforeunload', async () => {
+  const flushOnHide = () => {
     if (currentPagePath && pageViewStartTime) {
       const timeSpent = Math.floor((Date.now() - pageViewStartTime) / 1000);
       if (timeSpent > 0) {
-        const user = await getCurrentUser();
-        await sendToLogsSheet('pageView', {
-          user_id: user?.uid || 'guest',
-          user_email: user?.email || 'guest',
+        enqueueEvent('page_leave', 'engagement', {
           page_path: currentPagePath,
           page_title: document.title,
-          time_spent: timeSpent,
-          session_id: getSessionId()
+          time_spent: timeSpent
         });
       }
+      pageViewStartTime = null;
     }
+    flushQueue({ keepalive: true });
+  };
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') flushOnHide();
   });
+  window.addEventListener('pagehide', flushOnHide);
+  window.addEventListener('beforeunload', flushOnHide);
 }
 
 // ============================================
 // SEARCH LOGGING
 // ============================================
 
-export async function logSearch(query, resultCount, pagePath = '') {
+export function logSearch(query, resultCount, pagePath = '', searchMode = 'basic') {
   try {
-    const user = await getCurrentUser();
-    await sendToLogsSheet('searchLog', {
-      user_id: user?.uid || 'guest',
-      search_query: query,
-      result_count: resultCount,
-      page_path: pagePath || window.location.pathname
+    const safeQuery = sanitizeSearchQuery(query);
+    if (!safeQuery) return;
+    enqueueEvent('search_query', 'search', {
+      resource_type: 'search',
+      resource_id: safeQuery,
+      resource_name: safeQuery,
+      search_query: safeQuery,
+      result_count: Number(resultCount) || 0,
+      search_mode: searchMode,
+      page_path: pagePath || window.location.pathname,
+      status: Number(resultCount) > 0 ? 'success' : 'no_results'
     });
-
-    sendToLoggerX('search_query', 'search', {
-      search_query: query,
-      result_count: resultCount,
-      page_path: pagePath || window.location.pathname
-    });
-  } catch (error) {
-    console.error('Error logging search:', error);
+  } catch {
+    // ignore
   }
 }
 
@@ -195,51 +271,44 @@ let currentFileId = null;
 let currentFileName = null;
 let currentFileCategory = null;
 
-export async function logFileViewStart(fileId, fileName, isPremium = false, hasAccess = false, category = '') {
+export function logFileViewStart(fileId, fileName, isPremium = false, hasAccess = false, category = '') {
   try {
     currentFileId = fileId;
     currentFileName = fileName;
     currentFileCategory = category;
     fileReadStartTime = Date.now();
 
-    sendToLoggerX('file_view', 'files', {
+    enqueueEvent('file_view', 'files', {
       resource_type: 'file',
       resource_id: fileId,
+      resource_name: fileName || 'File',
       file_name: fileName,
       category,
-      is_premium: isPremium,
-      has_access: hasAccess
+      is_premium: Boolean(isPremium),
+      has_access: Boolean(hasAccess)
     });
-  } catch (error) {
-    console.error('Error logging file view start:', error);
+  } catch {
+    // ignore
   }
 }
 
-export async function logFileViewClose() {
+export function logFileViewClose() {
   try {
     if (currentFileId && fileReadStartTime) {
       const timeSpent = Math.floor((Date.now() - fileReadStartTime) / 1000);
       if (timeSpent > 0) {
-        const user = await getCurrentUser();
-        await sendToLogsSheet('fileReadLog', {
-          user_id: user?.uid || 'guest',
-          file_id: currentFileId,
-          file_name: currentFileName || 'File',
-          pages_read: Math.floor(timeSpent / 60),
-          time_spent: timeSpent
-        });
-
-        sendToLoggerX('file_read', 'files', {
+        enqueueEvent('file_read', 'files', {
           resource_type: 'file',
           resource_id: currentFileId,
+          resource_name: currentFileName || 'File',
           file_name: currentFileName,
           category: currentFileCategory,
           time_spent: timeSpent
         });
       }
     }
-  } catch (error) {
-    console.error('Error logging file view close:', error);
+  } catch {
+    // ignore
   } finally {
     currentFileId = null;
     currentFileName = null;
@@ -248,140 +317,272 @@ export async function logFileViewClose() {
   }
 }
 
-// Legacy helper still used by a few pages.
-export async function logFileRead(fileId, fileName, category, timeSpentSeconds = 0) {
-  sendToLoggerX('file_read', 'files', {
+export function logFileRead(fileId, fileName, category, timeSpentSeconds = 0) {
+  enqueueEvent('file_read', 'files', {
     resource_type: 'file',
     resource_id: fileId,
+    resource_name: fileName || 'File',
     file_name: fileName,
     category,
-    time_spent: timeSpentSeconds
+    time_spent: Number(timeSpentSeconds) || 0
   });
 }
 
-// ============================================
-// MOCK TEST RESULT LOGGING
-// ============================================
-
-export async function logMockTestResult(data) {
-  try {
-    const user = await getCurrentUser();
-    await sendToLogsSheet('mockTestResult', {
-      user_id: user?.uid || 'guest',
-      test_name: data.testName,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      incorrect: data.incorrect,
-      unanswered: data.unanswered,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-
-    sendToLoggerX('mock_complete', 'exams', {
-      resource_type: 'mock',
-      resource_id: data.testName,
-      test_name: data.testName,
-      category: data.category,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-  } catch (error) {
-    console.error('Error logging mock test result:', error);
-  }
-}
-
-// ============================================
-// QUIZ RESULT LOGGING
-// ============================================
-
-export async function logQuizResult(data) {
-  try {
-    const user = await getCurrentUser();
-    await sendToLogsSheet('quizResult', {
-      user_id: user?.uid || 'guest',
-      quiz_name: data.quizName,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      incorrect: data.incorrect,
-      unanswered: data.unanswered,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-
-    sendToLoggerX('quiz_complete', 'quizzes', {
-      resource_type: 'quiz',
-      resource_id: data.quizName,
-      quiz_name: data.quizName,
-      category: data.category,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-  } catch (error) {
-    console.error('Error logging quiz result:', error);
-  }
-}
-
-// ============================================
-// USER / CART / PURCHASE / PAYMENT EVENTS
-// ============================================
-
-export async function logUserLogin(user) {
-  try {
-    sendToLoggerX('login', 'account', {
-      user_email: user?.email || null
-    });
-    await logPageView('/login-success', 'Login Success');
-  } catch (error) {
-    console.error('Error logging user login:', error);
-  }
-}
-
-export async function logCartAction(userId, fileId, fileName, price, action) {
-  sendToLoggerX(action || 'cart_action', 'commerce', {
-    user_id: userId,
+export function logFileDownload(fileId, fileName, category = '') {
+  enqueueEvent('file_download', 'files', {
     resource_type: 'file',
     resource_id: fileId,
+    resource_name: fileName || 'File',
     file_name: fileName,
-    price
+    category,
+    status: 'success'
   });
-  return true;
+  flushQueue({ keepalive: true });
 }
 
-export async function logSavedFile(data) {
-  sendToLoggerX('file_saved', 'files', {
+// ============================================
+// SAVED FILES
+// ============================================
+
+// Logged only after the save/unsave actually succeeded. `state` is the
+// authoritative current snapshot; historical actions stay as events.
+export function logSavedFile(data, action = 'saved') {
+  const isSaved = action === 'saved' || action === 'save';
+  enqueueEvent(isSaved ? 'file_saved' : 'file_unsaved', 'files', {
     resource_type: 'file',
-    resource_id: data?.fileId,
-    file_name: data?.fileName
+    resource_id: data?.fileId || data?.file_id || data?.id,
+    resource_name: data?.fileName || data?.file_name || data?.name || 'File',
+    category: data?.category || '',
+    status: isSaved ? 'success' : 'removed'
   });
-  return true;
 }
 
-export async function logUserPurchase(data) {
-  sendToLoggerX('purchase_complete', 'commerce', {
+export async function syncSavedFileState({ fileId, fileName, category, isSaved }) {
+  try {
+    if (!fileId) return;
+    enqueueEvent('saved_state_synced', 'files', {
+      resource_type: 'file',
+      resource_id: fileId,
+      resource_name: fileName || 'File',
+      category: category || '',
+      is_saved: Boolean(isSaved),
+      status: 'ok'
+    });
+    flushQueue();
+  } catch {
+    // ignore
+  }
+}
+
+export async function syncSavedFilesSnapshot(files = []) {
+  try {
+    const list = Array.isArray(files) ? files.slice(0, 500).map((file) => {
+      if (typeof file === 'string') {
+        return { file_id: file, file_name: null, category: null, saved_at: null };
+      }
+      return {
+        file_id: file.fileId || file.file_id || file.id,
+        file_name: file.fileName || file.file_name || file.name || null,
+        category: file.category || null,
+        saved_at: file.savedAt || file.saved_at || null
+      };
+    }).filter((file) => file.file_id) : [];
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) return;
+    await fetch(`${LOGGERX_API_URL}?action=sync_saved_files`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ files: list }),
+      keepalive: true
+    });
+  } catch {
+    // ignore
+  }
+}
+
+export async function syncSingleSavedFileState({ fileId, fileName, category, isSaved }) {
+  try {
+    if (!fileId) return;
+    const headers = await getAuthHeaders();
+    if (!headers.Authorization) return;
+    await fetch(`${LOGGERX_API_URL}?action=sync_saved_file`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ fileId, fileName: fileName || null, category: category || null, isSaved: Boolean(isSaved) }),
+      keepalive: true
+    });
+  } catch {
+    // ignore
+  }
+}
+
+// ============================================
+// MOCK TEST / QUIZ RESULT LOGGING
+// ============================================
+
+export function logMockTestResult(data) {
+  enqueueEvent('mock_complete', 'exams', {
+    resource_type: 'mock',
+    resource_id: data.testName,
+    resource_name: data.testName || 'Mock Test',
+    test_name: data.testName,
+    category: data.category,
+    subject: data.subject,
+    total_questions: data.totalQuestions,
+    correct: data.correct,
+    incorrect: data.incorrect,
+    unanswered: data.unanswered,
+    score: data.score,
+    time_taken: data.timeTaken,
+    status: 'completed'
+  });
+  flushQueue({ keepalive: true });
+}
+
+export function logQuizResult(data) {
+  enqueueEvent('quiz_complete', 'quizzes', {
+    resource_type: 'quiz',
+    resource_id: data.quizName,
+    resource_name: data.quizName || 'Quiz',
+    quiz_name: data.quizName,
+    category: data.category,
+    subject: data.subject,
+    total_questions: data.totalQuestions,
+    correct: data.correct,
+    incorrect: data.incorrect,
+    unanswered: data.unanswered,
+    score: data.score,
+    time_taken: data.timeTaken,
+    status: 'completed'
+  });
+  flushQueue({ keepalive: true });
+}
+
+export function logExamStart({ resourceType = 'mock', resourceId, resourceName, category, subject } = {}) {
+  enqueueEvent(resourceType === 'quiz' ? 'quiz_start' : 'mock_start', resourceType === 'quiz' ? 'quizzes' : 'exams', {
+    resource_type: resourceType,
+    resource_id: resourceId,
+    resource_name: resourceName,
+    category,
+    subject,
+    status: 'started'
+  });
+}
+
+export function logExplanationRequest({ resourceType = 'mock', resourceId, resourceName, questionId, status = 'requested' } = {}) {
+  enqueueEvent('explanation_requested', 'exams', {
+    resource_type: resourceType,
+    resource_id: questionId || resourceId,
+    resource_name: resourceName,
+    category: 'explanations',
+    request_status: status
+  });
+}
+
+// ============================================
+// AUTH / ACCOUNT EVENTS
+// ============================================
+
+export function logUserLogin(user) {
+  enqueueEvent('login', 'account', {
+    status: 'success',
+    method: user?.providerData?.[0]?.providerId || 'password'
+  });
+  enqueueEvent('session_started', 'account', { status: 'success' });
+  flushQueue({ keepalive: true });
+}
+
+export function logUserRegistration(user) {
+  enqueueEvent('registration', 'account', {
+    status: 'success',
+    method: user?.providerData?.[0]?.providerId || 'password'
+  });
+  enqueueEvent('session_started', 'account', { status: 'success' });
+  flushQueue({ keepalive: true });
+}
+
+export function logUserLogout() {
+  enqueueEvent('logout', 'account', { status: 'success' });
+  flushQueue({ keepalive: true });
+}
+
+// ============================================
+// COMMERCE EVENTS
+// ============================================
+
+export function logCartAction(userId, fileId, fileName, price, action) {
+  enqueueEvent(action || 'cart_action', 'commerce', {
+    resource_type: 'file',
+    resource_id: fileId,
+    resource_name: fileName || 'File',
+    file_name: fileName,
+    price,
+    status: 'ok'
+  });
+}
+
+export function logUserPurchase(data) {
+  enqueueEvent('purchase_complete', 'commerce', {
     resource_type: data?.itemType || 'file',
     resource_id: data?.fileId,
+    resource_name: data?.itemName,
     item_name: data?.itemName,
     price: data?.price,
     payment_id: data?.paymentId,
-    order_id: data?.orderId
+    order_id: data?.orderId,
+    status: 'success'
   });
-  return true;
 }
 
-export async function logPaymentEvent(event, plan, amount, status, paymentId = null, orderId = null, error = null) {
-  sendToLoggerX('payment_' + (status || event || 'event'), 'commerce', {
+export function logPaymentEvent(event, plan, amount, status, paymentId = null, orderId = null, error = null) {
+  enqueueEvent('payment_' + (status || event || 'event'), 'commerce', {
+    resource_type: 'plan',
+    resource_id: orderId || plan,
+    resource_name: plan,
     plan,
     amount,
-    status,
+    payment_status: status,
     payment_id: paymentId,
     order_id: orderId,
-    error
+    error: error ? String(error).slice(0, 300) : null
   });
-  return true;
+}
+
+export function logCheckoutEvent(eventType, data = {}) {
+  enqueueEvent(eventType, 'commerce', {
+    resource_type: data.itemType || 'plan',
+    resource_id: data.itemId,
+    resource_name: data.itemName,
+    category: data.category,
+    amount: data.amount,
+    coupon_code: data.couponCode || null,
+    order_id: data.orderId || null,
+    status: data.status || 'ok'
+  });
+}
+
+// ============================================
+// CONTENT EVENT PRODUCERS
+// ============================================
+
+export function logBlogView({ slug, title, category } = {}) {
+  enqueueEvent('blog_view', 'blog', {
+    resource_type: 'blog',
+    resource_id: slug,
+    resource_name: title || 'Blog post',
+    category: category || 'blog',
+    status: 'ok'
+  });
+}
+
+export function logCurrentAffairsView({ id, title, category } = {}) {
+  enqueueEvent('current_affairs_view', 'current_affairs', {
+    resource_type: 'current_affairs',
+    resource_id: id,
+    resource_name: title || 'Current affairs',
+    category: category || 'current_affairs',
+    status: 'ok'
+  });
 }
 
 // ============================================
@@ -390,4 +591,8 @@ export async function logPaymentEvent(event, plan, amount, status, paymentId = n
 
 export function setCurrentUserGetter() {
   // Kept for callers that still import it; user lookup is handled internally.
+}
+
+export function flushLoggerX() {
+  return flushQueue({ keepalive: true });
 }

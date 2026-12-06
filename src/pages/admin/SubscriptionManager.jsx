@@ -2,7 +2,7 @@
 // SubscriptionX admin console: 21 tabs covering catalog, subscriptions,
 // payments, CRM, analytics, recommendations, notifications and settings.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, AlertTriangle, BarChart3, Bell, Brain, Check, CreditCard, Download,
   Eye, FileText, Gift, LayoutDashboard, Loader2, Package, Pencil, Plus,
@@ -11,11 +11,12 @@ import {
 import {
   adminArchivePackage, adminArchivePlan, adminCreateRefund, adminFetchAnalytics,
   adminFetchAuditLogs, adminFetchCatalog, adminFetchCoupons, adminFetchCustomers,
-  adminFetchEntitlements, adminFetchEvents, adminFetchNotifications, adminFetchPackages,
-  adminFetchPayments, adminFetchPlans, adminFetchRefunds, adminFetchSettings,
+  adminFetchCustomerProfile, adminFetchEntitlements, adminFetchEvents, adminFetchNotifications, adminFetchPackages,
+  adminFetchPayments, adminFetchPlans, adminFetchPlanVersions, adminFetchPackageVersions, adminFetchRefunds, adminFetchSettings,
   adminFetchSubscriptions, adminGrantAccess, adminRevokeEntitlement,
   adminSaveCoupon, adminSaveCustomer, adminSavePackage, adminSavePlan,
-  adminSaveSettings, adminSendNotification, adminToggleCoupon, adminUpdateSubscription
+  adminSaveSettings, adminSendNotification, adminToggleCoupon, adminUpdateSubscription,
+  adminDownloadEventsCsv
 } from '../../services/subscriptionService';
 
 const TABS = [
@@ -61,6 +62,13 @@ const inputDate = (value) => {
   const date = new Date(Number(value));
   if (Number.isNaN(date.getTime())) return '';
   return date.toISOString().slice(0, 10);
+};
+// LoggerX displays IST for operators while storing UTC epoch milliseconds.
+const istDateTimeLabel = (value) => {
+  if (!value) return '—';
+  const date = new Date(Number(value));
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
 function CrownIcon(props) {
@@ -183,7 +191,7 @@ function Stat({ label, value, hint, tone = 'green' }) {
   );
 }
 
-function Table({ columns, rows, empty = 'No records found.' }) {
+function Table({ columns, rows, empty = 'No records found.', onRowClick, isExpanded, renderExpanded }) {
   if (!rows?.length) return <div className="rounded-xl border border-dashed border-gray-300 p-6 text-center text-sm text-gray-500">{empty}</div>;
   return (
     <div className="overflow-x-auto rounded-xl border border-gray-200">
@@ -193,11 +201,21 @@ function Table({ columns, rows, empty = 'No records found.' }) {
         </thead>
         <tbody className="divide-y divide-gray-100 bg-white">
           {rows.map((row, index) => (
-            <tr key={row.id || row.key || index} className="hover:bg-gray-50">
-              {columns.map((column) => (
-                <td key={column.key} className="whitespace-nowrap px-3 py-2 text-gray-700">{column.render ? column.render(row) : row[column.key]}</td>
-              ))}
-            </tr>
+            <Fragment key={row.id || row.event_id || row.key || index}>
+              <tr
+                onClick={onRowClick ? () => onRowClick(row) : undefined}
+                className={`hover:bg-gray-50 ${onRowClick ? 'cursor-pointer' : ''}`}
+              >
+                {columns.map((column) => (
+                  <td key={column.key} className="whitespace-nowrap px-3 py-2 text-gray-700">{column.render ? column.render(row) : row[column.key]}</td>
+                ))}
+              </tr>
+              {renderExpanded && isExpanded?.(row) ? (
+                <tr className="bg-gray-50">
+                  <td colSpan={columns.length} className="px-3 py-3">{renderExpanded(row)}</td>
+                </tr>
+              ) : null}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -408,10 +426,68 @@ function PlanEditor({ plan, packages, onClose, onSaved }) {
   );
 }
 
+function PlanPreviewModal({ plan, packages, onClose }) {
+  const attached = (packages || []).filter((pkg) => (plan.packageIds || []).includes(pkg.id));
+  return (
+    <Modal title="Plan preview" onClose={onClose}>
+      <div className="rounded-2xl border border-green-200 bg-gradient-to-br from-green-50 to-white p-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">{plan.name || 'Untitled plan'}</h3>
+          {plan.is_featured ? <Badge tone="green">Featured</Badge> : null}
+        </div>
+        {plan.popular_label ? <p className="mt-1 text-xs font-semibold text-green-700">{plan.popular_label}</p> : null}
+        <p className="mt-2 text-2xl font-extrabold text-gray-900">{money(plan.selling_price)}</p>
+        {Number(plan.original_price) > Number(plan.selling_price) ? <p className="text-xs text-gray-400 line-through">{money(plan.original_price)}</p> : null}
+        <p className="mt-1 text-xs text-gray-600">{plan.is_lifetime ? 'Lifetime access' : `${plan.validity_duration} ${plan.validity_unit}`} · {plan.category || 'website'}</p>
+        {plan.description ? <p className="mt-3 text-xs text-gray-600">{plan.description}</p> : null}
+        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+          <div>
+            <p className="text-[10px] font-bold uppercase text-gray-500">Included</p>
+            <ul className="mt-1 space-y-1 text-xs text-gray-700">
+              {(plan.included_benefits || []).length ? plan.included_benefits.map((item) => <li key={item}>✓ {item}</li>) : <li className="text-gray-400">No benefits listed.</li>}
+            </ul>
+          </div>
+          <div>
+            <p className="text-[10px] font-bold uppercase text-gray-500">Excluded</p>
+            <ul className="mt-1 space-y-1 text-xs text-gray-700">
+              {(plan.excluded_benefits || []).length ? plan.excluded_benefits.map((item) => <li key={item}>✕ {item}</li>) : <li className="text-gray-400">Nothing excluded.</li>}
+            </ul>
+          </div>
+        </div>
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase text-gray-500">Packages</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {attached.length ? attached.map((pkg) => <Badge key={pkg.id} tone="blue">{pkg.name}</Badge>) : <span className="text-xs text-gray-400">No packages attached.</span>}
+          </div>
+        </div>
+      </div>
+      <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div>
+    </Modal>
+  );
+}
+
+function VersionHistoryModal({ title, id, loader, onClose }) {
+  const { data, loading, error } = useAdminData(() => loader(id), [id]);
+  return (
+    <Modal title={title} onClose={onClose} wide>
+      <ErrorBox message={error} />
+      {loading ? <Loading /> : (
+        <Table rows={data || []} empty="No saved versions yet. Versions are created whenever the item is saved." columns={[
+          { key: 'version', label: 'Version', render: (row) => `v${row.version_number}` },
+          { key: 'created', label: 'Created (IST)', render: (row) => istDateTimeLabel(row.created_at) },
+          { key: 'snapshot', label: 'Snapshot', render: (row) => <details><summary className="cursor-pointer text-[11px] text-green-700">View</summary><pre className="mt-1 max-h-56 max-w-[520px] overflow-auto rounded bg-gray-50 p-2 text-[10px]">{JSON.stringify(row.snapshot, null, 2)}</pre></details> }
+        ]} />
+      )}
+    </Modal>
+  );
+}
+
 function PlansTab() {
   const { data: plans, loading, error, reload } = useAdminData(() => adminFetchPlans(), []);
   const { data: packages } = useAdminData(() => adminFetchPackages(), []);
   const [editing, setEditing] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [versions, setVersions] = useState(null);
   const [archiveBusy, setArchiveBusy] = useState('');
 
   const archive = async (plan) => {
@@ -445,7 +521,10 @@ function PlansTab() {
             { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'active' ? 'green' : row.status === 'archived' ? 'red' : 'amber'}>{row.status}</Badge> },
             { key: 'actions', label: '', render: (row) => (
               <div className="flex items-center gap-1">
+                <Button variant="ghost" icon={Eye} onClick={() => setPreview(row)}>Preview</Button>
                 <Button variant="ghost" icon={Pencil} onClick={() => setEditing(row)}>Edit</Button>
+                <Button variant="ghost" icon={Plus} onClick={() => setEditing({ ...row, id: undefined, name: `${row.name} (copy)`, status: 'inactive' })}>Copy</Button>
+                <Button variant="ghost" icon={Activity} onClick={() => setVersions(row)}>History</Button>
                 {row.status !== 'archived' && <Button variant="ghost" icon={Trash2} onClick={() => archive(row)} disabled={archiveBusy === row.id}>Archive</Button>}
               </div>
             ) }
@@ -454,6 +533,15 @@ function PlansTab() {
       )}
       {editing && (
         <PlanEditor plan={editing} packages={packages || []} onClose={() => setEditing(null)} onSaved={() => reload(true)} />
+      )}
+      {preview && <PlanPreviewModal plan={preview} packages={packages || []} onClose={() => setPreview(null)} />}
+      {versions && (
+        <VersionHistoryModal
+          title={`Version history · ${versions.name}`}
+          id={versions.id}
+          loader={adminFetchPlanVersions}
+          onClose={() => setVersions(null)}
+        />
       )}
     </Panel>
   );
@@ -623,9 +711,40 @@ function PackageEditor({ pkg, onClose, onSaved }) {
   );
 }
 
+function PackagePreviewModal({ pkg, onClose }) {
+  const content = pkg.included_content || [];
+  return (
+    <Modal title="Package preview" onClose={onClose}>
+      <div className="rounded-2xl border border-blue-200 bg-gradient-to-br from-blue-50 to-white p-4">
+        <div className="flex items-center justify-between">
+          <h3 className="text-lg font-bold text-gray-900">{pkg.name || 'Untitled package'}</h3>
+          {pkg.is_featured ? <Badge tone="blue">Featured</Badge> : null}
+        </div>
+        <p className="mt-2 text-2xl font-extrabold text-gray-900">{money(pkg.selling_price)}</p>
+        {Number(pkg.original_price) > Number(pkg.selling_price) ? <p className="text-xs text-gray-400 line-through">{money(pkg.original_price)}</p> : null}
+        <p className="mt-1 text-xs text-gray-600">{pkg.is_lifetime ? 'Lifetime access' : `${pkg.validity_duration} ${pkg.validity_unit}`} · {pkg.inclusion_mode === 'dynamic' ? 'Dynamic inclusion' : 'Static inclusion'}</p>
+        {pkg.description ? <p className="mt-3 text-xs text-gray-600">{pkg.description}</p> : null}
+        <div className="mt-3">
+          <p className="text-[10px] font-bold uppercase text-gray-500">Included content ({content.length})</p>
+          <div className="mt-1 flex flex-wrap gap-1">
+            {content.length ? content.map((item, index) => <Badge key={`${item.type}:${item.id}:${index}`} tone="blue">{item.type}:{item.id}</Badge>) : <span className="text-xs text-gray-400">No content attached.</span>}
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {pkg.ad_free_benefits ? <Badge tone="purple">Ad-free</Badge> : null}
+          {pkg.download_permissions ? <Badge tone="green">Downloads</Badge> : null}
+        </div>
+      </div>
+      <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div>
+    </Modal>
+  );
+}
+
 function PackagesTab() {
   const { data: packages, loading, error, reload } = useAdminData(() => adminFetchPackages(), []);
   const [editing, setEditing] = useState(null);
+  const [preview, setPreview] = useState(null);
+  const [versions, setVersions] = useState(null);
 
   const archive = async (pkg) => {
     if (!window.confirm(`Archive ${pkg.name}? Existing entitlements stay intact.`)) return;
@@ -647,11 +766,28 @@ function PackagesTab() {
             { key: 'validity', label: 'Validity', render: (row) => `${row.validity_duration} ${row.validity_unit}` },
             { key: 'benefits', label: 'Benefits', render: (row) => <div className="flex gap-1">{row.ad_free_benefits && <Badge tone="purple">ad-free</Badge>}{row.download_permissions && <Badge tone="blue">downloads</Badge>}</div> },
             { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'active' ? 'green' : row.status === 'archived' ? 'red' : 'amber'}>{row.status}</Badge> },
-            { key: 'actions', label: '', render: (row) => <div className="flex gap-1"><Button variant="ghost" icon={Pencil} onClick={() => setEditing(row)}>Edit</Button>{row.status !== 'archived' && <Button variant="ghost" icon={Trash2} onClick={() => archive(row)}>Archive</Button>}</div> }
+            { key: 'actions', label: '', render: (row) => (
+              <div className="flex flex-wrap gap-1">
+                <Button variant="ghost" icon={Eye} onClick={() => setPreview(row)}>Preview</Button>
+                <Button variant="ghost" icon={Pencil} onClick={() => setEditing(row)}>Edit</Button>
+                <Button variant="ghost" icon={Plus} onClick={() => setEditing({ ...row, id: undefined, name: `${row.name} (copy)`, status: 'inactive' })}>Copy</Button>
+                <Button variant="ghost" icon={Activity} onClick={() => setVersions(row)}>History</Button>
+                {row.status !== 'archived' && <Button variant="ghost" icon={Trash2} onClick={() => archive(row)}>Archive</Button>}
+              </div>
+            ) }
           ]}
         />
       )}
       {editing && <PackageEditor pkg={editing} onClose={() => setEditing(null)} onSaved={() => reload(true)} />}
+      {preview && <PackagePreviewModal pkg={preview} onClose={() => setPreview(null)} />}
+      {versions && (
+        <VersionHistoryModal
+          title={`Version history · ${versions.name}`}
+          id={versions.id}
+          loader={adminFetchPackageVersions}
+          onClose={() => setVersions(null)}
+        />
+      )}
     </Panel>
   );
 }
@@ -732,6 +868,7 @@ function CustomersTab() {
   const [applied, setApplied] = useState('');
   const { data: customers, loading, error, reload } = useAdminData(() => adminFetchCustomers(applied), [applied]);
   const [editing, setEditing] = useState(null);
+  const [profileId, setProfileId] = useState(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState('');
 
@@ -764,6 +901,7 @@ function CustomersTab() {
         <Table
           rows={customers || []}
           empty="No customer profiles yet."
+          onRowClick={(row) => setProfileId(row.user_id)}
           columns={[
             { key: 'user', label: 'Customer', render: (row) => <div><p className="font-semibold text-gray-900">{row.name || row.email || row.user_id}</p><p className="text-[10px] text-gray-500">{row.user_id}</p></div> },
             { key: 'contact', label: 'Contact', render: (row) => <div><p>{row.email || '—'}</p><p className="text-[10px] text-gray-500">{row.phone || ''}</p></div> },
@@ -771,10 +909,12 @@ function CustomersTab() {
             { key: 'spend', label: 'Spend', render: (row) => money(row.total_spend) },
             { key: 'subs', label: 'Active plans', render: (row) => row.activeSubscriptions },
             { key: 'active', label: 'Last active', render: (row) => dateTimeLabel(row.last_active_at) },
-            { key: 'actions', label: '', render: (row) => <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, segmentsText: (row.segments || []).join(', ') }); }}>Notes</Button> }
+            { key: 'actions', label: '', render: (row) => <Button variant="ghost" icon={Pencil} onClick={(event) => { event.stopPropagation(); setFormError(''); setEditing({ ...row, segmentsText: (row.segments || []).join(', ') }); }}>Notes</Button> }
           ]}
         />
       )}
+
+      {profileId && <CustomerProfileDrawer userId={profileId} onClose={() => setProfileId(null)} />}
 
       {editing && (
         <Modal title={`Customer · ${editing.user_id}`} onClose={() => setEditing(null)}>
@@ -1077,44 +1217,338 @@ function AccessTab() {
 // ---------------------------------------------------------------------------
 
 function LoggerTab() {
-  const [filters, setFilters] = useState({ event_type: '', module: '', user_id: '', limit: 100 });
-  const [query, setQuery] = useState({ event_type: '', module: '', user_id: '', limit: 100 });
+  const emptyFilters = {
+    q: '', event_type: '', module: '', category: '', resource_type: '', status: '',
+    auth: '', from: '', to: '', limit: 100, offset: 0
+  };
+  const [filters, setFilters] = useState(emptyFilters);
+  const [query, setQuery] = useState(emptyFilters);
+  const [expandedId, setExpandedId] = useState(null);
+  const [profileId, setProfileId] = useState(null);
+  const [exporting, setExporting] = useState(false);
   const { data, loading, error, reload } = useAdminData(() => adminFetchEvents(query), [query]);
+
+  const applyFilters = () => {
+    const next = {
+      ...filters,
+      offset: 0,
+      limit: Number(filters.limit) || 100,
+      from: filters.from ? Date.parse(filters.from + 'T00:00:00') : '',
+      to: filters.to ? Date.parse(filters.to + 'T23:59:59.999') : ''
+    };
+    setQuery(next);
+  };
+
+  const resetFilters = () => {
+    setFilters(emptyFilters);
+    setQuery(emptyFilters);
+  };
+
+  const changePage = (direction) => {
+    const limit = Number(query.limit) || 100;
+    const nextOffset = Math.max(0, Number(query.offset || 0) + direction * limit);
+    setQuery({ ...query, offset: nextOffset });
+  };
+
+  const exportCsv = async () => {
+    setExporting(true);
+    try {
+      const blob = await adminDownloadEventsCsv(query);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `loggerx-events-${new Date().toISOString().slice(0, 10)}.csv`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const total = Number(data?.total || 0);
+  const limit = Number(query.limit) || 100;
+  const offset = Number(query.offset || 0);
+  const page = Math.floor(offset / limit) + 1;
+  const pages = Math.max(1, Math.ceil(total / limit));
 
   return (
     <Panel
       title="LoggerX events"
-      description="Immutable activity feed used by CRM and recommendations."
-      actions={<Button icon={RefreshCw} variant="secondary" onClick={() => reload()}>Refresh</Button>}
+      description="Authoritative activity feed (stored in UTC, shown in IST). Used by CRM, analytics and recommendations."
+      actions={(
+        <>
+          <Button icon={Download} variant="secondary" onClick={exportCsv} disabled={exporting}>{exporting ? 'Exporting…' : 'Export CSV'}</Button>
+          <Button icon={RefreshCw} variant="secondary" onClick={() => reload()}>Refresh</Button>
+        </>
+      )}
     >
       <ErrorBox message={error} />
-      <div className="mb-3 flex flex-wrap gap-2">
-        <input value={filters.event_type} onChange={(e) => setFilters({ ...filters, event_type: e.target.value })} placeholder="Event type" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
+
+      <div className="mb-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="relative sm:col-span-2">
+          <Search size={14} className="pointer-events-none absolute left-2.5 top-2.5 text-gray-400" />
+          <input
+            value={filters.q}
+            onChange={(e) => setFilters({ ...filters, q: e.target.value })}
+            onKeyDown={(e) => { if (e.key === 'Enter') applyFilters(); }}
+            placeholder="Search name, UID, email, resource…"
+            className="w-full rounded-lg border border-gray-300 py-1.5 pl-8 pr-2 text-xs"
+          />
+        </div>
+        <input value={filters.event_type} onChange={(e) => setFilters({ ...filters, event_type: e.target.value })} placeholder="Event type (e.g. file_saved)" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
         <input value={filters.module} onChange={(e) => setFilters({ ...filters, module: e.target.value })} placeholder="Module" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
-        <input value={filters.user_id} onChange={(e) => setFilters({ ...filters, user_id: e.target.value })} placeholder="User id" className="min-w-[150px] flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
-        <select value={filters.limit} onChange={(e) => setFilters({ ...filters, limit: e.target.value })} className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+        <input value={filters.category} onChange={(e) => setFilters({ ...filters, category: e.target.value })} placeholder="Category" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
+        <input value={filters.resource_type} onChange={(e) => setFilters({ ...filters, resource_type: e.target.value })} placeholder="Resource type" className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />
+        <select value={filters.status} onChange={(e) => setFilters({ ...filters, status: e.target.value })} className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+          <option value="">Any status</option>
+          {['ok', 'success', 'failed', 'pending', 'abandoned', 'cached', 'generated', 'served', 'no_results', 'removed', 'completed', 'started', 'requested'].map((value) => <option key={value} value={value}>{value}</option>)}
+        </select>
+        <select value={filters.auth} onChange={(e) => setFilters({ ...filters, auth: e.target.value })} className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
+          <option value="">Everyone</option>
+          <option value="authenticated">Signed-in only</option>
+          <option value="guest">Guests only</option>
+        </select>
+        <label className="flex items-center gap-1 text-[10px] font-semibold uppercase text-gray-500">
+          From
+          <input type="date" value={filters.from} onChange={(e) => setFilters({ ...filters, from: e.target.value })} className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-normal normal-case text-gray-700" />
+        </label>
+        <label className="flex items-center gap-1 text-[10px] font-semibold uppercase text-gray-500">
+          To
+          <input type="date" value={filters.to} onChange={(e) => setFilters({ ...filters, to: e.target.value })} className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs font-normal normal-case text-gray-700" />
+        </label>
+        <select value={filters.limit} onChange={(e) => setFilters({ ...filters, limit: Number(e.target.value) })} className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs">
           {[50, 100, 200, 500].map((value) => <option key={value} value={value}>{value} rows</option>)}
         </select>
-        <Button variant="secondary" onClick={() => setQuery(filters)}>Apply</Button>
+        <div className="flex gap-2">
+          <Button variant="primary" onClick={applyFilters}>Apply</Button>
+          <Button variant="secondary" onClick={resetFilters}>Reset</Button>
+        </div>
       </div>
+
       {loading ? <Loading /> : (
         <>
-          <p className="mb-2 text-[11px] text-gray-500">{number(data?.total)} events · showing {data?.events?.length || 0}</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-gray-500">
+            <span>{number(total)} events · page {page} of {pages}</span>
+            <div className="flex gap-2">
+              <Button variant="secondary" onClick={() => changePage(-1)} disabled={offset <= 0 || loading}>Previous</Button>
+              <Button variant="secondary" onClick={() => changePage(1)} disabled={offset + limit >= total || loading}>Next</Button>
+            </div>
+          </div>
           <Table
             rows={data?.events || []}
             empty="No events found."
+            onRowClick={(row) => setExpandedId(expandedId === (row.id || row.event_id) ? null : (row.id || row.event_id))}
+            isExpanded={(row) => expandedId === (row.id || row.event_id)}
+            renderExpanded={(row) => (
+              <div className="space-y-2">
+                <div className="grid gap-x-4 gap-y-1 text-[11px] sm:grid-cols-2 lg:grid-cols-3">
+                  <div><span className="font-bold text-gray-500">Event ID:</span> {row.id}</div>
+                  <div><span className="font-bold text-gray-500">Session:</span> {row.session_id || '—'}</div>
+                  <div><span className="font-bold text-gray-500">Source:</span> {row.source || '—'}</div>
+                  <div><span className="font-bold text-gray-500">User ID:</span> {row.user_id || 'Guest'}</div>
+                  <div><span className="font-bold text-gray-500">Name:</span> {row.user_name || '—'}</div>
+                  <div><span className="font-bold text-gray-500">Email:</span> {row.user_email || '—'}</div>
+                  <div><span className="font-bold text-gray-500">Resource:</span> {row.resource_name || row.resource_id || '—'}</div>
+                  <div><span className="font-bold text-gray-500">Status:</span> {row.status || 'ok'}</div>
+                  <div><span className="font-bold text-gray-500">Timestamp (UTC):</span> {row.timestamp ? new Date(Number(row.timestamp)).toISOString() : '—'}</div>
+                </div>
+                <pre className="max-h-48 overflow-auto rounded-lg bg-white p-2 text-[10px] text-gray-600">{JSON.stringify(row.metadata || {}, null, 2)}</pre>
+                {row.user_id ? (
+                  <Button variant="ghost" icon={Users} onClick={(event) => { event.stopPropagation(); setProfileId(row.user_id); }}>Open customer profile</Button>
+                ) : null}
+              </div>
+            )}
             columns={[
-              { key: 'time', label: 'Time', render: (row) => dateTimeLabel(row.timestamp) },
+              { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.timestamp) },
               { key: 'event', label: 'Event', render: (row) => <div><p className="font-semibold">{row.event_type}</p><p className="text-[10px] text-gray-500">{row.module}</p></div> },
-              { key: 'user', label: 'User', render: (row) => row.user_id || 'guest' },
-              { key: 'resource', label: 'Resource', render: (row) => row.resource_id ? `${row.resource_type || ''}:${row.resource_id}` : '—' },
+              { key: 'user', label: 'User', render: (row) => (
+                <div>
+                  <p className="font-semibold text-gray-900">{row.user_name || row.user_email || (row.user_id ? row.user_id.slice(0, 12) : 'Guest')}</p>
+                  <p className="text-[10px] text-gray-500">{row.user_email || (row.user_id ? row.user_id : 'anonymous session')}</p>
+                </div>
+              ) },
+              { key: 'resource', label: 'Resource', render: (row) => <div><p>{row.resource_name || row.resource_id || '—'}</p><p className="text-[10px] text-gray-500">{row.resource_type || ''}</p></div> },
               { key: 'category', label: 'Category', render: (row) => row.category || '—' },
-              { key: 'meta', label: 'Metadata', render: (row) => <span className="block max-w-[320px] truncate font-mono text-[10px] text-gray-500">{JSON.stringify(row.metadata)}</span> }
+              { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'failed' ? 'red' : row.status === 'success' || row.status === 'completed' ? 'green' : 'gray'}>{row.status || 'ok'}</Badge> }
             ]}
           />
         </>
       )}
+
+      {profileId && <CustomerProfileDrawer userId={profileId} onClose={() => setProfileId(null)} />}
     </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// CRM customer profile drawer
+// ---------------------------------------------------------------------------
+
+function CustomerProfileDrawer({ userId, onClose }) {
+  const { data, loading, error } = useAdminData(() => adminFetchCustomerProfile(userId), [userId]);
+  const profile = data?.profile || {};
+  const stats = data?.stats || {};
+
+  return (
+    <Modal title={`Customer profile · ${profile.display_name || profile.name || profile.email || userId}`} onClose={onClose} wide>
+      <ErrorBox message={error} />
+      {loading ? <Loading /> : (
+        <div className="space-y-4">
+          <div className="rounded-xl border border-gray-200 bg-gray-50 p-3">
+            <p className="text-sm font-bold text-gray-900">{profile.display_name || profile.name || profile.email || 'Unnamed customer'}</p>
+            <p className="text-[11px] text-gray-500">{profile.email || 'No email on file'}</p>
+            <p className="font-mono text-[10px] text-gray-500">{userId}</p>
+            <div className="mt-2 grid gap-x-4 gap-y-1 text-[11px] text-gray-600 sm:grid-cols-3">
+              <div><span className="font-bold text-gray-500">First seen:</span> {istDateTimeLabel(profile.first_seen_at)}</div>
+              <div><span className="font-bold text-gray-500">Registered:</span> {istDateTimeLabel(profile.registered_at)}</div>
+              <div><span className="font-bold text-gray-500">Last active:</span> {istDateTimeLabel(profile.last_active_at)}</div>
+              <div><span className="font-bold text-gray-500">Sessions:</span> {number(profile.total_sessions)}</div>
+              <div><span className="font-bold text-gray-500">Phone:</span> {profile.phone || '—'}</div>
+              <div><span className="font-bold text-gray-500">Segments:</span> {(profile.segments || []).join(', ') || '—'}</div>
+            </div>
+            {profile.notes ? <p className="mt-2 whitespace-pre-wrap text-[11px] text-gray-600"><span className="font-bold text-gray-500">Notes:</span> {profile.notes}</p> : null}
+          </div>
+
+          <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-4">
+            <Stat label="Net spend" value={money(stats.net_spend)} hint={`${money(stats.refunded)} refunded`} />
+            <Stat label="Orders" value={number(stats.orders)} tone="blue" />
+            <Stat label="Active plans" value={number(stats.active_subscriptions)} tone="purple" />
+            <Stat label="Saved files" value={number(stats.saved_files)} tone="amber" />
+            <Stat label="Downloads" value={number(stats.downloads)} />
+            <Stat label="Searches" value={number(stats.searches)} tone="blue" />
+            <Stat label="Viewed items" value={number(stats.viewed_items)} tone="purple" />
+            <Stat label="Exam attempts" value={number(stats.exams_attempted)} tone="amber" />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Preferred categories</p>
+              <div className="flex flex-wrap gap-1">
+                {(data?.preferred_categories || []).length
+                  ? data.preferred_categories.map((entry) => <Badge key={entry.category} tone="green">{entry.category} · {entry.score}</Badge>)
+                  : <span className="text-xs text-gray-500">Not enough activity yet.</span>}
+              </div>
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Preferred subjects</p>
+              <div className="flex flex-wrap gap-1">
+                {(data?.preferred_subjects || []).length
+                  ? data.preferred_subjects.map((entry) => <Badge key={entry.subject} tone="blue">{entry.subject} · {entry.score}</Badge>)
+                  : <span className="text-xs text-gray-500">Not enough activity yet.</span>}
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Current saved files ({number((data?.saved_files || []).length)})</p>
+            <Table rows={data?.saved_files || []} empty="No saved files right now." columns={[
+              { key: 'file', label: 'File', render: (row) => row.file_name || row.file_id },
+              { key: 'category', label: 'Category', render: (row) => row.category || '—' },
+              { key: 'saved', label: 'Saved (IST)', render: (row) => istDateTimeLabel(row.saved_at) }
+            ]} />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Save / unsave history</p>
+            <Table rows={data?.save_history || []} empty="No save history yet." columns={[
+              { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.timestamp) },
+              { key: 'action', label: 'Action', render: (row) => <Badge tone={row.event_type === 'file_unsaved' ? 'red' : 'green'}>{row.event_type}</Badge> },
+              { key: 'file', label: 'File', render: (row) => row.resource_name || row.resource_id },
+              { key: 'category', label: 'Category', render: (row) => row.category || '—' }
+            ]} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">View history</p>
+              <Table rows={data?.views || []} empty="No views yet." columns={[
+                { key: 'item', label: 'Item', render: (row) => row.resource_name || row.resource_id },
+                { key: 'count', label: 'Views', render: (row) => row.count },
+                { key: 'last', label: 'Last (IST)', render: (row) => istDateTimeLabel(row.last_at) }
+              ]} />
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Downloads</p>
+              <Table rows={data?.downloads || []} empty="No downloads yet." columns={[
+                { key: 'item', label: 'Item', render: (row) => row.resource_name || row.resource_id },
+                { key: 'count', label: 'Count', render: (row) => row.count },
+                { key: 'last', label: 'Last (IST)', render: (row) => istDateTimeLabel(row.last_at) }
+              ]} />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Recent searches</p>
+            <Table rows={data?.searches || []} empty="No searches yet." columns={[
+              { key: 'query', label: 'Query', render: (row) => row.query },
+              { key: 'count', label: 'Count', render: (row) => row.count },
+              { key: 'last', label: 'Last (IST)', render: (row) => istDateTimeLabel(row.last_at) }
+            ]} />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Exam performance</p>
+            <Table rows={data?.exams || []} empty="No exam activity yet." columns={[
+              { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.timestamp) },
+              { key: 'event', label: 'Event', render: (row) => row.event_type },
+              { key: 'item', label: 'Test', render: (row) => row.resource_name || row.resource_id },
+              { key: 'score', label: 'Score', render: (row) => row.metadata?.score ?? '—' },
+              { key: 'category', label: 'Category', render: (row) => row.category || '—' }
+            ]} />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Orders</p>
+              <Table rows={data?.orders || []} empty="No orders yet." columns={[
+                { key: 'id', label: 'Order', render: (row) => <span className="font-mono text-[10px]">{row.id}</span> },
+                { key: 'item', label: 'Item', render: (row) => `${row.item_type}:${row.item_id}` },
+                { key: 'amount', label: 'Amount', render: (row) => money(row.amount) },
+                { key: 'status', label: 'Status', render: (row) => row.status }
+              ]} />
+            </div>
+            <div>
+              <p className="mb-2 text-xs font-bold uppercase text-gray-500">Subscriptions</p>
+              <Table rows={data?.subscriptions || []} empty="No subscriptions yet." columns={[
+                { key: 'plan', label: 'Plan', render: (row) => row.plan_name || row.plan_id },
+                { key: 'status', label: 'Status', render: (row) => row.status },
+                { key: 'expiry', label: 'Expires (IST)', render: (row) => row.expires_at ? istDateTimeLabel(row.expires_at) : 'Lifetime' }
+              ]} />
+            </div>
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Refunds</p>
+            <Table rows={data?.refunds || []} empty="No refunds." columns={[
+              { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.created_at) },
+              { key: 'amount', label: 'Amount', render: (row) => money(row.amount) },
+              { key: 'status', label: 'Status', render: (row) => row.status },
+              { key: 'reason', label: 'Reason', render: (row) => row.reason || '—' }
+            ]} />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Recommendations</p>
+            <Table rows={[...(data?.recommendations?.recommendedPlans || []), ...(data?.recommendations?.recommendedPackages || [])]} empty="No recommendations yet." columns={[
+              { key: 'name', label: 'Item', render: (row) => row.name },
+              { key: 'type', label: 'Type', render: (row) => (row.plan_type ? 'plan' : 'package') },
+              { key: 'score', label: 'Score', render: (row) => row.score }
+            ]} />
+          </div>
+
+          <div>
+            <p className="mb-2 text-xs font-bold uppercase text-gray-500">Full activity timeline (latest first)</p>
+            <Table rows={data?.timeline || []} empty="No activity yet." columns={[
+              { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.timestamp) },
+              { key: 'event', label: 'Event', render: (row) => <div><p className="font-semibold">{row.event_type}</p><p className="text-[10px] text-gray-500">{row.module}</p></div> },
+              { key: 'resource', label: 'Resource', render: (row) => row.resource_name || row.resource_id || '—' },
+              { key: 'category', label: 'Category', render: (row) => row.category || '—' },
+              { key: 'status', label: 'Status', render: (row) => row.status || 'ok' }
+            ]} />
+          </div>
+        </div>
+      )}
+    </Modal>
   );
 }
 
@@ -1174,28 +1608,75 @@ function AnalyticsTab({ section, title, description }) {
       );
     }
     if (section === 'content' || section === 'search') {
+      const totals = content.totals || {};
+      if (section === 'search') {
+        return (
+          <div className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Stat label="Searches (60d)" value={number(totals.searchCount)} />
+              <Stat label="No-result searches" value={number(totals.noResultSearchCount)} tone="amber" />
+            </div>
+            <div className="flex justify-end">
+              <Button icon={Download} variant="secondary" onClick={() => downloadCsv('subscriptionx-search.csv', content.topSearches || [], [{ label: 'Query', value: (row) => row.query }, { label: 'Count', value: (row) => row.count }])}>Export demand</Button>
+            </div>
+            <Table rows={content.topSearches || []} empty="No searches yet." columns={[
+              { key: 'query', label: 'Query', render: (row) => row.query },
+              { key: 'count', label: 'Searches', render: (row) => row.count }
+            ]} />
+            <Table rows={content.noResultSearches || []} empty="No zero-result searches — good coverage." columns={[
+              { key: 'query', label: 'Query with no results', render: (row) => row.query },
+              { key: 'count', label: 'Searches', render: (row) => row.count }
+            ]} />
+          </div>
+        );
+      }
       return (
         <div className="space-y-4">
-          <div className="flex justify-end"><Button icon={Download} variant="secondary" onClick={() => downloadCsv(`subscriptionx-${section}.csv`, section === 'search' ? content.topSearches || [] : content.topFiles || [], section === 'search' ? [{ label: 'Query', value: (row) => row.query }, { label: 'Count', value: (row) => row.count }] : [{ label: 'Resource', value: (row) => row.resource_id }, { label: 'Views', value: (row) => row.views }, { label: 'Reads', value: (row) => row.reads }])}>Export</Button></div>
-          {section === 'content' && (
-            <Table rows={content.topFiles || []} empty="No content events yet." columns={[
-              { key: 'file', label: 'Resource', render: (row) => `${row.type || ''}:${row.resource_id}` },
-              { key: 'views', label: 'Views', render: (row) => row.views },
-              { key: 'reads', label: 'Reads', render: (row) => row.reads },
-              { key: 'downloads', label: 'Downloads', render: (row) => row.downloads },
-              { key: 'users', label: 'Unique users', render: (row) => row.uniqueUsers }
-            ]} />
-          )}
-          <Table rows={section === 'search' ? content.topSearches || [] : content.topSearches || []} empty="No searches yet." columns={[
-            { key: 'query', label: 'Query', render: (row) => row.query },
-            { key: 'count', label: 'Searches', render: (row) => row.count }
+          <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+            <Stat label="Views" value={number(totals.views)} />
+            <Stat label="Downloads" value={number(totals.downloads)} tone="blue" />
+            <Stat label="Saves" value={number(totals.saves)} tone="purple" />
+            <Stat label="Unsaves" value={number(totals.unsaves)} tone="amber" />
+            <Stat label="Currently saved" value={number(totals.currentSavedFiles)} />
+            <Stat label="Save→download" value={`${totals.saveToDownloadConversion || 0}%`} tone="blue" />
+          </div>
+          <div className="flex justify-end">
+            <Button icon={Download} variant="secondary" onClick={() => downloadCsv('subscriptionx-content.csv', content.topFiles || [], [{ label: 'Resource', value: (row) => row.resource_id }, { label: 'Name', value: (row) => row.resource_name || '' }, { label: 'Views', value: (row) => row.views }, { label: 'Downloads', value: (row) => row.downloads }, { label: 'Saves', value: (row) => row.saves }])}>Export content</Button>
+          </div>
+          <Table rows={content.mostViewed || []} empty="No views yet." columns={[
+            { key: 'item', label: 'Most viewed', render: (row) => row.resource_name || row.resource_id },
+            { key: 'views', label: 'Views', render: (row) => row.views },
+            { key: 'users', label: 'Unique users', render: (row) => row.uniqueUsers }
           ]} />
-          {section === 'content' && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Table rows={content.mostDownloaded || []} empty="No downloads yet." columns={[
+              { key: 'item', label: 'Most downloaded', render: (row) => row.resource_name || row.resource_id },
+              { key: 'downloads', label: 'Downloads', render: (row) => row.downloads }
+            ]} />
+            <Table rows={content.mostSaved || []} empty="No saves yet." columns={[
+              { key: 'item', label: 'Most saved', render: (row) => row.resource_name || row.resource_id },
+              { key: 'saves', label: 'Saves', render: (row) => row.saves },
+              { key: 'unsaves', label: 'Unsaves', render: (row) => row.unsaves }
+            ]} />
+          </div>
+          <Table rows={content.topFiles || []} empty="No content events yet." columns={[
+            { key: 'file', label: 'Resource', render: (row) => `${row.type || ''}:${row.resource_name || row.resource_id}` },
+            { key: 'views', label: 'Views', render: (row) => row.views },
+            { key: 'reads', label: 'Reads', render: (row) => row.reads },
+            { key: 'downloads', label: 'Downloads', render: (row) => row.downloads },
+            { key: 'saves', label: 'Saves', render: (row) => row.saves },
+            { key: 'users', label: 'Unique users', render: (row) => row.uniqueUsers }
+          ]} />
+          <div className="grid gap-4 lg:grid-cols-2">
             <Table rows={content.topCategories || []} empty="No categories yet." columns={[
               { key: 'category', label: 'Category', render: (row) => row.category },
               { key: 'count', label: 'Events', render: (row) => row.count }
             ]} />
-          )}
+            <Table rows={content.topSubjects || []} empty="No subjects yet." columns={[
+              { key: 'subject', label: 'Subject', render: (row) => row.subject },
+              { key: 'count', label: 'Events', render: (row) => row.count }
+            ]} />
+          </div>
         </div>
       );
     }

@@ -109,15 +109,11 @@ export async function saveFile(fileId) {
     const d1Result = await saveFileToD1(user.uid, fileId, fileName);
     console.log('📦 D1 save result:', d1Result);
     
-    // 4. Log to Google Sheet (NEW - using loggerService)
-    const { logSavedFile } = await import('./loggerService');
-    await logSavedFile({
-      userId: user.uid,
-      fileId: fileId,
-      fileName: fileName,
-      action: 'save'
-    });
-    console.log(`✅ File saved and logged to Sheet: ${fileName}`);
+    // 4. Record the successful save in LoggerX (after D1 succeeded).
+    const { logSavedFile, syncSingleSavedFileState } = await import('./loggerService');
+    logSavedFile({ fileId, fileName, category: file?.category }, 'saved');
+    syncSingleSavedFileState({ fileId, fileName, category: file?.category, isSaved: true });
+    console.log(`✅ File saved and logged to LoggerX: ${fileName}`);
     
     return { success: true };
   } catch (error) {
@@ -144,15 +140,11 @@ export async function unsaveFile(fileId) {
     const d1Result = await removeSavedFileFromD1(user.uid, fileId, fileName);
     console.log('📦 D1 unsave result:', d1Result);
     
-    // 4. Log to Google Sheet (NEW - using loggerService)
-    const { logSavedFile } = await import('./loggerService');
-    await logSavedFile({
-      userId: user.uid,
-      fileId: fileId,
-      fileName: fileName,
-      action: 'unsave'
-    });
-    console.log(`✅ File unsaved and logged to Sheet: ${fileName}`);
+    // 4. Record the successful unsave in LoggerX (after D1 succeeded).
+    const { logSavedFile, syncSingleSavedFileState } = await import('./loggerService');
+    logSavedFile({ fileId, fileName, category: file?.category }, 'unsaved');
+    syncSingleSavedFileState({ fileId, fileName, category: file?.category, isSaved: false });
+    console.log(`✅ File unsaved and logged to LoggerX: ${fileName}`);
     
     return { success: true };
   } catch (error) {

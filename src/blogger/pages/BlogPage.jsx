@@ -20,6 +20,7 @@ import {
 } from '../services/blogService';
 import { formatDate } from '../services/blogService';
 import { Calendar, Clock, User, Share2 } from 'lucide-react';
+import { logBlogView } from '../../services/loggerService';
 
 // SEO Engines
 import MetaX from '../../seo/MetaX';
@@ -128,6 +129,7 @@ function BlogPage() {
 
       if (data) {
         setPost(data);
+        logBlogView({ slug: data.slug || slug, title: data.title, category: data.category || data.meta?.category });
       } else {
         setError('Post not found');
       }

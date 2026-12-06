@@ -194,6 +194,19 @@ function actorIds(request, env, body, url) {
   return { userId: userId || null, adminId: adminId || null };
 }
 
+// LoggerX identity. In production the Vercel proxy forwards the verified Firebase
+// display name and email. Client-supplied names/emails are ignored whenever the
+// shared gateway secret is configured, so a browser cannot impersonate a user.
+function trustedIdentity(request, env, ev) {
+  const trustedOnly = Boolean(env.SUBSCRIPTION_GATEWAY_SECRET);
+  const rawName = request.headers.get('X-User-Name') || (trustedOnly ? null : ev?.user_name);
+  const rawEmail = request.headers.get('X-User-Email') || (trustedOnly ? null : ev?.user_email);
+  return {
+    name: rawName ? String(rawName).trim().slice(0, 120) || null : null,
+    email: rawEmail ? String(rawEmail).trim().slice(0, 200) || null : null
+  };
+}
+
 function requireUser(userId) {
   if (!userId) throw new RequestError('Sign in required', 401);
   return userId;
@@ -642,7 +655,7 @@ async function grantForOrder(db, order, now, settings) {
       adFree: plan.plan_type === 'complete' || bool(plan.is_lifetime)
     });
 
-    return { subscriptionId, expiresAt, granted, plan, snapshot, settings };
+    return { subscriptionId, expiresAt, granted, plan, snapshot, settings, renewal: Number(activeCurrent?.expires_at || 0) > now };
   }
 
   if (order.item_type === 'package') {
@@ -671,21 +684,95 @@ async function grantForOrder(db, order, now, settings) {
       adFree: bool(pkg.ad_free_benefits)
     });
 
-    return { packageId: pkg.id, expiresAt, granted, package: pkg, snapshot, settings };
+    return { packageId: pkg.id, expiresAt, granted, package: pkg, snapshot, settings, renewal: Number(activeCurrent?.expires_at || 0) > now };
   }
 
   throw new RequestError('Unsupported order item type', 400);
 }
 
-async function insertProfileEvent(db, { userId, eventType, module = 'commerce', metadata = {} }) {
+const EVENT_STATUSES = new Set(['ok', 'success', 'failed', 'pending', 'abandoned', 'cached', 'generated', 'served']);
+
+function cleanStatus(value) {
+  const status = String(value || 'ok').toLowerCase();
+  return EVENT_STATUSES.has(status) ? status : 'ok';
+}
+
+// Server-side activity writer used by checkout, fulfillment, refunds and expiry.
+// Client-side events arrive through the log_event action instead.
+async function recordEvent(db, {
+  userId = null,
+  userName = null,
+  userEmail = null,
+  eventType,
+  module = 'commerce',
+  resourceType = null,
+  resourceId = null,
+  resourceName = null,
+  category = null,
+  status = 'ok',
+  source = 'server',
+  sessionId = null,
+  metadata = {},
+  timestamp = Date.now()
+}) {
+  if (!eventType || !module) return false;
   await run(
     db,
     `INSERT INTO sub_activity_events
-     (id, event_type, schema_version, user_id, module, source, metadata, timestamp)
-     VALUES (?, ?, 'v1', ?, ?, 'server', ?, ?)`,
-    newId('evt_'), eventType, userId || null, module, JSON.stringify(metadata), Date.now()
+     (id, event_type, schema_version, user_id, user_name, user_email, session_id,
+      resource_type, resource_id, resource_name, category, module, source, status, metadata, timestamp)
+     VALUES (?, ?, 'v1', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    newId('evt_'), eventType, userId || null, userName || null, userEmail || null,
+    sessionId || null, resourceType || null, resourceId || null, resourceName || null,
+    category || null, module, source, cleanStatus(status),
+    JSON.stringify(metadata || {}).slice(0, 4000), Number(timestamp) || Date.now()
   );
+  return true;
 }
+
+async function upsertSavedFileState(db, {
+  userId,
+  fileId,
+  fileName = null,
+  category = null,
+  isSaved = true,
+  savedAt = null,
+  timestamp = Date.now()
+}) {
+  if (!userId || !fileId) return false;
+  if (isSaved) {
+    await run(
+      db,
+      `INSERT INTO sub_customer_saved_files
+       (user_id, file_id, file_name, category, is_saved, first_seen_at, saved_at, unsaved_at, updated_at)
+       VALUES (?, ?, ?, ?, 1, ?, ?, NULL, ?)
+       ON CONFLICT(user_id, file_id) DO UPDATE SET
+         file_name=COALESCE(excluded.file_name, sub_customer_saved_files.file_name),
+         category=COALESCE(excluded.category, sub_customer_saved_files.category),
+         is_saved=1,
+         saved_at=COALESCE(sub_customer_saved_files.saved_at, excluded.saved_at),
+         unsaved_at=NULL,
+         updated_at=excluded.updated_at`,
+      userId, fileId, fileName, category, timestamp, savedAt || timestamp, timestamp
+    );
+  } else {
+    await run(
+      db,
+      `INSERT INTO sub_customer_saved_files
+       (user_id, file_id, file_name, category, is_saved, first_seen_at, saved_at, unsaved_at, updated_at)
+       VALUES (?, ?, ?, ?, 0, ?, NULL, ?, ?)
+       ON CONFLICT(user_id, file_id) DO UPDATE SET
+         file_name=COALESCE(excluded.file_name, sub_customer_saved_files.file_name),
+         category=COALESCE(excluded.category, sub_customer_saved_files.category),
+         is_saved=0,
+         unsaved_at=excluded.unsaved_at,
+         updated_at=excluded.updated_at`,
+      userId, fileId, fileName, category, timestamp, timestamp, timestamp
+    );
+  }
+  return true;
+}
+
 
 async function logAudit(db, adminId, action, targetType = null, targetId = null, details = {}) {
   await run(
@@ -754,6 +841,21 @@ export async function fulfillOrder(db, env, order, {
       );
       if (Number(redemption?.meta?.changes || 0) > 0) {
         await run(db, 'UPDATE sub_coupons SET used_count=used_count+1 WHERE id=?', coupon.id);
+        await recordEvent(db, {
+          userId: order.user_id,
+          eventType: 'coupon_redeemed',
+          module: 'commerce',
+          resourceType: order.item_type,
+          resourceId: order.item_id,
+          category: null,
+          status: 'success',
+          metadata: {
+            coupon_code: order.coupon_code,
+            coupon_id: coupon.id,
+            order_id: order.id,
+            discount_amount: order.discount_amount || 0
+          }
+        });
       }
     }
   }
@@ -792,9 +894,35 @@ export async function fulfillOrder(db, env, order, {
     now
   );
 
-  await insertProfileEvent(db, {
+  const orderSnapshot = parseJson(order.snapshot, {});
+  const itemName = grant?.plan?.name || grant?.package?.name || orderSnapshot?.name || order.item_id;
+  const itemCategory = grant?.plan?.category || grant?.package?.category || orderSnapshot?.category || null;
+  await recordEvent(db, {
+    userId: order.user_id,
+    eventType: 'payment_success',
+    module: 'commerce',
+    resourceType: order.item_type,
+    resourceId: order.item_id,
+    resourceName: itemName,
+    category: itemCategory,
+    status: 'success',
+    metadata: {
+      order_id: order.id,
+      payment_id: paymentId,
+      amount: order.amount,
+      currency: order.currency || 'INR',
+      method
+    }
+  });
+  await recordEvent(db, {
     userId: order.user_id,
     eventType: 'purchase_complete',
+    module: 'commerce',
+    resourceType: order.item_type,
+    resourceId: order.item_id,
+    resourceName: itemName,
+    category: itemCategory,
+    status: 'success',
     metadata: {
       order_id: order.id,
       payment_id: paymentId,
@@ -803,6 +931,48 @@ export async function fulfillOrder(db, env, order, {
       amount: order.amount
     }
   });
+  if (grant?.subscriptionId) {
+    await recordEvent(db, {
+      userId: order.user_id,
+      eventType: grant.renewal ? 'subscription_renewed' : 'subscription_activated',
+      module: 'subscriptions',
+      resourceType: 'plan',
+      resourceId: order.item_id,
+      resourceName: itemName,
+      category: itemCategory,
+      status: 'success',
+      metadata: {
+        subscription_id: grant.subscriptionId,
+        order_id: order.id,
+        expires_at: grant.expiresAt ?? null
+      }
+    });
+  }
+  if (grant?.packageId) {
+    await recordEvent(db, {
+      userId: order.user_id,
+      eventType: 'package_purchased',
+      module: 'subscriptions',
+      resourceType: 'package',
+      resourceId: grant.packageId,
+      resourceName: itemName,
+      category: itemCategory,
+      status: 'success',
+      metadata: { order_id: order.id, expires_at: grant.expiresAt ?? null }
+    });
+  }
+  if (order.item_type === 'individual') {
+    await recordEvent(db, {
+      userId: order.user_id,
+      eventType: 'individual_product_purchased',
+      module: 'commerce',
+      resourceType: orderSnapshot?.resourceType || 'file',
+      resourceId: order.item_id,
+      resourceName: itemName,
+      status: 'success',
+      metadata: { order_id: order.id }
+    });
+  }
 
   return {
     alreadyPaid: false,
@@ -822,20 +992,34 @@ export async function fulfillOrder(db, env, order, {
 
 export async function generateRecommendations(db, { userId, limit = 8, now = nowMs() }) {
   let userEvents = [];
+  let savedFiles = [];
   if (userId) {
-    userEvents = await all(
-      db,
-      `SELECT category, resource_type, resource_id, event_type, timestamp, metadata
-       FROM sub_activity_events
-       WHERE user_id=? AND timestamp > ?
-       ORDER BY timestamp DESC LIMIT 200`,
-      userId, now - 45 * 86400000
-    );
+    [userEvents, savedFiles] = await Promise.all([
+      all(
+        db,
+        `SELECT category, resource_type, resource_id, event_type, timestamp, metadata
+         FROM sub_activity_events
+         WHERE user_id=? AND timestamp > ?
+         ORDER BY timestamp DESC LIMIT 300`,
+        userId, now - 45 * 86400000
+      ),
+      all(
+        db,
+        'SELECT file_id, category, is_saved, updated_at FROM sub_customer_saved_files WHERE user_id=? ORDER BY updated_at DESC LIMIT 300',
+        userId
+      )
+    ]);
   }
 
   const categoryScores = {};
   const subjectScores = {};
+  // Saves are the strongest explicit signal and sit above passive page views.
+  // Unsave subtracts so a removed interest fades immediately.
   const eventWeights = {
+    file_saved: 6,
+    saved_file_added: 6,
+    file_unsaved: -3,
+    saved_file_removed: -3,
     purchase_complete: 5,
     file_download: 4,
     mock_complete: 3.5,
@@ -848,19 +1032,38 @@ export async function generateRecommendations(db, { userId, limit = 8, now = now
     page_view: 0.4
   };
 
+  const bump = (target, rawKey, weight) => {
+    const key = String(rawKey || '').trim().toLowerCase();
+    if (!key || !Number.isFinite(weight)) return;
+    target[key] = (target[key] || 0) + weight;
+  };
+
   for (const ev of userEvents) {
     const ageDays = Math.max(0, (now - Number(ev.timestamp || now)) / 86400000);
     const decay = Math.exp(-0.08 * ageDays);
     const weight = (eventWeights[ev.event_type] || 0.5) * decay;
-    if (ev.category) {
-      const key = String(ev.category).toLowerCase();
-      categoryScores[key] = (categoryScores[key] || 0) + weight;
-    }
+    if (ev.category) bump(categoryScores, ev.category, weight);
     const meta = parseJson(ev.metadata, {});
-    if (meta.subject) {
-      const key = String(meta.subject).toLowerCase();
-      subjectScores[key] = (subjectScores[key] || 0) + weight;
+    if (meta.subject) bump(subjectScores, meta.subject, weight);
+  }
+
+  // Current saved files are already the strongest explicit signal; apply a
+  // recency-weighted bonus so saving is not double counted from the event log.
+  for (const file of savedFiles) {
+    const ageDays = Math.max(0, (now - Number(file.updated_at || now)) / 86400000);
+    const decay = Math.exp(-0.08 * ageDays);
+    if (file.is_saved) {
+      if (file.category) bump(categoryScores, file.category, 3 * decay);
+    } else if (file.category) {
+      bump(categoryScores, file.category, -1.5 * decay);
     }
+  }
+
+  for (const key of Object.keys(categoryScores)) {
+    if (categoryScores[key] < 0) categoryScores[key] = 0;
+  }
+  for (const key of Object.keys(subjectScores)) {
+    if (subjectScores[key] < 0) subjectScores[key] = 0;
   }
 
   const topCategories = Object.entries(categoryScores)
@@ -871,7 +1074,25 @@ export async function generateRecommendations(db, { userId, limit = 8, now = now
     .sort((a, b) => b[1] - a[1])
     .map(([subject, score]) => ({ subject, score: round2(score) }));
 
-  const packages = await all(
+  // Never recommend something the customer already owns or is subscribed to.
+  const ownedPlanIds = new Set();
+  const ownedPackageIds = new Set();
+  if (userId) {
+    const owned = await all(
+      db,
+      `SELECT 'plan' AS item_type, plan_id AS item_id FROM sub_subscriptions
+       WHERE user_id=? AND status IN ('active','trial','expiring_soon','lifetime')
+       UNION
+       SELECT item_type, item_id FROM sub_orders WHERE user_id=? AND status='paid'`,
+      userId, userId
+    );
+    for (const row of owned) {
+      if (row.item_type === 'plan') ownedPlanIds.add(row.item_id);
+      if (row.item_type === 'package') ownedPackageIds.add(row.item_id);
+    }
+  }
+
+  const rawPackages = await all(
     db,
     `SELECT p.*,
        (SELECT COUNT(*) FROM sub_orders o WHERE o.item_type='package' AND o.item_id=p.id AND o.status='paid') AS sales
@@ -879,7 +1100,7 @@ export async function generateRecommendations(db, { userId, limit = 8, now = now
      WHERE p.status='active' AND p.visibility='public'
      ORDER BY p.is_featured DESC, p.display_order ASC LIMIT 40`
   );
-  const plans = await all(
+  const rawPlans = await all(
     db,
     `SELECT p.*,
        (SELECT COUNT(*) FROM sub_orders o WHERE o.item_type='plan' AND o.item_id=p.id AND o.status='paid') AS sales
@@ -887,6 +1108,8 @@ export async function generateRecommendations(db, { userId, limit = 8, now = now
      WHERE p.status='active' AND p.visibility='public'
      ORDER BY p.is_featured DESC, p.display_order ASC LIMIT 40`
   );
+  const packages = rawPackages.filter((p) => !ownedPackageIds.has(p.id));
+  const plans = rawPlans.filter((p) => !ownedPlanIds.has(p.id));
 
   const maxSales = Math.max(1, ...packages.map((p) => Number(p.sales || 0)), ...plans.map((p) => Number(p.sales || 0)));
   const maxCategory = Math.max(1, ...Object.values(categoryScores));
@@ -1051,39 +1274,92 @@ async function analyticsCrm(db) {
 }
 
 async function analyticsContent(db) {
+  const since = Date.now() - 60 * 86400000;
   const events = await all(
     db,
-    `SELECT event_type, resource_type, resource_id, category, user_id, timestamp, metadata
+    `SELECT event_type, resource_type, resource_id, resource_name, category, user_id, timestamp, status, metadata
      FROM sub_activity_events
-     WHERE event_type IN ('file_view','file_read','file_download','search_query')
+     WHERE event_type IN ('file_view','file_read','file_download','file_saved','file_unsaved','search_query')
        AND timestamp>=?
-     ORDER BY timestamp DESC LIMIT 5000`,
-    Date.now() - 60 * 86400000
+     ORDER BY timestamp DESC LIMIT 8000`,
+    since
   );
   const files = {};
   const categories = {};
+  const subjects = {};
   const searches = {};
+  const noResultSearches = {};
+  let saved = 0;
+  let unsaved = 0;
+  let views = 0;
+  let downloads = 0;
+
   for (const ev of events) {
     if (ev.event_type === 'search_query') {
-      const query = String(parseJson(ev.metadata, {}).search_query || '').trim().toLowerCase();
-      if (query) searches[query] = (searches[query] || 0) + 1;
-    } else {
-      const key = ev.resource_id || 'unknown';
-      if (!files[key]) files[key] = { resource_id: key, type: ev.resource_type, views: 0, reads: 0, downloads: 0, users: new Set() };
-      if (ev.event_type === 'file_view') files[key].views += 1;
-      if (ev.event_type === 'file_read') files[key].reads += 1;
-      if (ev.event_type === 'file_download') files[key].downloads += 1;
-      if (ev.user_id) files[key].users.add(ev.user_id);
-      if (ev.category) categories[ev.category] = (categories[ev.category] || 0) + 1;
+      const meta = parseJson(ev.metadata, {});
+      const query = String(ev.resource_id || meta.search_query || '').trim().toLowerCase();
+      if (!query) continue;
+      searches[query] = (searches[query] || 0) + 1;
+      if (ev.status === 'no_results' || Number(meta.result_count) === 0) {
+        noResultSearches[query] = (noResultSearches[query] || 0) + 1;
+      }
+      continue;
     }
+    const key = ev.resource_id || 'unknown';
+    if (!files[key]) files[key] = {
+      resource_id: key, resource_name: ev.resource_name || null,
+      type: ev.resource_type, category: ev.category || null,
+      views: 0, reads: 0, downloads: 0, saves: 0, unsaves: 0, users: new Set()
+    };
+    if (ev.resource_name && !files[key].resource_name) files[key].resource_name = ev.resource_name;
+    if (ev.event_type === 'file_view') { files[key].views += 1; views += 1; }
+    if (ev.event_type === 'file_read') files[key].reads += 1;
+    if (ev.event_type === 'file_download') { files[key].downloads += 1; downloads += 1; }
+    if (ev.event_type === 'file_saved') { files[key].saves += 1; saved += 1; }
+    if (ev.event_type === 'file_unsaved') { files[key].unsaves += 1; unsaved += 1; }
+    if (ev.user_id) files[key].users.add(ev.user_id);
+    if (ev.category) categories[ev.category] = (categories[ev.category] || 0) + 1;
+    const meta = parseJson(ev.metadata, {});
+    if (meta.subject) subjects[meta.subject] = (subjects[meta.subject] || 0) + 1;
   }
-  const topFiles = Object.values(files)
-    .map((f) => ({ ...f, uniqueUsers: f.users.size, users: undefined }))
-    .sort((a, b) => (b.views + b.reads + b.downloads) - (a.views + a.reads + a.downloads))
-    .slice(0, 25);
+
+  const currentSaved = await first(
+    db,
+    'SELECT COUNT(*) AS count FROM sub_customer_saved_files WHERE is_saved=1'
+  );
+
+  const materialized = Object.values(files)
+    .map((f) => ({ ...f, uniqueUsers: f.users.size, users: undefined, engagement: f.views + f.reads + f.downloads + f.saves }))
+    .sort((a, b) => b.engagement - a.engagement);
+  const topFiles = materialized.slice(0, 25);
+  const mostViewed = [...materialized].sort((a, b) => b.views - a.views).slice(0, 20);
+  const mostDownloaded = [...materialized].sort((a, b) => b.downloads - a.downloads).slice(0, 20);
+  const mostSaved = [...materialized].sort((a, b) => b.saves - a.saves).slice(0, 20);
   const topCategories = Object.entries(categories).map(([category, count]) => ({ category, count })).sort((a, b) => b.count - a.count).slice(0, 20);
+  const topSubjects = Object.entries(subjects).map(([subject, count]) => ({ subject, count })).sort((a, b) => b.count - a.count).slice(0, 20);
   const topSearches = Object.entries(searches).map(([query, count]) => ({ query, count })).sort((a, b) => b.count - a.count).slice(0, 25);
-  return { topFiles, topCategories, topSearches };
+  const noResults = Object.entries(noResultSearches).map(([query, count]) => ({ query, count })).sort((a, b) => b.count - a.count).slice(0, 25);
+
+  return {
+    topFiles,
+    mostViewed,
+    mostDownloaded,
+    mostSaved,
+    topCategories,
+    topSubjects,
+    topSearches,
+    noResultSearches: noResults,
+    totals: {
+      views,
+      downloads,
+      saves: saved,
+      unsaves: unsaved,
+      currentSavedFiles: Number(currentSaved?.count || 0),
+      saveToDownloadConversion: saved > 0 ? round2((downloads / saved) * 100) : 0,
+      searchCount: Object.values(searches).reduce((a, b) => a + b, 0),
+      noResultSearchCount: Object.values(noResultSearches).reduce((a, b) => a + b, 0)
+    }
+  };
 }
 
 async function analyticsExams(db) {
@@ -1132,19 +1408,22 @@ async function analyticsExams(db) {
 async function analyticsFunnel(db) {
   const since = Date.now() - 30 * 86400000;
   const steps = [
-    { key: 'visitors', event: 'page_view' },
-    { key: 'content', event: 'file_view' },
-    { key: 'search', event: 'search_query' },
-    { key: 'checkout', event: 'checkout_start' },
-    { key: 'purchase', event: 'purchase_complete' }
+    { key: 'visitors', events: ['page_view'] },
+    { key: 'content', events: ['file_view'] },
+    { key: 'search', events: ['search_query'] },
+    { key: 'saved', events: ['file_saved'] },
+    { key: 'checkout', events: ['checkout_started', 'checkout_start', 'order_created'] },
+    { key: 'purchase', events: ['purchase_complete'] }
   ];
   const result = [];
   for (const step of steps) {
+    const placeholders = step.events.map(() => '?').join(',');
+    const key = step.events.length === 1 ? 'event_type=?' : `event_type IN (${placeholders})`;
     const row = await first(
       db,
       `SELECT COUNT(DISTINCT COALESCE(user_id, session_id)) AS users
-       FROM sub_activity_events WHERE event_type=? AND timestamp>=?`,
-      step.event, since
+       FROM sub_activity_events WHERE ${key} AND timestamp>=?`,
+      ...step.events, since
     );
     result.push({ step: step.key, users: Number(row?.users || 0) });
   }
@@ -1632,32 +1911,60 @@ async function handleRequest(request, env) {
     if (method === 'POST' && action === 'log_event') {
       const events = (Array.isArray(body) ? body : [body]).slice(0, 50);
       let ingested = 0;
+      let skipped = 0;
       const now = nowMs();
+      const settings = await loadSettings(db);
+      const rateLimit = Math.max(30, Number(settings.logger_rate_limit_per_minute || 300));
+      const identity = trustedIdentity(request, env, null);
+
+      if (userId) {
+        const recent = await first(
+          db,
+          'SELECT COUNT(*) AS count FROM sub_activity_events WHERE user_id=? AND timestamp>=?',
+          userId, now - 60000
+        );
+        if (Number(recent?.count || 0) >= rateLimit) {
+          return json({ success: false, error: 'LoggerX rate limit reached. Please slow down.' }, 429);
+        }
+      }
+
+      const existingProfile = userId
+        ? await first(db, 'SELECT name, email, display_name, registered_at, first_seen_at, total_sessions FROM sub_customer_profiles WHERE user_id=?', userId)
+        : null;
+      const snapshotName = identity.name || existingProfile?.display_name || existingProfile?.name || null;
+      const snapshotEmail = identity.email || existingProfile?.email || null;
 
       for (const ev of events) {
-        if (!ev || typeof ev !== 'object') continue;
+        if (!ev || typeof ev !== 'object') { skipped += 1; continue; }
         const eventType = String(ev.event_type || '').trim().slice(0, 80);
         const module = String(ev.module || '').trim().slice(0, 60);
-        if (!eventType || !module) continue;
+        if (!eventType || !module) { skipped += 1; continue; }
 
         const eventUserId = userId || (env.SUBSCRIPTION_GATEWAY_SECRET ? null : ev.user_id) || null;
         const eventKey = ev.event_id ? String(ev.event_id).slice(0, 120) : null;
         const id = newId('evt_', 18);
         const metadata = ev.metadata && typeof ev.metadata === 'object' ? ev.metadata : {};
+        const eventName = identity.name || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotName : (ev.user_name || snapshotName));
+        const eventEmail = identity.email || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotEmail : (ev.user_email || snapshotEmail));
 
         const result = await run(
           db,
           `INSERT INTO sub_activity_events
-           (id, event_type, schema_version, user_id, session_id, resource_type, resource_id,
-            category, module, source, metadata, timestamp, event_key)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           (id, event_type, schema_version, user_id, user_name, user_email, session_id,
+            resource_type, resource_id, resource_name, category, module, source, status, metadata,
+            timestamp, event_key)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(event_key) DO NOTHING`,
           id, eventType, String(ev.schema_version || 'v1').slice(0, 12),
-          eventUserId, ev.session_id ? String(ev.session_id).slice(0, 120) : null,
+          eventUserId,
+          eventName ? String(eventName).slice(0, 120) : null,
+          eventEmail ? String(eventEmail).slice(0, 200) : null,
+          ev.session_id ? String(ev.session_id).slice(0, 120) : null,
           ev.resource_type ? String(ev.resource_type).slice(0, 40) : null,
           ev.resource_id ? String(ev.resource_id).slice(0, 160) : null,
+          ev.resource_name ? String(ev.resource_name).slice(0, 300) : null,
           ev.category ? String(ev.category).slice(0, 80) : null,
-          module, String(ev.source || 'web').slice(0, 40),
+          module, String(ev.source || 'web').slice(0, 40), cleanStatus(ev.status),
           JSON.stringify(metadata).slice(0, 4000),
           Number(ev.timestamp) || now, eventKey
         );
@@ -1665,25 +1972,91 @@ async function handleRequest(request, env) {
         if (Number(result?.meta?.changes || 0) > 0) {
           ingested += 1;
           if (eventUserId) {
+            const isRegistration = eventType === 'registration';
+            const isSession = eventType === 'session_started';
             await run(
               db,
-              `INSERT INTO sub_customer_profiles (user_id, email, name, last_active_at, updated_at)
-               VALUES (?, ?, ?, ?, ?)
+              `INSERT INTO sub_customer_profiles
+                 (user_id, email, name, display_name, registered_at, first_seen_at,
+                  last_active_at, total_sessions, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(user_id) DO UPDATE SET
                  email=COALESCE(excluded.email, sub_customer_profiles.email),
                  name=COALESCE(excluded.name, sub_customer_profiles.name),
+                 display_name=COALESCE(excluded.display_name, sub_customer_profiles.display_name),
+                 registered_at=COALESCE(sub_customer_profiles.registered_at, excluded.registered_at),
+                 first_seen_at=COALESCE(sub_customer_profiles.first_seen_at, excluded.first_seen_at),
                  last_active_at=excluded.last_active_at,
+                 total_sessions=COALESCE(sub_customer_profiles.total_sessions, 0) + ?,
                  updated_at=excluded.updated_at`,
               eventUserId,
-              ev.user_email ? String(ev.user_email).slice(0, 200) : null,
-              ev.user_name ? String(ev.user_name).slice(0, 120) : null,
-              now, now
+              eventEmail ? String(eventEmail).slice(0, 200) : null,
+              eventName ? String(eventName).slice(0, 120) : null,
+              eventName ? String(eventName).slice(0, 120) : null,
+              isRegistration ? now : (existingProfile?.registered_at || null),
+              existingProfile?.first_seen_at || now,
+              now,
+              (existingProfile?.total_sessions || 0) + (isSession ? 1 : 0),
+              now,
+              isSession ? 1 : 0
             );
+            if (isRegistration && !existingProfile?.registered_at) {
+              await run(db, 'UPDATE sub_customer_profiles SET registered_at=? WHERE user_id=? AND registered_at IS NULL', now, eventUserId);
+            }
           }
+        } else {
+          skipped += 1;
         }
       }
 
-      return json({ success: true, ingested });
+      return json({ success: true, ingested, skipped });
+    }
+
+    // The browser sends the authoritative current saved-file snapshot (Firestore
+    // list or the main D1 saved table). This is display state for CRM, never a
+    // source of entitlement or purchase truth.
+    if (action === 'sync_saved_files' && method === 'POST') {
+      const uid = requireUser(userId);
+      const files = Array.isArray(body.files) ? body.files.slice(0, 500) : [];
+      const now = nowMs();
+      const keep = new Set();
+      for (const file of files) {
+        const fileId = String(file?.file_id || file?.id || '').trim();
+        if (!fileId) continue;
+        keep.add(fileId);
+        await upsertSavedFileState(db, {
+          userId: uid,
+          fileId,
+          fileName: file?.file_name || file?.name || null,
+          category: file?.category || null,
+          isSaved: true,
+          savedAt: Number(file?.saved_at) || null,
+          timestamp: now
+        });
+      }
+      const rows = await all(db, 'SELECT file_id FROM sub_customer_saved_files WHERE user_id=? AND is_saved=1', uid);
+      for (const row of rows) {
+        if (!keep.has(row.file_id)) {
+          await upsertSavedFileState(db, { userId: uid, fileId: row.file_id, isSaved: false, timestamp: now });
+        }
+      }
+      return json({ success: true, synced: keep.size });
+    }
+
+    if (action === 'sync_saved_file' && method === 'POST') {
+      const uid = requireUser(userId);
+      const fileId = String(body.fileId || body.file_id || '').trim();
+      if (!fileId) throw new RequestError('fileId is required');
+      const isSaved = body.isSaved !== false && body.is_saved !== false;
+      await upsertSavedFileState(db, {
+        userId: uid,
+        fileId,
+        fileName: body.fileName || body.file_name || null,
+        category: body.category || null,
+        isSaved,
+        savedAt: Number(body.savedAt) || null
+      });
+      return json({ success: true, isSaved });
     }
 
     // ------------------------------------------------------------------
@@ -1741,7 +2114,18 @@ async function handleRequest(request, env) {
           amount: 0, discount_amount: discount, coupon_code: coupon?.code || null,
           snapshot: JSON.stringify(snapshot), status: 'created'
         }, { paymentId: 'free_' + orderId, method: 'free', paymentStatus: 'free' });
-        await insertProfileEvent(db, { userId: uid, eventType: 'checkout_start', metadata: { order_id: orderId, item_type: itemType, item_id: itemId } });
+        await recordEvent(db, {
+          userId: uid, eventType: 'checkout_started', module: 'commerce',
+          resourceType: itemType, resourceId: itemId, resourceName: item.name,
+          category: item.category || null, status: 'success',
+          metadata: { order_id: orderId, item_type: itemType, item_id: itemId, amount: 0 }
+        });
+        await recordEvent(db, {
+          userId: uid, eventType: 'order_created', module: 'commerce',
+          resourceType: itemType, resourceId: itemId, resourceName: item.name,
+          category: item.category || null, status: 'success',
+          metadata: { order_id: orderId, item_type: itemType, item_id: itemId, amount: 0, free: true }
+        });
         return json({ success: true, order: { id: orderId, amount: 0, free: true, ...result } });
       }
 
@@ -1763,9 +2147,20 @@ async function handleRequest(request, env) {
         coupon?.code || null, JSON.stringify(snapshot), now, now
       );
 
-      await insertProfileEvent(db, {
-        userId: uid, eventType: 'checkout_start',
+      await recordEvent(db, {
+        userId: uid, eventType: 'checkout_started', module: 'commerce',
+        resourceType: itemType, resourceId: itemId, resourceName: item.name,
+        category: item.category || null, status: 'success',
         metadata: { order_id: orderId, item_type: itemType, item_id: itemId, amount: finalAmount }
+      });
+      await recordEvent(db, {
+        userId: uid, eventType: 'order_created', module: 'commerce',
+        resourceType: itemType, resourceId: itemId, resourceName: item.name,
+        category: item.category || null, status: 'success',
+        metadata: {
+          order_id: orderId, razorpay_order_id: gatewayOrder.order.id,
+          item_type: itemType, item_id: itemId, amount: finalAmount, coupon_code: coupon?.code || null
+        }
       });
 
       return json({
@@ -1981,7 +2376,7 @@ async function handleRequest(request, env) {
         if (section === 'overview') data = await analyticsOverview(db);
         else if (section === 'revenue') data = await analyticsRevenue(db);
         else if (section === 'crm') data = await analyticsCrm(db);
-        else if (section === 'content') data = await analyticsContent(db);
+        else if (section === 'content' || section === 'search') data = await analyticsContent(db);
         else if (section === 'exams') data = await analyticsExams(db);
         else if (section === 'funnel') data = await analyticsFunnel(db);
         else if (section === 'retention') data = await analyticsRetention(db);
@@ -2370,13 +2765,72 @@ async function handleRequest(request, env) {
         const offset = Math.max(0, int(url.searchParams.get('offset'), 0));
         const params = [];
         const conditions = [];
-        for (const key of ['event_type', 'user_id', 'category', 'module', 'resource_type']) {
+
+        // Exact-match filters. Auth state is derived from whether a verified UID
+        // was attached to the event, so guests can be isolated without a column.
+        for (const key of ['event_type', 'user_id', 'category', 'module', 'resource_type', 'status']) {
           const value = url.searchParams.get(key);
           if (value) { conditions.push(`${key}=?`); params.push(value); }
         }
-        const since = url.searchParams.get('since');
+        const authScope = url.searchParams.get('auth');
+        if (authScope === 'guest') conditions.push('user_id IS NULL');
+        else if (authScope === 'authenticated') conditions.push('user_id IS NOT NULL');
+
+        // Free-text search across identity and resource fields. Uses LIKE only on
+        // the already-narrowed, indexed admin query; results stay server-paginated.
+        const search = String(url.searchParams.get('q') || url.searchParams.get('search') || '').trim().toLowerCase();
+        if (search) {
+          conditions.push(`(
+            lower(COALESCE(user_id,'')) LIKE ? OR
+            lower(COALESCE(user_name,'')) LIKE ? OR
+            lower(COALESCE(user_email,'')) LIKE ? OR
+            lower(COALESCE(resource_id,'')) LIKE ? OR
+            lower(COALESCE(resource_name,'')) LIKE ?
+          )`);
+          const like = `%${search}%`;
+          params.push(like, like, like, like, like);
+        }
+
+        const since = url.searchParams.get('from') || url.searchParams.get('since');
         if (since) { conditions.push('timestamp>=?'); params.push(Number(since) || Date.parse(since) || 0); }
+        const until = url.searchParams.get('to') || url.searchParams.get('until');
+        if (until) { conditions.push('timestamp<=?'); params.push(Number(until) || Date.parse(until) || nowMs()); }
+
         const where = conditions.length ? conditions.join(' AND ') : '1=1';
+
+        // Authorized CSV export: explicit opt-in, capped so an admin cannot pull
+        // the entire table into a browser tab in one click.
+        if (url.searchParams.get('format') === 'csv') {
+          const rows = await all(
+            db,
+            `SELECT timestamp, event_type, module, user_id, user_name, user_email, session_id,
+                    resource_type, resource_id, resource_name, category, source, status, metadata
+             FROM sub_activity_events WHERE ${where} ORDER BY timestamp DESC LIMIT 5000`,
+            ...params
+          );
+          const header = ['timestamp_utc', 'event_type', 'module', 'user_id', 'user_name', 'user_email',
+            'session_id', 'resource_type', 'resource_id', 'resource_name', 'category', 'source', 'status', 'metadata'];
+          const escape = (value) => {
+            const text = value === null || value === undefined ? '' : String(value);
+            return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+          };
+          const lines = [header.join(',')];
+          for (const row of rows) {
+            lines.push([
+              new Date(Number(row.timestamp || 0)).toISOString(), row.event_type, row.module,
+              row.user_id, row.user_name, row.user_email, row.session_id, row.resource_type,
+              row.resource_id, row.resource_name, row.category, row.source, row.status, row.metadata
+            ].map(escape).join(','));
+          }
+          await logAudit(db, admin, 'events_exported', 'activity_log', null, { rows: rows.length, search });
+          return new Response('\uFEFF' + lines.join('\n'), {
+            headers: {
+              'content-type': 'text/csv; charset=utf-8',
+              'content-disposition': `attachment; filename="loggerx-events-${new Date().toISOString().slice(0, 10)}.csv"`
+            }
+          });
+        }
+
         const events = await all(
           db,
           `SELECT * FROM sub_activity_events WHERE ${where} ORDER BY timestamp DESC LIMIT ? OFFSET ?`,
@@ -2389,6 +2843,129 @@ async function handleRequest(request, env) {
           total: Number(total?.count || 0),
           limit,
           offset
+        });
+      }
+
+      // Full customer profile for the CRM drawer: identity, dates, sessions,
+      // current saved files (authoritative snapshot) separated from historical
+      // save/unsave events, plus views, downloads, searches, exam performance,
+      // purchases, subscriptions, spending, refunds and recommendations.
+      if (action === 'admin_customer_profile' && method === 'GET') {
+        const target = String(url.searchParams.get('userId') || url.searchParams.get('id') || '').trim();
+        if (!target) throw new RequestError('userId is required');
+        const now = nowMs();
+
+        const profile = await first(db, 'SELECT * FROM sub_customer_profiles WHERE user_id=?', target) || { user_id: target };
+
+        const [savedRows, saveHistory, viewRows, downloadRows, searchRows, examRows, orderRows, subs, refunds, sessionsCount] = await Promise.all([
+          all(db, 'SELECT * FROM sub_customer_saved_files WHERE user_id=? AND is_saved=1 ORDER BY updated_at DESC LIMIT 500', target),
+          all(db, `SELECT event_type, resource_id, resource_name, category, metadata, timestamp
+                   FROM sub_activity_events
+                   WHERE user_id=? AND event_type IN ('file_saved','file_unsaved','saved_file_added','saved_file_removed')
+                   ORDER BY timestamp DESC LIMIT 200`, target),
+          all(db, `SELECT resource_id, resource_name, category, COUNT(*) AS count, MAX(timestamp) AS last_at
+                   FROM sub_activity_events WHERE user_id=? AND event_type IN ('file_view','file_read')
+                   GROUP BY resource_id, resource_name, category ORDER BY last_at DESC LIMIT 100`, target),
+          all(db, `SELECT resource_id, resource_name, category, COUNT(*) AS count, MAX(timestamp) AS last_at
+                   FROM sub_activity_events WHERE user_id=? AND event_type='file_download'
+                   GROUP BY resource_id, resource_name, category ORDER BY last_at DESC LIMIT 100`, target),
+          all(db, `SELECT resource_id AS query, COUNT(*) AS count, MAX(timestamp) AS last_at
+                   FROM sub_activity_events WHERE user_id=? AND event_type='search_query'
+                   GROUP BY resource_id ORDER BY last_at DESC LIMIT 100`, target),
+          all(db, `SELECT event_type, resource_id, resource_name, category, status, metadata, timestamp
+                   FROM sub_activity_events
+                   WHERE user_id=? AND module='exams'
+                   ORDER BY timestamp DESC LIMIT 200`, target),
+          all(db, 'SELECT * FROM sub_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 200', target),
+          all(db, `SELECT s.*, p.name AS plan_name, p.category AS plan_category
+                   FROM sub_subscriptions s LEFT JOIN sub_plans p ON p.id=s.plan_id
+                   WHERE s.user_id=? ORDER BY s.created_at DESC LIMIT 100`, target),
+          all(db, 'SELECT * FROM sub_refunds WHERE user_id=? ORDER BY created_at DESC LIMIT 100', target),
+          first(db, 'SELECT COUNT(DISTINCT session_id) AS count FROM sub_activity_events WHERE user_id=? AND session_id IS NOT NULL', target)
+        ]);
+
+        const categoryScores = {};
+        const subjectScores = {};
+        const weights = {
+          file_saved: 6, purchase_complete: 5, file_download: 4, mock_complete: 3.5,
+          quiz_complete: 3.5, mock_start: 3, quiz_start: 3, file_read: 2, file_view: 1.5,
+          search_query: 1, page_view: 0.4
+        };
+        const recentEvents = await all(
+          db,
+          `SELECT event_type, category, metadata, timestamp FROM sub_activity_events
+           WHERE user_id=? AND timestamp > ? ORDER BY timestamp DESC LIMIT 500`,
+          target, now - 90 * 86400000
+        );
+        for (const ev of recentEvents) {
+          const ageDays = Math.max(0, (now - Number(ev.timestamp || now)) / 86400000);
+          const weight = (weights[ev.event_type] || 0.5) * Math.exp(-0.08 * ageDays);
+          if (ev.category) {
+            const key = String(ev.category).toLowerCase();
+            categoryScores[key] = (categoryScores[key] || 0) + weight;
+          }
+          const meta = parseJson(ev.metadata, {});
+          if (meta.subject) {
+            const key = String(meta.subject).toLowerCase();
+            subjectScores[key] = (subjectScores[key] || 0) + weight;
+          }
+        }
+
+        const timeline = await all(
+          db,
+          `SELECT event_type, module, resource_type, resource_id, resource_name, category, status, metadata, timestamp
+           FROM sub_activity_events WHERE user_id=? ORDER BY timestamp DESC LIMIT 200`,
+          target
+        );
+
+        const recs = await generateRecommendations(db, { userId: target, limit: 8, now });
+
+        const spending = orderRows
+          .filter((o) => ['paid', 'partially_refunded', 'refunded'].includes(o.status))
+          .reduce((sum, o) => sum + Number(o.amount || 0), 0);
+        const refunded = refunds.reduce((sum, r) => sum + Number(r.amount || 0), 0);
+
+        return json({
+          success: true,
+          profile: {
+            ...profile,
+            preferred_categories: arrayFrom(profile.preferred_categories),
+            segments: arrayFrom(profile.segments),
+            total_sessions: Number(profile.total_sessions || sessionsCount?.count || 0),
+            first_seen_at: profile.first_seen_at || null,
+            registered_at: profile.registered_at || null,
+            last_active_at: profile.last_active_at || null
+          },
+          stats: {
+            total_spend: round2(spending),
+            refunded: round2(refunded),
+            net_spend: round2(spending - refunded),
+            orders: orderRows.length,
+            active_subscriptions: subs.filter((s) => ['active', 'trial', 'expiring_soon'].includes(s.status)).length,
+            saved_files: savedRows.length,
+            viewed_items: viewRows.length,
+            downloads: downloadRows.reduce((sum, r) => sum + Number(r.count || 0), 0),
+            searches: searchRows.reduce((sum, r) => sum + Number(r.count || 0), 0),
+            exams_attempted: examRows.length
+          },
+          saved_files: savedRows.map((r) => ({
+            file_id: r.file_id, file_name: r.file_name, category: r.category,
+            saved_at: r.saved_at, updated_at: r.updated_at
+          })),
+          save_history: saveHistory.map((r) => ({ ...r, metadata: parseJson(r.metadata, {}) })),
+          views: viewRows,
+          downloads: downloadRows,
+          searches: searchRows,
+          exams: examRows.map((r) => ({ ...r, metadata: parseJson(r.metadata, {}) })),
+          orders: orderRows.map((o) => ({ ...o, snapshot: parseJson(o.snapshot, {}) })),
+          subscriptions: subs,
+          refunds,
+          preferred_categories: Object.entries(categoryScores).sort((a, b) => b[1] - a[1])
+            .slice(0, 8).map(([category, score]) => ({ category, score: round2(score) })),
+          preferred_subjects: Object.entries(subjectScores).sort((a, b) => b[1] - a[1])
+            .slice(0, 8).map(([subject, score]) => ({ subject, score: round2(score) })),
+          recommendations: recs.recommendations || recs,
+          timeline: timeline.map((e) => ({ ...e, metadata: parseJson(e.metadata, {}) }))
         });
       }
 

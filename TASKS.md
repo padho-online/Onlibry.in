@@ -1,5 +1,23 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Completed (SubscriptionX V1.1, 2026-12-06)
+
+### LoggerX as the single authoritative activity system
+- [x] Retired Google Sheets activity logging: `src/services/loggerService.js` is now LoggerX-only (batched, retrying, non-blocking); deleted unused hardcoded Apps Script logger `src/services/firebaseLogger.js`. `VITE_LOGS_SHEET_API_URL` is no longer referenced by code.
+- [x] Added migration `subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql`: trusted `user_name`/`user_email`/`resource_name`/`status` columns, event indexes, `sub_customer_saved_files` snapshot table, CRM profile fields and LoggerX policy/rate-limit settings.
+- [x] Worker `log_event` now takes identity only from proxy-verified `X-User-Id`/`X-User-Name`/`X-User-Email` when the gateway secret is set; spoofed body identity is ignored. Added batching (50), dedupe by `event_key`, per-user rate limiting, profile upsert and `first_seen_at`/`registered_at`/`total_sessions`.
+- [x] Vercel proxy (`lib/subscriptionx-core.js`, `lib/indexx-auth.js`) forwards verified Firebase name/email and passes through authorized CSV exports.
+- [x] Added real producers for auth/registration/logout/session, page views, files (view/read/download/save/unsave), saved-state sync, search (privacy-filtered), mock/quiz start/complete, SubscriptionX checkout/coupon/abandon/failure, blog, current affairs and ads.
+- [x] Saved Files: save/unsave events are written only after success; current state syncs to `sub_customer_saved_files`; CRM shows current saves separately from historical save/unsave events. Existing saves/purchases were preserved.
+- [x] LoggerX admin: UID/name/email/resource search, event/module/category/status/auth/date filters, server pagination, IST display (UTC storage), expandable event details, clickable customer profiles and authorized CSV export.
+- [x] CRMX profile drawer: identity/dates/sessions, current saved files, save/unsave and view/download/search history, exam performance, orders/subscriptions/refunds/spend, preferred categories/subjects, recommendations and full timeline.
+- [x] Analytics: most viewed/downloaded/saved, save-to-download conversion, categories/subjects, search demand and zero-result searches, funnel (including saves and checkout), exam and revenue/refund sections. Recommendations weight saves highest, decay over time, subtract unsaves and exclude already-owned plans/packages.
+- [x] Admin plan/package UI: preview, duplicate, and version history added alongside create/edit/archive.
+- [x] Updated `docs/subscriptionx/EVENT_CATALOG.md`, `API_CONTRACTS.md`, `PROGRESS.md`, `HANDOVER.md`, `DATABASE_SCHEMA.md`, `docs/examenginex/ARCHITECTURE.md` and `PROJECT_TREE.txt`.
+- [x] Verified `node subscriptionx/test.js` (17 sections incl. trusted identity, saved state, CRM profile, admin filters), ExamEngineX smoke/parser, AdsManagerX config/GPT tests and `npm run build`.
+- [x] Applied migration `0003` to remote D1 (15 queries) and deployed Worker V1.1 (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`); verified unauthenticated calls still return 401.
+- [ ] Frontend production deploy remains blocked by ExamEngineX reconciliation/cutover approval. Razorpay keys and real payments still require explicit founder authorization.
+
 ## Completed (Session 2026-12-06, OpenCode continuation)
 
 ### Homepage slider templates, admin light theme, dropped legacy papers (2026-12-06)

@@ -183,6 +183,7 @@ export const adminFetchCatalog = () => adminRequest('admin_catalog').then((d) =>
 export const adminFetchSubscriptions = (params = {}) => adminRequest('admin_subscriptions', { params }).then((d) => d.subscriptions || []);
 export const adminUpdateSubscription = (payload) => adminRequest('admin_update_subscription', { method: 'POST', body: payload });
 export const adminFetchCustomers = (search = '') => adminRequest('admin_customers', { params: { search } }).then((d) => d.customers || []);
+export const adminFetchCustomerProfile = (userId) => adminRequest('admin_customer_profile', { params: { userId } });
 export const adminSaveCustomer = (customer) => adminRequest('admin_save_customer', { method: 'POST', body: customer });
 export const adminFetchPayments = (status = '') => adminRequest('admin_payments', { params: { status } });
 export const adminFetchRefunds = () => adminRequest('admin_refunds').then((d) => d.refunds || []);
@@ -194,6 +195,26 @@ export const adminFetchEntitlements = (params = {}) => adminRequest('admin_entit
 export const adminGrantAccess = (payload) => adminRequest('admin_grant_access', { method: 'POST', body: payload });
 export const adminRevokeEntitlement = (id) => adminRequest('admin_revoke_entitlement', { method: 'POST', body: { id } });
 export const adminFetchEvents = (params = {}) => adminRequest('admin_events', { params });
+
+// Streams the authorized LoggerX CSV export from the backend (server-side, so
+// the browser never loads the full event table just to export it).
+export async function adminDownloadEventsCsv(params = {}) {
+  const search = new URLSearchParams({ action: 'admin_events', format: 'csv' });
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value === undefined || value === null || value === '') continue;
+    search.set(key, String(value));
+  }
+  const response = await fetch(`/api/subscriptionx?${search.toString()}`, {
+    headers: await authHeaders(true),
+    cache: 'no-store'
+  });
+  if (!response.ok) {
+    let message = `Export failed (${response.status})`;
+    try { message = (await response.json()).error || message; } catch { /* ignore */ }
+    throw new Error(message);
+  }
+  return response.blob();
+}
 export const adminFetchNotifications = () => adminRequest('admin_notifications').then((d) => d.notifications || []);
 export const adminSendNotification = (payload) => adminRequest('admin_send_notification', { method: 'POST', body: payload });
 export const adminFetchAuditLogs = () => adminRequest('admin_audit_logs').then((d) => d.logs || []);

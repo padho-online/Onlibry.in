@@ -135,7 +135,6 @@
 |   |   |-- cloudflareFileService.js
 |   |   |-- d1Service.js
 |   |   |-- fileService.js
-|   |   |-- firebaseLogger.js
 |   |   |-- folderService.js
 |   |   |-- index.js
 |   |   |-- loggerService.js

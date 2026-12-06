@@ -20,6 +20,7 @@ import {
   validateSubscriptionCoupon,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
+import { logCheckoutEvent } from '../services/loggerService';
 
 const formatPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
 
@@ -177,6 +178,13 @@ export default function SubscriptionXPage() {
     setCoupon(null);
     setCouponCode('');
     setCheckout({ type, item });
+    logCheckoutEvent('checkout_opened', {
+      itemType: type,
+      itemId: item.id,
+      itemName: item.name,
+      category: item.category,
+      amount: item.selling_price
+    });
   };
 
   const applyCoupon = async () => {
@@ -191,6 +199,13 @@ export default function SubscriptionXPage() {
       });
       setCoupon(result);
       if (!result.valid) setError(result.reason || 'Coupon could not be applied');
+      else logCheckoutEvent('coupon_applied', {
+        itemType: checkout.type,
+        itemId: checkout.item.id,
+        itemName: checkout.item.name,
+        couponCode: result.code,
+        amount: result.finalAmount
+      });
     } catch (couponError) {
       setError(couponError.message || 'Coupon could not be applied');
     } finally {
@@ -259,13 +274,31 @@ export default function SubscriptionXPage() {
           }
         },
         modal: {
-          ondismiss: () => setProcessing('')
+          ondismiss: () => {
+            setProcessing('');
+            logCheckoutEvent('checkout_abandoned', {
+              itemType: order.itemType,
+              itemId: order.itemId,
+              itemName: order.itemName,
+              orderId: order.id,
+              amount: order.amount,
+              status: 'abandoned'
+            });
+          }
         }
       });
 
       razorpay.on('payment.failed', (response) => {
         setError(response?.error?.description || 'Payment failed. No money should be deducted for a failed attempt.');
         setProcessing('');
+        logCheckoutEvent('payment_failed', {
+          itemType: order.itemType,
+          itemId: order.itemId,
+          itemName: order.itemName,
+          orderId: order.id,
+          amount: order.amount,
+          status: 'failed'
+        });
       });
 
       razorpay.open();
