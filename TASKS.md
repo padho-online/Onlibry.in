@@ -1,17 +1,35 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
-## Completed (Session 2026-12-06)
-- [x] Added optional section selection (`choose N`), per-section `selectionLimit`, bilingual `translations`, and unpublished draft metadata updates in `examenginex/scoring.js` & `examenginex/worker.js`.
-- [x] Added `/catalog` Worker endpoint and `/api/exam-engine` public candidate gateway (`lib/examenginex-public.js`) with Firebase entitlement verification and HMAC guest capability tokens.
-- [x] Built pure-JS multi-format importer (`src/utils/examImportParser.js`) for `.xlsx`, `.xlsm`, HTML/XML `.xls`, `.csv`, `.tsv`, `.json`, `.docx`, `.txt`, and `.md`, plus sample CSV template download.
-- [x] Upgraded `src/pages/admin/ExamEngineX.jsx`: clickable Question Bank (clicking any question opens inline editor), Add/Delete/Reorder questions, bilingual Hindi translation editor, live KaTeX preview, and multi-format upload preview.
-- [x] Upgraded `src/pages/MockTestsPage.jsx` and `src/pages/QuizzesPage.jsx` with `src/utils/examCatalog.js` + `src/components/CatalogBrowser.jsx` for automated category-wise grouping, filters, sorting, and fast batch purchase checks.
-- [x] Upgraded `ExamPage.jsx`, `QuizExamPage.jsx`, `ExamResultsPage.jsx`, and `QuizResultsPage.jsx` via `ExamPlayerShell.jsx` & `ExamResultsShell.jsx` (KaTeX, keyboard shortcuts, mobile palette drawer, Clear Response, `ⓘ Explanation` buttons).
-- [x] Created shared multi-agent docs (`AGENTS.md`, `PROJECT_CONTEXT.md`, `TASKS.md`, `HANDOVER.md`) and updated `docs/examenginex/PROGRESS.md`.
+## Completed (Session 2026-12-06, OpenCode continuation)
+
+### Payment & entitlement security (Priority 3)
+- [x] Added `lib/payment-rules.js` (pure rules + `lib/payment-rules.test.mjs`) and `lib/payment-core.js` (`POST /api/payments`, routed via `api/indexx.js?engine=payments` with a `vercel.json` rewrite; Vercel function count stays 12).
+- [x] Server resolves prices itself (Firestore `config/plans` with reviewed fallback + D1 catalog `/api/files`, `/api/mock-tests`, `/api/quizzes`) and ignores any browser amount.
+- [x] Verifies Firebase ID token, Razorpay HMAC signature, gateway payment status, order ID, amount and currency before granting anything; idempotent grants (`entitlementGrants` keyed by payment id) for subscription and item purchases.
+- [x] Razorpay webhook is now a server-side safety net (`payment.captured` → same verified settlement path, timing-safe signature compare).
+- [x] Removed client-side self-granting: `src/pages/PricingPage.jsx` now uses `createPaymentOrder`/`verifyPayment`, `purchaseService.js` is read-only, `fileService.purchaseFile` removed, `api/create-order.js` returns 410, `src/services/razorpay.js` no longer creates orders.
+- [x] `firestore.rules` restricts new `paymentIntents`/`entitlementGrants`/`purchases` collections to owner/admin (prepared, not yet deployed — deploy after the first real verified purchase). `users/{uid}` self-write intentionally still open.
+- [x] Production verification (commit `5d07225`): `POST /api/payments` → 401 without token, 401 with invalid token, 400 JSON for unsupported action; `/api/create-order` → 410. A real ₹1 Razorpay purchase test by the founder is still required.
+
+### Legacy question quality audit (Priority 4)
+- [x] Added `examenginex/quality-audit.js` + `examenginex/quality-audit.test.js` (passing). Deterministic checks: Excel date-serial corruption (date-cued proposals vs review-only for lost mathematics), duplicate/empty/placeholder options, invalid or empty correct option, duplicate question IDs/text, placeholder stems, unbalanced `$`/parentheses/braces, mojibake/raw HTML, missing/broken source images, marking/duration/count mismatches.
+- [x] Audited all migrated legacy content from `%TEMP%\onlibry-exam-snapshot-dec06`: 112 papers / 8,950 questions → 106 errors, 131 warnings, 52 papers affected. Report saved at `%TEMP%\onlibry-quality-audit-dec06.json` (not committed; regenerate with `node examenginex\quality-audit.js "%TEMP%\onlibry-exam-snapshot-dec06" --out "%TEMP%\onlibry-quality-audit-dec06.json"`).
+- [x] Key findings: 6 Excel-date-serial corruptions (incl. `cpget-m.sc.mathematics` q2/q96/q98 where fractions were destroyed → review-only, no guessed repair), 35 duplicate-option questions, 65 placeholder stems (`Question:`), 6 raw-HTML texts, 2 two-option questions, 31 duplicate question texts.
+- [x] Added `--only <sourceId>` and `--allow-count-mismatch` to `examenginex/migrate.js` for single-paper resume/recovery; `normalizeLegacyPaper` keeps `sourceConfiguredQuestions` for transparency.
+
+### Legacy migration exceptions (Priority 2)
+- [x] Re-checked all 7 exceptions against the live Apps Script endpoint. `cpget-economics-part-5` now validates (59 questions vs configured 60, reported as `SOURCE_COUNT_MISMATCH` warning, not silent). The other 6 sheets genuinely do not exist in the Apps Script spreadsheet ("Question sheet ... not found"): `cpget-english-part-a`, `cpget-english-part-b`, `cpget-history-part-b1-4`, `cpget-history-part-b5-8`, `cpget-history-part-b9-12`, `quiz-battle-sunday-14/9/2025-english`.
+- [x] Verified production Vercel deployment of `098ca72` and `5d07225` are Ready and aliased to onlibry.in.
 
 ## Pending / Next
-- [x] Deployed updated `examenginex` Worker to staging (`4edc309f-6a1a-4b2c-a830-d93399273cc8`).
-- [ ] Commit and push ExamEngineX/catalog/UI/docs changes on `feature/examenginex-v1` / `main` for Vercel frontend + `/api/exam-engine` deployment (excluding unrelated dirty files).
-- [ ] **Blocked on Founder Exports:** Obtain original question sheets for the 7 missing/mismatched legacy papers (`cpget-english-part-a`, `cpget-english-part-b`, `cpget-history-part-b1-4`, `cpget-history-part-b5-8`, `cpget-history-part-b9-12`, `quiz-battle-sunday-14/9/2025-english`, `cpget-economics-part-5`) and protected historical result exports (`examenginex/import-results.js`).
-- [ ] **Content & PDF QA:** Review CPGET 100-question draft wording/explanations; validate real scanned & mixed PDFs in staging; implement automatic PDF diagram region detection/cropping; run full legacy explanation backfill when ready.
-- [ ] **Security & Production Cutover:** Move Razorpay purchase grants (`purchaseService.js`) server-side before hardening `firestore.rules` `users/{uid}`, run staging rollback drill, and switch student routes to `/api/exam-engine` only after explicit founder approval.
+- [ ] **Founder action:** run the economics draft import with the staging gateway secret (not present in local env):
+      `set EXAM_GATEWAY_SECRET=<staging secret>` then
+      `node examenginex\migrate.js validate "%TEMP%\onlibry-exam-snapshot-dec06" --only cpget-economics-part-5 --allow-count-mismatch`
+      `node examenginex\migrate.js import-drafts "%TEMP%\onlibry-exam-snapshot-dec06" https://examenginex-staging.mdhabibul12212141.workers.dev --only cpget-economics-part-5 --allow-count-mismatch`
+- [ ] **Blocked on Founder Exports:** original question sheets for the 6 missing legacy papers above (Google Sheets export as `.xlsx`/`.csv` with question id/text/options A–D/correct answer/image columns) and protected historical result exports (`node examenginex\import-results.js`).
+- [ ] **Founder action:** one real ₹1 purchase test (single file or mock test) on production to confirm the server grant writes `users/{uid}` and the D1 mirror; then deploy `firebase deploy --only firestore:rules` and only afterwards consider locking `users/{uid}`.
+- [ ] **Content QA:** apply the audit to the CPGET 100-question draft and admin Question Bank in staging (needs a `/admin/audit` Worker endpoint + admin UI panel), resolve the 6 date-serial and 35 duplicate-option findings from source papers, review CPGET wording/explanations.
+- [ ] **PDF/diagram processing:** real scanned + mixed PDF acceptance, automatic diagram region detection/cropping, answer-key precedence checks on real keys.
+- [ ] **Explanations:** small authorized real-Gemini sample with cost report, then resumable backfill (founder approval required before paid usage).
+- [ ] **Cutover:** staging rollback drill, entitlement/historical reconciliation, then explicit approval to switch student routes to `/api/exam-engine`.
+- [ ] **InstaPublishX Cloudinary cleanup verification** (priority after ExamEngineX work).

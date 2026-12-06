@@ -138,3 +138,29 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - Real scanned PDF, real mixed PDF, and CPGET 100-question wording/explanation review in staging, plus automatic PDF diagram region detection/cropping.
 - Full legacy explanation backfill run in staging, Firestore `users/{uid}` rule hardening (only after moving Razorpay client purchase writes in `src/services/purchaseService.js` server-side), staging rollback drill, and explicit production student route cutover approval.
 
+
+## Payment security and legacy quality-audit checkpoint (OpenCode continuation)
+
+### Completed and tested
+
+- **Server-side payments:** `lib/payment-rules.js` + `lib/payment-core.js` implement `POST /api/payments` (`api/indexx.js?engine=payments`, `vercel.json` rewrite, still 12 Vercel functions). Prices are resolved on the server (Firestore `config/plans` with reviewed fallback, D1 file/mock/quiz catalogs); the browser never supplies an amount. `create-order` authenticates the Firebase user and stores `paymentIntents/{orderId}`. `verify`/`reconcile` checks the Razorpay HMAC signature, re-reads the payment from the gateway, matches order, amount and currency, then grants entitlements in a Firestore transaction with `entitlementGrants/{paymentId}` idempotency and a `purchases/{paymentId}` ledger; D1 purchase rows are mirrored best-effort.
+- **Webhook safety net:** `api/razorpay-webhook.js` now performs the same verified settlement for `payment.captured` with a timing-safe signature comparison.
+- **Client self-grant paths removed:** `PricingPage.jsx` uses `createPaymentOrder`/`verifyPayment` and `refreshSubscription`; `purchaseService.js` is read-only; `fileService.purchaseFile` removed; `razorpay.js` no longer creates orders; `api/create-order.js` returns 410.
+- **Rules prepared:** `paymentIntents`, `entitlementGrants` and `purchases` are excluded from the public read catch-all and restricted to owner/admin. Not deployed yet (deploy after the first verified real payment). `users/{uid}` self-write intentionally unchanged.
+- **Deterministic quality audit:** `examenginex/quality-audit.js` (CLI + pure API) with `examenginex/quality-audit.test.js`. Full migration audit result: 112 papers / 8,950 questions, 106 errors, 131 warnings, 52 papers affected. Findings include 6 Excel date-serial corruptions (`cpget-m.sc.mathematics` q2/q96/q98 are review-only because fractions were destroyed), 35 duplicate-option questions, 65 placeholder `Question:` stems, 6 raw-HTML texts, 2 two-option questions, 31 duplicate question texts. Report: `%TEMP%\onlibry-quality-audit-dec06.json`.
+- **Migration recovery tooling:** `migrate.js` supports `--only <sourceId>` and `--allow-count-mismatch`; `legacy.js` records `sourceConfiguredQuestions` so count disagreements stay visible.
+- **Exception status re-verified live:** `cpget-economics-part-5` returns 59 questions against a configured 60 and now validates with a warning; the other six papers have no question sheet in the Apps Script spreadsheet and require founder exports.
+- **Production verification (commit `5d07225`):** Vercel deployment Ready and aliased; `/api/payments` returns 401 without/with an invalid token and 400 JSON for an unsupported action; `/api/create-order` returns 410; `/api/exam-engine` still returns the staging catalog.
+
+### Commands
+
+    node lib\payment-rules.test.mjs
+    node examenginex\quality-audit.test.js
+    node examenginex\quality-audit.js "%TEMP%\onlibry-exam-snapshot-dec06" --out "%TEMP%\onlibry-quality-audit-dec06.json"
+    node examenginex\migrate.js validate "%TEMP%\onlibry-exam-snapshot-dec06" --only cpget-economics-part-5 --allow-count-mismatch
+
+### Still pending
+
+- Founder: one real ₹1 production purchase to verify the grant path, then `firebase deploy --only firestore:rules`.
+- Founder: economics single-paper import (needs `EXAM_GATEWAY_SECRET`), six missing question sheets, historical result exports.
+- Engineering: `/admin/audit` Worker endpoint + admin findings panel, source-backed repair of the audit findings, real scanned/mixed PDF acceptance, automatic diagram region detection, authorized Gemini explanation sample and backfill, staging rollback drill, cutover approval.

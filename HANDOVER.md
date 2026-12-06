@@ -1,51 +1,46 @@
-# HANDOVER.md — Session Handover (2026-12-06)
+# HANDOVER.md — Session Handover (2026-12-06, OpenCode continuation)
 
 ## Branch & Commit Status
-- **Active branch:** `feature/examenginex-v1` (backup ref: `backup/pre-examenginex-v1`)
-- **Latest verified commit:** `92a280c` (`Add staged ExamEngineX review, source repair and migration workflows`, matches `origin/main`)
-- **Staging Worker deployment:** Deployed `examenginex-staging` (`4edc309f-6a1a-4b2c-a830-d93399273cc8`) at `https://examenginex-staging.mdhabibul12212141.workers.dev` with D1, R2, and Queue producer/consumer bindings.
-- **Working tree state:** Contains new/modified ExamEngineX & student exam UI files from this session (tested locally, **not yet committed/pushed to Git/Vercel**) plus pre-existing unrelated dirty files (`api/render.js`, `blog-api/`, `src/pages/FilesPage.jsx`, `src/pages/FoldersPage.jsx`, `src/pages/admin/FilesManager.jsx`, `lib/sheet-catalog.js`).
+- **Active branch:** `feature/examenginex-v1` (in sync with `origin/main`)
+- **Latest verified commit:** `5d07225` (`Add deterministic legacy question quality audit and single-paper migration flags`) — pushed to `main` and `feature/examenginex-v1`.
+- **Previous commits this session:** `7751d27` (server-side Razorpay verification + entitlement grants), `c57dfa0` (firebase-admin import fix).
+- **Vercel:** production deployments for `098ca72`, `7751d27`, and `5d07225` are **Ready** and aliased to `https://onlibry.in`.
+- **Staging Worker:** `examenginex-staging` at `https://examenginex-staging.mdhabibul12212141.workers.dev` (version `4edc309f-6a1a-4b2c-a830-d93399273cc8`; unchanged this session).
+- **Working tree:** only the pre-existing unrelated dirty files remain (`api/render.js`, `blog-api/`, `FilesPage.jsx`, `FoldersPage.jsx`, `FilesManager.jsx`, `lib/sheet-catalog.js`). They were not staged or modified.
 
-## Modified & Created Files (This Session)
-- **Modified:**
-  - `examenginex/scoring.js`
-  - `examenginex/worker.js`
-  - `examenginex/smoke.test.js`
-  - `lib/examenginex-admin.js`
-  - `api/indexx.js`
-  - `vercel.json`
-  - `src/components/ExamContent.jsx`
-  - `src/pages/admin/ExamEngineX.jsx`
-  - `src/pages/MockTestsPage.jsx`
-  - `src/pages/QuizzesPage.jsx`
-  - `src/pages/ExamPage.jsx`
-  - `src/pages/QuizExamPage.jsx`
-  - `src/pages/ExamResultsPage.jsx`
-  - `src/pages/QuizResultsPage.jsx`
-  - `docs/examenginex/PROGRESS.md`
-- **Created:**
-  - `lib/examenginex-public.js`
-  - `src/utils/examImportParser.js`
-  - `src/utils/examCatalog.js`
-  - `src/components/CatalogBrowser.jsx`
-  - `src/components/ExamPlayerShell.jsx`
-  - `src/components/ExamResultsShell.jsx`
-  - `examenginex/parser.test.js`
-  - `AGENTS.md`, `PROJECT_CONTEXT.md`, `TASKS.md`, `HANDOVER.md`
+## What changed this session
+### 1. Payment + entitlement security (server-side)
+- `lib/payment-rules.js` — pure, unit-tested rules (`lib/payment-rules.test.mjs`): amount in paise, item normalisation, Razorpay HMAC verification (timing-safe), entitlement payloads, catalog pricing, plan resolution, `httpError`.
+- `lib/payment-core.js` — `POST /api/payments` handler:
+  - `create-order`: Firebase ID token required; prices resolved server-side (Firestore `config/plans`, reviewed fallback weekly ₹59/monthly ₹99/yearly ₹499; D1 file/mock/quiz catalogs); Razorpay order created with uid/plan/item notes; intent stored in `paymentIntents/{orderId}`.
+  - `verify` / `reconcile`: verifies signature (`orderId|paymentId`, key secret), reads the payment from Razorpay, matches order/amount/currency, grants entitlements in a Firestore transaction, writes `entitlementGrants/{paymentId}` + `purchases/{paymentId}`, mirrors to D1 `/api/purchase/save` (best effort). Repeat calls return `alreadyGranted`.
+  - `settleOrderPayment()` reused by the webhook.
+- `api/indexx.js` (`engine=payments`), `vercel.json` (`/api/payments` rewrite, still 12 functions), `api/razorpay-webhook.js` (real settlement + timing-safe compare), `api/create-order.js` (410).
+- Frontend: `src/services/paymentService.js` (new), `PricingPage.jsx` (uses server order/verify, refreshes subscription via `refreshSubscription`, no Firestore writes), `purchaseService.js` (read-only), `fileService.js` (`purchaseFile` removed), `razorpay.js` (no order creation).
+- `firestore.rules`: `paymentIntents`, `entitlementGrants`, `purchases` removed from public read lists and restricted to owner/admin; writes only via Admin SDK. **Not deployed yet** — deploy after the first verified real payment.
 
-## Verified Test & Build Results (After Final Code Edit)
-- `node examenginex/smoke.test.js` → **Passed** (scoring, optional sections, selection limits, immutable published versions, draft metadata updates, `/catalog`, reconciliation, explanation batches, historic result guard)
-- `node examenginex/parser.test.js` → **Passed** (CSV, synthesized XLSX, structured TXT, DOCX ZIP, JSON array, and `examCatalog.js` auto-categorization)
-- `node src/adsmanagerx/config.test.mjs` → **Passed**
-- `node src/adsmanagerx/services/gptService.test.mjs` → **Passed**
-- `npm run build` → **Passed** (Vite production build + RenderX template generation succeeded in 4.77s)
+### 2. Legacy question quality audit
+- `examenginex/quality-audit.js` (+ `quality-audit.test.js`, passing) and `examenginex/legacy.js` / `migrate.js` updates (`--only`, `--allow-count-mismatch`, `sourceConfiguredQuestions`).
+- Ran the audit on the full migrated set: 112 papers / 8,950 questions → 106 errors, 131 warnings, 52 papers with findings. Report: `%TEMP%\onlibry-quality-audit-dec06.json`.
+- Notable findings: 6 Excel date-serial corruptions (Mathematics q2/q96/q98 review-only — never guess lost fractions), 35 duplicate-option questions, 65 `Question:` placeholder stems, 6 raw-HTML texts, 2 two-option questions, 31 duplicate question texts.
 
-## Exact Continuation Instructions for Next AI Agent
-1. Verify `git status` and ensure pre-existing unrelated dirty files (`api/render.js`, `blog-api/`, `FilesPage.jsx`, `FoldersPage.jsx`, `FilesManager.jsx`, `lib/sheet-catalog.js`) remain isolated unless the founder asks to commit them.
-2. When founder approves deployment:
-   - Deploy ExamEngineX staging Worker: `wrangler.cmd deploy --config examenginex\wrangler.toml`
-   - Commit only the ExamEngineX/catalog/UI/docs files above on `feature/examenginex-v1` (or merge to `main` if requested) and push for Vercel deployment.
-3. For ExamEngineX production cutover:
-   - Collect the 7 missing/mismatched legacy question sets and historical result exports (`node examenginex\import-results.js ...`).
-   - Move Razorpay entitlement writes server-side before locking down `firestore.rules` `users/{uid}`.
-   - Run staging rollback drill and switch student routes to `/api/exam-engine` only after explicit founder approval.
+### 3. Migration exceptions
+- Live Apps Script re-check: `cpget-economics-part-5` returns 59 questions while its config says 60 (validated with `--allow-count-mismatch`, recorded as a warning). The other six papers have no sheet in the Apps Script spreadsheet, so they need founder exports.
+
+## Verified tests (after final code edit)
+- `node lib/payment-rules.test.mjs` → passed
+- `node examenginex/quality-audit.test.js` → passed
+- `node examenginex/smoke.test.js` → passed
+- `node examenginex/parser.test.js` → passed
+- `node src/adsmanagerx/config.test.mjs` → passed
+- `node src/adsmanagerx/services/gptService.test.mjs` → passed
+- `npm run build` → passed
+- `node examenginex/migrate.js validate "%TEMP%\onlibry-exam-snapshot-dec06" --only cpget-economics-part-5 --allow-count-mismatch` → economics validates, 6 exceptions reported
+- Live production probes: `/api/payments` 401 (no/invalid token), 400 JSON (unsupported action), `/api/create-order` 410, `/api/exam-engine` 200.
+
+## Exact continuation instructions
+1. **Founder:** run the economics single-paper import (staging secret required, never commit it) using the two commands in `TASKS.md`.
+2. **Founder:** make one real ₹1 purchase on production; confirm `users/{uid}` gains the item/subscription and `purchases/{paymentId}` exists. Then deploy rules: `firebase deploy --only firestore:rules`.
+3. **Next engineering:** add `/admin/audit` to `examenginex/worker.js` (reuse `quality-audit.js`) and surface findings in `src/pages/admin/ExamEngineX.jsx`; then work the finding list from source papers.
+4. Still blocked: 6 legacy question sheets + historical result exports; real scanned/mixed PDF acceptance; diagram auto-crop; paid Gemini explanation sample approval.
+5. Do not switch student exam routes to `/api/exam-engine` without explicit founder approval.
