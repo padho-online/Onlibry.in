@@ -164,3 +164,28 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - Founder: one real ₹1 production purchase to verify the grant path, then `firebase deploy --only firestore:rules`.
 - Founder: economics single-paper import (needs `EXAM_GATEWAY_SECRET`), six missing question sheets, historical result exports.
 - Engineering: `/admin/audit` Worker endpoint + admin findings panel, source-backed repair of the audit findings, real scanned/mixed PDF acceptance, automatic diagram region detection, authorized Gemini explanation sample and backfill, staging rollback drill, cutover approval.
+
+## Admin quality-audit endpoint (OpenCode continuation)
+
+### Completed and tested
+
+- Split the deterministic audit rules into `examenginex/audit-rules.js` (no Node imports) so the same checks run in Node and in the Cloudflare Worker; `examenginex/quality-audit.js` is now the Node CLI/snapshot runner and re-exports the rules.
+- Added `GET /admin/audit?version=<64-hex>` to `examenginex/worker.js`: loads the version, its questions and scheme, and returns `auditPaper()` output plus `versionId` and `state`. Invalid or unknown versions return 400/404.
+- Added the `audit` action to `lib/examenginex-admin.js` (GET, strict ID validation) so the admin page can call it through the existing authenticated `/api/examenginex` function (still 12 Vercel functions).
+- Added a "Quality Audit" button + findings panel to the Question Bank detail view in `src/pages/admin/ExamEngineX.jsx`: error/warning counts, version, code, question position and compact detail per finding.
+- Fixed a false positive: marking schemes may use fraction strings (`"1/3"`), which the scoring engine accepts; the audit now parses them instead of reporting `INVALID_MARKING_SCHEME`.
+- Tests: `node examenginex/smoke.test.js` now covers the audit route (200 + counts, 400 invalid id, 404 unknown version); `node examenginex/quality-audit.test.js` covers the fraction marking scheme; full legacy audit output is unchanged (112 papers / 8,950 questions, 106 errors, 131 warnings).
+- `npm run build` passed; all module tests passed (`parser`, `adsmanagerx` x2, `payment-rules`).
+- Deployed staging Worker version `e017855e-a94c-46bc-aa2a-be16ccac3ab8` (`https://examenginex-staging.mdhabibul12212141.workers.dev`); the audit route returns 401 without the gateway secret as expected.
+
+### Commands
+
+    node examenginex\smoke.test.js
+    node examenginex\quality-audit.test.js
+    npm run build
+    wrangler.cmd deploy --config examenginex\wrangler.toml
+
+### Next
+
+- Founder/admin: open ExamEngineX → Question Bank → a paper → "Quality Audit" and work through the findings from the source papers.
+- Still pending: source-backed repair of the 6 date-serial and 35 duplicate-option findings, `/admin/audit` summary across all versions, answer-key/diagram verification, authorized Gemini explanation sample, cutover approval.

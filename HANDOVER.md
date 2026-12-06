@@ -2,7 +2,7 @@
 
 ## Branch & Commit Status
 - **Active branch:** `feature/examenginex-v1` (in sync with `origin/main`)
-- **Latest verified commit:** `5d07225` (`Add deterministic legacy question quality audit and single-paper migration flags`) — pushed to `main` and `feature/examenginex-v1`.
+- **Latest verified commit:** `661c36f` (`Document admin quality audit endpoint and staging deploy`; code in `0212516`) — pushed to `main` and `feature/examenginex-v1`.
 - **Previous commits this session:** `7751d27` (server-side Razorpay verification + entitlement grants), `c57dfa0` (firebase-admin import fix).
 - **Vercel:** production deployments for `098ca72`, `7751d27`, and `5d07225` are **Ready** and aliased to `https://onlibry.in`.
 - **Staging Worker:** `examenginex-staging` at `https://examenginex-staging.mdhabibul12212141.workers.dev` (version `4edc309f-6a1a-4b2c-a830-d93399273cc8`; unchanged this session).
@@ -27,6 +27,12 @@
 ### 3. Migration exceptions
 - Live Apps Script re-check: `cpget-economics-part-5` returns 59 questions while its config says 60 (validated with `--allow-count-mismatch`, recorded as a warning). The other six papers have no sheet in the Apps Script spreadsheet, so they need founder exports.
 
+### 4. Admin quality-audit endpoint
+- `examenginex/audit-rules.js` holds the pure audit rules (shared by Node and the Worker); `quality-audit.js` remains the CLI.
+- Worker `GET /admin/audit?version=<id>` returns `auditPaper()` plus version state; `lib/examenginex-admin.js` exposes it as the `audit` action; `src/pages/admin/ExamEngineX.jsx` shows a "Quality Audit" button and findings panel.
+- Marking schemes with fraction strings (`"1/3"`) are now accepted instead of falsely flagged.
+- Staging Worker deployed at version `e017855e-a94c-46bc-aa2a-be16ccac3ab8`; unauthenticated audit request returns 401.
+
 ## Verified tests (after final code edit)
 - `node lib/payment-rules.test.mjs` → passed
 - `node examenginex/quality-audit.test.js` → passed
@@ -41,6 +47,6 @@
 ## Exact continuation instructions
 1. **Founder:** run the economics single-paper import (staging secret required, never commit it) using the two commands in `TASKS.md`.
 2. **Founder:** make one real ₹1 purchase on production; confirm `users/{uid}` gains the item/subscription and `purchases/{paymentId}` exists. Then deploy rules: `firebase deploy --only firestore:rules`.
-3. **Next engineering:** add `/admin/audit` to `examenginex/worker.js` (reuse `quality-audit.js`) and surface findings in `src/pages/admin/ExamEngineX.jsx`; then work the finding list from source papers.
+3. **Content QA:** open ExamEngineX → Question Bank → paper → "Quality Audit" and work the finding list from the source papers (6 date-serial, 35 duplicate-option, placeholder stems).
 4. Still blocked: 6 legacy question sheets + historical result exports; real scanned/mixed PDF acceptance; diagram auto-crop; paid Gemini explanation sample approval.
 5. Do not switch student exam routes to `/api/exam-engine` without explicit founder approval.
