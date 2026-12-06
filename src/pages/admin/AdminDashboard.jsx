@@ -19,6 +19,7 @@ function AdminDashboard() {
     { id: 'currentaffairsx', name: 'CurrentAffairsX', icon: Calendar, path: '/admin/currentaffairsx' },
     { id: 'recruitfetchx', name: 'AutoBlogX', icon: Calendar, path: '/admin/recruitfetchx' },
     { id: 'adsmanagerx', name: 'AdsManagerX', icon: LayoutDashboard, path: '/admin/adsmanagerx' },
+    { id: 'examenginex', name: 'ExamEngineX', icon: LayoutDashboard, path: '/admin/examenginex' },
     { id: 'instagram', name: 'InstaPublishX', icon: Instagram, path: '/admin/instagram' }
   ];
 

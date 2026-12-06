@@ -74,6 +74,7 @@ const CurrentAffairsPage = lazy(() => import('./pages/CurrentAffairsPage'));
 const CurrentAffairsX = lazy(() => import('./pages/admin/CurrentAffairsX'));
 const AdsManagerX = lazy(() => import('./pages/admin/AdsManagerX'));
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
+const ExamEngineX = lazy(() => import('./pages/admin/ExamEngineX'));
 const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
 const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
 const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
@@ -357,6 +358,7 @@ function App() {
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />
                   <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
+                  <Route path="examenginex" element={<ExamEngineX />} />
 
                 </Route>
 
