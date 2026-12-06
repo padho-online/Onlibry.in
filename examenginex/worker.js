@@ -1,3 +1,4 @@
+import {uploadOrigin,verifyUploadGrant} from './source-upload.js';
 import {missingSourceCrop,readCrop,uploadCrop} from './crops.js';
 import {importLegacyResults} from './legacy-results.js';
 import {adminExplanationAction,adminExplanationList,consumeOnDemandExplanation,requestExplanation} from './ondemand.js';
@@ -210,6 +211,21 @@ export default {
     if(extraction.length)await consumeSources({messages:extraction},env);
   },
   async fetch(request,env){
+    if(new URL(request.url).pathname==='/source-upload'){
+      const origin=uploadOrigin(request.headers.get('Origin'));
+      if(!origin)return json({error:'Upload origin not allowed'},403);
+      const cors={'Access-Control-Allow-Origin':origin,'Vary':'Origin','Cache-Control':'no-store'};
+      if(request.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors,
+        'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type,X-Exam-Upload','Access-Control-Max-Age':'600'}});
+      if(request.method!=='POST')return Response.json({error:'Method not allowed'},{status:405,headers:cors});
+      const mime=(request.headers.get('Content-Type')||'').split(';')[0].trim();
+      const grant=await verifyUploadGrant(env.EXAM_GATEWAY_SECRET,request.headers.get('X-Exam-Upload'),origin,mime);
+      if(!grant)return Response.json({error:'Upload permission expired or invalid'},{status:401,headers:cors});
+      try{
+        const uploaded=await registerSource(request,env,grant);
+        return new Response(uploaded.body,{status:uploaded.status,headers:{...cors,'Content-Type':'application/json'}});
+      }catch{return Response.json({error:'Exam source could not be queued'},{status:503,headers:cors});}
+    }
     if(!gateway(request,env))return json({error:'Unauthorized'},401);
     const {pathname}=new URL(request.url);
     const db=env.EXAMS;

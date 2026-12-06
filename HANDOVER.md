@@ -78,3 +78,5 @@
 - The 233d1bb timer implementation remains in deployed source. The candidate ExamPage, QuizExamPage, result pages, ExamResultsShell, examEngineService and catalog service edits remain local because they replace legacy paths and would cut over at build time.
 - EXAM_STUDENT_CUTOVER defaults off. Remove no legacy runtime until rollback and history checks pass. The currently guarded public bridge also declines paid access until a trusted migration is implemented. Production D1 exists but migrations were not applied, and the production Worker does not exist.
 - Recovery: see docs/examenginex/PROGRESS.md. Next use verified Razorpay/locked entitlement data, recover historical records and active attempts, reconcile all intended papers, and stage the rollback drill before routing students.
+
+- Direct upload fix is staged on Worker 3b20fdeb-32dd-4026-809d-a915e391e666. Existing 68_QP_26.pdf job is 2907051fe6e0522e099a51333777edfcf87b9213e75e5fb5a3ec09af20ec560e. Check that job without re-uploading. Student cutover remains disabled.

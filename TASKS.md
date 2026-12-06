@@ -64,3 +64,5 @@
 - [x] Verified guest ownership rejection, submitted-only generation, cached reuse, failure cooldown, changed content hashing, corrupted content rejection, and reviewed explanation reuse.
 - [ ] Student cutover blocked on trusted paid entitlement parity, protected historical result export/reconciliation, legacy active-attempt recovery and rollback drill. Production Worker is absent and production migrations 0001–0006 were listed as unapplied.
 - [ ] Candidate frontend and migration edits remain in the working tree. Rebase them onto the guarded public API after the cutover prerequisites are satisfied.
+
+- [x] Replace the 3 MB admin source upload gate with signed, direct Worker uploads. Verified the exact affected 68_QP_26.pdf. The current Gemini inline ceiling is 14 MiB.

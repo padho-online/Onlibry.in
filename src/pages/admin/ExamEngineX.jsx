@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
+import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
 import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
 import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
@@ -37,18 +38,12 @@ async function request(action, fields = {}) {
 
 const loadCrop = (id) => request('crop', { id });
 
-function encode(file) {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result).split(',')[1]);
-    reader.onerror = () => reject(Error('Source could not be read'));
-    reader.readAsDataURL(file);
-  });
-}
-
 function guessMime(file) {
-  if (file.type) return file.type;
+  if (file.type&&file.type!=='application/octet-stream') return file.type;
   const ext = file.name?.split('.').pop()?.toLowerCase();
+  if (ext === 'pdf') return 'application/pdf';
+  if (ext === 'jpg'||ext === 'jpeg') return 'image/jpeg';
+  if (ext === 'png'||ext === 'webp') return 'image/'+ext;
   if (ext === 'csv') return 'text/csv';
   if (ext === 'tsv') return 'text/tab-separated-values';
   if (ext === 'md') return 'text/markdown';
@@ -629,16 +624,17 @@ export default function ExamEngineX() {
     if (['xlsx', 'xlsm', 'xls', 'docx'].includes(ext) && !parsedImport?.rawText) {
       throw Error('Spreadsheets should be opened directly in Question Editor (no Gemini upload needed).');
     }
-    let mime = guessMime(source);
-    let base64;
-    if (parsedImport?.rawText) {
-      mime = 'text/plain';
-      base64 = btoa(unescape(encodeURIComponent(parsedImport.rawText)));
-    } else {
-      if (source.size > 3_000_000) throw Error('Select a source under 3 MB');
-      base64 = await encode(source);
-    }
-    const result = await request('source', { mime, base64 });
+    const body=parsedImport?.rawText?new Blob([parsedImport.rawText],{type:'text/plain'}):source;
+    const detected=guessMime(body);
+    const mime=['text/csv','text/tab-separated-values','text/markdown','application/json'].includes(detected)?'text/plain':detected;
+    if(body.size>MAX_SOURCE_BYTES)throw Error('This processing route supports a 14 MiB source. Split larger papers into smaller PDFs.');
+    const bytes=await body.arrayBuffer();
+    const digest=await crypto.subtle.digest('SHA-256',bytes);
+    const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
+    const {url,grant}=await request('sourceGrant',{mime,size:body.size,hash});
+    const uploaded=await fetch(url,{method:'POST',headers:{'Content-Type':mime,'X-Exam-Upload':grant},body});
+    const result=await uploaded.json();
+    if(!uploaded.ok)throw Error(result.error||'Source upload failed');
     applyJobMeta(result);
     setJobId(result.id);
     setJob(result);

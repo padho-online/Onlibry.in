@@ -1,15 +1,14 @@
 import {checkedAnswerKey,reconcileExtraction} from './answer-review.js';
 import {extractionFlags,sourceDifferences} from './source-audit.js';
 
-const types=new Set(['application/pdf','image/jpeg','image/png','image/webp','text/plain']);
+import {MAX_SOURCE_BYTES,SOURCE_TYPES} from './source-upload.js';
 const CHECKPOINT_MS=240_000;
-const MAX_BYTES=14*1024*1024;
 const fingerprint=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)), x=>x.toString(16).padStart(2,'0')).join('');
 
-export async function registerSource(request,env){
+export async function registerSource(request,env,grant=null){
   if(!env.EXAM_ASSETS||!env.EXAM_QUEUE)return Response.json({error:'Processing infrastructure is disabled'},{status:503});
   const mime=request.headers.get('Content-Type')?.split(';')[0].trim();
-  if(!types.has(mime))return Response.json({error:'Unsupported exam source'},{status:415});
+  if(!SOURCE_TYPES.has(mime))return Response.json({error:'Unsupported exam source'},{status:415});
   const reader=request.body?.getReader();
   if(!reader)return Response.json({error:'Source is empty'},{status:400});
   const chunks=[];
@@ -18,7 +17,7 @@ export async function registerSource(request,env){
     const next=await reader.read();
     if(next.done)break;
     size+=next.value.byteLength;
-    if(size>MAX_BYTES){
+    if(size>(grant?.size??MAX_SOURCE_BYTES)){
       await reader.cancel();
       return Response.json({error:'Source exceeds the inline Gemini request limit. Upload a verified split document.'},{status:413});
     }
@@ -34,6 +33,7 @@ export async function registerSource(request,env){
     mime==='image/jpeg'?starts(255,216,255):mime==='image/webp'?starts(82,73,70,70)&&String.fromCharCode(...head.subarray(8,12))==='WEBP':!bytes.includes(0);
   if(!valid)return Response.json({error:'Source does not match its declared format'},{status:415});
   const id=await fingerprint(bytes);
+  if(grant&&(size!==grant.size||id!==grant.hash))return Response.json({error:'The uploaded file does not match its upload permission'},{status:400});
   const key='source/'+id;
   const now=Date.now();
   const existing=await env.EXAMS.prepare('SELECT state FROM exam_processing_jobs WHERE id=?').bind(id).first();
