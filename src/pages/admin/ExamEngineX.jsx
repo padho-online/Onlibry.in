@@ -6,6 +6,7 @@ import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
 import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
 import { detectExamMeta } from '../../utils/examMetaDetect';
+import { buildExtractedDraft, checkImportedScoring } from '../../utils/examPdfDraft';
 import {
   CheckCircle2,
   ChevronDown,
@@ -23,6 +24,16 @@ import {
 const button = 'rounded-lg bg-emerald-800 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-900 disabled:opacity-50 inline-flex items-center gap-1.5';
 const secondaryBtn = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 inline-flex items-center gap-1.5';
 const input = 'w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm focus:border-emerald-600 focus:outline-none';
+const pendingPdfKey = 'examenginex-pending-pdf';
+
+function pendingPdfFromSession() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(pendingPdfKey));
+    return /^[a-f0-9]{64}$/.test(saved?.id || '') && saved.meta ? saved : null;
+  } catch {
+    return null;
+  }
+}
 
 async function request(action, fields = {}) {
   const token = await auth.currentUser?.getIdToken();
@@ -85,6 +96,36 @@ async function readPdfText(file, maxPages = 2) {
   } finally {
     await doc.destroy?.();
   }
+}
+
+function PdfRegionPreview({ file, region }) {
+  const [preview, setPreview] = useState('');
+  const [error, setError] = useState('');
+  async function openPreview() {
+    const pdfjs = await loadPdfJs();
+    const doc = await pdfjs.getDocument({ data: await file.arrayBuffer(), isEvalSupported: false }).promise;
+    try {
+      const page = await doc.getPage(region.page);
+      const original = page.getViewport({ scale: 1 });
+      const viewport = page.getViewport({ scale: Math.min(2, 2000 / Math.max(original.width, original.height)) });
+      const [left, top, width, height] = region.box;
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.ceil(width * viewport.width);
+      canvas.height = Math.ceil(height * viewport.height);
+      const canvasContext = canvas.getContext('2d');
+      await page.render({ canvasContext, viewport, transform: [1, 0, 0, 1, -left * viewport.width, -top * viewport.height] }).promise;
+      setPreview(canvas.toDataURL('image/png'));
+    } finally {
+      await doc.destroy();
+    }
+  }
+  return <div className="mb-2">
+    {preview ? <img src={preview} alt={`Source region suggested by Gemini, PDF page ${region.page}`} className="max-w-full rounded border" />
+      : <button type="button" className={secondaryBtn} onClick={() => openPreview().catch(() => setError('Source region preview unavailable'))}>
+        Preview original PDF region
+      </button>}
+    {error && <p role="status" className="text-sm">{error}</p>}
+  </div>;
 }
 
 function makeBlankQuestion(sectionId = 'general', nextNum = 1) {
@@ -501,6 +542,8 @@ export default function ExamEngineX() {
   const [parsedImport, setParsedImport] = useState(null);
   const [jobId, setJobId] = useState('');
   const [job, setJob] = useState(null);
+  const [pendingImport, setPendingImport] = useState(pendingPdfFromSession);
+  const [savedImport, setSavedImport] = useState(null);
   const [draft, setDraft] = useState('');
   const [review, setReview] = useState(null);
   const [reviewIndex, setReviewIndex] = useState(0);
@@ -527,12 +570,77 @@ export default function ExamEngineX() {
   const [reviewTab, setReviewTab] = useState('incorrect');
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
-  const attemptKey = 'examenginex-admin-attempt';
+  const attemptKey = 'examenginex-staging-attempt';
 
   useEffect(() => {
     if (!sourceUrl) return;
     return () => URL.revokeObjectURL(sourceUrl);
   }, [sourceUrl]);
+
+  useEffect(() => {
+    if (pendingImport) sessionStorage.setItem(pendingPdfKey, JSON.stringify(pendingImport));
+    else sessionStorage.removeItem(pendingPdfKey);
+  }, [pendingImport]);
+
+  useEffect(() => {
+    if (!pendingImport || job?.id) return;
+    let active = true;
+    request('job', { id: pendingImport.id }).then((next) => {
+      if (active) {
+        setJob(next);
+        setJobId(next.id);
+        setImportMeta(pendingImport.meta);
+      }
+    }).catch((error) => {
+      if (active) setStatus(error.message);
+    });
+    return () => { active = false; };
+  }, [pendingImport, job?.id]);
+
+  useEffect(() => {
+    if (!job?.id || !['queued', 'processing'].includes(job.state)) return;
+    let active = true;
+    let timer;
+    async function poll() {
+      try {
+        const next = await request('job', { id: job.id });
+        if (!active) return;
+        setJob((current) => current?.id === job.id ? next : current);
+        if (!['queued', 'processing'].includes(next.state)) return;
+      } catch {
+        // Temporary gateway errors should not discard a processing job.
+      }
+      if (active) timer = setTimeout(poll, 3500);
+    }
+    timer = setTimeout(poll, 2500);
+    return () => { active = false; clearTimeout(timer); };
+  }, [job?.id, job?.state]);
+
+  useEffect(() => {
+    if (!pendingImport || job?.id !== pendingImport.id || job.state !== 'review') return;
+    let active = true;
+    async function saveProcessedPdf() {
+      const payload = buildExtractedDraft(job, pendingImport.meta);
+      try {
+        const saved = await request('draft', { data: payload });
+        if (active) {
+          setSavedImport({ id: job.id, versionId: saved.versionId, payload });
+          try {
+            const marks = checkImportedScoring(payload, job.sourceAudit);
+            setStatus(`Draft saved. Scoring preview passed (all correct = ${marks}, unanswered = 0).`);
+          } catch {
+            setStatus('Draft saved. Complete the remaining answers and marking checks before publishing.');
+          }
+        }
+      } catch (error) {
+        if (active) setStatus(`Open the editor to fix the draft before saving. ${error.message}`);
+      } finally {
+        if (active) setPendingImport(null);
+      }
+    }
+    saveProcessedPdf();
+    return () => { active = false; };
+  }, [job, pendingImport]);
 
   useEffect(() => {
     if (!attempt || attempt.submittedAt || busy || status || JSON.stringify(attempt.answers) === JSON.stringify(answers)) return;
@@ -589,6 +697,10 @@ export default function ExamEngineX() {
 
   async function handleFileSelect(file) {
     setSource(file);
+    setJob(null);
+    setJobId('');
+    setSavedImport(null);
+    setPendingImport(null);
     setParsedImport(null);
     setAutoFields([]);
     setSourceUrl(file && (file.type === 'application/pdf' || file.type.startsWith('image/')) ? URL.createObjectURL(file) : '');
@@ -614,6 +726,10 @@ export default function ExamEngineX() {
     const autoNote = detected.fields.length
       ? `Auto-filled ${detected.fields.join(', ')} from ${usedPdfText ? 'the PDF' : 'the file'} — edit if needed.`
       : '';
+    if (guessMime(file) === 'application/pdf') {
+      await uploadToGemini(file, nextMeta);
+      return;
+    }
 
     // 2) Structured files can be parsed instantly in the browser.
     if (['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'json', 'docx', 'txt', 'md'].includes(ext)) {
@@ -636,13 +752,14 @@ export default function ExamEngineX() {
     }
   }
 
-  async function uploadToGemini() {
-    if (!source) throw Error('Select a source file first');
-    const ext = source.name?.split('.').pop()?.toLowerCase();
-    if (['xlsx', 'xlsm', 'xls', 'docx'].includes(ext) && !parsedImport?.rawText) {
+  async function uploadToGemini(file = source, meta = importMeta) {
+    if (!file) throw Error('Select a source file first');
+    const ext = file.name?.split('.').pop()?.toLowerCase();
+    const rawText = file === source ? parsedImport?.rawText : null;
+    if (['xlsx', 'xlsm', 'xls', 'docx'].includes(ext) && !rawText) {
       throw Error('Spreadsheets should be opened directly in Question Editor (no Gemini upload needed).');
     }
-    const body=parsedImport?.rawText?new Blob([parsedImport.rawText],{type:'text/plain'}):source;
+    const body=rawText?new Blob([rawText],{type:'text/plain'}):file;
     const detected=guessMime(body);
     const mime=['text/csv','text/tab-separated-values','text/markdown','application/json'].includes(detected)?'text/plain':detected;
     if(body.size>MAX_SOURCE_BYTES)throw Error('This processing route supports a 14 MiB source. Split larger papers into smaller PDFs.');
@@ -665,9 +782,22 @@ export default function ExamEngineX() {
       }
       if(manifest)await request('sourceAudit',{id:result.id,data:manifest});
     }
-    const next=await request('job',{id:result.id});
-    applyJobMeta(next);
+    let next=await request('job',{id:result.id});
+    if(mime==='application/pdf'){
+      if(next.canVerify&&!next.verification)next=await request('retryJob',{id:result.id,data:{verifyExisting:true}});
+      setPendingImport({id:result.id,meta});
+    }else applyJobMeta(next);
     setJob(next);
+  }
+
+  function openImportedDraft() {
+    const saved = savedImport?.id === job.id ? savedImport : null;
+    setVersion(saved?.versionId || '');
+    const payload = saved?.payload || buildExtractedDraft(job, importMeta);
+    const needsReview = payload.questions.some((question) => question.reviewStatus !== 'approved' || question.conflicts?.length);
+    loadDraftIntoEditor(payload, needsReview ? 'Review the flagged questions before publishing.' : 'Source checks complete. Review the paper details before publishing.');
+    const firstPending = payload.questions.findIndex((q) => q.reviewStatus !== 'approved');
+    if (firstPending >= 0) setReviewIndex(firstPending);
   }
 
   function loadDraftIntoEditor(draftObj, msg = 'Draft loaded into editor.') {
@@ -877,13 +1007,18 @@ export default function ExamEngineX() {
               Upload Excel (.xlsx, .xls), CSV/TSV, JSON, Word (.docx), Text (.txt, .md), PDF, or Image
             </span>
             <span className="block text-xs text-slate-500 mt-1">
-              Type, category, subject, duration and marks auto-fill from the PDF — edit anything before saving. Spreadsheets & structured text parse instantly with zero AI cost; PDFs/images queue through Gemini AI.
+              Selecting a PDF starts Gemini extraction and verification. Spreadsheets and structured text are parsed locally.
             </span>
             <input
               className="hidden"
               type="file"
               accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.xls,.csv,.tsv,.json,.docx,.txt,.md"
-              onChange={(e) => handleFileSelect(e.target.files?.[0] || null)}
+              disabled={busy}
+              onChange={(e) => {
+                const file = e.target.files?.[0] || null;
+                e.target.value = '';
+                work(() => handleFileSelect(file));
+              }}
             />
           </label>
 
@@ -905,7 +1040,7 @@ export default function ExamEngineX() {
                   </button>
                 )}
                 {(source.type === 'application/pdf' || source.type.startsWith('image/') || !parsedImport?.draft || parsedImport?.rawText) && (
-                  <button type="button" className={parsedImport?.draft ? secondaryBtn : button} disabled={busy || !source} onClick={() => work(uploadToGemini)}>
+                  <button type="button" className={parsedImport?.draft ? secondaryBtn : button} disabled={busy || !source || ['queued', 'processing'].includes(job?.state)} onClick={() => work(uploadToGemini)}>
                     Queue Gemini AI Extraction
                   </button>
                 )}
@@ -949,42 +1084,37 @@ export default function ExamEngineX() {
             </button>
           </div>
           {job?.state==='failed'&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>setJob(await request('retryJob',{id:job.id})))}>Retry extraction</button>}
-          {job && <p role="status" className="text-sm font-medium">{job.state}{job.last_error ? ' · ' + job.last_error : ''}</p>}
+          {job && <p role="status" className="text-sm font-medium">
+            {job.state === 'processing' ? (job.stage === 'verification' ? 'Verifying against the original PDF…' : 'Extracting questions…') : job.state}
+            {job.last_error ? ' · ' + job.last_error : ''}
+          </p>}
+          {job?.verification && (
+            <div className="rounded-lg border p-3 text-sm">
+              <p>{job.verification.approved} verified · {job.verification.corrected} transcription corrections · {job.draft.questions.length - job.verification.approved} to review</p>
+              {!!job.verification.paperFlags.length && <ul className="list-disc pl-5">
+                {job.verification.paperFlags.map((flag) => <li key={flag}>{flag}</li>)}
+              </ul>}
+            </div>
+          )}
           {job?.sourceAudit && <p className="text-sm text-emerald-800">Read {job.sourceAudit.questionCount} marked answers directly from the PDF.</p>}
           {job?.state === 'review' && (
             <div className="space-y-3">
               <button
                 type="button"
                 className={button}
-                onClick={() => {
-                  const normalized = {
-                    kind: importMeta.kind,
-                    paperId: (job.draft.title || job.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
-                    slug: (job.draft.title || job.id).toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
-                    title: job.draft.title || 'Extracted Paper',
-                    free: importMeta.free,
-                    durationSeconds: job.sourceAudit?.durationSeconds || job.draft.durationSeconds || importMeta.durationMinutes * 60,
-                    expectedQuestions: job.draft.questions.length,
-                    origin: job.mimeType === 'application/pdf' ? 'original' : 'ai',
-                    sourceKey: job.draft.sourceKey,
-                    scheme: {
-                      scoreFloor: 'zero',
-                      sectionSelection: 'all',
-                      markingEvidence: job.draft.markingEvidence || '',
-                      default: { correct: importMeta.positiveMark, incorrect: importMeta.negativeMark, unanswered: 0 },
-                      sections: (job.draft.sections?.length ? job.draft.sections : [{ id: 'general', title: 'General' }]).map((s) => ({ id: s.id, title: s.title }))
-                    },
-                    questions: job.draft.questions.map((q) => ({
-                      ...q,
-                      sectionId: q.sectionId || job.draft.sections?.[0]?.id || 'general',
-                      correctOptionId: q.correctOptionId ?? ''
-                    }))
-                  };
-                  loadDraftIntoEditor(normalized, 'AI extraction loaded into Question Editor.');
-                }}
+                onClick={openImportedDraft}
               >
-                Open Extracted Draft in Editor
+                {savedImport?.id === job.id ? 'Open Saved Draft' : 'Open Extracted Draft in Editor'}
               </button>
+              {job.canVerify && (
+                <button className={secondaryBtn} disabled={busy} onClick={() => work(async () => {
+                  const next = await request('retryJob', { id: job.id, data: { verifyExisting: true } });
+                  setPendingImport({ id: job.id, meta: importMeta });
+                  setJob(next);
+                })}>
+                  Run Gemini Verification
+                </button>
+              )}
               <details className="rounded-lg border p-3">
                 <summary className="cursor-pointer text-sm font-medium">Attach verified official final answer key</summary>
                 <label className="mt-2 block text-xs">
@@ -1262,6 +1392,14 @@ export default function ExamEngineX() {
                       <Plus size={13} /> Add
                     </button>
                   </div>
+                  {review.questions.some((q) => q.reviewStatus !== 'approved' || q.conflicts?.length) && (
+                    <button type="button" className={secondaryBtn} onClick={() => {
+                      const pending = review.questions.flatMap((q, i) => q.reviewStatus !== 'approved' || q.conflicts?.length ? [i] : []);
+                      setReviewIndex(pending.find((i) => i > reviewIndex) ?? pending[0]);
+                    }}>
+                      Next question to review
+                    </button>
+                  )}
                   {review.questions.map((q, i) => (
                     <button
                       key={q.id}
@@ -1283,6 +1421,18 @@ export default function ExamEngineX() {
                 </aside>
 
                 <div>
+                  {sourceUrl && review.sourceKey === 'source/' + job?.id && selected?.page && (
+                    <a className="mb-2 inline-block text-sm text-emerald-800 underline" href={sourceUrl + '#page=' + selected.page}
+                      target="_blank" rel="noopener noreferrer">Open source PDF page {selected.page}</a>
+                  )}
+                  {source && review.sourceKey === 'source/' + job?.id && selected?.pdfReview?.region && (
+                    <PdfRegionPreview key={selected.id} file={source} region={selected.pdfReview.region} />
+                  )}
+                  {selected?.pdfReview?.suggestion && (
+                    <p className="mb-2 rounded border border-amber-300 bg-amber-50 p-2 text-sm">
+                      Gemini suggestion — {selected.pdfReview.suggestion}
+                    </p>
+                  )}
                   {selected && (
                     <QuestionEditorPanel
                       question={selected}

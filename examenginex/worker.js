@@ -110,7 +110,7 @@ function publicationBody(body){
   if(!kindOk(body.kind)||!idOk(body.paperId)||!idOk(body.slug)||!idOk(body.title)||typeof body.free!=='boolean')throw new RequestError('Invalid paper metadata');
   if(!Number.isInteger(body.durationSeconds)||body.durationSeconds<1||body.durationSeconds>86400||!['legacy','original','ai'].includes(body.origin))throw new RequestError('Invalid exam metadata');
   if(!Number.isInteger(body.expectedQuestions)||body.expectedQuestions!==body.questions?.length)throw new RequestError('Question count must match the source');
-  try{paperMarking(body.scheme,body.questions);}
+  try{paperMarking(body.scheme,body.questions,{allowUnresolvedAnswers:body.origin==='original'});}
   catch(e){throw new RequestError(e.message);}
   for(const q of body.questions){
     if(typeof q.text!=='string'||(!q.text.trim()&&!q.sourceAsset)||q.options.some(o=>typeof o.text!=='string'||(!o.text.trim()&&!o.sourceAsset)))throw new RequestError('Incomplete question content');
@@ -164,6 +164,8 @@ async function publish(db,body,assets){
   if(!v)throw new RequestError('Version not found',404);
   if(v.state==='published')return {versionId:v.id,state:v.state};
   const questions=await loadQuestions(db,v.id);
+  try{paperMarking(JSON.parse(v.scheme),questions);}
+  catch(error){throw new RequestError(error.message,409);}
   if(v.origin==='original'){
     if(!/^source\/[a-f0-9]{64}$/.test(v.source_key||'')||!await assets?.head(v.source_key))throw new RequestError('Verified original source required',409);
     const scheme=JSON.parse(v.scheme);
@@ -309,12 +311,23 @@ export default {
       if(method==='POST'&&retrySource){
         if(!env.EXAM_QUEUE)throw new RequestError('Processing queue unavailable',503);
         const id=retrySource[1],now=Date.now();
-        const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,updated_at=?
-          WHERE id=? AND state='failed'`,now,id);
-        if(!changed.meta.changes)throw new RequestError('Only a failed extraction can be retried',409);
+        const {verifyExisting=false}=request.body?await readBody(request):{};
+        let prior=null;
+        if(verifyExisting){
+          const row=await first(db,"SELECT result_key FROM exam_processing_jobs WHERE id=? AND state='review' AND mime_type='application/pdf'",id);
+          prior=row?.result_key;
+          const checkpoint=prior&&await env.EXAM_ASSETS.get(prior);
+          const result=checkpoint&&await checkpoint.json();
+          if(!result||result.pdfVerification&&!result.pdfVerification.error){
+            throw new RequestError('Only an unverified PDF or a failed verification can be retried',409);
+          }
+        }
+        const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,
+          attempts=0,updated_at=? WHERE id=? AND (state='failed' OR (state='review' AND result_key=?))`,now,id,prior);
+        if(!changed.meta.changes)throw new RequestError('This processing job is already running or cannot be retried',409);
         try{await env.EXAM_QUEUE.send({id});}
         catch{
-          await run(db,"UPDATE exam_processing_jobs SET state='failed',last_error='Queue unavailable' WHERE id=? AND state='queued' AND updated_at=?",id,now);
+          await run(db,"UPDATE exam_processing_jobs SET state=?,last_error='Queue unavailable' WHERE id=? AND state='queued' AND updated_at=?",prior?'review':'failed',id,now);
           throw new RequestError('Processing queue unavailable',503);
         }
         return json({id,state:'queued'},202);
