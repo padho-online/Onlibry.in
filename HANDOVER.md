@@ -80,3 +80,13 @@
 - Recovery: see docs/examenginex/PROGRESS.md. Next use verified Razorpay/locked entitlement data, recover historical records and active attempts, reconcile all intended papers, and stage the rollback drill before routing students.
 
 - Direct upload fix is staged on Worker 3b20fdeb-32dd-4026-809d-a915e391e666. Existing 68_QP_26.pdf job is 2907051fe6e0522e099a51333777edfcf87b9213e75e5fb5a3ec09af20ec560e. Check that job without re-uploading. Student cutover remains disabled.
+
+## SubscriptionX handover (branch `subscriptionx-v1`)
+
+- Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`. Baseline commit `bb9eca2`; SubscriptionX changes are isolated from the ExamEngineX branch.
+- D1: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`); migrations 0001 + 0002 applied remotely.
+- Worker: `onlibry-subscriptionx` deployed at `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev` (version `8deca623-c48b-4b3c-9176-e704f24482a9`) with `SUBSCRIPTION_GATEWAY_SECRET`. Unauthenticated direct calls return 401; the Razorpay webhook route is signature-authenticated and returns 503 until its own secret is set.
+- Vercel: `SUBSCRIPTION_GATEWAY_SECRET` added to Production (same value), effective on the next frontend deployment. Legacy `/pricing` remains the live flow.
+- Code: `subscriptionx/worker.js`, `lib/subscriptionx-core.js`, `src/services/subscriptionService.js`, `src/pages/SubscriptionXPage.jsx`, `src/pages/MySubscriptionsPage.jsx`, `src/pages/admin/SubscriptionManager.jsx`; routes wired in `src/App.jsx`/`AdminDashboard.jsx`.
+- Verified: `node subscriptionx/test.js` passes; `npm run build` passes; targeted ESLint clean for new files (Header/App/AdminDashboard retain pre-existing lint errors); live Worker checks return 401/503 as expected.
+- Not done: frontend deployment, production plans/packages/coupons, Razorpay keys/webhook/real purchase (needs explicit authorization), legacy-purchase reconciliation. Full instructions: `docs/subscriptionx/HANDOVER.md`.

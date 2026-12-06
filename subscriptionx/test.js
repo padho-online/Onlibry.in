@@ -1,0 +1,391 @@
+// subscriptionx/test.js
+// Unit + integration tests for the SubscriptionX worker core.
+
+import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { readFileSync } from 'node:fs';
+import worker, {
+  evaluateAccess,
+  generateRecommendations,
+  computeCouponDiscount,
+  validateCoupon,
+  hmacSha256Hex,
+  verifyRazorpaySignature
+} from './worker.js';
+
+const sql = new DatabaseSync(':memory:');
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql']) {
+  sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
+}
+
+const prepare = (query) => ({
+  bind: (...params) => ({
+    first: async () => sql.prepare(query).get(...params) || null,
+    all: async () => ({ results: sql.prepare(query).all(...params) }),
+    run: () => ({ meta: { changes: sql.prepare(query).run(...params).changes } })
+  })
+});
+
+const db = {
+  prepare,
+  batch: async (statements) => statements.map((s) => s.run())
+};
+
+const env = { DB: db };
+
+function workerRequest(action, { method = 'GET', body, headers = {}, query = '' } = {}) {
+  return new Request(`https://sub.test/api?action=${action}${query}`, {
+    method,
+    headers: { 'Content-Type': 'application/json', ...headers },
+    body: body === undefined ? undefined : JSON.stringify(body)
+  });
+}
+
+async function callWorker(action, options) {
+  const response = await worker.fetch(workerRequest(action, options), env);
+  return { status: response.status, data: await response.json() };
+}
+
+async function runTests() {
+  console.log('Testing SubscriptionX Engine...');
+
+  // 1. Free content access
+  const freeAccess = await evaluateAccess(db, {
+    userId: null,
+    resourceType: 'file',
+    resourceId: 'f1',
+    category: 'CPGET',
+    isFreeResource: true
+  });
+  assert.equal(freeAccess.allowed, true);
+  assert.equal(freeAccess.reason, 'free_content');
+
+  // 2. Unauthenticated premium access
+  const unauthAccess = await evaluateAccess(db, {
+    userId: null,
+    resourceType: 'file',
+    resourceId: 'f1',
+    category: 'CPGET',
+    isFreeResource: false
+  });
+  assert.equal(unauthAccess.allowed, false);
+  assert.equal(unauthAccess.reason, 'login_required');
+
+  // 3. Direct entitlement grant
+  const now = Date.now();
+  sql.prepare(
+    `INSERT INTO sub_entitlements (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at, status, created_at, updated_at)
+     VALUES (?, ?, 'admin_grant', 'manual', 'file', 'f1', ?, ?, 'active', ?, ?)`
+  ).run('ent_1', 'user_123', now - 1000, now + 86400000, now, now);
+
+  const directAccess = await evaluateAccess(db, {
+    userId: 'user_123',
+    resourceType: 'file',
+    resourceId: 'f1',
+    category: 'CPGET',
+    isFreeResource: false
+  });
+  assert.equal(directAccess.allowed, true);
+  assert.equal(directAccess.reason, 'active_entitlement');
+
+  // 4. LoggerX ingestion + profile creation
+  const logResult = await callWorker('log_event', {
+    method: 'POST',
+    body: {
+      user_id: 'user_123',
+      user_email: 'user@example.com',
+      event_type: 'mock_start',
+      module: 'exams',
+      category: 'CPGET',
+      resource_id: 'm1'
+    }
+  });
+  assert.equal(logResult.status, 200);
+  assert.equal(logResult.data.success, true);
+  assert.equal(logResult.data.ingested, 1);
+  const profile = sql.prepare('SELECT * FROM sub_customer_profiles WHERE user_id=?').get('user_123');
+  assert.equal(profile.email, 'user@example.com');
+
+  // Idempotent event key
+  const duplicate = await callWorker('log_event', {
+    method: 'POST',
+    body: {
+      user_id: 'user_123',
+      event_id: 'client-event-1',
+      event_type: 'file_view',
+      module: 'files',
+      resource_type: 'file',
+      resource_id: 'f1'
+    }
+  });
+  assert.equal(duplicate.data.ingested, 1);
+  const duplicateAgain = await callWorker('log_event', {
+    method: 'POST',
+    body: {
+      user_id: 'user_123',
+      event_id: 'client-event-1',
+      event_type: 'file_view',
+      module: 'files',
+      resource_type: 'file',
+      resource_id: 'f1'
+    }
+  });
+  assert.equal(duplicateAgain.data.ingested, 0);
+
+  // 5. Recommendations
+  const recs = await generateRecommendations(db, { userId: 'user_123' });
+  assert.ok(recs.reason.includes('CPGET'));
+
+  // 6. Coupon math and validation
+  assert.equal(computeCouponDiscount({ discount_type: 'percentage', discount_value: 20, max_discount: 50 }, 499), 50);
+  assert.equal(computeCouponDiscount({ discount_type: 'fixed', discount_value: 100 }, 499), 100);
+  assert.equal(computeCouponDiscount({ discount_type: 'fixed', discount_value: 700 }, 499), 499);
+  sql.prepare(
+    `INSERT INTO sub_coupons (id, code, discount_type, discount_value, min_order_amount, max_discount, user_limit, applicable_plans, applicable_packages, status, created_at)
+     VALUES ('coupon_1', 'SAVE10', 'percentage', 10, 100, 50, 1, '["*"]', '["*"]', 'active', ?)`
+  ).run(now);
+  const coupon = await validateCoupon(db, { code: 'save10', itemType: 'plan', itemId: 'plan_x', price: 499, userId: 'user_123' });
+  assert.equal(coupon.valid, true);
+  assert.equal(coupon.discount, 49.9);
+
+  // 7. Razorpay HMAC verification
+  const signature = await hmacSha256Hex('secret_test', 'order_123|pay_123');
+  assert.equal(await verifyRazorpaySignature({
+    orderId: 'order_123',
+    paymentId: 'pay_123',
+    signature,
+    secret: 'secret_test'
+  }), true);
+  assert.equal(await verifyRazorpaySignature({
+    orderId: 'order_123',
+    paymentId: 'pay_123',
+    signature: 'deadbeef',
+    secret: 'secret_test'
+  }), false);
+
+  // 8. Admin catalog management
+  const adminHeaders = { 'X-Admin-Id': 'admin_1' };
+  const packageResult = await callWorker('admin_save_package', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'CPGET Complete Package',
+      selling_price: 299,
+      original_price: 499,
+      validity_duration: 30,
+      validity_unit: 'days',
+      included_content: [
+        { type: 'category', id: 'CPGET' },
+        { type: 'file', id: 'file_1' }
+      ],
+      ad_free_benefits: true,
+      download_permissions: true
+    }
+  });
+  assert.equal(packageResult.status, 200);
+  assert.ok(packageResult.data.packageId);
+
+  const planResult = await callWorker('admin_save_plan', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'CPGET Monthly',
+      category: 'CPGET',
+      plan_type: 'category',
+      selling_price: 99,
+      original_price: 149,
+      validity_duration: 30,
+      validity_unit: 'days',
+      packageIds: [packageResult.data.packageId],
+      included_benefits: ['All CPGET files']
+    }
+  });
+  assert.equal(planResult.status, 200);
+  const planId = planResult.data.planId;
+
+  const plans = await callWorker('plans');
+  assert.equal(plans.status, 200);
+  assert.equal(plans.data.plans.length, 1);
+
+  // 9. Free plan checkout -> subscription + entitlement grant
+  const freePlan = await callWorker('admin_save_plan', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'Free Trial',
+      category: 'CPGET',
+      plan_type: 'complete',
+      selling_price: 0,
+      validity_duration: 7,
+      validity_unit: 'days'
+    }
+  });
+  const freeOrder = await callWorker('create_order', {
+    method: 'POST',
+    headers: { 'X-User-Id': 'buyer_1' },
+    body: { itemType: 'plan', itemId: freePlan.data.planId }
+  });
+  assert.equal(freeOrder.status, 200);
+  assert.equal(freeOrder.data.order.free, true);
+
+  const subscription = sql.prepare('SELECT * FROM sub_subscriptions WHERE user_id=?').get('buyer_1');
+  assert.ok(subscription);
+  assert.equal(subscription.status, 'active');
+  const access = await evaluateAccess(db, {
+    userId: 'buyer_1',
+    resourceType: 'file',
+    resourceId: 'anything',
+    category: 'ANYTHING'
+  });
+  assert.equal(access.allowed, true);
+  assert.equal(access.reason, 'active_subscription');
+
+  // 10. Package purchase fulfillment is idempotent
+  const paidOrder = {
+    id: 'subord_test_paid',
+    user_id: 'buyer_2',
+    item_type: 'package',
+    item_id: packageResult.data.packageId,
+    amount: 299,
+    discount_amount: 0,
+    coupon_code: null,
+    snapshot: JSON.stringify({ name: 'CPGET Complete Package' }),
+    status: 'created'
+  };
+  sql.prepare(
+    `INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, 'INR', 'created', ?, ?, ?)`
+  ).run(paidOrder.id, paidOrder.user_id, paidOrder.item_type, paidOrder.item_id, paidOrder.amount, paidOrder.snapshot, now, now);
+
+  const { fulfillOrder } = await import('./worker.js');
+  await fulfillOrder(db, env, paidOrder, { paymentId: 'pay_test_1' });
+  await fulfillOrder(db, env, { ...paidOrder, status: 'paid' }, { paymentId: 'pay_test_1' });
+  const payments = sql.prepare('SELECT COUNT(*) AS count FROM sub_payments WHERE order_id=?').get(paidOrder.id);
+  assert.equal(payments.count, 1);
+  const packageAccess = await evaluateAccess(db, {
+    userId: 'buyer_2',
+    resourceType: 'file',
+    resourceId: 'file_1',
+    category: 'CPGET'
+  });
+  assert.equal(packageAccess.allowed, true);
+
+  // 11. Dynamic packages only unlock content matched by their selectors
+  const dynamicPackage = await callWorker('admin_save_package', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'Dynamic Selector Package',
+      selling_price: 199,
+      validity_duration: 30,
+      validity_unit: 'days',
+      inclusion_mode: 'dynamic',
+      included_content: []
+    }
+  });
+  assert.equal(dynamicPackage.status, 200);
+
+  const dynamicPlan = await callWorker('admin_save_plan', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'Dynamic Selector Plan',
+      category: 'WEBSITE',
+      plan_type: 'custom',
+      selling_price: 199,
+      validity_duration: 30,
+      validity_unit: 'days',
+      packageIds: [dynamicPackage.data.packageId]
+    }
+  });
+  assert.equal(dynamicPlan.status, 200);
+  sql.prepare(
+    `INSERT INTO sub_subscriptions
+     (id, user_id, plan_id, status, starts_at, expires_at, is_lifetime, auto_renew, created_at, updated_at)
+     VALUES ('sub_dynamic', 'buyer_dynamic', ?, 'active', ?, ?, 0, 0, ?, ?)`
+  ).run(dynamicPlan.data.planId, now, now + 86400000, now, now);
+
+  const dynamicDenied = await evaluateAccess(db, {
+    userId: 'buyer_dynamic',
+    resourceType: 'file',
+    resourceId: 'unrelated_file',
+    category: 'OTHER'
+  });
+  assert.equal(dynamicDenied.allowed, false);
+
+  await callWorker('admin_save_package', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      id: dynamicPackage.data.packageId,
+      name: 'Dynamic Selector Package',
+      selling_price: 199,
+      validity_duration: 30,
+      validity_unit: 'days',
+      inclusion_mode: 'dynamic',
+      included_content: [{ type: 'category', id: 'WEBSITE' }]
+    }
+  });
+  const dynamicAllowed = await evaluateAccess(db, {
+    userId: 'buyer_dynamic',
+    resourceType: 'file',
+    resourceId: 'website_file',
+    category: 'WEBSITE'
+  });
+  assert.equal(dynamicAllowed.allowed, true);
+
+  // 12. Scheduled plans cannot be purchased before their start date
+  const futurePlan = await callWorker('admin_save_plan', {
+    method: 'POST',
+    headers: adminHeaders,
+    body: {
+      name: 'Future Launch Plan',
+      category: 'CPGET',
+      plan_type: 'complete',
+      selling_price: 0,
+      validity_duration: 30,
+      validity_unit: 'days',
+      start_date: new Date(now + 86400000).toISOString()
+    }
+  });
+  const futureOrder = await callWorker('create_order', {
+    method: 'POST',
+    headers: { 'X-User-Id': 'buyer_future' },
+    body: { itemType: 'plan', itemId: futurePlan.data.planId }
+  });
+  assert.equal(futureOrder.status, 404);
+
+  // 13. Razorpay webhook bypasses the internal gateway secret and is verified
+  //     by its own signature instead of being rejected as an unauthorized call.
+  const secureEnv = {
+    ...env,
+    SUBSCRIPTION_GATEWAY_SECRET: 'gateway_secret_test',
+    RAZORPAY_WEBHOOK_SECRET: 'webhook_secret_test'
+  };
+  const webhookResponse = await worker.fetch(
+    new Request('https://sub.test/api?action=razorpay_webhook', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}'
+    }),
+    secureEnv
+  );
+  assert.equal(webhookResponse.status, 401);
+  assert.equal((await webhookResponse.json()).error, 'Invalid webhook signature');
+
+  const protectedResponse = await worker.fetch(workerRequest('plans'), secureEnv);
+  assert.equal(protectedResponse.status, 401);
+  assert.equal((await protectedResponse.json()).error, 'Unauthorized gateway');
+
+  // 14. Admin analytics
+  const analytics = await callWorker('admin_analytics', { headers: adminHeaders, query: '&section=overview' });
+  assert.equal(analytics.status, 200);
+  assert.ok(analytics.data.data.totalRevenue >= 299);
+
+  console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
+}
+
+runTests().catch((err) => {
+  console.error('❌ Test failed:', err);
+  process.exit(1);
+});

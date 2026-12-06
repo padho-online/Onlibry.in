@@ -1,0 +1,11 @@
+name = "onlibry-subscriptionx"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry-subscriptionx-db"
+database_id = "80f083c2-2040-4dc2-a573-da512bc51bf9"
+migrations_dir = "migrations"

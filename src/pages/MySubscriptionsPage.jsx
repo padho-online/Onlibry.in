@@ -1,0 +1,324 @@
+// src/pages/MySubscriptionsPage.jsx
+// Customer portal for SubscriptionX: active plans, access, purchases and alerts.
+
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation } from 'react-router-dom';
+import {
+  AlertCircle, BadgeCheck, Bell, CalendarDays, CreditCard, Crown,
+  FileText, Loader2, Package, RefreshCw, ShieldCheck, Sparkles
+} from 'lucide-react';
+import { useAuth } from '../contexts/AuthContext';
+import {
+  cancelAutoRenew,
+  fetchMyNotifications,
+  fetchMySubscriptions,
+  markNotificationRead
+} from '../services/subscriptionService';
+
+const formatDate = (value) => {
+  if (!value) return 'Lifetime';
+  const date = new Date(Number(value));
+  if (Number.isNaN(date.getTime())) return '—';
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+
+const formatPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+
+function statusStyle(status) {
+  switch (status) {
+    case 'active': return 'bg-green-100 text-green-800';
+    case 'trial': return 'bg-blue-100 text-blue-800';
+    case 'expiring_soon': return 'bg-amber-100 text-amber-800';
+    case 'expired': return 'bg-gray-100 text-gray-700';
+    case 'cancelled': return 'bg-orange-100 text-orange-800';
+    case 'refunded': return 'bg-purple-100 text-purple-800';
+    case 'revoked': return 'bg-red-100 text-red-800';
+    default: return 'bg-gray-100 text-gray-700';
+  }
+}
+
+function expiryProgress(subscription) {
+  if (subscription.is_lifetime || !subscription.expires_at) return 100;
+  const start = Number(subscription.starts_at || 0);
+  const end = Number(subscription.expires_at || 0);
+  if (!start || end <= start) return 0;
+  return Math.min(100, Math.max(0, Math.round(((Date.now() - start) / (end - start)) * 100)));
+}
+
+export default function MySubscriptionsPage() {
+  const { user } = useAuth();
+  const location = useLocation();
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+  const [data, setData] = useState({ subscriptions: [], entitlements: [], purchases: [], orders: [], unreadNotifications: 0 });
+  const [notifications, setNotifications] = useState([]);
+  const [busySubscription, setBusySubscription] = useState('');
+
+  const load = async (showSpinner = true) => {
+    if (!user) return;
+    if (showSpinner) setLoading(true);
+    else setRefreshing(true);
+    setError('');
+    try {
+      const [portal, alerts] = await Promise.all([
+        fetchMySubscriptions(),
+        fetchMyNotifications().catch(() => [])
+      ]);
+      setData(portal);
+      setNotifications(alerts);
+    } catch (loadError) {
+      setError(loadError.message || 'Could not load your subscriptions.');
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) load();
+    });
+    return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.uid]);
+
+  const activeSubscriptions = useMemo(
+    () => data.subscriptions.filter((sub) => ['active', 'trial', 'expiring_soon'].includes(sub.status)),
+    [data.subscriptions]
+  );
+  const totalSpend = useMemo(
+    () => data.orders.filter((order) => order.status === 'paid').reduce((sum, order) => sum + Number(order.amount || 0), 0),
+    [data.orders]
+  );
+
+  const handleCancelRenew = async (subscription) => {
+    if (!window.confirm('Turn off auto-renew for this plan? You keep access until the expiry date.')) return;
+    setBusySubscription(subscription.id);
+    try {
+      await cancelAutoRenew(subscription.id);
+      await load(false);
+    } catch (cancelError) {
+      setError(cancelError.message);
+    } finally {
+      setBusySubscription('');
+    }
+  };
+
+  const markAllRead = async () => {
+    try {
+      await markNotificationRead('all');
+      await load(false);
+    } catch (readError) {
+      setError(readError.message);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-[50vh] items-center justify-center">
+        <Loader2 size={30} className="animate-spin text-green-600" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-extrabold text-gray-900">My subscriptions</h1>
+          <p className="mt-1 text-sm text-gray-600">Your plans, content access, purchases and payment history.</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <button onClick={() => load(false)} disabled={refreshing} className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">
+            <RefreshCw size={14} className={refreshing ? 'animate-spin' : ''} /> Refresh
+          </button>
+          <Link to="/subscriptionx" className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-2 text-sm font-semibold text-white hover:bg-green-700">
+            <Sparkles size={14} /> Explore plans
+          </Link>
+        </div>
+      </div>
+
+      {location.state?.justPurchased && (
+        <div className="flex items-start gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm font-medium text-green-800">
+          <BadgeCheck size={18} className="mt-0.5" /> Payment verified. Your new access is shown below.
+        </div>
+      )}
+      {error && (
+        <div className="flex items-start gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+          <AlertCircle size={18} className="mt-0.5" /> {error}
+        </div>
+      )}
+
+      <div className="grid gap-3 sm:grid-cols-3">
+        <SummaryCard icon={Crown} label="Active plans" value={activeSubscriptions.length} tone="green" />
+        <SummaryCard icon={ShieldCheck} label="Active access grants" value={data.entitlements.length} tone="blue" />
+        <SummaryCard icon={CreditCard} label="Lifetime spend" value={formatPrice(totalSpend)} tone="purple" />
+      </div>
+
+      <section>
+        <h2 className="mb-3 text-lg font-bold text-gray-900">Active access</h2>
+        {activeSubscriptions.length === 0 ? (
+          <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-6 text-center">
+            <Crown size={28} className="mx-auto mb-2 text-gray-400" />
+            <p className="text-sm text-gray-600">You do not have an active membership plan yet.</p>
+            <Link to="/subscriptionx" className="mt-3 inline-block text-sm font-semibold text-green-700 hover:underline">Choose a plan</Link>
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2">
+            {activeSubscriptions.map((subscription) => (
+              <div key={subscription.id} className="rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-gray-900">{subscription.plan_name}</h3>
+                    <p className="mt-1 text-xs text-gray-500">{subscription.plan_category || 'Membership'}</p>
+                  </div>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase ${statusStyle(subscription.status)}`}>
+                    {subscription.status.replace('_', ' ')}
+                  </span>
+                </div>
+                <div className="mt-3 space-y-2 text-xs text-gray-600">
+                  <p className="flex items-center gap-2"><CalendarDays size={14} /> Started {formatDate(subscription.starts_at)}</p>
+                  <p className="flex items-center gap-2"><CalendarDays size={14} /> {subscription.is_lifetime ? 'Lifetime access' : `Expires ${formatDate(subscription.expires_at)}`}</p>
+                </div>
+                {!subscription.is_lifetime && (
+                  <div className="mt-3">
+                    <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
+                      <div className="h-full rounded-full bg-green-500" style={{ width: `${expiryProgress(subscription)}%` }} />
+                    </div>
+                  </div>
+                )}
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="text-[11px] text-gray-500">{subscription.auto_renew ? 'Auto-renew on' : 'Auto-renew off'}</span>
+                  {Boolean(subscription.auto_renew) && (
+                    <button
+                      onClick={() => handleCancelRenew(subscription)}
+                      disabled={busySubscription === subscription.id}
+                      className="text-xs font-semibold text-red-600 hover:underline disabled:opacity-50"
+                    >
+                      {busySubscription === subscription.id ? 'Updating…' : 'Turn off auto-renew'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-bold text-gray-900">Content access</h2>
+        {data.entitlements.length === 0 ? (
+          <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No active content access grants.</p>
+        ) : (
+          <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+            <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+              {data.entitlements.map((entry) => (
+                <div key={entry.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="rounded-lg bg-green-50 p-1.5 text-green-700"><FileText size={14} /></span>
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-800">{entry.resource_type} · {entry.resource_id}</p>
+                      <p className="text-[11px] text-gray-500">{entry.source_type} access{entry.download_allowed ? ' · downloads' : ''}{entry.ad_free ? ' · ad-free' : ''}</p>
+                    </div>
+                  </div>
+                  <span className="text-xs text-gray-500">{formatDate(entry.expires_at)}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="grid gap-4 lg:grid-cols-2">
+        <div>
+          <h2 className="mb-3 text-lg font-bold text-gray-900">Payment history</h2>
+          {data.orders.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No payments yet.</p>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {data.orders.map((order) => (
+                  <div key={order.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                    <div className="min-w-0">
+                      <p className="truncate font-medium text-gray-800">{order.snapshot?.name || order.item_id}</p>
+                      <p className="text-[11px] text-gray-500">{formatDate(order.created_at)} · {order.item_type}{order.coupon_code ? ` · ${order.coupon_code}` : ''}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-semibold text-gray-900">{formatPrice(order.amount)}</p>
+                      <p className={`text-[10px] font-bold uppercase ${statusStyle(order.status)}`}>{order.status.replace('_', ' ')}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        <div>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-lg font-bold text-gray-900">Notifications</h2>
+            {data.unreadNotifications > 0 && (
+              <button onClick={markAllRead} className="text-xs font-semibold text-green-700 hover:underline">Mark all read</button>
+            )}
+          </div>
+          {notifications.length === 0 ? (
+            <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No notifications.</p>
+          ) : (
+            <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
+              <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
+                {notifications.map((notification) => (
+                  <div key={notification.id} className={`px-4 py-3 text-sm ${notification.is_read ? '' : 'bg-green-50/60'}`}>
+                    <div className="flex items-start gap-2">
+                      <Bell size={15} className="mt-0.5 shrink-0 text-green-700" />
+                      <div>
+                        <p className="font-semibold text-gray-800">{notification.title}</p>
+                        <p className="mt-0.5 text-xs text-gray-600">{notification.message}</p>
+                        <p className="mt-1 text-[10px] text-gray-400">{formatDate(notification.created_at)}</p>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </section>
+
+      {data.purchases.length > 0 && (
+        <section>
+          <h2 className="mb-3 text-lg font-bold text-gray-900">Package purchases</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {data.purchases.map((purchase) => (
+              <div key={purchase.id} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
+                <span className="rounded-lg bg-purple-50 p-2 text-purple-700"><Package size={16} /></span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-gray-800">{purchase.resource_type} · {purchase.resource_id}</p>
+                  <p className="text-[11px] text-gray-500">Valid till {formatDate(purchase.expires_at)}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+    </div>
+  );
+}
+
+function SummaryCard({ icon: Icon, label, value, tone }) {
+  const tones = {
+    green: 'bg-green-50 text-green-700',
+    blue: 'bg-blue-50 text-blue-700',
+    purple: 'bg-purple-50 text-purple-700'
+  };
+  return (
+    <div className="flex items-center gap-3 rounded-2xl border border-gray-200 bg-white p-4 shadow-sm">
+      <span className={`rounded-xl p-2.5 ${tones[tone] || tones.green}`}><Icon size={20} /></span>
+      <div>
+        <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{label}</p>
+        <p className="text-lg font-extrabold text-gray-900">{value}</p>
+      </div>
+    </div>
+  );
+}

@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Camera as Instagram } from 'lucide-react';
+import { LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Camera as Instagram, CreditCard } from 'lucide-react';
 
 function AdminDashboard() {
   const { user } = useAuth();
@@ -20,6 +20,7 @@ function AdminDashboard() {
     { id: 'recruitfetchx', name: 'AutoBlogX', icon: Calendar, path: '/admin/recruitfetchx' },
     { id: 'adsmanagerx', name: 'AdsManagerX', icon: LayoutDashboard, path: '/admin/adsmanagerx' },
     { id: 'examenginex', name: 'ExamEngineX', icon: LayoutDashboard, path: '/admin/examenginex' },
+    { id: 'subscriptionx', name: 'SubscriptionX', icon: CreditCard, path: '/admin/subscriptionx' },
     { id: 'instagram', name: 'InstaPublishX', icon: Instagram, path: '/admin/instagram' }
   ];
 

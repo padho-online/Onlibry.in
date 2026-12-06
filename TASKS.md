@@ -66,3 +66,14 @@
 - [ ] Candidate frontend and migration edits remain in the working tree. Rebase them onto the guarded public API after the cutover prerequisites are satisfied.
 
 - [x] Replace the 3 MB admin source upload gate with signed, direct Worker uploads. Verified the exact affected 68_QP_26.pdf. The current Gemini inline ceiling is 14 MiB.
+
+## SubscriptionX (isolated branch `subscriptionx-v1`)
+- [x] Added an independent D1 ledger (`onlibry-subscriptionx-db`) with migrations 0001 + 0002 applied remotely.
+- [x] Built the SubscriptionX Worker (entitlement engine, Razorpay lifecycle, LoggerX, CRM/analytics, admin actions) and deployed `onlibry-subscriptionx` with `SUBSCRIPTION_GATEWAY_SECRET` protection.
+- [x] Added the Vercel proxy (`lib/subscriptionx-core.js`) with Firebase admin checks and a Firestore entitlement mirror for new purchases.
+- [x] Added `/subscriptionx`, `/my-subscriptions` and the 21-tab `/admin/subscriptionx` console without changing `/pricing` or existing gating.
+- [x] `node subscriptionx/test.js`, targeted ESLint and `npm run build` pass.
+- [ ] Frontend routes not deployed; production catalog not seeded (prices/packages are founder decisions).
+- [ ] Razorpay keys/webhook not configured on the Worker; real payments require explicit authorization and one verification purchase.
+- [ ] Legacy Firestore purchases are not yet reconciled into the SubscriptionX portal; they continue to work on the existing pages.
+- Details: `docs/subscriptionx/PROGRESS.md`, `docs/subscriptionx/HANDOVER.md`, `docs/subscriptionx/DEPLOYMENT.md`.

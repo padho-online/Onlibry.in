@@ -38,6 +38,8 @@ import AdminGuard from './components/AdminGuard';
 import HomePage from './pages/HomePage';
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
+const SubscriptionXPage = lazy(() => import('./pages/SubscriptionXPage'));
+const MySubscriptionsPage = lazy(() => import('./pages/MySubscriptionsPage'));
 const FilesPage = lazy(() => import('./pages/FilesPage'));
 const FoldersPage = lazy(() => import('./pages/FoldersPage'));
 const SavedFilesPage = lazy(() => import('./pages/SavedFilesPage'));
@@ -75,6 +77,7 @@ const CurrentAffairsX = lazy(() => import('./pages/admin/CurrentAffairsX'));
 const AdsManagerX = lazy(() => import('./pages/admin/AdsManagerX'));
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
 const ExamEngineX = lazy(() => import('./pages/admin/ExamEngineX'));
+const SubscriptionManager = lazy(() => import('./pages/admin/SubscriptionManager'));
 const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
 const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
 const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
@@ -137,6 +140,20 @@ function App() {
                 <Route
                   path="/pricing"
                   element={<PricingPage />}
+                />
+
+                <Route
+                  path="/subscriptionx"
+                  element={<SubscriptionXPage />}
+                />
+
+                <Route
+                  path="/my-subscriptions"
+                  element={
+                    <ProtectedRoute>
+                      <MySubscriptionsPage />
+                    </ProtectedRoute>
+                  }
                 />
 
 
@@ -359,6 +376,7 @@ function App() {
                   <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
                   <Route path="examenginex" element={<ExamEngineX />} />
+                  <Route path="subscriptionx" element={<SubscriptionManager />} />
 
                 </Route>
 

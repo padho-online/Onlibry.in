@@ -17,6 +17,14 @@
       "destination": "/api/indexx?engine=payments"
     },
     {
+      "source": "/api/subscriptionx",
+      "destination": "/api/indexx?engine=subscriptionx"
+    },
+    {
+      "source": "/api/loggerx",
+      "destination": "/api/indexx?engine=loggerx"
+    },
+    {
       "source": "/current-affairs",
       "destination": "/api/render?engine=currentaffairsx"
     },

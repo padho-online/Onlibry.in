@@ -25,6 +25,11 @@ export default async function handler(req, res) {
     return handler(req, res);
   }
 
+  if (req.query?.engine === 'subscriptionx' || req.query?.engine === 'loggerx') {
+    const {default: subHandler} = await import('../lib/subscriptionx-core.js');
+    return subHandler(req, res);
+  }
+
   if (req.query?.engine === 'payments') {
     const {default: paymentHandler} = await import('../lib/payment-core.js');
     return paymentHandler(req, res);

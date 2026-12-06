@@ -14,6 +14,7 @@ import {
   BellRing,
   Bookmark,
   CreditCard,
+  Crown,
   ShoppingCart,
   LogOut,
   LogIn,
@@ -102,6 +103,8 @@ function Header() {
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
             {user && <NavLink to="/saved-files" icon={Bookmark} label="Saved" />}
             <NavLink to="/pricing" icon={CreditCard} label="Pricing" />
+            <NavLink to="/subscriptionx" icon={Crown} label="Plans" />
+            {user && <NavLink to="/my-subscriptions" icon={Crown} label="My Plan" />}
           </nav>
 
           {/* RIGHT SECTION */}
@@ -233,6 +236,8 @@ function Header() {
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />
               )}
               <NavLink to="/pricing" icon={CreditCard} label="Pricing" onClick={() => setMobileMenuOpen(false)} />
+              <NavLink to="/subscriptionx" icon={Crown} label="Plans" onClick={() => setMobileMenuOpen(false)} />
+              {user && <NavLink to="/my-subscriptions" icon={Crown} label="My Subscription" onClick={() => setMobileMenuOpen(false)} />}
 
               {/* Mobile Auth Section */}
               <div className="pt-3 mt-2 border-t border-gray-200">
