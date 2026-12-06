@@ -134,4 +134,3 @@ export async function discoverOfficialEvidence(draft, readPdf, cache) {
   return {references,...(officialMatch(draft.questions,keyReadings,patternReadings,references)||
     {pattern:rules,issue:'Official key, question IDs or section rules could not be reconciled exactly.'})};
 }
-
