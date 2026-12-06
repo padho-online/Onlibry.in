@@ -112,7 +112,9 @@ async function resolveOfficialEvidence(job,draft,env){
       geminiJson([{inlineData:{mimeType:'application/pdf',data:base64(bytes)}}],env,instruction,60_000));
   }catch(error){
     if((error.retryable||error.name==='TimeoutError')&&job.attempts<5)throw error;
-    evidence={issue:'Official evidence lookup could not finish. Retry the job to check again.'};
+    const detail=/^(?:Official document HTTP \d+|Gemini HTTP \d+|Official document exceeds the size limit|Year-matched PDF link not found on the issuing authority website)$/.test(error.message)?
+      ' ('+error.message+')':'';
+    evidence={issue:'Official evidence lookup could not finish'+detail+'. Retry the job to check again.'};
     return evidence;
   }
   if(!evidence)return null;
