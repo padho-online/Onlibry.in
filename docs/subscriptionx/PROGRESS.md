@@ -5,7 +5,7 @@
 - Branch: `subscriptionx-v1`
 - Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`
 - Baseline commit: `bb9eca2`
-- Verified commit: `ed6532c` (`Add isolated SubscriptionX plans, entitlements, payments and admin`)
+- Verified commit: `ab1f5ce` (`Require captured Razorpay payments before webhook fulfillment`)
 
 ## Database
 
