@@ -240,52 +240,6 @@ export async function logFileViewClose() {
 }
 
 // ============================================
-// MOCK TEST RESULT LOGGING
-// ============================================
-
-export async function logMockTestResult(data) {
-  try {
-    const user = await getCurrentUser();
-    await sendToLogsSheet('mockTestResult', {
-      user_id: user?.uid || 'guest',
-      test_name: data.testName,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      incorrect: data.incorrect,
-      unanswered: data.unanswered,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-    console.log(`📝 Mock test result logged to Sheet: ${data.testName} -> ${data.correct}/${data.totalQuestions}`);
-  } catch (error) {
-    console.error('Error logging mock test result:', error);
-  }
-}
-
-// ============================================
-// QUIZ RESULT LOGGING
-// ============================================
-
-export async function logQuizResult(data) {
-  try {
-    const user = await getCurrentUser();
-    await sendToLogsSheet('quizResult', {
-      user_id: user?.uid || 'guest',
-      quiz_name: data.quizName,
-      total_questions: data.totalQuestions,
-      correct: data.correct,
-      incorrect: data.incorrect,
-      unanswered: data.unanswered,
-      score: data.score,
-      time_taken: data.timeTaken
-    });
-    console.log(`📝 Quiz result logged to Sheet: ${data.quizName} -> ${data.correct}/${data.totalQuestions}`);
-  } catch (error) {
-    console.error('Error logging quiz result:', error);
-  }
-}
-
-// ============================================
 // USER LOGIN LOGGING (for tracking only - NO USER SYNC)
 // ============================================
 

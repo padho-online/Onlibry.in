@@ -7,7 +7,6 @@ import ExamPlayerShell from '../components/ExamPlayerShell';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getExamData, getAllPapers } from '../services/mockTestService';
 import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logMockTestResult } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -219,7 +218,6 @@ function ExamPage() {
     return { correct, incorrect, unanswered, totalQuestions: examData.questions.length, timeTaken };
   };
 
-  // ✅ FIXED: Only log once - removed duplicate logExamResult call
   const submitExam = async () => {
     if(submitting.current)return;
     const results = calculateResults();
@@ -228,8 +226,7 @@ function ExamPage() {
     submitting.current=true;
     setEndsAt(null);
     setTimeLeft(0);
-    
-    // ✅ Only log to Google Sheet once
+
 
     
     const examResultPayload = {
@@ -244,21 +241,9 @@ function ExamPage() {
     
     localStorage.setItem(`exam_result_${decodedName}`, JSON.stringify(examResultPayload));
     localStorage.setItem('activeResultKey', `exam_result_${decodedName}`);
-    
-    // ❌ REMOVED: await logExamResult(examResultPayload, 'mock'); - this was causing duplicates
+
     
     localStorage.removeItem(`exam_progress_${decodedName}`);
-    try {
-    await logMockTestResult({
-      testName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: results.timeTaken
-    });
-    } catch(e) {console.error('Result logging failed',e);}
     const href=`/mock-test-results?exam=${encodeURIComponent(decodedName)}`;
     if(adsConfig.enabled && adsConfig.placements?.['mock_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
     else navigate(href);

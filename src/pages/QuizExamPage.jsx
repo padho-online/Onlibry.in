@@ -7,7 +7,6 @@ import ExamPlayerShell from '../components/ExamPlayerShell';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getQuizData, getAllPapers } from '../services/quizService';
 import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logQuizResult as logQuizResultToLogger } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -219,7 +218,6 @@ function QuizExamPage() {
     return { correct, incorrect, unanswered, totalQuestions: quizData.questions.length, timeTaken };
   };
 
-  // ✅ FIXED: Only log once - removed duplicate logQuizResult call
   const submitQuiz = async () => {
     if(submitting.current)return;
     const results = calculateResults();
@@ -228,11 +226,8 @@ function QuizExamPage() {
     submitting.current=true;
     setEndsAt(null);
     setTimeLeft(0);
-    
-    // ✅ Only log to Google Sheet once
 
-    
-    // ❌ REMOVED: await logQuizResult({ ... }) - this was causing duplicates
+
     
     const quizResultPayload = {
       score: results.correct,
@@ -247,18 +242,6 @@ function QuizExamPage() {
     localStorage.setItem(`quiz_result_${decodedName}`, JSON.stringify(quizResultPayload));
     localStorage.setItem('activeQuizResultKey', `quiz_result_${decodedName}`);
     localStorage.removeItem(`quiz_progress_${decodedName}`);
-    try {
-    await logQuizResultToLogger({
-      quizName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: Math.floor(results.timeTaken / 60),
-      percentage: ((results.correct / results.totalQuestions) * 100).toFixed(2)
-    });
-    } catch(e) {console.error('Result logging failed',e);}
     const href=`/quiz-results?quiz=${encodeURIComponent(decodedName)}`;
     if(adsConfig.enabled && adsConfig.placements?.['quiz_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
     else navigate(href);
