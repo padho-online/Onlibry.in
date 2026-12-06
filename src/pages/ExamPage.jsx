@@ -1,12 +1,12 @@
-import {useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 import ExamPlayerShell from '../components/ExamPlayerShell';
 // src/pages/ExamPage.jsx - Upgraded ExamPlayerShell integration
-import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getExamData, getAllPapers } from '../services/mockTestService';
+import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
 import { logMockTestResult } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
@@ -27,6 +27,8 @@ function ExamPage() {
   const [answers, setAnswers] = useState({});
   const [markedQuestions, setMarkedQuestions] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
+  const [endsAt, setEndsAt] = useState(null);
+  const [examDuration, setExamDuration] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -106,32 +108,17 @@ function ExamPage() {
   };
 
   useEffect(() => {
-    const init = async () => {
-      const decodedName = getDecodedExamName();
-      if (!decodedName) { setError('No exam specified'); setLoading(false); setCheckingAccess(false); return; }
-      
-      const hasAccess = await checkAccess(decodedName);
-      if (hasAccess) {
-        if(adsConfig.enabled && adsConfig.placements?.['mock_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`exam_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
-        else await loadExam();
-      }
-      else setLoading(false);
+    if (!endsAt) return;
+    const tick = () => setTimeLeft(remainingSeconds(endsAt));
+    tick();
+    const timer = setInterval(tick, 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-    init();
-    return () => { if (examStartTime) saveProgressToLocal(); };
-  }, []);
-
-  useEffect(() => {
-    if (timeLeft > 0 && timeLeft !== null) {
-      const timer = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) { clearInterval(timer); autoSubmit(); return 0; }
-          return prev - 1;
-        });
-      }, 1000);
-      return () => clearInterval(timer);
-    }
-  }, [timeLeft]);
+  }, [endsAt]);
 
   const loadExam = async () => {
     setLoading(true);
@@ -144,39 +131,49 @@ function ExamPage() {
       if (!data.questions || data.questions.length === 0) { setError('No questions found.'); setLoading(false); return; }
       
       setExamData(data);
-      const duration = data.config?.Duration || 90;
-      setTimeLeft(duration * 60);
-      setExamStartTime(Date.now());
-      
+      const duration = Number(data.config?.Duration) || 90;
+      const durationSeconds = duration * 60;
+      setExamDuration(durationSeconds);
+
       const saved = localStorage.getItem(`exam_progress_${decodedName}`);
+      let startTime = Date.now();
       if (saved) {
         try {
           const progress = JSON.parse(saved);
           setAnswers(progress.answers || {});
           setMarkedQuestions(progress.markedQuestions || {});
           setCurrentQuestion(progress.currentQuestion || 0);
-          const elapsed = Math.floor((Date.now() - progress.startTime) / 1000);
-          setTimeLeft(Math.max(0, (duration * 60) - elapsed));
+          if (Number.isFinite(progress.startTime)) startTime = progress.startTime;
         } catch (e) { console.error('Error parsing saved progress:', e); }
       }
+      setExamStartTime(startTime);
+      const deadline = examDeadline(startTime, durationSeconds);
+      setEndsAt(deadline);
+      setTimeLeft(remainingSeconds(deadline));
     } catch (err) {
       console.error('Error loading exam:', err);
       setError(err.message || 'Failed to load exam');
     } finally { setLoading(false); }
   };
 
-  const saveProgressToLocal = () => {
-    const decodedName = getDecodedExamName();
-    if (decodedName && examStartTime) {
-      localStorage.setItem(`exam_progress_${decodedName}`, JSON.stringify({
-        answers, markedQuestions, currentQuestion, startTime: examStartTime
-      }));
-    }
-  };
+  useEffect(() => {
+    const init = async () => {
+      const decodedName = getDecodedExamName();
+      if (!decodedName) { setError('No exam specified'); setLoading(false); setCheckingAccess(false); return; }
+
+      const hasAccess = await checkAccess(decodedName);
+      if (hasAccess) {
+        if(adsConfig.enabled && adsConfig.placements?.['mock_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`exam_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
+        else await loadExam();
+      }
+      else setLoading(false);
+    };
+    init();
+  }, []);
 
   useEffect(() => {
     const decodedName = getDecodedExamName();
-    if (decodedName && examStartTime && !submitting.current) {
+    if (decodedName && examStartTime) {
       localStorage.setItem(`exam_progress_${decodedName}`, JSON.stringify({
         answers, markedQuestions, currentQuestion, startTime: examStartTime
       }));
@@ -218,7 +215,7 @@ function ExamPage() {
       else if (userAns === q.correct) correct++;
       else incorrect++;
     });
-    const timeTaken = Math.floor((Date.now() - examStartTime) / 60000);
+    const timeTaken = Math.round(elapsedSeconds(examDuration, timeLeft) / 60);
     return { correct, incorrect, unanswered, totalQuestions: examData.questions.length, timeTaken };
   };
 
@@ -229,6 +226,7 @@ function ExamPage() {
     const decodedName = getDecodedExamName();
     if (!decodedName) return;
     submitting.current=true;
+    setEndsAt(null);
     setTimeLeft(0);
     
     // ✅ Only log to Google Sheet once
@@ -268,10 +266,10 @@ function ExamPage() {
 
   const autoSubmit = () => { alert('Time is up! Submitting your exam...'); submitExam(); };
 
-  const answeredCount = Object.keys(answers).length;
-  const totalQuestions = examData.questions.length;
-  const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
-  const currentQ = examData.questions[currentQuestion];
+  useEffect(() => {
+    if (endsAt && timeLeft === 0 && !submitting.current) autoSubmit();
+  }, [timeLeft, endsAt]);
+
   const displayName = getDecodedExamName() || 'Exam';
 
   // Access Denied State

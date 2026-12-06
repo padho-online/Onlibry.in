@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Bookmark,
   ChevronLeft,
@@ -13,6 +13,7 @@ import {
   X
 } from 'lucide-react';
 import ExamContent from './ExamContent';
+import { formatDuration } from '../utils/examTimer';
 
 const THEMES = {
   mock: {
@@ -85,15 +86,6 @@ export default function ExamPlayerShell({
       .filter((k) => currentQ?.options?.[k] !== undefined && String(currentQ.options[k]).trim() !== '')
       .map((k) => ({ key: k, label: k, text: currentQ.options[k], sourceAsset: null }));
   }, [currentQ, lang]);
-
-  const formatTime = (seconds) => {
-    if (!seconds && seconds !== 0) return '00:00';
-    const hrs = Math.floor(seconds / 3600);
-    const mins = Math.floor((seconds % 3600) / 60);
-    const secs = seconds % 60;
-    if (hrs > 0) return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-  };
 
   useEffect(() => {
     const onKeyDown = (e) => {
@@ -245,7 +237,7 @@ export default function ExamPlayerShell({
             </button>
             <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs md:text-sm font-bold shadow-sm ${timerClass}`}>
               <Clock size={14} />
-              <span>{formatTime(timeLeft)}</span>
+              <span>{formatDuration(timeLeft)}</span>
             </div>
           </div>
         </div>

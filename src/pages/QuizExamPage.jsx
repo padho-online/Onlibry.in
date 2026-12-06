@@ -1,12 +1,12 @@
-import {useRef} from 'react';
+import {useEffect, useRef, useState} from 'react';
 import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 import ExamPlayerShell from '../components/ExamPlayerShell';
 // src/pages/QuizExamPage.jsx - Upgraded ExamPlayerShell integration
-import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getQuizData, getAllPapers } from '../services/quizService';
+import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
 import { logQuizResult as logQuizResultToLogger } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
@@ -27,6 +27,8 @@ function QuizExamPage() {
   const [answers, setAnswers] = useState({});
   const [markedQuestions, setMarkedQuestions] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
+  const [endsAt, setEndsAt] = useState(null);
+  const [examDuration, setExamDuration] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
@@ -106,32 +108,17 @@ function QuizExamPage() {
   };
 
   useEffect(() => {
-    const init = async () => {
-      const decodedName = getDecodedQuizName();
-      if (!decodedName) { setError('No quiz specified'); setLoading(false); setCheckingAccess(false); return; }
-      
-      const hasAccess = await checkAccess(decodedName);
-      if (hasAccess) {
-        if(adsConfig.enabled && adsConfig.placements?.['quiz_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`quiz_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
-        else await loadQuiz();
-      }
-      else setLoading(false);
+    if (!endsAt) return;
+    const tick = () => setTimeLeft(remainingSeconds(endsAt));
+    tick();
+    const timer = setInterval(tick, 1000);
+    const onVisible = () => { if (document.visibilityState === 'visible') tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
     };
-    init();
-    return () => { if (quizStartTime) saveProgressToLocal(); };
-  }, []);
-
-  useEffect(() => {
-    if (timeLeft > 0 && timeLeft !== null) {
-      const timer = setInterval(() => {
-        setTimeLeft(prev => {
-          if (prev <= 1) { clearInterval(timer); autoSubmit(); return 0; }
-          return prev - 1;
-        });
-      }, 1000);
-      return () => clearInterval(timer);
-    }
-  }, [timeLeft]);
+  }, [endsAt]);
 
   const loadQuiz = async () => {
     setLoading(true);
@@ -144,35 +131,45 @@ function QuizExamPage() {
       if (!data.questions || data.questions.length === 0) { setError('No questions found.'); setLoading(false); return; }
       
       setQuizData(data);
-      const duration = data.config?.Duration || 30;
-      setTimeLeft(duration * 60);
-      setQuizStartTime(Date.now());
-      
+      const duration = Number(data.config?.Duration) || 30;
+      const durationSeconds = duration * 60;
+      setExamDuration(durationSeconds);
+
       const saved = localStorage.getItem(`quiz_progress_${decodedName}`);
+      let startTime = Date.now();
       if (saved) {
         try {
           const progress = JSON.parse(saved);
           setAnswers(progress.answers || {});
           setMarkedQuestions(progress.markedQuestions || {});
           setCurrentQuestion(progress.currentQuestion || 0);
-          const elapsed = Math.floor((Date.now() - progress.startTime) / 1000);
-          setTimeLeft(Math.max(0, (duration * 60) - elapsed));
+          if (Number.isFinite(progress.startTime)) startTime = progress.startTime;
         } catch (e) { console.error('Error parsing saved progress:', e); }
       }
+      setQuizStartTime(startTime);
+      const deadline = examDeadline(startTime, durationSeconds);
+      setEndsAt(deadline);
+      setTimeLeft(remainingSeconds(deadline));
     } catch (err) {
       console.error('Error loading quiz:', err);
       setError(err.message || 'Failed to load quiz');
     } finally { setLoading(false); }
   };
 
-  const saveProgressToLocal = () => {
-    const decodedName = getDecodedQuizName();
-    if (decodedName && quizStartTime) {
-      localStorage.setItem(`quiz_progress_${decodedName}`, JSON.stringify({
-        answers, markedQuestions, currentQuestion, startTime: quizStartTime
-      }));
-    }
-  };
+  useEffect(() => {
+    const init = async () => {
+      const decodedName = getDecodedQuizName();
+      if (!decodedName) { setError('No quiz specified'); setLoading(false); setCheckingAccess(false); return; }
+
+      const hasAccess = await checkAccess(decodedName);
+      if (hasAccess) {
+        if(adsConfig.enabled && adsConfig.placements?.['quiz_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`quiz_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
+        else await loadQuiz();
+      }
+      else setLoading(false);
+    };
+    init();
+  }, []);
 
   useEffect(() => {
     const decodedName = getDecodedQuizName();
@@ -218,7 +215,7 @@ function QuizExamPage() {
       else if (userAns === q.correct) correct++;
       else incorrect++;
     });
-    const timeTaken = Math.floor((Date.now() - quizStartTime) / 1000);
+    const timeTaken = elapsedSeconds(examDuration, timeLeft);
     return { correct, incorrect, unanswered, totalQuestions: quizData.questions.length, timeTaken };
   };
 
@@ -229,6 +226,7 @@ function QuizExamPage() {
     const decodedName = getDecodedQuizName();
     if (!decodedName) return;
     submitting.current=true;
+    setEndsAt(null);
     setTimeLeft(0);
     
     // ✅ Only log to Google Sheet once
@@ -268,10 +266,10 @@ function QuizExamPage() {
 
   const autoSubmit = () => { alert('Time is up! Submitting your quiz...'); submitQuiz(); };
 
-  const answeredCount = Object.keys(answers).length;
-  const totalQuestions = quizData.questions.length;
-  const progressPercent = totalQuestions > 0 ? (answeredCount / totalQuestions) * 100 : 0;
-  const currentQ = quizData.questions[currentQuestion];
+  useEffect(() => {
+    if (endsAt && timeLeft === 0 && !submitting.current) autoSubmit();
+  }, [timeLeft, endsAt]);
+
   const displayName = getDecodedQuizName() || 'Quiz';
 
   // Access Denied State
