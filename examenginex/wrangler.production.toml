@@ -15,6 +15,9 @@ compatibility_date = "2026-12-06"
 workers_dev = true
 preview_urls = false
 
+[vars]
+EXAM_FREE_ACCESS = "true"
+
 [[d1_databases]]
 binding = "EXAMS"
 database_name = "examenginex"

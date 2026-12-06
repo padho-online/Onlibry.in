@@ -378,29 +378,9 @@ export async function deleteCategoryFromD1(id, adminKey) {
 // 8. MOCK TESTS & QUIZZES API (WITH CACHE)
 // ============================================
 
-export async function getMockTestsFromD1(forceRefresh = false) {
-  const result = await getCachedData('mockTests', async () => {
-    return await callAPI('/api/mock-tests');
-  }, forceRefresh);
-  return result.success ? result.tests : [];
-}
 
-export async function getMockTestFromD1(id) {
-  const result = await callAPI(`/api/mock-tests/${encodeURIComponent(id)}`);
-  return result.success ? result.test : null;
-}
 
-export async function getQuizzesFromD1(forceRefresh = false) {
-  const result = await getCachedData('quizzes', async () => {
-    return await callAPI('/api/quizzes');
-  }, forceRefresh);
-  return result.success ? result.quizzes : [];
-}
 
-export async function getQuizFromD1(id) {
-  const result = await callAPI(`/api/quizzes/${encodeURIComponent(id)}`);
-  return result.success ? result.quiz : null;
-}
 
 // ============================================
 // 9. SYNC API (Admin)

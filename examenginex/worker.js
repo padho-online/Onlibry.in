@@ -87,7 +87,7 @@ async function finish(db,attempt,provided){
   return result(db,latest);
 }
 
-async function start(db,body,request){
+async function start(db,body,request,freeAccess=false){
   const owner=ownerHeader(request);
   if(!kindOk(body.kind)||!idOk(body.paperId)||!uuid.test(body.attemptId))throw new RequestError('Invalid attempt request');
   const prior=await first(db,'SELECT owner,version_id FROM exam_attempts WHERE id=?',body.attemptId);
@@ -98,7 +98,7 @@ async function start(db,body,request){
   const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
     JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE p.kind=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
-  if(!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
+  if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
   const now=Date.now();
   await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
     VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
@@ -257,7 +257,7 @@ export default {
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE (?='' OR p.kind=?) ORDER BY p.kind,p.title`,kind,kind);
-        return json({items:rows.map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
+        return json({items:rows.map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
       }
       if(method==='GET'&&pathname==='/admin/bank'){
         const params=new URL(request.url).searchParams;
@@ -283,7 +283,7 @@ export default {
           WHERE v.id>? AND (?='' OR p.kind=?) AND (?='' OR v.state=?)
             AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(coalesce(json_extract(v.scheme,'$.metadata.category'),'')),lower(?))>0)
           ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
-        return json({items:rows.slice(0,25).map(r=>({...r,free:!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
+        return json({items:rows.slice(0,25).map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
       }
       if(method==='GET'&&pathname==='/admin/audit'){
         const version=new URL(request.url).searchParams.get('version')||'';
@@ -334,7 +334,7 @@ export default {
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
-      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
+      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request,env.EXAM_FREE_ACCESS==='true')));
       const explanationPath=/^\/attempts\/([a-f0-9-]{36})\/explanations$/.exec(pathname);
       if(explanationPath&&['GET','POST'].includes(method)){
         const owner=ownerHeader(request);

@@ -4,10 +4,7 @@ import PageSkeleton from '../components/PageSkeleton';
 import CatalogBrowser from '../components/CatalogBrowser';
 import { getAllPapers } from '../services/quizService';
 import { useAuth } from '../contexts/AuthContext';
-import { useCart } from '../contexts/CartContext';
 import { logSearch } from '../services/loggerService';
-import { db } from '../config/firebase';
-import { doc, getDoc } from 'firebase/firestore';
 import { categorizePaper } from '../utils/examCatalog';
 
 function QuizzesPage() {
@@ -15,15 +12,12 @@ function QuizzesPage() {
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
   const { user, isSubscribed } = useAuth();
-  const { addToCart, isInCart, removeFromCart } = useCart();
 
   const [papers, setPapers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'all');
   const [selectedSubCategory, setSelectedSubCategory] = useState(searchParams.get('subcategory') || 'all');
-  const [cartStatus, setCartStatus] = useState({});
-  const [purchasedStatus, setPurchasedStatus] = useState({});
 
   const debounceTimerRef = useRef(null);
   const lastLoggedQueryRef = useRef('');
@@ -37,32 +31,6 @@ function QuizzesPage() {
         const allPapers = await getAllPapers();
         setPapers(allPapers);
 
-        const cartMap = {};
-        allPapers.forEach((p) => { cartMap[p.id] = isInCart(p.id); });
-        setCartStatus(cartMap);
-
-        if (user && !isSubscribed) {
-          const { getUserPurchasesFromD1 } = await import('../services/d1Service');
-          const [d1Result, userDoc] = await Promise.all([
-            getUserPurchasesFromD1(user.uid),
-            getDoc(doc(db, 'users', user.uid))
-          ]);
-          const d1Ids = new Set(
-            (d1Result?.success ? d1Result.purchases : [])
-              .filter((p) => !p.item_type || p.item_type === 'quiz')
-              .map((p) => p.file_id)
-          );
-          const fsQuizzes = userDoc.data()?.purchasedQuizzes || [];
-          const hasAll = fsQuizzes === 'all';
-          const fsSet = new Set(Array.isArray(fsQuizzes) ? fsQuizzes : []);
-          const purchasedMap = {};
-          for (const paper of allPapers) {
-            if (!paper.isFree) {
-              purchasedMap[paper.id] = hasAll || d1Ids.has(paper.id) || fsSet.has(paper.id);
-            }
-          }
-          setPurchasedStatus(purchasedMap);
-        }
       } catch (error) {
         console.error('Error loading quizzes:', error);
       } finally {
@@ -70,7 +38,7 @@ function QuizzesPage() {
       }
     };
     loadData();
-  }, [user, isSubscribed]);
+  }, []);
 
   useEffect(() => {
     const params = {};
@@ -113,32 +81,7 @@ function QuizzesPage() {
     setSearchParams({});
   };
 
-  const handleQuizAction = (paper) => {
-    const hasAccess = paper.isFree || isSubscribed || purchasedStatus[paper.id];
-    if (hasAccess) navigate(`/quiz/${encodeURIComponent(paper.originalName)}`);
-    else if (!user) navigate('/login');
-    else navigate('/pricing');
-  };
-
-  const handleAddToCart = (paper, e) => {
-    e.stopPropagation();
-    if (!user) { navigate('/login'); return; }
-    addToCart({ id: paper.id, name: paper.displayName, price: paper.price || 29, type: 'quiz', originalName: paper.originalName });
-    setCartStatus((prev) => ({ ...prev, [paper.id]: true }));
-  };
-
-  const handleRemoveFromCart = (paperId, e) => {
-    e.stopPropagation();
-    removeFromCart(paperId);
-    setCartStatus((prev) => ({ ...prev, [paperId]: false }));
-  };
-
-  const handleSubscribe = (paper, e) => {
-    e.stopPropagation();
-    if (!user) { navigate('/login'); return; }
-    addToCart({ id: paper.id, name: paper.displayName, price: paper.price || 29, type: 'quiz', originalName: paper.originalName });
-    navigate('/pricing', { state: { activeTab: 'cart' } });
-  };
+  const handleStart = (paper) => navigate(`/quiz/${encodeURIComponent(paper.originalName)}`);
 
   if (loading) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
@@ -159,12 +102,7 @@ function QuizzesPage() {
       onClearFilters={clearFilters}
       user={user}
       isSubscribed={isSubscribed}
-      purchasedStatus={purchasedStatus}
-      cartStatus={cartStatus}
-      onStartPaper={handleQuizAction}
-      onAddToCart={handleAddToCart}
-      onRemoveFromCart={handleRemoveFromCart}
-      onSubscribePaper={handleSubscribe}
+      onStartPaper={handleStart}
     />
   );
 }
