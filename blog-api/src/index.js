@@ -1,3 +1,4 @@
+import {cleanupSlide} from './instagram-cleanup.js';
 // blog-api/src/index.js
 // Onlibry Blog API with Cloudflare D1 + Cloudinary
 
@@ -41,6 +42,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const method = request.method;
+    if(url.pathname==='/internal/instagram-slide')return cleanupSlide(request,env);
     
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });

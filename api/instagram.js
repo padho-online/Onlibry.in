@@ -1,3 +1,5 @@
+import {assertSlidesAvailable} from '../lib/instagram-media-cleanup.js';
+import {publishedLink} from '../lib/published-media.js';
 import { verifyIndexXAdmin } from '../lib/indexx-auth.js';
 import { firestore } from '../lib/firebase-admin.js';
 import { createHash } from 'node:crypto';
@@ -34,6 +36,7 @@ export default async function handler(req,res) {
       if (!Array.isArray(urls) || urls.length !== 1 || typeof caption !== 'string' || caption.length > 2200) return res.status(400).json({error:'Invalid image or caption'});
       const u = new URL(urls[0]);
       if (u.protocol !== 'https:' || u.hostname !== 'res.cloudinary.com' || u.username || u.password) return res.status(400).json({error:'Use public Cloudinary HTTPS image URLs'});
+      await assertSlidesAvailable(urls);
       const data = await graph(`${ig}/media`,{image_url:u.href,...(req.body.carousel ? {is_carousel_item:'true'}:{caption})});
       return res.json({data});
     }
@@ -53,7 +56,9 @@ export default async function handler(req,res) {
       try {
         const published=await graph(`${ig}/media_publish`,{creation_id:containerId});
         await ref.update({status:'published',mediaId:published.id});
-        return res.json({data:published});
+        const permalink=await publishedLink(published.id).catch(()=>null);
+        if(permalink)await ref.update({permalink}).catch(()=>{});
+        return res.json({data:{...published,permalink}});
       } catch(e) {await ref.update({status:'uncertain'}).catch(()=>{});throw Error('Publish outcome uncertain; check Instagram before retrying');}
     }
     return res.status(400).json({error:'Unknown action'});
