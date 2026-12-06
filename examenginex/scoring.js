@@ -13,10 +13,10 @@ function points(value,label,{positive=false}={}) {
   return parsed;
 }
 
-function resolveRule(rule, base={}) {
+function resolveRule(rule, base={}, allowZeroCorrect=false) {
   if (!plain(rule)) throw Error('Invalid marking rule');
   return {
-    correct:own(rule,'correct')?points(rule.correct,'correct marks',{positive:true}):base.correct,
+    correct:own(rule,'correct')?points(rule.correct,'correct marks',{positive:!allowZeroCorrect}):base.correct,
     incorrect:own(rule,'incorrect')?points(rule.incorrect,'incorrect deduction'):base.incorrect,
     unanswered:own(rule,'unanswered')?points(rule.unanswered,'unanswered deduction'):base.unanswered
   };
@@ -71,7 +71,7 @@ export function paperMarking(scheme, questions, {allowUnresolvedAnswers=false}={
       title:section.title,
       optional:Boolean(section.optional),
       selectionLimit,
-      rule:resolveRule(section.marking??{},base)
+      rule:resolveRule(section.marking??{},base,true)
     });
   }
   const selection = selectionMode(scheme, sections);

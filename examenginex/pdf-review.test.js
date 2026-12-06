@@ -7,7 +7,7 @@ import {buildExtractedDraft,checkImportedScoring} from '../src/utils/examPdfDraf
 import {applyDeterministicCorrections} from './autonomous-paper.js';
 
 const sql=new DatabaseSync(':memory:');
-for(const name of ['0001_exams.sql','0002_mockcreator.sql']){
+for(const name of ['0001_exams.sql','0002_mockcreator.sql','0008_exam_archives.sql']){
   sql.exec(readFileSync(new URL('./migrations/'+name,import.meta.url),'utf8').replace(/^\uFEFF/,''));
 }
 const prepare=query=>({bind:(...params)=>({
@@ -81,10 +81,10 @@ try{
         return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(recovered)}]}}]});
       }
       const dispute=instruction.includes('first principles')||instruction.includes('Try to disprove');
-      const final=instruction.includes('final audit for publication');
+      const final=dispute;
       if(dispute){
         disputeRounds++;
-        assert.deepEqual(JSON.parse(parts[0].text).map(q=>q.id),['101']);
+        assert.deepEqual(JSON.parse(parts[0].text).map(q=>q.id),[autoDisputed?'103':'101']);
       }
       const result=solving?{questions:JSON.parse(parts[0].text).map(q=>({
         id:q.id,status:autoDisputed&&q.id==='103'?'multiple':'unique',
@@ -96,7 +96,7 @@ try{
         ...q,text:'What is 2 + 2?',proposedCorrectOptionId:'1',options:['3','4','5','6'].map((text,i)=>({id:String(i+1),text}))
       }:q)}:duplicateRecovery?{...extraction,questions:extraction.questions.map(q=>q.id==='101'?
         {...q,options:options.map((o,i)=>i===0?{...o,text:options[1].text}:o)}:q)}:extraction;
-      if(payload.systemInstruction?.parts[0].text.includes('final audit for publication'))finalCalls++;
+      if(final)finalCalls++;
       return Response.json({candidates:[{finishReason:'STOP',content:{parts:[{text:JSON.stringify(result)}]}}]});
     }
     if(recovering){
@@ -229,7 +229,7 @@ try{
   }
   assert.equal(duplicateReads,1);
   assert.equal(disputeRounds,2);
-  assert.equal(finalCalls,6,'every candidate receives the final independent audit');
+  assert.equal(finalCalls,2,'only disputed or corrected rows receive targeted rechecks');
 }finally{
   globalThis.fetch=originalFetch;
   sql.close();

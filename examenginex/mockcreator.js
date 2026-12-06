@@ -341,6 +341,7 @@ async function processPdf(job,env,part){
   let pdfVerification;
   try{
     pdfVerification=await geminiJson([part,{text:JSON.stringify(pdfReviewInput(draft.questions))}],env,pdfReviewInstruction+
+      ' This is a transcription check. Check source text, figures and printed keys. Leave correctness and mathematical solving to the separate answer review.'+
       (manifest?.method==='official-documents'?' A separate official final key and rules have been matched by question ID. For this transcription review, lack of printed marks in the uploaded PDF is expected. Keep printedAnswerId null when absent. Still check content, ambiguity, paper identity and option order independently.':''));
     if(!Array.isArray(pdfVerification?.questions)||!Array.isArray(pdfVerification?.paperFlags)){
       throw Error('Gemini returned an invalid review');
@@ -488,31 +489,6 @@ async function finalizePdf(job,draft,env,publishPaper){
   const reconciled=reconcileExtraction(draft.questions,manifest,officialKey);
   const documentFlags=[...(draft.reviewFlags||[]),...extractionFlags(reconciled.questions,manifest?.questions.length??draft.expectedQuestions)];
   const reviewed=applyPdfReview(reconciled.questions,draft.pdfVerification,manifest,documentFlags,draft.pdfAnswerReview);
-  if(recoveryEnabled(env)){
-    const reported=new Map(draft.pdfAnswerReview?.questions.map(row=>[row.id,row]));
-    const disputed=reviewed.questions.filter(q=>{
-      const result=reported.get(q.id);
-      return !result||result.status!=='unique'||result.optionIds[0]!==q.correctOptionId;
-    });
-    if(disputed.length){
-      const inputs=answerReviewInput(disputed);
-      const rounds=await Promise.all([
-        collectAnswers(job,inputs,env,'dispute-reasoning',answerReviewInstruction+
-          ' Solve from first principles and verify all distractors separately.'),
-        collectAnswers(job,inputs,env,'dispute-challenge',answerReviewInstruction+
-          ' Try to disprove each option and check equivalent options or counterexamples.')
-      ]);
-      const confirmed=new Map(rounds[0].questions.filter(a=>a.status==='unique'&&!a.issue&&
-        rounds[1].questions.some(b=>a.id===b.id&&b.status==='unique'&&!b.issue&&a.optionIds[0]===b.optionIds[0]))
-        .map(a=>[a.id,a.optionIds[0]]));
-      for(const q of disputed){
-        if(confirmed.get(q.id)!==q.correctOptionId)continue;
-        q.conflicts=q.conflicts.filter(flag=>flag!=='Independent Gemini answer differs from the source key'&&
-          flag!=='Independent Gemini answer check is pending'&&
-          flag!==(reported.get(q.id)?.issue||'Gemini could not find one defensible answer'));
-      }
-    }
-  }
   const candidate=autonomousCandidate(job.id,draft,reviewed,manifest,officialKey);
   if(draft.officialEvidence?.issue)candidate.conditions.push(draft.officialEvidence.issue);
   if(recoveryEnabled(env)&&manifest&&manifest.method!=='official-documents'){
@@ -524,8 +500,27 @@ async function finalizePdf(job,draft,env,publishPaper){
     }
   }
   const inputs=answerReviewInput(candidate.payload.questions);
-  const final=await collectAnswers(job,inputs,env,recoveryEnabled(env)?'final-review/v2':'final-review',answerReviewInstruction+
-    ' This is the final audit for publication. Verify each option separately. Reject mathematically impossible premises, ambiguous wording, contradictory dates, missing figures and different options that express the same answer.');
+  const primaryInputs=new Map(answerReviewInput(reviewed.questions).map(q=>[q.id,JSON.stringify(q)]));
+  const primary=new Map(draft.pdfAnswerReview?.questions.map(row=>[row.id,row]));
+  const targets=inputs.filter((input,index)=>{
+    const row=primary.get(input.id);
+    return !row||row.status!=='unique'||row.issue||row.optionIds[0]!==candidate.payload.questions[index].correctOptionId||
+      primaryInputs.get(input.id)!==JSON.stringify(input);
+  });
+  const retry=await collectAnswers(job,targets,env,'targeted-answer-review',answerReviewInstruction+
+    ' Recheck this question from first principles and rule out equivalent options.');
+  const retried=new Map(retry.questions.map(row=>[row.id,row]));
+  const targetIds=new Set(targets.map(q=>q.id));
+  const final={inputHash:await fingerprint(new TextEncoder().encode(JSON.stringify(inputs))),
+    questions:inputs.map(q=>targetIds.has(q.id)?retried.get(q.id):primary.get(q.id)).filter(Boolean)};
+  for(const q of candidate.payload.questions){
+    const row=retried.get(q.id);
+    if(row?.status!=='unique'||row.issue||row.optionIds[0]!==q.correctOptionId)continue;
+    const previous=primary.get(q.id);
+    q.conflicts=(q.conflicts||[]).filter(flag=>flag!=='Independent Gemini answer differs from the source key'&&
+      flag!=='Independent Gemini answer check is pending'&&
+      flag!==(previous?.issue||'Gemini could not find one defensible answer'));
+  }
   const approval=finalApproval(candidate,final.questions);
   const state={
     state:'held',reasons:approval.reasons,finalChecked:final.questions.length,expected:manifest?.questions.length??inputs.length,

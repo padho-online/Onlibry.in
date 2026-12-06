@@ -13,6 +13,7 @@ assert.throws(()=>parseGeminiJson('{"unfinished":'),SyntaxError);
 
 const sql=new DatabaseSync(':memory:');
 for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql','0005_ondemand_explanations.sql','0006_explanation_run_claim.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
+sql.exec(readFileSync(new URL('./migrations/0008_exam_archives.sql',import.meta.url),'utf8'));
 const prepare=query=>({bind:(...params)=>({
   first:async()=>sql.prepare(query).get(...params)||null,
   all:async()=>({results:sql.prepare(query).all(...params)}),
@@ -148,5 +149,33 @@ assert.equal((await request('/admin/drafts','POST',editableDraft)).status,200);
 assert.equal((await request('/admin/drafts','POST',{...editableDraft,title:'Updated Draft Title',free:false})).status,200);
 const catalog=await (await request('/catalog?kind=mock')).json();
 assert.ok(catalog.items.some(item=>item.id==='demo'&&item.title==='Demo exam'));
+
+const trusted={...editableDraft,paperId:'trusted-demo',slug:'trusted-demo',origin:'ai',title:'ICET|2022',
+  scheme:{...editableDraft.scheme,metadata:{sourceTrust:'google-sheet'}},
+  questions:editableDraft.questions.map(q=>({...q,reviewStatus:undefined,conflicts:undefined}))};
+const createTrusted=async payload=>{
+  const response=await request('/admin/drafts','POST',payload);
+  assert.equal(response.status,200);
+  return (await response.json()).versionId;
+};
+const trustedId=await createTrusted(trusted);
+assert.equal((await request('/admin/publish','POST',{versionId:trustedId,approved:true})).status,200);
+const trustedAttempt='9c224eda-9e27-42fb-984a-d63bf93d07a9';
+const started=await request('/attempts','POST',{kind:'mock',paperId:trusted.paperId,attemptId:trustedAttempt});
+assert.equal(started.status,200);
+const updated=await createTrusted({...trusted,title:'ICET|2022 corrected',
+  questions:trusted.questions.map((q,index)=>index===0?{...q,text:'Updated stem'}:q)});
+assert.notEqual(updated,trustedId);
+assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,200);
+const row=sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(trustedAttempt);
+assert.equal(row.version_id,trustedId);
+const items=(await (await request('/admin/exams')).json()).items;
+assert.equal(items.find(item=>item.paperId===trusted.paperId).title,'ICET|2022 corrected');
+assert.equal((await request('/admin/unpublish','POST',{kind:'mock',paperId:trusted.paperId,versionId:updated})).status,200);
+assert.equal((await request('/admin/archive','POST',{kind:'mock',paperId:trusted.paperId,archived:true})).status,200);
+assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,409);
+assert.equal((await request('/admin/archive','POST',{kind:'mock',paperId:trusted.paperId,archived:false})).status,200);
+assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,200);
+assert.equal(sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(trustedAttempt).version_id,trustedId);
 
 console.log('ExamEngineX smoke passed');

@@ -1,3 +1,4 @@
+import {validateExamDraft} from '../../../examenginex/trusted-import.js';
 import { useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
@@ -391,18 +392,7 @@ function QuestionEditorPanel({
         </div>
       )}
 
-      <label className="flex items-center gap-2 text-sm font-medium text-slate-700">
-        <input
-          type="checkbox"
-          checked={question.reviewStatus === 'approved'}
-          disabled={!!question.conflicts?.length}
-          onChange={(e) => onChange({ reviewStatus: e.target.checked ? 'approved' : 'pending' })}
-        />
-        Wording and options reviewed & approved
-      </label>
-      <p className="text-[11px] text-slate-500">
-        AI explanations are generated on demand after publication and are reviewed separately below.
-      </p>
+
     </div>
   );
 }
@@ -534,7 +524,18 @@ function ExplanationPanel({ versionId, questionId, entry, onRefresh }) {
 }
 
 export default function ExamEngineX() {
-  const [tab, setTab] = useState('MockCreatorX');
+  const [tab, setTab] = useState(pendingPdfFromSession() ? 'MockCreatorX' : 'Exams');
+  const [exams, setExams] = useState([]);
+  const [examSearch, setExamSearch] = useState('');
+  const [examCategory, setExamCategory] = useState('');
+  const [examStatus, setExamStatus] = useState('');
+  const [sheet, setSheet] = useState('');
+  const [creationMode, setCreationMode] = useState('');
+  const [editorTab, setEditorTab] = useState('Configuration');
+  const [questionFilter, setQuestionFilter] = useState('');
+  const [questionSearch, setQuestionSearch] = useState('');
+  const [importErrors, setImportErrors] = useState([]);
+  const [acceptTrusted, setAcceptTrusted] = useState(false);
   const [source, setSource] = useState(null);
   const [sourceUrl, setSourceUrl] = useState('');
   const [importMeta, setImportMeta] = useState({ kind: 'mock', category: '', subCategory: '', durationMinutes: 90, positiveMark: 1, negativeMark: 0, free: true });
@@ -660,6 +661,54 @@ export default function ExamEngineX() {
     return () => clearTimeout(timer);
   }, [attempt, answers, busy, status]);
 
+  useEffect(() => {
+    if (tab !== 'Exams') return;
+    let active = true;
+    request('exams').then(data => { if (active) setExams(data.items); })
+      .catch(error => { if (active) setStatus(error.message); });
+    return () => { active = false; };
+  }, [tab]);
+
+  function createManual() {
+    const id = 'exam-' + crypto.randomUUID();
+    setVersion('');
+    loadDraftIntoEditor({kind:'mock',paperId:id,slug:id,title:'',free:true,durationSeconds:5400,
+      origin:'ai',expectedQuestions:1,questions:[makeBlankQuestion()],
+      scheme:{scoreFloor:'zero',sectionSelection:'all',sections:[{id:'general',title:'General'}],
+        default:{correct:1,incorrect:0,unanswered:0},metadata:{sourceTrust:'manual'}}}, 'New examination');
+  }
+
+  async function importSheet() {
+    const data = await request('importSheet', { sheet });
+    setVersion('');
+    loadDraftIntoEditor(data.draft, 'Google Sheet imported.');
+    setImportErrors(data.importErrors);
+  }
+
+  async function saveExam(publishNow = false) {
+    const checked = validateExamDraft(review);
+    if (checked.errors.length) throw Error(checked.errors[0]);
+    const sourceTrust=review.origin==='legacy'?'manual':review.origin==='original'&&acceptTrusted?'trusted-pdf':null;
+    const payload=sourceTrust?{...review,origin:review.origin==='legacy'?'ai':review.origin,
+      scheme:{...review.scheme,metadata:{...review.scheme.metadata,sourceTrust}}}:review;
+    const saved = await request('draft', { data: payload });
+    setVersion(saved.versionId);
+    setDraft(JSON.stringify(review, null, 2));
+    if (publishNow) await request('publish', {data:{versionId:saved.versionId,approved:true,acceptTrusted}});
+    setStatus(publishNow ? 'Exam published.' : 'Draft saved.');
+  }
+
+  function duplicateExam(draftObj) {
+    const id = 'exam-' + crypto.randomUUID();
+    setVersion('');
+    loadDraftIntoEditor({...draftObj,paperId:id,slug:id,title:draftObj.title+' (copy)',origin:'ai',
+      scheme:{...draftObj.scheme,metadata:{...draftObj.scheme.metadata,sourceTrust:'manual'}}}, 'Exam copied. Save it as a new draft.');
+  }
+
+  function updateMetadata(name, value) {
+    setReview(previous => ({...previous,scheme:{...previous.scheme,metadata:{...previous.scheme.metadata,[name]:value}}}));
+  }
+
   function applyAttempt(data) {
     setAttempt(data);
     setAnswers(data.answers || {});
@@ -742,6 +791,13 @@ export default function ExamEngineX() {
         const result = await parseExamFile(file, nextMeta);
         setParsedImport(result);
         if (result.draft) {
+          const imported = result.draft;
+          const id = 'exam-' + crypto.randomUUID();
+          setVersion('');
+          loadDraftIntoEditor({...imported,paperId:id,slug:id,origin:'ai',
+            scheme:{...imported.scheme,metadata:{...imported.scheme.metadata,sourceTrust:'structured-file'}}},
+            'Imported '+imported.questions.length+' questions from the file.');
+          setImportErrors(result.warnings || []);
           const parsedNote = `Parsed ${result.draft.questions.length} questions (${result.format.toUpperCase()}) locally — ready to edit & save!`;
           setStatus(autoNote ? `${parsedNote} ${autoNote}` : parsedNote);
         } else if (result.warnings?.length) {
@@ -810,6 +866,11 @@ export default function ExamEngineX() {
   function loadDraftIntoEditor(draftObj, msg = 'Draft loaded into editor.') {
     setReview(draftObj);
     setReviewIndex(0);
+    setEditorTab('Configuration');
+    setQuestionSearch('');
+    setQuestionFilter('');
+    setImportErrors([]);
+    setAcceptTrusted(false);
     setDraft(JSON.stringify(draftObj, null, 2));
     setTab('Review drafts');
     setStatus(msg);
@@ -939,7 +1000,7 @@ export default function ExamEngineX() {
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
         <div>
           <h1 className="text-2xl font-bold text-slate-900">ExamEngineX</h1>
-          <p className="text-xs text-slate-500">Multi-format Importer · Clickable Question Bank · Admin Scoring Test</p>
+          <p className="text-xs text-slate-500">Create, edit and publish examinations</p>
         </div>
         <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
           <Download size={14} /> Sample Excel/CSV Template
@@ -947,7 +1008,7 @@ export default function ExamEngineX() {
       </header>
 
       <nav className="flex flex-wrap gap-2" aria-label="ExamEngineX">
-        {['MockCreatorX', 'Question Bank', 'Review drafts', 'Test an attempt'].map((label) => (
+        {['Exams', 'MockCreatorX', 'Review drafts', 'Question Bank', 'Test an attempt'].map((label) => (
           <button
             key={label}
             className={tab === label ? button : secondaryBtn}
@@ -956,7 +1017,7 @@ export default function ExamEngineX() {
               if (label === 'Question Bank' && !bankItems.length && !bankVersion) work(() => listBank());
             }}
           >
-            {label}
+            {{MockCreatorX:'Create New Exam','Review drafts':'Exam editor','Question Bank':'Advanced question tools'}[label] || label}
           </button>
         ))}
       </nav>
@@ -967,7 +1028,85 @@ export default function ExamEngineX() {
         </p>
       )}
 
+      {tab === 'Exams' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+            {[
+              ['Exams', exams.length], ['Published', exams.filter(item => item.activeVersion).length],
+              ['Drafts', exams.filter(item => item.versionState === 'draft').length],
+              ['Mock tests', exams.filter(item => item.kind === 'mock').length],
+              ['Quizzes', exams.filter(item => item.kind === 'quiz').length]
+            ].map(([label,total]) => (
+              <div key={label} className="rounded border border-slate-200 bg-white p-3">
+                <p className="text-sm text-slate-600">{label}</p><strong className="text-xl">{total}</strong>
+              </div>
+            ))}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-3">
+            <input aria-label="Search examinations" className={input} placeholder="Search examinations" value={examSearch} onChange={e=>setExamSearch(e.target.value)} />
+            <select aria-label="Category" className={input} value={examCategory} onChange={e=>setExamCategory(e.target.value)}>
+              <option value="">All categories</option>
+              {[...new Set(exams.map(item=>item.metadata?.category).filter(Boolean))].sort().map(category=><option key={category}>{category}</option>)}
+            </select>
+            <select aria-label="Publication status" className={input} value={examStatus} onChange={e=>setExamStatus(e.target.value)}>
+              <option value="">All statuses</option><option value="published">Published</option><option value="draft">Draft</option><option value="unpublished">Unpublished</option><option value="archived">Archived</option>
+            </select>
+          </div>
+          <div className="overflow-x-auto rounded border border-slate-200 bg-white">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-100"><tr>{['Exam','Type','Category','Questions','Duration','Price','Status','Updated','Actions'].map(label=><th key={label} className="p-2">{label}</th>)}</tr></thead>
+              <tbody>
+                {exams.filter(item=>{
+                  const status=item.archivedAt?'archived':item.activeVersion?'published':item.versionState==='draft'?'draft':'unpublished';
+                  return (examStatus?status===examStatus:status!=='archived')&&(!examCategory||item.metadata?.category===examCategory)&&
+                    item.title.toLowerCase().includes(examSearch.trim().toLowerCase());
+                }).map(item=>(
+                  <tr key={item.kind+'/'+item.paperId} className="border-t border-slate-200">
+                    <td className="p-2 font-medium">{item.title}</td><td className="p-2">{item.kind === 'quiz' ? 'Quiz' : 'Mock test'}</td>
+                    <td className="p-2">{item.metadata?.category || '—'}</td><td className="p-2">{item.questionCount}</td>
+                    <td className="p-2">{item.durationSeconds/60} min</td><td className="p-2">{item.metadata?.price ?? '—'}</td>
+                    <td className="p-2">{item.archivedAt?'Archived':item.activeVersion ? item.activeVersion===item.versionId?'Published':'Published · draft update' : item.versionState==='draft'?'Draft':'Unpublished'}</td>
+                    <td className="p-2 whitespace-nowrap">{new Date(item.updatedAt).toLocaleDateString()}</td>
+                    <td className="p-2"><div className="flex flex-wrap gap-1">
+                      <button className={secondaryBtn} disabled={busy} onClick={()=>work(()=>loadVersion(item.versionId))}>Edit</button>
+                      <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})}>Preview</button>
+                      <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>duplicateExam((await request('loadDraft',{id:item.versionId})).draft))}>Duplicate</button>
+                      {item.activeVersion ? <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
+                        await request('unpublish',{data:{kind:item.kind,paperId:item.paperId,versionId:item.activeVersion}});
+                        setExams((await request('exams')).items);
+                        setStatus('Exam unpublished. Existing attempts retain their versions.');
+                      })}>Unpublish</button> : <button className={secondaryBtn} disabled={busy||!!item.archivedAt} onClick={()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})}>Publish</button>}
+                      {!item.activeVersion&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
+                        await request('archive',{data:{kind:item.kind,paperId:item.paperId,archived:!item.archivedAt}});
+                        setExams((await request('exams')).items);
+                      })}>{item.archivedAt?'Restore':'Archive'}</button>}
+                    </div></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {tab === 'MockCreatorX' && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {['Google Sheet','PDF using AI','Excel or CSV'].map(mode=><button type="button" key={mode} className={creationMode===mode?button:secondaryBtn} onClick={()=>setCreationMode(mode)}>{mode}</button>)}
+            <button type="button" className={secondaryBtn} onClick={createManual}>Create manually</button>
+          </div>
+          {creationMode==='Google Sheet'&&(
+            <form className="flex flex-wrap items-end gap-2" onSubmit={event=>{event.preventDefault();work(importSheet);}}>
+              <label className="min-w-56 flex-1 text-sm">Google Sheet URL or ID
+                <input className={input+' mt-1'} value={sheet} onChange={event=>setSheet(event.target.value)} required />
+              </label>
+              <button className={button} disabled={busy||!sheet.trim()}>Import</button>
+            </form>
+          )}
+        </div>
+      )}
+
+      {tab === 'MockCreatorX' && (['PDF using AI','Excel or CSV'].includes(creationMode)||jobId) && (
         <div className="space-y-4">
           <div className="grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-3 lg:grid-cols-6">
             <label className="text-xs font-medium text-slate-600">
@@ -1014,12 +1153,12 @@ export default function ExamEngineX() {
               Upload Excel (.xlsx, .xls), CSV/TSV, JSON, Word (.docx), Text (.txt, .md), PDF, or Image
             </span>
             <span className="block text-xs text-slate-500 mt-1">
-              Selecting a PDF starts Gemini extraction and verification. Spreadsheets and structured text are parsed locally.
+              {creationMode==='PDF using AI'?'Selecting a PDF queues Gemini extraction.':'Structured files are imported locally.'}
             </span>
             <input
               className="hidden"
               type="file"
-              accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.xls,.csv,.tsv,.json,.docx,.txt,.md"
+              accept={creationMode==='PDF using AI'?'.pdf':'.xlsx,.xlsm,.xls,.csv,.tsv,.json,.docx,.txt,.md'}
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0] || null;
@@ -1046,7 +1185,7 @@ export default function ExamEngineX() {
                     <CheckCircle2 size={14} /> Open {parsedImport.draft.questions.length} Questions in Editor
                   </button>
                 )}
-                {(source.type === 'application/pdf' || source.type.startsWith('image/') || !parsedImport?.draft || parsedImport?.rawText) && (
+                {creationMode==='PDF using AI' && (
                   <button type="button" className={parsedImport?.draft ? secondaryBtn : button} disabled={busy || !source || ['queued', 'processing'].includes(job?.state)} onClick={() => work(uploadToGemini)}>
                     Queue Gemini AI Extraction
                   </button>
@@ -1352,44 +1491,63 @@ export default function ExamEngineX() {
 
       {tab === 'Review drafts' && (
         <div className="space-y-4">
-          <div className="flex flex-wrap items-end gap-2 rounded-xl border border-slate-200 bg-slate-50 p-3">
-            <label className="flex-1 min-w-[220px] text-xs font-medium text-slate-600">
-              Version ID
-              <input className={input + ' mt-1'} value={version} onChange={(e) => setVersion(e.target.value)} placeholder="64-char SHA-256 version ID" />
-            </label>
-            <button className={secondaryBtn} disabled={busy || !version} onClick={() => work(() => loadVersion(version))}>
-              Load Version
-            </button>
-            <button className={button} disabled={busy || !version} onClick={() => work(async () => { await request('publish', { data: { versionId: version, approved: true } }); setStatus('Published to the ExamEngineX catalog.'); })}>
-              Approve & Publish
-            </button>
-          </div>
+          {review && <div className="flex flex-wrap gap-2">
+            {['Configuration','Questions','Preview and Publish'].map(label=>(
+              <button className={editorTab===label?button:secondaryBtn} key={label} onClick={()=>setEditorTab(label)}>{label}</button>
+            ))}
+          </div>}
 
           {review && (
             <>
-              <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-sm font-bold text-slate-800">Paper Metadata & Marking Scheme</h2>
-                  <div className="flex flex-wrap gap-2">
-                    <button
-                      className={button}
-                      disabled={busy}
-                      onClick={() => work(async () => {
-                        const payload = { ...review, expectedQuestions: review.questions.length };
-                        const result = await request('draft', { data: payload });
-                        setVersion(result.versionId);
-                        setDraft(JSON.stringify(payload, null, 2));
-                        setStatus(`Saved ${result.state} version (${result.versionId.slice(0, 10)}...).`);
-                      })}
-                    >
-                      <Save size={14} /> Save Draft Version
-                    </button>
-                  </div>
+              <div className={editorTab==='Configuration'?'space-y-3 rounded-xl border border-slate-200 bg-white p-4':'hidden'}>
+                <label className="block text-sm">Examination name
+                  <input className={input+' mt-1'} value={review.title} onChange={event=>setReview({...review,title:event.target.value})} />
+                </label>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <label className="text-sm">Type
+                    <select className={input} value={review.kind} disabled={!!version} onChange={event=>setReview({...review,kind:event.target.value})}>
+                      <option value="mock">Mock test</option><option value="quiz">Quiz</option>
+                    </select>
+                  </label>
+                  <label className="text-sm">Expected question count
+                    <input className={input} type="number" min="1" value={review.expectedQuestions ?? ''} onChange={event=>setReview({...review,expectedQuestions:event.target.valueAsNumber})} />
+                  </label>
+                  {['correct','incorrect'].map((field,index)=><label className="text-sm" key={field}>{index?'Negative marks':'Positive marks'}
+                    <input className={input} type="number" step="any" min="0" value={review.scheme.default[field] ?? ''} onChange={event=>setReview({...review,scheme:{...review.scheme,default:{...review.scheme.default,[field]:event.target.valueAsNumber}}})} />
+                  </label>)}
+                  {['passingPercent','price'].map((field,index)=><label className="text-sm" key={field}>{index?'Price':'Passing percent'}
+                    <input className={input} type="number" step="any" min="0" value={review.scheme.metadata?.[field] ?? ''} onChange={event=>updateMetadata(field,event.target.valueAsNumber)} />
+                  </label>)}
                 </div>
-                <p className="text-xs text-slate-500">
-                  AI explanations are not generated during import or publishing. They are created only when an authorised
-                  student opens a specific question after submitting an attempt, then shared by every student.
-                </p>
+                <label className="block text-sm">Instructions
+                  <textarea className={input} value={review.scheme.metadata?.instructions ?? ''} onChange={event=>updateMetadata('instructions',event.target.value)} />
+                </label>
+                <details>
+                  <summary className="cursor-pointer text-sm">Section marking</summary>
+                  {review.scheme.sections.filter(section=>!review.questions.some(q=>q.sectionId===section.id)).map(section=>(
+                    <button key={section.id} className={secondaryBtn} onClick={()=>setReview({...review,scheme:{
+                      ...review.scheme,sections:review.scheme.sections.filter(item=>item.id!==section.id)
+                    }})}>Remove empty {section.title}</button>
+                  ))}
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    {Array.from({length:6},(_,idx)=>String(idx+1)).map(number=>{
+                      const id='section-'+number;
+                      const section=review.scheme.sections.find(item=>item.id===id);
+                      const marks=section?.marking||review.scheme.metadata?.sectionRules?.[number]||{};
+                      return <div className="rounded border p-2" key={id}>
+                        <p className="text-sm font-medium">Section {number}</p>
+                        {!section&&<button className={secondaryBtn} onClick={()=>setReview({...review,scheme:{...review.scheme,sections:[...review.scheme.sections,{id,title:'Section '+number,marking:marks}]}})}>Add section</button>}
+                        {section&&['correct','incorrect'].map((field,i)=><label className="block text-xs" key={field}>{i?'Negative marks':'Positive marks'}
+                          <input className={input} type="number" min="0" step="any" placeholder="Inherit" value={marks[field] ?? ''} onChange={event=>{
+                            const marking={...marks};
+                            if(event.target.value==='')delete marking[field];else marking[field]=event.target.valueAsNumber;
+                            setReview({...review,scheme:{...review.scheme,sections:review.scheme.sections.map(item=>item.id===id?{...section,marking}:item)}});
+                          }} />
+                        </label>)}
+                      </div>;
+                    })}
+                  </div>
+                </details>
 
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
                   <label className="text-xs font-medium text-slate-600 lg:col-span-2">
@@ -1422,7 +1580,26 @@ export default function ExamEngineX() {
 
               </div>
 
-              <div className="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
+              {editorTab==='Preview and Publish'&&(()=>{
+                const validation=validateExamDraft(review);
+                return <div className="space-y-3 rounded border bg-white p-4">
+                  <h2 className="text-lg font-semibold">{review.title || 'Untitled exam'}</h2>
+                  <p>{review.questions.length} questions · {review.durationSeconds/60} min · +{review.scheme.default.correct ?? '—'} / −{review.scheme.default.incorrect ?? '—'} · {validation.images} images</p>
+                  <p className="text-sm">{review.origin==='original'?'AI-assisted PDF':review.scheme.metadata?.sourceTrust==='google-sheet'?'Trusted Google Sheet':review.scheme.metadata?.sourceTrust==='structured-file'?'Trusted structured file':'Administrator-edited exam'}</p>
+                  {validation.errors.length>0&&<ul className="list-disc pl-5 text-sm text-red-700">{validation.errors.map(error=><li key={error}>{error}</li>)}</ul>}
+                  {[...new Set([...importErrors,...validation.warnings])].length>0&&<ul className="list-disc pl-5 text-sm text-amber-800">{[...new Set([...importErrors,...validation.warnings])].map(warning=><li key={warning}>{warning}</li>)}</ul>}
+                  {review.origin==='original'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={acceptTrusted} onChange={event=>setAcceptTrusted(event.target.checked)} />Accept this examination as trusted content</label>}
+                  <div className="flex gap-2">
+                    <button className={secondaryBtn} disabled={busy||validation.errors.length>0} onClick={()=>work(()=>saveExam())}>{version?'Save Changes':'Save Draft'}</button>
+                    <button className={button} disabled={busy||validation.errors.length>0} onClick={()=>work(()=>saveExam(true))}>{version?'Publish Update':'Publish Exam'}</button>
+                  </div>
+                  <details><summary className="cursor-pointer text-sm">Preview questions</summary>
+                    <ol className="list-decimal space-y-2 pl-5">{review.questions.map(q=><li key={q.id}><ExamContent text={q.text} sourceAsset={q.sourceAsset} loadCrop={loadCrop} />{q.options.map(o=><ExamContent key={o.id} text={o.text} sourceAsset={o.sourceAsset} loadCrop={loadCrop} />)}</li>)}</ol>
+                  </details>
+                </div>;
+              })()}
+
+              <div className={editorTab==='Questions'?'grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]':'hidden'}>
                 <aside className="rounded-xl border border-slate-200 bg-white p-3 space-y-2 max-h-[760px] overflow-y-auto">
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                     <span className="text-xs font-bold uppercase text-slate-600">Questions ({review.questions.length})</span>
@@ -1431,7 +1608,7 @@ export default function ExamEngineX() {
                       className="text-xs font-semibold text-emerald-800 hover:underline inline-flex items-center gap-1"
                       onClick={() => {
                         const defaultSec = review.scheme?.sections?.[0]?.id || 'general';
-                        const nextQ = makeBlankQuestion(defaultSec, review.questions.length + 1);
+                        const nextQ = {...makeBlankQuestion(defaultSec, review.questions.length + 1), id:crypto.randomUUID()};
                         setReview((prev) => ({ ...prev, expectedQuestions: prev.questions.length + 1, questions: [...prev.questions, nextQ] }));
                         setReviewIndex(review.questions.length);
                       }}
@@ -1439,15 +1616,12 @@ export default function ExamEngineX() {
                       <Plus size={13} /> Add
                     </button>
                   </div>
-                  {review.questions.some((q) => q.reviewStatus !== 'approved' || q.conflicts?.length) && (
-                    <button type="button" className={secondaryBtn} onClick={() => {
-                      const pending = review.questions.flatMap((q, i) => q.reviewStatus !== 'approved' || q.conflicts?.length ? [i] : []);
-                      setReviewIndex(pending.find((i) => i > reviewIndex) ?? pending[0]);
-                    }}>
-                      Next question to review
-                    </button>
-                  )}
-                  {review.questions.map((q, i) => (
+                  <input aria-label="Search questions" className={input} placeholder="Search questions" value={questionSearch} onChange={event=>setQuestionSearch(event.target.value)} />
+                  <select className={input} aria-label="Filter questions" value={questionFilter} onChange={event=>setQuestionFilter(event.target.value)}>
+                    <option value="">All sections</option>
+                    {review.scheme.sections.map(section=><option value={section.id} key={section.id}>{section.title}</option>)}
+                  </select>
+                  {review.questions.map((q, i) => (!questionFilter||q.sectionId===questionFilter)&&q.text.toLowerCase().includes(questionSearch.toLowerCase()) && (
                     <button
                       key={q.id}
                       type="button"
@@ -1480,6 +1654,13 @@ export default function ExamEngineX() {
                       Gemini suggestion — {selected.pdfReview.suggestion}
                     </p>
                   )}
+                  {selected&&<button className={secondaryBtn} onClick={()=>{
+                    const duplicate={...selected,id:crypto.randomUUID()};
+                    const questions=[...review.questions];
+                    questions.splice(reviewIndex+1,0,duplicate);
+                    setReview({...review,questions,expectedQuestions:questions.length});
+                    setReviewIndex(reviewIndex+1);
+                  }}>Duplicate question</button>}
                   {selected && (
                     <QuestionEditorPanel
                       question={selected}
@@ -1487,7 +1668,7 @@ export default function ExamEngineX() {
                       sections={review.scheme?.sections || [{ id: selected.sectionId, title: selected.sectionId }]}
                       totalCount={review.questions.length}
                       busy={busy}
-                      onChange={(changes) => editReviewQuestion(reviewIndex, changes)}
+                      onChange={(changes) => editReviewQuestion(reviewIndex, 'sourceAsset' in changes ? {...changes,missingImportedImage:undefined}:changes)}
                       onMove={(dir) => {
                         const targetIdx = reviewIndex + dir;
                         if (targetIdx < 0 || targetIdx >= review.questions.length) return;
@@ -1504,7 +1685,7 @@ export default function ExamEngineX() {
                         setReviewIndex((idx) => Math.max(0, Math.min(idx, nextQs.length - 1)));
                       }}
                       onSaveDraft={() => work(async () => {
-                        const payload = { ...review, expectedQuestions: review.questions.length };
+                        const payload = review;
                         const result = await request('draft', { data: payload });
                         setVersion(result.versionId);
                         setDraft(JSON.stringify(payload, null, 2));

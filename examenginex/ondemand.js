@@ -225,7 +225,9 @@ export async function requestExplanation({ db, env, attempt, questionId, languag
   if (existing?.status === 'ready' || existing?.status === 'needs_review') return publicStatus(existing);
   if(!existing){
     const primaryLanguage=LANGUAGE_PATTERN.test(question.language||'')?question.language:'en';
-    if(language===primaryLanguage&&typeof question.explanation==='string'&&question.explanation.trim()&&question.reviewStatus==='approved'){
+    const trust=attempt.scheme?JSON.parse(attempt.scheme).metadata?.sourceTrust:null;
+    const trustedSource=['google-sheet','structured-file','manual','trusted-pdf'].includes(trust);
+    if(language===primaryLanguage&&typeof question.explanation==='string'&&question.explanation.trim()&&(question.reviewStatus==='approved'||trustedSource)){
       return {status:'ready',explanation:question.explanation,answerOptionId:question.correctOptionId};
     }
     const reusable=await first(db,`SELECT * FROM exam_explanations WHERE question_id=? AND content_hash=? AND language=?
