@@ -64,8 +64,8 @@ async function result(db,attempt){
   const questions=await loadQuestions(db,attempt.version_id);
   return {
     ...summary(attempt),title:attempt.title,score:JSON.parse(attempt.score),
-    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation})=>({
-      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation
+    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation,reviewStatus})=>({
+      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation:reviewStatus==='approved'?explanation:undefined
     }))
   };
 }

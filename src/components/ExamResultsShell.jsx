@@ -37,16 +37,14 @@ export default function ExamResultsShell({
   const backPath = isQuiz ? '/quizzes' : '/mock-tests';
   const retakePath = isQuiz ? `/quiz/${encodeURIComponent(paperName || '')}` : `/mock-test/${encodeURIComponent(paperName || '')}`;
 
-  const pos = config?.PositiveMark || 1;
-  const neg = config?.NegativeMark || 0;
-  const rawTotal = (results.score * pos) - ((results.answeredCount - results.score) * neg);
-  const maxTotal = results.totalQuestions * pos;
-  const obtainedScore = Math.max(0, rawTotal).toFixed(2);
+  const grade = results.serverScore;
+  const maxTotal = grade.maxMarks;
+  const obtainedScore = grade.score.toFixed(2);
 
   const counts = {
-    correct: results.score,
-    incorrect: results.answeredCount - results.score,
-    unanswered: results.unansweredCount,
+    correct: grade.correct,
+    incorrect: grade.incorrect,
+    unanswered: grade.unanswered,
     all: results.totalQuestions
   };
   const total = results.totalQuestions;
@@ -332,7 +330,7 @@ export default function ExamResultsShell({
             ['Attempted', results.answeredCount],
             ['Total Marks', maxTotal],
             ['Marks Obtained', obtainedScore],
-            ['Negative Marks', (counts.incorrect * neg).toFixed(2)],
+            ['Negative Marks', grade.deductions.toFixed(2)],
             ['Accuracy', (results.answeredCount ? (100 * counts.correct) / results.answeredCount : 0).toFixed(1) + '%'],
             ['Score %', (maxTotal ? (100 * Number(obtainedScore)) / maxTotal : 0).toFixed(1) + '%'],
             ['Duration', (config?.Duration || (isQuiz ? 30 : 90)) + ' min']
@@ -344,6 +342,30 @@ export default function ExamResultsShell({
           ))}
         </div>
       </section>
+
+      {grade.sections.length > 0 && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <h2 className="mb-3 font-bold text-slate-900">Section Marks</h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead><tr>
+                {['Section', 'Correct', 'Incorrect', 'Unanswered', 'Net marks'].map(label => (
+                  <th key={label} scope="col" className="p-2">{label}</th>
+                ))}
+              </tr></thead>
+              <tbody>{grade.sections.map(section => (
+                <tr key={section.id} className="border-t border-slate-100">
+                  <th scope="row" className="p-2 font-medium">{section.title}</th>
+                  <td className="p-2">{section.correct}</td>
+                  <td className="p-2">{section.incorrect}</td>
+                  <td className="p-2">{section.unanswered}</td>
+                  <td className="p-2">{section.netMarks} / {section.maxMarks}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Detailed Analysis Header & Controls */}
       <div className="space-y-3">
