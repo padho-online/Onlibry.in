@@ -3,16 +3,16 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { loadRazorpayScript, createRazorpayOrder } from "../services/razorpay";
+import { loadRazorpayScript } from "../services/razorpay";
+import { createPaymentOrder, verifyPayment } from "../services/paymentService";
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { CreditCard, ShoppingCart, Trash2, Check, Crown } from 'lucide-react';
-import { savePurchaseToD1 } from '../services/d1Service';
 
 const WORKER_URL = 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
 
 function PricingPage() {
-  const { user, isSubscribed, subscriptionType, updateSubscription } = useAuth();
+  const { user, isSubscribed, subscriptionType, refreshSubscription } = useAuth();
   const { cartItems, cartTotal, removeFromCart, clearCart, getCartCount } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
@@ -138,86 +138,65 @@ function PricingPage() {
     setLoading(true);
     
     try {
-      const order = await createRazorpayOrder(plan.price);
-      console.log('✅ Order created:', order);
-      
-      let planType = 'monthly';
-      let durationDays = 30;
-      const planNameLower = (plan.name || '').toLowerCase();
-      const planIdLower = (plan.id || '').toLowerCase();
-      
-      if (planIdLower === 'yearly' || planNameLower.includes('annual') || planNameLower.includes('yearly') || plan.durationDays === 365) {
-        planType = 'yearly';
-        durationDays = 365;
-      }
-      else if (planIdLower === 'weekly' || planNameLower.includes('weekly') || plan.durationDays === 7) {
-        planType = 'weekly';
-        durationDays = 7;
-      }
-      else if (planIdLower === 'monthly' || planNameLower.includes('monthly') || plan.durationDays === 30) {
-        planType = 'monthly';
-        durationDays = 30;
-      }
-      else if (plan.period === 'week') {
-        planType = 'weekly';
-        durationDays = 7;
-      }
-      else if (plan.period === 'month') {
-        planType = 'monthly';
-        durationDays = 30;
-      }
-      else if (plan.period === 'year') {
-        planType = 'yearly';
-        durationDays = 365;
-      }
-      
-      console.log('📦 Calculated plan type:', { planType, durationDays, originalName: plan.name });
-      
+      // Price is resolved on the server; the browser only asks for an order.
+      const order = await createPaymentOrder({
+        kind: 'subscription',
+        planId: plan.id || plan.name
+      });
+      console.log('✅ Server order created:', order.orderId);
+
       const options = {
-        key: 'rzp_live_SiS2QOdZl6zCUx',
+        key: order.keyId,
         amount: order.amount,
         currency: order.currency,
         name: 'Onlibry',
         description: `${plan.name} Subscription`,
         image: '../assets/logo.png',
-        order_id: order.id,
+        order_id: order.orderId,
         handler: async (response) => {
           console.log('✅ Payment successful!', response);
-          
+
           try {
-            // 🔥 LOG TO D1 WORKER FIRST
             await logPaymentToWorker(
               'subscription_success',
               plan.name,
-              plan.price,
+              order.amountInr,
               'success',
               response.razorpay_payment_id,
               response.razorpay_order_id
             );
-            
-            const result = await updateSubscription(user.uid, planType, durationDays);
-            console.log('Subscription update result:', result);
-            
-            if (result.success) {
-              // Log to Sheet (backup)
+
+            // Server verifies the Razorpay signature, amount and order, then grants the plan.
+            await verifyPayment({
+              orderId: response.razorpay_order_id,
+              paymentId: response.razorpay_payment_id,
+              signature: response.razorpay_signature
+            });
+
+            await refreshSubscription?.();
+
+            try {
               const { logPaymentEvent } = await import('../services/loggerService');
               await logPaymentEvent(
                 'subscription_success',
                 plan.name,
-                plan.price,
+                order.amountInr,
                 'success',
                 response.razorpay_payment_id,
                 response.razorpay_order_id
               );
-              
-              alert(`Successfully subscribed to ${plan.name}! 🎉`);
-              window.location.reload();
-            } else {
-              alert('Payment successful but subscription update failed. Please contact support.');
+            } catch (logError) {
+              console.error('Payment log error:', logError);
             }
+
+            alert(`Successfully subscribed to ${plan.name}! 🎉`);
+            window.location.reload();
           } catch (err) {
-            console.error('Subscription update error:', err);
-            alert('Error updating subscription. Please contact support.');
+            console.error('Subscription activation error:', err);
+            alert(
+              `Payment received (${response.razorpay_payment_id}). ` +
+              `Activation is being verified. If your plan does not update in a minute, contact support with this payment ID.`
+            );
           }
         },
         modal: {
@@ -257,98 +236,80 @@ function PricingPage() {
     setLoading(true);
     
     try {
-      const order = await createRazorpayOrder(cartTotal);
-      
+      const order = await createPaymentOrder({
+        kind: 'items',
+        items: cartItems.map((item) => ({ id: item.id, type: item.type || 'file' }))
+      });
+
       const options = {
-        key: 'rzp_live_SiS2QOdZl6zCUx',
+        key: order.keyId,
         amount: order.amount,
         currency: order.currency,
         name: 'Onlibry',
-        description: `Purchase ${cartItems.length} item(s)`,
+        description: `Purchase ${order.items.length} item(s)`,
         image: '../assets/logo.png',
-        order_id: order.id,
+        order_id: order.orderId,
         handler: async (response) => {
           console.log('========== CART PAYMENT SUCCESSFUL ==========');
-          
-          // 🔥 LOG TO D1 WORKER FIRST
-          await logPaymentToWorker(
-            'cart_purchase_success',
-            `${cartItems.length} items`,
-            cartTotal,
-            'success',
-            response.razorpay_payment_id,
-            response.razorpay_order_id
-          );
-          
-          const { logPaymentEvent, logUserPurchase } = await import('../services/loggerService');
-          let successCount = 0;
-          
-          for (const item of cartItems) {
-            const finalItemType = item.type || 'file';
-            
-            // Save to D1
-            await savePurchaseToD1({
-              userId: user.uid,
-              fileId: item.id,
-              itemType: finalItemType,
-              itemName: item.name,
-              price: item.price,
-              paymentId: response.razorpay_payment_id,
-              orderId: response.razorpay_order_id
-            });
-            
-            // Log payment to Sheet
-            await logPaymentEvent(
+
+          try {
+            await logPaymentToWorker(
               'cart_purchase_success',
-              item.name,
-              item.price,
+              `${order.items.length} items`,
+              order.amountInr,
               'success',
               response.razorpay_payment_id,
               response.razorpay_order_id
             );
-            
-            // Log user purchase to Sheet
-            await logUserPurchase({
-              userId: user.uid,
-              fileId: item.id,
-              itemType: finalItemType,
-              itemName: item.name,
-              price: item.price,
+
+            // Server verifies the payment and writes the purchases.
+            await verifyPayment({
+              orderId: response.razorpay_order_id,
               paymentId: response.razorpay_payment_id,
-              orderId: response.razorpay_order_id
+              signature: response.razorpay_signature
             });
-            
-            // Save to Firestore
+
             try {
-              const { doc, updateDoc, arrayUnion, serverTimestamp } = await import('firebase/firestore');
-              const { db } = await import('../config/firebase');
-              
-              let firestoreField = 'purchasedFiles';
-              if (finalItemType === 'mocktest') firestoreField = 'purchasedMockTests';
-              if (finalItemType === 'quiz') firestoreField = 'purchasedQuizzes';
-              
-              const userRef = doc(db, 'users', user.uid);
-              await updateDoc(userRef, {
-                [firestoreField]: arrayUnion(item.id),
-                lastPurchaseAt: serverTimestamp()
-              });
-            } catch (fsError) {
-              console.error('Firestore error:', fsError);
+              const { logPaymentEvent, logUserPurchase } = await import('../services/loggerService');
+              for (const item of order.items) {
+                await logPaymentEvent(
+                  'cart_purchase_success',
+                  item.name,
+                  item.price,
+                  'success',
+                  response.razorpay_payment_id,
+                  response.razorpay_order_id
+                );
+                await logUserPurchase({
+                  userId: user.uid,
+                  fileId: item.id,
+                  itemType: item.type,
+                  itemName: item.name,
+                  price: item.price,
+                  paymentId: response.razorpay_payment_id,
+                  orderId: response.razorpay_order_id
+                });
+              }
+            } catch (logError) {
+              console.error('Purchase log error:', logError);
             }
-            
-            successCount++;
+
+            alert(`Successfully purchased ${order.items.length} item(s)! 🎉`);
+            clearCart();
+
+            const { clearCache } = await import('../services/cacheService');
+            clearCache('files');
+            clearCache('mockTests');
+            clearCache('quizzes');
+
+            navigate('/saved-files');
+          } catch (err) {
+            console.error('Purchase activation error:', err);
+            alert(
+              `Payment received (${response.razorpay_payment_id}). ` +
+              `Activation is being verified. If the items are still locked in a minute, contact support with this payment ID.`
+            );
           }
-          
-          alert(`Successfully purchased ${successCount} item(s)! 🎉`);
-          clearCart();
-          
-          // Clear cache
-          const { clearCache } = await import('../services/cacheService');
-          clearCache('files');
-          clearCache('mockTests');
-          clearCache('quizzes');
-          
-          navigate('/saved-files');
         },
         modal: {
           ondismiss: () => {
@@ -398,129 +359,85 @@ function PricingPage() {
     setLoading(true);
     
     try {
-      const order = await createRazorpayOrder(item.price);
-      
+      const order = await createPaymentOrder({
+        kind: 'items',
+        items: [{ id: item.id, type: item.type || 'file' }]
+      });
+
       const options = {
-        key: 'rzp_live_SiS2QOdZl6zCUx',
+        key: order.keyId,
         amount: order.amount,
         currency: order.currency,
         name: 'Onlibry',
         description: `Purchase: ${item.name}`,
         image: '../assets/logo.png',
-        order_id: order.id,
+        order_id: order.orderId,
         handler: async (response) => {
           console.log('========== PAYMENT SUCCESSFUL ==========');
           console.log('Payment ID:', response.razorpay_payment_id);
-          
-          const finalItemType = item.type || 'file';
-          let firestoreField = 'purchasedFiles';
-          if (finalItemType === 'mocktest') firestoreField = 'purchasedMockTests';
-          if (finalItemType === 'quiz') firestoreField = 'purchasedQuizzes';
-          
-          console.log(`📦 Item Type: ${finalItemType}, Firestore Field: ${firestoreField}`);
-          
-          // 🔥 LOG TO D1 WORKER FIRST
-          await logPaymentToWorker(
-            'single_purchase_success',
-            item.name,
-            item.price,
-            'success',
-            response.razorpay_payment_id,
-            response.razorpay_order_id
-          );
-          
-          // ============================================
-          // 1. SAVE TO D1 DATABASE
-          // ============================================
+
           try {
-            const d1Result = await savePurchaseToD1({
-              userId: user.uid,
-              fileId: item.id,
-              itemType: finalItemType,
-              itemName: item.name,
-              price: item.price,
-              paymentId: response.razorpay_payment_id,
-              orderId: response.razorpay_order_id
-            });
-            console.log('✅ D1 Save Result:', d1Result);
-          } catch (d1Error) {
-            console.error('❌ D1 error:', d1Error);
-          }
-          
-          // ============================================
-          // 2. LOG PAYMENT TO GOOGLE SHEET (Backup)
-          // ============================================
-          try {
-            const { logPaymentEvent } = await import('../services/loggerService');
-            await logPaymentEvent(
+            await logPaymentToWorker(
               'single_purchase_success',
               item.name,
-              item.price,
+              order.amountInr,
               'success',
               response.razorpay_payment_id,
               response.razorpay_order_id
             );
-            console.log('✅ Payment logged to Sheet');
-          } catch (logError) {
-            console.error('❌ Payment log error:', logError);
-          }
-          
-          // ============================================
-          // 3. LOG USER PURCHASE TO GOOGLE SHEET (Backup)
-          // ============================================
-          try {
-            const { logUserPurchase } = await import('../services/loggerService');
-            await logUserPurchase({
-              userId: user.uid,
-              fileId: item.id,
-              itemType: finalItemType,
-              itemName: item.name,
-              price: item.price,
+
+            // Server verifies the signature, amount and order, then saves the purchase.
+            await verifyPayment({
+              orderId: response.razorpay_order_id,
               paymentId: response.razorpay_payment_id,
-              orderId: response.razorpay_order_id
+              signature: response.razorpay_signature
             });
-            console.log('✅ User purchase logged to Sheet');
-          } catch (purchaseError) {
-            console.error('❌ User purchase log error:', purchaseError);
+
+            try {
+              const { logPaymentEvent, logUserPurchase } = await import('../services/loggerService');
+              for (const purchased of order.items) {
+                await logPaymentEvent(
+                  'single_purchase_success',
+                  purchased.name,
+                  purchased.price,
+                  'success',
+                  response.razorpay_payment_id,
+                  response.razorpay_order_id
+                );
+                await logUserPurchase({
+                  userId: user.uid,
+                  fileId: purchased.id,
+                  itemType: purchased.type,
+                  itemName: purchased.name,
+                  price: purchased.price,
+                  paymentId: response.razorpay_payment_id,
+                  orderId: response.razorpay_order_id
+                });
+              }
+            } catch (logError) {
+              console.error('Purchase log error:', logError);
+            }
+
+            removeFromCart(item.id);
+
+            try {
+              const { clearCache } = await import('../services/cacheService');
+              clearCache('files');
+              clearCache('mockTests');
+              clearCache('quizzes');
+            } catch (cacheError) {
+              console.error('❌ Cache clear error:', cacheError);
+            }
+
+            alert(`Successfully purchased "${item.name}"! 🎉`);
+            window.location.href = '/saved-files';
+          } catch (err) {
+            console.error('Purchase activation error:', err);
+            alert(
+              `Payment received (${response.razorpay_payment_id}). ` +
+              `Activation is being verified. If the item is still locked in a minute, contact support with this payment ID.`
+            );
           }
-          
-          // ============================================
-          // 4. SAVE TO FIRESTORE (Backup)
-          // ============================================
-          try {
-            const { doc, updateDoc, arrayUnion, serverTimestamp } = await import('firebase/firestore');
-            const { db } = await import('../config/firebase');
-            
-            const userRef = doc(db, 'users', user.uid);
-            await updateDoc(userRef, {
-              [firestoreField]: arrayUnion(item.id),
-              lastPurchaseAt: serverTimestamp()
-            });
-            console.log(`✅ Firestore updated: ${firestoreField}`);
-          } catch (firestoreError) {
-            console.error('❌ Firestore error:', firestoreError);
-          }
-          
-          // ============================================
-          // 5. REMOVE FROM CART
-          // ============================================
-          removeFromCart(item.id);
-          
-          // ============================================
-          // 6. CLEAR CACHE
-          // ============================================
-          try {
-            const { clearCache } = await import('../services/cacheService');
-            clearCache('files');
-            clearCache('mockTests');
-            clearCache('quizzes');
-            console.log('✅ Cache cleared');
-          } catch (cacheError) {
-            console.error('❌ Cache clear error:', cacheError);
-          }
-          
-          alert(`Successfully purchased "${item.name}"! 🎉`);
-          window.location.href = '/saved-files';
         },
         modal: {
           ondismiss: () => {

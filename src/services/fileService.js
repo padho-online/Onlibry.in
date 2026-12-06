@@ -210,17 +210,9 @@ export async function getFilePrice(fileId) {
   }
 }
 
-export async function purchaseFile(fileId) {
-  const user = auth.currentUser;
-  if (!user) throw new Error('Please login to purchase');
-  
-  try {
-    await updateDoc(doc(db, 'users', user.uid), { purchasedFiles: arrayUnion(fileId) });
-    return { success: true };
-  } catch (error) {
-    return { success: false, error: error.message };
-  }
-}
+// NOTE: client-side purchase grants were removed. Purchases are created and
+// verified by /api/payments (see src/services/paymentService.js) so a browser
+// can no longer unlock paid files by writing Firestore directly.
 
 export async function updateFileMetadata(fileId, updates) {
   const user = auth.currentUser;

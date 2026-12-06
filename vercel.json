@@ -13,6 +13,10 @@
       "destination": "/api/indexx?engine=currentaffairsx"
     },
     {
+      "source": "/api/payments",
+      "destination": "/api/indexx?engine=payments"
+    },
+    {
       "source": "/current-affairs",
       "destination": "/api/render?engine=currentaffairsx"
     },

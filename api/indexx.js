@@ -25,6 +25,11 @@ export default async function handler(req, res) {
     return handler(req, res);
   }
 
+  if (req.query?.engine === 'payments') {
+    const {default: paymentHandler} = await import('../lib/payment-core.js');
+    return paymentHandler(req, res);
+  }
+
   if (req.query?.engine === 'adsmanagerx') {
     return adsManagerXHandler(req, res);
   }
