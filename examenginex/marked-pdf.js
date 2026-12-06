@@ -33,6 +33,9 @@ export async function inspectMarkedPdfDocument(bytes,{getDocument,OPS}){
     }
     if(questions.length!==declaredCount||!declaredCount||!durationMinutes||
       Math.abs(questions.reduce((sum,q)=>sum+q.correct,0)-declaredMax)>1e-8||!Number.isFinite(declaredMax))throw Error('Source counts, duration or marks do not reconcile');
-    return {questions,durationSeconds:durationMinutes*60,maxMarks:declaredMax};
+    const title=stream.match(/Question Paper Name\s*:\s*(.+?)\s*Subject Name\s*:/i)?.[1]?.trim();
+    const subject=stream.match(/Subject Name\s*:\s*(.+?)\s*Creation Date\s*:/i)?.[1]?.trim();
+    return {questions,durationSeconds:durationMinutes*60,maxMarks:declaredMax,
+      metadata:{title,subject,examName:/Common Post Graduate Entrance Tests/i.test(stream)?'CPGET':undefined}};
   }finally{await doc.destroy();}
 }

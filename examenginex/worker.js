@@ -158,7 +158,7 @@ async function saveDraft(db,body){
   return {versionId,state:versionInsertResult.meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
 }
 
-async function publish(db,body,assets){
+async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
   if(body.approved!==true||!/^[a-f0-9]{64}$/.test(body.versionId||''))throw new RequestError('Manual approval required');
   const v=await first(db,'SELECT * FROM exam_versions WHERE id=?',body.versionId);
   if(!v)throw new RequestError('Version not found',404);
@@ -179,7 +179,7 @@ async function publish(db,body,assets){
     const audit=await assets.get('source-audit/'+v.source_key.slice(7)+'.json');
     if(audit){
       const manifest=await audit.json();
-      const differences=sourceDifferences(manifest,questions,scheme,officialKey);
+      const differences=sourceDifferences(manifest,questions,scheme,officialKey||(automatic?{answers:editorialAnswers}:null));
       if(v.duration_seconds!==manifest.durationSeconds)differences.push('Duration differs from the printed paper');
       if(differences.length)throw new RequestError(differences[0],409);
     }
@@ -190,6 +190,17 @@ async function publish(db,body,assets){
   if(v.origin==='legacy')throw new RequestError('Legacy activation requires completed migration reconciliation',409);
   if(questions.some(q=>q.reviewStatus!=='approved'||q.conflicts?.length)){
     throw new RequestError('Every question requires a completed manual review and resolved review flags',409);
+  }
+  if(automatic){
+    await db.batch([
+      db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft' AND EXISTS (SELECT 1 FROM exam_papers WHERE kind=? AND id=? AND active_version IS NULL)")
+        .bind(v.id,v.kind,v.paper_id),
+      db.prepare("UPDATE exam_papers SET active_version=? WHERE kind=? AND id=? AND active_version IS NULL AND EXISTS (SELECT 1 FROM exam_versions WHERE id=? AND state='published')")
+        .bind(v.id,v.kind,v.paper_id,v.id)
+    ]);
+    const active=await first(db,'SELECT active_version FROM exam_papers WHERE kind=? AND id=?',v.kind,v.paper_id);
+    if(active?.active_version!==v.id)throw new RequestError('This exam already has a published version',409);
+    return {versionId:v.id,state:'published'};
   }
   await db.batch([
     db.prepare("UPDATE exam_versions SET state='published' WHERE id=? AND state='draft'").bind(v.id),
@@ -212,7 +223,10 @@ export default {
       if(message.body?.kind==='explanation-ondemand')await consumeOnDemandExplanation(message,env);
       else extraction.push(message);
     }
-    if(extraction.length)await consumeSources({messages:extraction},env);
+    if(extraction.length)await consumeSources({messages:extraction},env,async (draft,editorialAnswers)=>{
+      const saved=await saveDraft(env.EXAMS,draft);
+      return publish(env.EXAMS,{versionId:saved.versionId,approved:true},env.EXAM_ASSETS,{automatic:true,editorialAnswers});
+    });
   },
   async fetch(request,env){
     if(new URL(request.url).pathname==='/source-upload'){
@@ -318,9 +332,7 @@ export default {
           prior=row?.result_key;
           const checkpoint=prior&&await env.EXAM_ASSETS.get(prior);
           const result=checkpoint&&await checkpoint.json();
-          if(!result||result.pdfVerification&&!result.pdfVerification.error){
-            throw new RequestError('Only an unverified PDF or a failed verification can be retried',409);
-          }
+          if(!result)throw new RequestError('A saved PDF extraction is required',409);
         }
         const changed=await run(db,`UPDATE exam_processing_jobs SET state='queued',lease_token=NULL,lease_until=NULL,last_error=NULL,
           attempts=0,updated_at=? WHERE id=? AND (state='failed' OR (state='review' AND result_key=?))`,now,id,prior);
@@ -345,6 +357,10 @@ export default {
           sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
       }
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
+      if(method==='GET'&&pathname==='/admin/jobs'){
+        const jobs=await all(db,'SELECT id,state,mime_type AS mimeType,updated_at AS updatedAt FROM exam_processing_jobs ORDER BY updated_at DESC LIMIT 30');
+        return json({jobs});
+      }
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
       if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request,env.EXAM_FREE_ACCESS==='true')));

@@ -542,6 +542,7 @@ export default function ExamEngineX() {
   const [parsedImport, setParsedImport] = useState(null);
   const [jobId, setJobId] = useState('');
   const [job, setJob] = useState(null);
+  const [recentJobs, setRecentJobs] = useState([]);
   const [pendingImport, setPendingImport] = useState(pendingPdfFromSession);
   const [savedImport, setSavedImport] = useState(null);
   const [draft, setDraft] = useState('');
@@ -620,6 +621,10 @@ export default function ExamEngineX() {
     if (!pendingImport || job?.id !== pendingImport.id || job.state !== 'review') return;
     let active = true;
     async function saveProcessedPdf() {
+      if (job.automatic) {
+        setPendingImport(null);
+        return;
+      }
       const payload = buildExtractedDraft(job, pendingImport.meta);
       try {
         const saved = await request('draft', { data: payload });
@@ -767,24 +772,24 @@ export default function ExamEngineX() {
     const digest=await crypto.subtle.digest('SHA-256',bytes);
     const hash=Array.from(new Uint8Array(digest),value=>value.toString(16).padStart(2,'0')).join('');
     const {url,grant}=await request('sourceGrant',{mime,size:body.size,hash});
+    if(mime==='application/pdf'){
+      let manifest;
+      try {
+        manifest=await inspectMarkedPdfDocument(bytes,await loadPdfJs());
+      } catch {
+        setStatus('No supported digital answer legend found. Gemini will extract the original PDF.');
+      }
+      if(manifest)await request('sourceAudit',{id:hash,data:{...manifest,preflight:true}});
+    }
     const uploaded=await fetch(url,{method:'POST',headers:{'Content-Type':mime,'X-Exam-Upload':grant},body});
     const result=await readResponse(uploaded, 'PDF or source upload');
     const existingFailure=uploaded.status===409&&result.id===hash&&result.state==='failed';
     if(!uploaded.ok&&!existingFailure)throw Error(result.error||'Source upload failed');
     setJobId(result.id);
     setJob(result);
-    if(mime==='application/pdf'){
-      let manifest;
-      try {
-        manifest=await inspectMarkedPdfDocument(bytes,await loadPdfJs());
-      } catch {
-        setStatus('This PDF does not have a supported digital answer legend. Review the marks detected during extraction.');
-      }
-      if(manifest)await request('sourceAudit',{id:result.id,data:manifest});
-    }
     let next=await request('job',{id:result.id});
     if(mime==='application/pdf'){
-      if(next.canVerify&&!next.verification)next=await request('retryJob',{id:result.id,data:{verifyExisting:true}});
+      if(next.canVerify)next=await request('retryJob',{id:result.id,data:{verifyExisting:true}});
       setPendingImport({id:result.id,meta});
     }else applyJobMeta(next);
     setJob(next);
@@ -1083,17 +1088,47 @@ export default function ExamEngineX() {
               Check job
             </button>
           </div>
+          <details className="rounded-lg border p-3">
+            <summary className="cursor-pointer text-sm font-medium">Recent import jobs</summary>
+            <button className={secondaryBtn + ' mt-2'} disabled={busy} onClick={() => work(async () => {
+              const result = await request('jobs');
+              setRecentJobs(result.jobs);
+            })}>Refresh import jobs</button>
+            <ul className="mt-2 space-y-1">
+              {recentJobs.map((item) => <li key={item.id}>
+                <button className="text-sm text-emerald-800 underline" disabled={busy} onClick={() => work(async () => {
+                  const next = await request('job', { id: item.id });
+                  setJobId(item.id);
+                  setJob(next);
+                })}>{item.state} · {new Date(item.updatedAt).toLocaleString()} · {item.id.slice(0, 12)}</button>
+              </li>)}
+            </ul>
+          </details>
           {job?.state==='failed'&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>setJob(await request('retryJob',{id:job.id})))}>Retry extraction</button>}
           {job && <p role="status" className="text-sm font-medium">
-            {job.state === 'processing' ? (job.stage === 'verification' ? 'Verifying against the original PDF…' : 'Extracting questions…') : job.state}
+            {job.state === 'processing' ? ({
+              answers: 'Gemini is solving every question independently…',
+              'final-audit': 'Auditing every question again before publication…',
+              verification: 'Verifying against the original PDF…',
+              extraction: 'Extracting questions…'
+            }[job.stage] || 'Processing PDF…') : job.state}
             {job.last_error ? ' · ' + job.last_error : ''}
           </p>}
           {job?.verification && (
             <div className="rounded-lg border p-3 text-sm">
+              <p>Source compared {job.verification.sourceChecked}/{job.verification.expected} · Answers independently checked {job.verification.answersChecked}/{job.verification.expected}</p>
+              {!!job.verification.recovered && <p>Recovered {job.verification.recovered} missing or incomplete questions from the PDF.</p>}
               <p>{job.verification.approved} verified · {job.verification.corrected} transcription corrections · {job.draft.questions.length - job.verification.approved} to review</p>
               {!!job.verification.paperFlags.length && <ul className="list-disc pl-5">
                 {job.verification.paperFlags.map((flag) => <li key={flag}>{flag}</li>)}
               </ul>}
+            </div>
+          )}
+          {job?.publication && (
+            <div className="rounded-lg border p-3 text-sm">
+              <p>{job.publication.state === 'published' ? 'Published automatically' : 'Publication held'} · Final audit {job.publication.finalChecked}/{job.publication.expected} · {job.publication.corrected} editorial corrections</p>
+              {!!job.publication.reasons?.length && <ul className="list-disc pl-5">{job.publication.reasons.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+              {job.publication.versionId && <button className={secondaryBtn} onClick={() => work(() => loadVersion(job.publication.versionId))}>Open Published Version</button>}
             </div>
           )}
           {job?.sourceAudit && <p className="text-sm text-emerald-800">Read {job.sourceAudit.questionCount} marked answers directly from the PDF.</p>}
