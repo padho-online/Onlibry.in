@@ -6,7 +6,11 @@ import {paperMarking} from './scoring.js';
 
 const mode=process.argv[2];
 const input=process.argv[3];
-if(!input||!['snapshot','validate','import-drafts'].includes(mode))throw Error('Usage: node examenginex/migrate.js snapshot|validate|import-drafts <directory> [worker-url]');
+if(!input||!['snapshot','validate','import-drafts'].includes(mode))throw Error('Usage: node examenginex/migrate.js snapshot|validate|import-drafts <directory> [worker-url] [--only <sourceId>] [--allow-count-mismatch]');
+const flagIndex=name=>process.argv.indexOf(name);
+const flagValue=name=>{const index=flagIndex(name);return index>0?process.argv[index+1]:null;};
+const only=flagValue('--only');
+const allowCountMismatch=process.argv.includes('--allow-count-mismatch');
 const directory=resolve(input);
 const catalog='https://onlibry-main-api.mdhabibul12212141.workers.dev';
 const sourceMap={mock:['mock-tests','tests','src/services/mockTestService.js'],quiz:['quizzes','quizzes','src/services/quizService.js']};
@@ -63,7 +67,7 @@ if(mode==='snapshot'){
 }else{
   const manifest=JSON.parse(await readFile(join(directory,'manifest.json'),'utf8'));
   const duplicates=new Set();
-  const report={papers:0,questions:0,issues:[...manifest.failed]};
+  const report={papers:0,questions:0,issues:[...manifest.failed],notes:[]};
   let destination;
   if(mode==='import-drafts'){
     destination=new URL(process.argv[4]);
@@ -73,16 +77,21 @@ if(mode==='snapshot'){
   }
   for(const entry of manifest.items){
     try{
+      if(only&&entry.sourceId!==only)continue;
       if(!/^(mock|quiz)-[a-f0-9]{24}\.json$/.test(entry.name))throw Error('Invalid snapshot path');
       const content=await readFile(join(directory,entry.name),'utf8');
       if(digest(content)!==entry.checksum)throw Error('Snapshot checksum differs');
       const {kind,item,payload}=JSON.parse(content);
-      const draft=normalizeLegacyPaper(kind,item,payload);
+      const draft=normalizeLegacyPaper(kind,item,payload,{allowCountMismatch});
       const identity=kind+':'+draft.paperId;
       if(duplicates.has(identity))throw Error('Duplicate legacy paper ID');
       duplicates.add(identity);
       paperMarking(draft.scheme,draft.questions);
       if(draft.questions.length!==entry.questions)throw Error('Manifest question count differs');
+      if(draft.sourceConfiguredQuestions!==draft.questions.length){
+        report.notes.push({kind:entry.kind,sourceId:entry.sourceId,
+          note:'Source config expected '+draft.sourceConfiguredQuestions+' questions but the legacy response contains '+draft.questions.length+'. Review before publishing.'});
+      }
       if(destination)await fetchJson(new URL('/admin/drafts',destination),{
         method:'POST',headers:{Authorization:'Bearer '+process.env.EXAM_GATEWAY_SECRET,'Content-Type':'application/json'},
         body:JSON.stringify(draft)
