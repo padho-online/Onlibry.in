@@ -5,7 +5,7 @@
 - Branch: `subscriptionx-v1`
 - Worktree: `C:\Users\mdhab\.local\share\opencode\worktree\c04fea\subscriptionx-v1`
 - Baseline commit: `bb9eca2`
-- SubscriptionX changes are in the working tree until the final commit.
+- Verified commit: `ed6532c` (`Add isolated SubscriptionX plans, entitlements, payments and admin`)
 
 ## Database
 

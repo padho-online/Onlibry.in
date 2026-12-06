@@ -77,7 +77,10 @@ After a verified payment, free checkout or admin grant, the Vercel proxy copies 
 active SubscriptionX entitlements into the legacy `users/{uid}` shape
 (`subscription`, `purchasedFiles`, `purchasedFolders`, `purchasedMockTests`,
 `purchasedQuizzes`). This keeps the already-shipped FileViewer/MockTests/Quizzes
-gating working while those pages still read Firestore.
+gating working while those pages still read Firestore. The bridge mirrors
+`all_website`, `file`, `folder`, `mock` and `quiz` entitlements. `category`/`subject`
+entitlements are enforced by SubscriptionX `evaluate_access`; they are not expanded
+into individual Firestore resource ids yet.
 
 The mirror:
 

@@ -2,6 +2,8 @@
 
 ## Current Deployment State (2026-12-06)
 
+Verified code commit: `ed6532c`.
+
 | Item | Status |
 | --- | --- |
 | D1 database | Created: `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`) |

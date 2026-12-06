@@ -68,6 +68,7 @@
 - [x] Replace the 3 MB admin source upload gate with signed, direct Worker uploads. Verified the exact affected 68_QP_26.pdf. The current Gemini inline ceiling is 14 MiB.
 
 ## SubscriptionX (isolated branch `subscriptionx-v1`)
+- Verified commit: `ed6532c`.
 - [x] Added an independent D1 ledger (`onlibry-subscriptionx-db`) with migrations 0001 + 0002 applied remotely.
 - [x] Built the SubscriptionX Worker (entitlement engine, Razorpay lifecycle, LoggerX, CRM/analytics, admin actions) and deployed `onlibry-subscriptionx` with `SUBSCRIPTION_GATEWAY_SECRET` protection.
 - [x] Added the Vercel proxy (`lib/subscriptionx-core.js`) with Firebase admin checks and a Firestore entitlement mirror for new purchases.
