@@ -33,11 +33,14 @@
 - node examenginex/smoke.test.js passed using SQLite and the Worker request handler.
 - Remote Cloudflare staging smoke passed. A student payload omitted answers and explanations, a different owner could not read an attempt, saved answers resumed, repeat submission returned the same result, and the weighted fixture scored 2.66666667.
 - npm run build passed. The first Vercel deployment failed after the build with the separate 13th API function. The admin endpoint now uses the existing Vercel dispatcher.
+- Verified one live Gemini extraction through R2 and Queues using gemini-3.5-flash-lite. A two-question synthetic PDF went through manual review, publication and scoring. The official key was preserved. The result scored 1.66666667 / 5, with Mathematics −0.33333333 and General +2. This used a single Gemini document request.
+- Verified the Vercel production deployment was Ready after moving the admin bridge to the existing function. The admin endpoint on onlibry.in returned HTTP 401 without authentication.
+- One real legacy mock and one quiz passed the new normalization dry-run, with 100 and 60 questions respectively.
 - Production student exam and quiz routes still use their current service. No live catalog, question, purchase, result or Apps Script writes were changed.
 
 ## Pending and known issues
 
-- Configure the staging Gemini model and key then validate a real digital, scanned and mixed paper with an official answer key. The workbook entry labelled Gemini did not match a Google AI API credential, so it was not submitted to Google. Gemini has not been called in staging.
+- The staging Gemini model and key are configured. Validate real digital, scanned and mixed papers with their separately supplied official answer keys. Only the synthetic digital fixture has completed the Gemini path.
 - Finish official answer key precedence and independent explanation verification, source PDF crop/extraction, native structured question and passage editing, and resumable explanation backfill. Gemini output is a review checkpoint. It cannot publish automatically.
 - Implement optional question groups and optional section scoring before accepting such papers, and validate candidate content for bilingual/diagram-heavy inputs.
 - Obtain protected legacy result exports. Historical import, authoritative purchase reconciliation, full catalog/question migration, counts/checksums reconciliation and rollback drill are pending. The legacy snapshot/import CLI handles question drafts, not production result transfer.
@@ -57,8 +60,8 @@ From the repository root in Windows CMD:
     wrangler.cmd secret put GEMINI_API_KEY --config examenginex\wrangler.toml
     wrangler.cmd secret put GEMINI_MODEL --config examenginex\wrangler.toml
 
-For draft import, use a shell with the staging EXAM_GATEWAY_SECRET set securely. The snapshot directory must be private and unused for a new snapshot. For Gemini, select a model the existing key is authorized to use that supports document input. Keep provider keys out of chat and Git. The admin panel is /admin/examenginex. The staging smoke paper ID is staging-check-dec06, type Mock test.
+For draft import, use a shell with the staging EXAM_GATEWAY_SECRET set securely. The snapshot directory must be private and unused for a new snapshot. For Gemini, select a model the existing key is authorized to use that supports document input. Keep provider keys out of chat and Git. The admin panel is /admin/examenginex. The staging smoke paper IDs are staging-check-dec06 and staging-pdf-marking-fixture, type Mock test.
 
 ## Last checkpoint and next step
 
-Staging attempt and marking foundation verified. Next run a real PDF and official key through extraction/review, then close the remaining migration and entitlement gates.
+Staging PDF extraction, reviewed publication and weighted scoring verified. Next validate a real paper with a separate official answer key and close the remaining migration and entitlement gates.
