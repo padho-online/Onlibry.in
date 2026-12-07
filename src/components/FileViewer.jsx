@@ -5,13 +5,18 @@ import PageSkeleton from './PageSkeleton';
 
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { useCart } from '../contexts/CartContext';
 import { useAuth } from '../contexts/AuthContext';
 import { getFileById } from '../services/fileService';
 import PdfViewer from '../viewer/PdfViewer';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
-import { evaluateAccess, getFileDeliveryUrl } from '../services/subscriptionService';
+import {
+  createSubscriptionOrder,
+  evaluateAccess,
+  getFileDeliveryUrl,
+  verifySubscriptionPayment
+} from '../services/subscriptionService';
+import { loadRazorpayScript } from '../services/razorpay';
 import { logFileDownload } from '../services/loggerService';
 
 function FileViewer() {
@@ -21,8 +26,6 @@ function FileViewer() {
   const { user, isSubscribed, loading: authLoading } = useAuth();
   const adConfig=useAdsConfig();
   const adAccess=useHomepageAdAccess({user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
-  const { addToCart, isInCart } = useCart();
-  
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,6 +34,8 @@ function FileViewer() {
   const [isPurchased, setIsPurchased] = useState(false);
   const [fileAccess, setFileAccess] = useState(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
+  const [purchaseBusy, setPurchaseBusy] = useState(false);
+  const [purchaseError, setPurchaseError] = useState('');
 
   
   // 🔥 Get preview mode from URL param
@@ -125,28 +130,80 @@ function FileViewer() {
     logFileDownload(actualFileId || file.id, file.name || 'File', file.category);
   };
 
-  // 🔥 Handle subscribe from masked page (add to cart and open cart)
-  const handleSubscribeFromMasked = async () => {
-    if (price === null || price === 0) return;
+  // Buy this single file through the server-verified SubscriptionX checkout.
+  // The price is resolved on the server from the admin's Paid marking and the
+  // configured content price; the browser never sends an amount.
+  const handleBuyIndividual = async () => {
+    if (price === null || price === 0 || purchaseBusy) return;
     if (!user) {
       navigate('/login', { state: { from: `/viewer/${actualFileId}` } });
       return;
     }
-    
-    // Add to cart
-    
-    const added = isInCart(actualFileId) || await addToCart({
-      id: actualFileId,
-      name: file?.name || previewFileName,
-      price,
-      type: 'file',
-      originalName: file?.name || previewFileName,
-      cloudflareKey: file?.cloudflareKey || actualFileId
-    });
-    
-    if (!added) { alert('Could not add file to cart. Please retry.'); return; }
-    // Redirect to cart tab
-    navigate('/pricing', { state: { activeTab: 'cart' } });
+
+    setPurchaseBusy(true);
+    setPurchaseError('');
+    try {
+      let order;
+      try {
+        order = await createSubscriptionOrder({
+          itemType: 'individual',
+          resourceType: 'file',
+          itemId: file?.originalId || file?.id || actualFileId
+        });
+      } catch (orderError) {
+        // Not sellable individually (Free/unpriced/not reviewed) or checkout is
+        // paused: fall back to the full-access storefront instead of charging.
+        setPurchaseError(orderError.message || 'This file cannot be purchased individually right now.');
+        return;
+      }
+
+      if (order.free) {
+        await loadFile();
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) throw new Error('Payment gateway could not be loaded. Please try again.');
+
+      const razorpay = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency || 'INR',
+        name: 'Onlibry',
+        description: order.itemName,
+        order_id: order.razorpayOrderId,
+        prefill: { name: user.displayName || '', email: user.email || '' },
+        notes: { itemType: 'individual', itemId: actualFileId },
+        theme: { color: '#16a34a' },
+        handler: async (response) => {
+          try {
+            await verifySubscriptionPayment({
+              orderId: order.id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpaySignature: response.razorpay_signature
+            });
+            setPurchaseBusy(false);
+            await loadFile();
+          } catch (verificationError) {
+            console.error('Individual purchase verification error:', verificationError);
+            setPurchaseError(`Payment received (${response.razorpay_payment_id}). Activation is being verified. If the file stays locked within a minute, contact support with this payment id.`);
+            setPurchaseBusy(false);
+          }
+        },
+        modal: { ondismiss: () => setPurchaseBusy(false) }
+      });
+
+      razorpay.on('payment.failed', (response) => {
+        setPurchaseError(response?.error?.description || 'Payment failed. No money should be deducted for a failed attempt.');
+        setPurchaseBusy(false);
+      });
+
+      razorpay.open();
+    } catch (checkoutError) {
+      setPurchaseError(checkoutError.message || 'Checkout could not be started.');
+      setPurchaseBusy(false);
+    }
   };
 
   const handleGoBack = () => {
@@ -241,14 +298,14 @@ function FileViewer() {
         {price !== null && <p className="text-sm text-green-600 mb-4">₹{file.price}</p>}
         <div className="flex gap-3 justify-center flex-wrap">
           <button
-            disabled={price === null || price === 0}
-            onClick={handleSubscribeFromMasked}
-            className="px-6 py-3 bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-lg font-semibold"
+            disabled={price === null || price === 0 || purchaseBusy}
+            onClick={handleBuyIndividual}
+            className="px-6 py-3 bg-gradient-to-r from-yellow-500 to-yellow-600 text-white rounded-lg font-semibold disabled:opacity-60"
           >
-            {price === null ? 'Price unavailable' : price === 0 ? 'Free' : `Buy Now (₹${price})`}
+            {price === null ? 'Price unavailable' : price === 0 ? 'Free' : purchaseBusy ? 'Opening checkout…' : `Buy Now (₹${price})`}
           </button>
           <button
-            onClick={() => navigate('/pricing')}
+            onClick={() => navigate('/subscriptionx')}
             className="px-6 py-3 bg-green-600 text-white rounded-lg font-semibold"
           >
             Subscribe for Full Access
@@ -257,6 +314,9 @@ function FileViewer() {
             Go Back
           </button>
         </div>
+        {purchaseError && (
+          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-700">{purchaseError}</p>
+        )}
       </div>
     );
   }
@@ -281,8 +341,8 @@ function FileViewer() {
             onDownload={handleDownload}
             onPageChange={(page) => console.log('Page changed:', page)}
             onClose={handleGoBack}
-            onBuyFile={handleSubscribeFromMasked}
-            onSubscribe={() => navigate('/pricing', { state: { activeTab: 'subscription' } })}
+            onBuyFile={handleBuyIndividual}
+            onSubscribe={() => navigate('/subscriptionx')}
           />
         </div>
       </div>

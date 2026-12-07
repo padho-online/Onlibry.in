@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { evaluateAccess } from '../services/subscriptionService';
+import { useNavigate } from 'react-router-dom';
+import {
+  createSubscriptionOrder,
+  evaluateAccess,
+  fetchUnlockOptions,
+  verifySubscriptionPayment
+} from '../services/subscriptionService';
+import { loadRazorpayScript } from '../services/razorpay';
 import {
   Award,
   BookOpen,
@@ -67,10 +74,15 @@ export default function CatalogBrowser({
   onSubscribePaper
 }) {
   const theme = THEMES[kind] || THEMES.mock;
+  const navigate = useNavigate();
   const [accessFilter, setAccessFilter] = useState('all'); // all | free | unlocked | premium
   const [sortBy, setSortBy] = useState('smart'); // smart | name | duration | questions | price
   const [viewMode, setViewMode] = useState('grouped'); // grouped | grid
   const [collapsedCategories, setCollapsedCategories] = useState({});
+  const [unlockedNow, setUnlockedNow] = useState({});
+  const [unlockState, setUnlockState] = useState(null); // { paper, loading, error, options }
+  const [checkoutBusy, setCheckoutBusy] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
 
   const uid = user?.uid;
   const [freshAccess, setFreshAccess] = useState(null);
@@ -99,9 +111,13 @@ export default function CatalogBrowser({
   }, [uid,kind,papers]);
 
   const isSubscribed = !freshEntitlements && legacySubscription;
-  const purchasedStatus = freshEntitlements
+  const purchasedStatusBase = freshEntitlements
     ? (uid && freshAccess?.uid === uid ? freshAccess.status : {})
     : legacyPurchases || {};
+  const purchasedStatus = useMemo(
+    () => ({ ...purchasedStatusBase, ...unlockedNow }),
+    [purchasedStatusBase, unlockedNow]
+  );
 
   const categorySummaries = useMemo(() => buildCategorySummary(papers), [papers]);
 
@@ -174,6 +190,115 @@ export default function CatalogBrowser({
   };
 
   const hasActiveFilters = searchQuery || selectedCategory !== 'all' || selectedSubCategory !== 'all' || accessFilter !== 'all';
+
+  // Server-side unlock recommendations for one locked paper. The browser never
+  // sends a price; the amount is resolved by SubscriptionX when the order is
+  // created.
+  const openUnlock = async (paper, event) => {
+    event?.stopPropagation?.();
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    setCheckoutError('');
+    setUnlockState({ paper, loading: true, error: '', options: [], message: '' });
+    try {
+      const result = await fetchUnlockOptions({
+        resourceType: kind,
+        resourceId: paper.id,
+        category: paper.category,
+        subject: paper.subject
+      });
+      setUnlockState({
+        paper,
+        loading: false,
+        error: '',
+        options: result.options || [],
+        message: result.message || ''
+      });
+    } catch (failure) {
+      setUnlockState({ paper, loading: false, error: failure.message || 'Unlock options are unavailable', options: [], message: '' });
+    }
+  };
+
+  const closeUnlock = () => {
+    setUnlockState(null);
+    setCheckoutError('');
+    setCheckoutBusy('');
+  };
+
+  const buyOption = async (option) => {
+    if (!unlockState || checkoutBusy) return;
+    if (!user) {
+      navigate('/login');
+      return;
+    }
+    const paper = unlockState.paper;
+    setCheckoutError('');
+    setCheckoutBusy(`${option.kind}:${option.id}`);
+    try {
+      let order;
+      try {
+        order = await createSubscriptionOrder(
+          option.kind === 'individual'
+            ? { itemType: 'individual', resourceType: kind, itemId: paper.id }
+            : { itemType: option.kind, itemId: option.id }
+        );
+      } catch (orderError) {
+        setCheckoutError(orderError.message || 'This option is not available right now.');
+        return;
+      }
+
+      if (order.free) {
+        setUnlockedNow((prev) => ({ ...prev, [paper.id]: true }));
+        closeUnlock();
+        return;
+      }
+
+      const loaded = await loadRazorpayScript();
+      if (!loaded || !window.Razorpay) throw new Error('Payment gateway could not be loaded. Please try again.');
+
+      const razorpay = new window.Razorpay({
+        key: order.keyId,
+        amount: order.amountPaise,
+        currency: order.currency || 'INR',
+        name: 'Onlibry',
+        description: order.itemName,
+        order_id: order.razorpayOrderId,
+        prefill: { name: user.displayName || '', email: user.email || '' },
+        notes: { itemType: order.itemType, itemId: order.itemId },
+        theme: { color: '#16a34a' },
+        handler: async (response) => {
+          try {
+            await verifySubscriptionPayment({
+              orderId: order.id,
+              razorpayPaymentId: response.razorpay_payment_id,
+              razorpayOrderId: response.razorpay_order_id,
+              razorpaySignature: response.razorpay_signature
+            });
+            setUnlockedNow((prev) => ({ ...prev, [paper.id]: true }));
+            setCheckoutBusy('');
+            closeUnlock();
+          } catch (verificationError) {
+            console.error('Unlock verification error:', verificationError);
+            setCheckoutError(`Payment received (${response.razorpay_payment_id}). Activation is being verified. If access does not appear within a minute, contact support with this payment id.`);
+            setCheckoutBusy('');
+          }
+        },
+        modal: { ondismiss: () => setCheckoutBusy('') }
+      });
+
+      razorpay.on('payment.failed', (response) => {
+        setCheckoutError(response?.error?.description || 'Payment failed. No money should be deducted for a failed attempt.');
+        setCheckoutBusy('');
+      });
+
+      razorpay.open();
+    } catch (failure) {
+      setCheckoutError(failure.message || 'Checkout could not be started.');
+      setCheckoutBusy('');
+    }
+  };
 
   const renderCard = (paper) => {
     const isPurchased = purchasedStatus[paper.id];
@@ -271,19 +396,21 @@ export default function CatalogBrowser({
           ) : (
             <>
               <button
-                onClick={(e) => onSubscribePaper(paper, e)}
+                onClick={(e) => openUnlock(paper, e)}
                 className="flex-1 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 transition"
               >
                 <Lock size={13} /> Unlock / Pro
               </button>
-              <button
-                onClick={inCart ? (e) => onRemoveFromCart(paper.id, e) : (e) => onAddToCart(paper, e)}
-                disabled={!inCart && (paper.classificationReview || !(paper.price > 0))}
-                title={inCart ? 'Remove from cart' : 'Add to cart'}
-                className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl flex items-center justify-center transition dark:bg-slate-800 dark:hover:bg-slate-700"
-              >
-                {inCart ? <Trash2 size={14} className="text-red-500" /> : <ShoppingCart size={14} className="text-slate-700" />}
-              </button>
+              {(onAddToCart || onRemoveFromCart) && (
+                <button
+                  onClick={inCart ? (e) => onRemoveFromCart(paper.id, e) : (e) => onAddToCart(paper, e)}
+                  disabled={!inCart && (paper.classificationReview || !(paper.price > 0))}
+                  title={inCart ? 'Remove from cart' : 'Add to cart'}
+                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl flex items-center justify-center transition dark:bg-slate-800 dark:hover:bg-slate-700"
+                >
+                  {inCart ? <Trash2 size={14} className="text-red-500" /> : <ShoppingCart size={14} className="text-slate-700" />}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -528,6 +655,75 @@ export default function CatalogBrowser({
             {filteredPapers.map(renderCard)}
           </div>
         )
+      )}
+      {unlockState && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/50 p-3 sm:items-center"
+          onClick={closeUnlock}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl bg-white p-5 shadow-2xl dark:bg-slate-900"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mb-3 flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">Unlock this {kind === 'quiz' ? 'quiz' : 'mock test'}</h2>
+                <p className="mt-1 line-clamp-2 text-xs text-slate-500 dark:text-slate-400">{unlockState.paper.displayName}</p>
+              </div>
+              <button onClick={closeUnlock} className="rounded-lg p-1 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800" aria-label="Close">
+                <X size={18} />
+              </button>
+            </div>
+
+            {unlockState.loading && <p className="py-6 text-center text-sm text-slate-500">Loading unlock options…</p>}
+
+            {!unlockState.loading && unlockState.error && (
+              <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{unlockState.error}</p>
+            )}
+
+            {!unlockState.loading && !unlockState.error && unlockState.options.length === 0 && (
+              <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                {unlockState.message || 'No individual unlock is configured for this item yet. Full-access plans may still include it.'}
+              </p>
+            )}
+
+            {!unlockState.loading && unlockState.options.length > 0 && (
+              <div className="space-y-2">
+                {unlockState.options.map((option) => (
+                  <div key={`${option.kind}:${option.id}`} className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-semibold text-slate-900 dark:text-slate-100">{option.name}</p>
+                      <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                        {option.kind === 'individual' ? 'This item only' : option.kind === 'package' ? 'Package' : 'Plan'} · {option.validity}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100">₹{Number(option.price || 0).toLocaleString('en-IN')}</span>
+                      <button
+                        onClick={() => buyOption(option)}
+                        disabled={Boolean(checkoutBusy)}
+                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 ${theme.startBtn}`}
+                      >
+                        {checkoutBusy === `${option.kind}:${option.id}` ? 'Opening…' : 'Buy'}
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {checkoutError && (
+              <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">{checkoutError}</p>
+            )}
+
+            <button
+              onClick={() => { closeUnlock(); navigate('/subscriptionx'); }}
+              className="mt-4 w-full rounded-xl border border-slate-200 px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800"
+            >
+              View all plans & packages
+            </button>
+          </div>
+        </div>
       )}
     </div>
   );
