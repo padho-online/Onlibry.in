@@ -39,20 +39,21 @@ export default function ExamContent({text,sourceAsset,loadCrop,className=''}){
   },[sourceAsset,loadCrop,privateCrop]);
   const image=privateCrop?(crop?.id===sourceAsset?crop.url:null):safeImage(sourceAsset);
   const fragments=String(text||'').split(mathToken);
-  return <div className={`min-w-0 overflow-x-auto whitespace-pre-wrap break-words ${className}`}>
+  return <div className={`min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere] ${className}`}>
     {fragments.map((fragment,index)=>{
       if(index%2===0)return <span key={index}>{renderFormattedText(fragment)}</span>;
       const display=fragment.startsWith('$$')||fragment.startsWith('\\[');
       const width=fragment.startsWith('$$')||fragment.startsWith('\\')?2:1;
       try{
         const html=katex.renderToString(fragment.slice(width,-width),{displayMode:display,throwOnError:true,trust:false,maxExpand:100,maxSize:20});
-        return <span key={index} dangerouslySetInnerHTML={{__html:html}}/>;
+        return <span key={index} className={display?'block max-w-full overflow-x-auto overflow-y-hidden py-1':'inline-block max-w-full overflow-x-auto overflow-y-hidden py-0.5 align-middle'}
+          dangerouslySetInnerHTML={{__html:html}}/>;
       }catch{return <span key={index}>{fragment}</span>;}
     })}
     {privateCrop&&cropError&&!image&&<p role="status">Source crop unavailable</p>}
     {image&&<details className="mt-2">
       <summary className="cursor-zoom-in text-sm text-emerald-900">View source diagram</summary>
-      {privateCrop?<div className="mt-2 overflow-auto">
+      {privateCrop?<div className="mt-2 overflow-x-auto">
         <button type="button" className="my-1 rounded border px-2 py-1 text-sm" onClick={()=>setZoom(value=>!value)} aria-pressed={zoom}>{zoom?'Fit to panel':'Zoom source crop'}</button>
         <img src={image} alt="Original source crop" loading="lazy" className={zoom?'max-w-none':'max-w-full'} style={zoom?{width:'200%'}:undefined}/>
       </div>:

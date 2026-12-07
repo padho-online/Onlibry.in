@@ -248,7 +248,7 @@ function ExamPage() {
     if (endsAt && timeLeft === 0 && !submitting.current) autoSubmit();
   }, [timeLeft, endsAt]);
 
-  const displayName = getDecodedExamName() || 'Exam';
+  const displayName = paperInfo?.displayName || paperInfo?.Name || 'Exam';
 
   if(resultHref)return <ExamTransition paper={paperInfo} placement="mock_test_result" href={resultHref} kind="mock" />;
   if(startGate)return <ExamTransition paper={paperInfo} placement="mock_test_start" href={location.pathname+'?amxStart=1'} kind="mock" />;

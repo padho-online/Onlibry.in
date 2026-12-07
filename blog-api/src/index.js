@@ -55,7 +55,7 @@ export default {
 if (method === 'GET' && url.pathname === '/api/sitemap') {
   try {
     const result = await env.DB.prepare(`
-      SELECT slug, updated_at, published_at
+      SELECT slug, updated_at, published_at, og_image
       FROM posts
       WHERE status = 'published'
       ORDER BY published_at DESC

@@ -102,3 +102,14 @@ export function validateExamDraft(draft) {
   if(metadata.sectionRules&&Object.entries(metadata.sectionRules).some(([n,rule])=>Object.keys(rule).length&&!scheme.sections?.some(section=>section.id==='section-'+n)))warnings.push('Some section marking rules have no assigned questions');
   return {errors:[...new Set(errors)],warnings,images};
 }
+
+export function clearReviewedQuestionFlags(question) {
+  const {conflicts,reviewFlags,...content}=question;
+  return {...content,reviewStatus:'approved'};
+}
+
+export function approveExamQuestions(draft) {
+  const {errors}=validateExamDraft(draft);
+  if(errors.length)throw Error(errors[0]);
+  return {...draft,questions:draft.questions.map(clearReviewedQuestionFlags)};
+}

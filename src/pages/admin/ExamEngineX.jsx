@@ -1,4 +1,4 @@
-import {validateExamDraft} from '../../../examenginex/trusted-import.js';
+import {approveExamQuestions,clearReviewedQuestionFlags,validateExamDraft} from '../../../examenginex/trusted-import.js';
 import { useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
@@ -386,8 +386,8 @@ function QuestionEditorPanel({
           <ul className="list-disc pl-5 mb-2">
             {question.conflicts.map((c) => <li key={c}>{c}</li>)}
           </ul>
-          <button type="button" className="rounded border border-amber-400 bg-white px-2 py-1 text-xs font-medium" onClick={() => onChange({ conflicts: [], reviewStatus: 'pending' })}>
-            Mark conflicts reviewed
+          <button type="button" className="rounded border border-amber-400 bg-white px-2 py-1 text-xs font-medium" onClick={() => onChange({...clearReviewedQuestionFlags(question),conflicts:[],reviewFlags:[]})}>
+            Approve this question
           </button>
         </div>
       )}
@@ -685,16 +685,16 @@ export default function ExamEngineX() {
     setImportErrors(data.importErrors);
   }
 
-  async function saveExam(publishNow = false) {
-    const checked = validateExamDraft(review);
+  async function saveExam(publishNow = false, edited = review) {
+    const checked = validateExamDraft(edited);
     if (checked.errors.length) throw Error(checked.errors[0]);
-    const sourceTrust=review.origin==='legacy'?'manual':review.origin==='original'&&acceptTrusted?'trusted-pdf':null;
-    const payload=sourceTrust?{...review,origin:review.origin==='legacy'?'ai':review.origin,
-      scheme:{...review.scheme,metadata:{...review.scheme.metadata,sourceTrust}}}:review;
+    const sourceTrust=edited.origin==='legacy'?'manual':edited.origin==='original'&&acceptTrusted?'trusted-pdf':null;
+    const payload=sourceTrust?{...edited,origin:edited.origin==='legacy'?'ai':edited.origin,
+      scheme:{...edited.scheme,metadata:{...edited.scheme.metadata,sourceTrust}}}:edited;
     const saved = await request('draft', { data: payload });
     setVersion(saved.versionId);
-    setReview(previous=>({...previous,identityKind:previous.identityKind??previous.kind}));
-    setDraft(JSON.stringify(review, null, 2));
+    setReview({...edited,identityKind:edited.identityKind??edited.kind});
+    setDraft(JSON.stringify(edited, null, 2));
     if (publishNow) await request('publish', {data:{versionId:saved.versionId,approved:true,acceptTrusted}});
     setStatus(publishNow ? 'Exam published.' : 'Draft saved.');
   }
@@ -1531,22 +1531,45 @@ export default function ExamEngineX() {
                     }})}>Remove empty {section.title}</button>
                   ))}
                   <div className="grid gap-2 sm:grid-cols-3">
-                    {Array.from({length:6},(_,idx)=>String(idx+1)).map(number=>{
-                      const id='section-'+number;
-                      const section=review.scheme.sections.find(item=>item.id===id);
-                      const marks=section?.marking||review.scheme.metadata?.sectionRules?.[number]||{};
-                      return <div className="rounded border p-2" key={id}>
-                        <p className="text-sm font-medium">Section {number}</p>
-                        {!section&&<button className={secondaryBtn} onClick={()=>setReview({...review,scheme:{...review.scheme,sections:[...review.scheme.sections,{id,title:'Section '+number,marking:marks}]}})}>Add section</button>}
-                        {section&&['correct','incorrect'].map((field,i)=><label className="block text-xs" key={field}>{i?'Negative marks':'Positive marks'}
+                    {review.scheme.sections.map((section, index, sections)=>{
+                      const replace = values => setReview({...review,scheme:{...review.scheme,sections:values}});
+                      const patch = values => replace(sections.map(item=>item.id===section.id?{...item,...values}:item));
+                      const move = offset => {
+                        const ordered=[...sections];
+                        [ordered[index],ordered[index+offset]]=[ordered[index+offset],ordered[index]];
+                        const rank=new Map(ordered.map((item,position)=>[item.id,position]));
+                        const questions=[...review.questions].sort((a,b)=>
+                          (rank.get(a.sectionId)??Infinity)-(rank.get(b.sectionId)??Infinity));
+                        setReview({...review,questions,scheme:{...review.scheme,sections:ordered}});
+                      };
+                      const marks=section.marking||{};
+                      const questions=review.questions.filter(q=>q.sectionId===section.id);
+                      const total=questions.reduce((sum,q)=>sum+Number(q.marking?.correct??marks.correct??review.scheme.default.correct??0),0);
+                      return <div className="space-y-2 rounded border p-2" key={section.id}>
+                        <label className="block text-xs">Section name
+                          <input className={input} value={section.title} onChange={event=>patch({title:event.target.value})} />
+                        </label>
+                        <span className="text-xs">{questions.length} questions · {Number.isFinite(total)?total:'—'} marks</span>
+                        {['correct','incorrect'].map((field,i)=><label className="block text-xs" key={field}>{i?'Negative marks':'Positive marks'}
                           <input className={input} type="number" min="0" step="any" placeholder="Inherit" value={marks[field] ?? ''} onChange={event=>{
                             const marking={...marks};
                             if(event.target.value==='')delete marking[field];else marking[field]=event.target.valueAsNumber;
-                            setReview({...review,scheme:{...review.scheme,sections:review.scheme.sections.map(item=>item.id===id?{...section,marking}:item)}});
+                            patch({marking});
                           }} />
                         </label>)}
+                        <div className="flex flex-wrap gap-1">
+                          <button className={secondaryBtn} disabled={index===0} onClick={()=>move(-1)}>Move up</button>
+                          <button className={secondaryBtn} disabled={index===sections.length-1} onClick={()=>move(1)}>Move down</button>
+                        </div>
                       </div>;
                     })}
+                    <button className={secondaryBtn} disabled={review.scheme.sections.length>=100} onClick={()=>{
+                      const sections=review.scheme.sections;
+                      const number=Array.from({length:100},(_,i)=>i+1).find(n=>!sections.some(section=>section.id==='section-'+n));
+                      if(number===undefined)return;
+                      const section={id:'section-'+number,title:'Section '+number,marking:review.scheme.metadata?.sectionRules?.[number]||{}};
+                      setReview({...review,scheme:{...review.scheme,sections:[...sections,section]}});
+                    }}>Add section</button>
                   </div>
                 </details>
 
@@ -1586,7 +1609,15 @@ export default function ExamEngineX() {
                   {validation.errors.length>0&&<ul className="list-disc pl-5 text-sm text-red-700">{validation.errors.map(error=><li key={error}>{error}</li>)}</ul>}
                   {[...new Set([...importErrors,...validation.warnings])].length>0&&<ul className="list-disc pl-5 text-sm text-amber-800">{[...new Set([...importErrors,...validation.warnings])].map(warning=><li key={warning}>{warning}</li>)}</ul>}
                   {review.origin==='original'&&<label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={acceptTrusted} onChange={event=>setAcceptTrusted(event.target.checked)} />Accept this examination as trusted content</label>}
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button className={secondaryBtn} disabled={busy||validation.errors.length>0} onClick={()=>{
+                      if(!window.confirm('Approve all questions and save the reviewed exam as a draft?'))return;
+                      work(async()=>{
+                        const approved=approveExamQuestions(review);
+                        await saveExam(false,approved);
+                        setStatus(approved.questions.length+' questions approved and saved in the draft.');
+                      });
+                    }}>Approve All Questions</button>
                     <button className={secondaryBtn} disabled={busy||validation.errors.length>0} onClick={()=>work(()=>saveExam())}>{version?'Save Changes':'Save Draft'}</button>
                     <button className={button} disabled={busy||validation.errors.length>0} onClick={()=>work(()=>saveExam(true))}>{version?'Publish Update':'Publish Exam'}</button>
                   </div>

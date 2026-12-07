@@ -1,3 +1,4 @@
+import {templateImageUrl} from '../../../lib/instagram-template.js';
 import {useEffect,useRef,useState} from 'react';
 import {auth} from '../../config/firebase';
 import regular from 'pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf?url';
@@ -33,7 +34,7 @@ const freshLayer=type=>({type,label:type==='text'?'Text':type==='image'?'Image':
 
 function loadAsset(url) {
   if (url==='onlibry-logo') url=new URL('../../assets/logo.png',import.meta.url).href;
-  else if (!/^https:\/\/res\.cloudinary\.com\//i.test(url)) return Promise.reject(Error('Use a Cloudinary HTTPS image URL'));
+  else if (!templateImageUrl(url)) return Promise.reject(Error('Image host is unsupported'));
   return new Promise((resolve,reject)=>{
     const image=new Image();
     image.onload=()=>resolve(image);
@@ -222,6 +223,8 @@ export default function TemplateStudioX({onCompose}) {
               <div className="flex flex-wrap gap-1">
                 <button className={button} disabled={!past.length} onClick={()=>{setFuture([pack,...future]);setPack(past.at(-1));setPast(past.slice(0,-1));setIndex(null);}}>Undo</button>
                 <button className={button} disabled={!future.length} onClick={()=>{setPast([...past,pack]);setPack(future[0]);setFuture(future.slice(1));setIndex(null);}}>Redo</button>
+                <button className={button} disabled={slide.layers.length>=24} onClick={()=>replaceLayers(
+                  [...slide.layers,{...freshLayer('image'),label:'Article image',value:'{{article_image}}'}],slide.layers.length)}>Insert Article Image</button>
                 {['text','shape','image'].map(type=><button key={type} className={button} disabled={slide.layers.length>=24} onClick={()=>replaceLayers([...slide.layers,freshLayer(type)],slide.layers.length)}>Add {type}</button>)}
               </div>
               <label>Layer<select className={field} value={index??''} onChange={e=>setIndex(e.target.value===''?null:Number(e.target.value))}><option value="">Select layer</option>{slide.layers.map((l,i)=><option key={i} value={i}>{l.label}{l.hidden?' (hidden)':''}</option>)}</select></label>
@@ -237,10 +240,19 @@ export default function TemplateStudioX({onCompose}) {
                 <label>Layer name<input className={field} value={layer.label} onChange={e=>updateLayer({label:e.target.value})}/></label>
                 {layer.type!=='shape'&&<>
                   <label>{layer.type==='image'?'Cloudinary URL or image variable':'Text'}<textarea className={field} value={layer.value} onChange={e=>updateLayer({value:e.target.value})}/></label>
-                  <label>Insert variable<select className={field} value="" onChange={e=>e.target.value&&updateLayer({value:layer.type==='image'?e.target.value:layer.value+e.target.value})}><option value="">Choose variable</option>{[...variables,'heading'].map(key=><option key={key} value={'{{'+key+'}}'}>{key}</option>)}</select></label>
+                  <label>{layer.type==='image'?'Image source':'Insert Field'}<select className={field} value="" onChange={e=>e.target.value&&updateLayer({value:layer.type==='image'?(e.target.value==='none'?'':e.target.value):layer.value+e.target.value,...(e.target.value==='none'?{fallback:''}:{})})}><option value="">Choose {layer.type==='image'?'image source':'field'}</option>{(layer.type==='image'?
+                    ['article_image','article_featured_image','article_thumbnail','article_original_image','pib_image','logo']:[...variables,'heading'])
+                    .map(key=><option key={key} value={'{{'+key+'}}'}>{key.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase())}</option>)}
+                    {layer.type==='image'&&<option value="none">No image</option>}</select></label>
                   <label>Fallback<input className={field} value={layer.fallback||''} onChange={e=>updateLayer({fallback:e.target.value})}/></label>
                 </>}
                 <div className="grid grid-cols-3 gap-2">{[['x','Left',0,1080],['y','Top',0,1350],['w','Width',1,1080],['h','Height',1,1350],['rotation','Rotation',-360,360]].map(args=>numeric(...args))}{layer.type==='text'&&numeric('size','Font size',12,200)}</div>
+                {layer.type==='image'&&<div className="grid grid-cols-2 gap-2">
+                  <label>Fit<select className={field} value={layer.fit||'contain'} onChange={e=>updateLayer({fit:e.target.value})}>
+                    <option value="contain">Contain</option><option value="cover">Crop to fill</option><option value="fill">Stretch</option></select></label>
+                  <label>Opacity<input className={field} type="number" min="0" max="1" step="0.05" value={layer.opacity??1} onChange={e=>updateLayer({opacity:Number(e.target.value)})}/></label>
+                  {numeric('radius','Corner radius',0,540)}
+                </div>}
                 {layer.type!=='image'&&<label>Color <input type="color" value={layer.color} onChange={e=>updateLayer({color:e.target.value})}/></label>}
                 {layer.type==='text'&&<div className="grid grid-cols-2 gap-2">
                   <label>Alignment<select className={field} value={layer.align} onChange={e=>updateLayer({align:e.target.value})}>{['left','center','right'].map(v=><option key={v}>{v}</option>)}</select></label>

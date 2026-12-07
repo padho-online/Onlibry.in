@@ -265,7 +265,7 @@ export default function ExamResultsShell({
   return (
     <div className="py-4 md:py-6 max-w-6xl mx-auto px-3 space-y-5">
       <div className="text-center">
-        <h1 className="text-lg md:text-2xl font-bold text-slate-900 mb-1 break-words">{paperName}</h1>
+        <h1 className="text-lg md:text-2xl font-bold text-slate-900 mb-1 break-words">{results.paperTitle || paperName}</h1>
         <p className="text-xs text-slate-500">Detailed {isQuiz ? 'Quiz' : 'Mock Test'} Performance & Answer Review</p>
       </div>
 

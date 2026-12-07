@@ -207,7 +207,7 @@ export default function ExamPlayerShell({
           <div className="min-w-0 flex-1">
             <h2 className="text-sm md:text-base font-bold text-slate-900 truncate dark:text-slate-100">{displayName}</h2>
             <p className="text-[11px] text-slate-500 dark:text-slate-400">
-              Question {currentQuestion + 1} of {totalQuestions} · +{positiveMark} / -{negativeMark}
+              {currentQ.sectionTitle && `${currentQ.sectionTitle} · `}Question {currentQuestion + 1} of {totalQuestions} · +{positiveMark} / -{negativeMark}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">

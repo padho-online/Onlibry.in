@@ -154,8 +154,10 @@ export async function fetchExplanation(attemptId, questionId, language = 'en') {
 
 /** Player shape: server candidate questions already match ExamPlayerShell. */
 export function playerQuestions(attempt) {
+  const titles=new Map((attempt?.sections||[]).map(section=>[section.id,section.title]));
   return (attempt?.questions || []).map((question) => ({
     ...question,
+    sectionTitle:titles.get(question.sectionId),
     image: question.sourceAsset || question.image || null
   }));
 }
@@ -204,6 +206,7 @@ export function shellResult(attempt, questions, config, kind) {
   const answered = Object.keys(answerMapByIndex(attempt.answers, questions)).length;
   const elapsedSeconds = Math.max(0, Math.round((Number(attempt.submittedAt || Date.now()) - Number(attempt.startedAt || Date.now())) / 1000));
   return {
+    paperTitle: attempt.title,
     score: Number(attempt.score?.correct) || 0,
     answeredCount: answered,
     unansweredCount: Math.max(0, total - answered),

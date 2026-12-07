@@ -45,6 +45,10 @@
       "destination": "/api/sitemap"
     },
     {
+      "source": "/sitemap-:section(pages|blogs|current-affairs|images).xml",
+      "destination": "/api/sitemap?section=:section"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },

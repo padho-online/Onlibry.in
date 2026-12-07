@@ -1361,12 +1361,9 @@ function LoggerTab() {
             columns={[
               { key: 'time', label: 'Time (IST)', render: (row) => istDateTimeLabel(row.timestamp) },
               { key: 'event', label: 'Event', render: (row) => <div><p className="font-semibold">{row.event_type}</p><p className="text-[10px] text-gray-500">{row.module}</p></div> },
-              { key: 'user', label: 'User', render: (row) => (
-                <div>
-                  <p className="font-semibold text-gray-900">{row.user_name || row.user_email || (row.user_id ? row.user_id.slice(0, 12) : 'Guest')}</p>
-                  <p className="text-[10px] text-gray-500">{row.user_email || (row.user_id ? row.user_id : 'anonymous session')}</p>
-                </div>
-              ) },
+              { key: 'user_uid', label: 'User UID', render: (row) => row.user_id || 'Guest' },
+              { key: 'user_name', label: 'User Name', render: (row) => row.user_name || '—' },
+              { key: 'user_email', label: 'Email', render: (row) => row.user_email || '—' },
               { key: 'resource', label: 'Resource', render: (row) => <div><p>{row.resource_name || row.resource_id || '—'}</p><p className="text-[10px] text-gray-500">{row.resource_type || ''}</p></div> },
               { key: 'category', label: 'Category', render: (row) => row.category || '—' },
               { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'failed' ? 'red' : row.status === 'success' || row.status === 'completed' ? 'green' : 'gray'}>{row.status || 'ok'}</Badge> }

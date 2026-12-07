@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {importExamSheet,spreadsheetId} from '../lib/exam-sheet-import.js';
-import {buildTrustedSheet,validateExamDraft} from './trusted-import.js';
+import {approveExamQuestions,buildTrustedSheet,validateExamDraft} from './trusted-import.js';
 import {gradePaper} from './scoring.js';
 
 const id='1onlibry_staging_sheet_only';
@@ -48,6 +48,12 @@ try{
   assert.equal(draft.questions[0].options[0].text,'1/2');
   assert.equal(draft.questions[0].sourceAsset,'https://res.cloudinary.com/onlibry/image/upload/question.png');
   assert.equal(draft.questions[1].correctOptionId,'2');
+  const flagged={...draft,questions:draft.questions.map(q=>({...q,conflicts:['Old key mismatch'],reviewFlags:['Obsolete review'],reviewStatus:'pending'}))};
+  const approved=approveExamQuestions(flagged);
+  assert.ok(approved.questions.every(q=>q.reviewStatus==='approved'&&!q.conflicts&&!q.reviewFlags));
+  assert.deepEqual(approved.questions.map(q=>q.correctOptionId),draft.questions.map(q=>q.correctOptionId));
+  assert.throws(()=>approveExamQuestions({...draft,questions:draft.questions.map(q=>({...q,correctOptionId:'missing'}))}),/Invalid answer mapping/);
+
   assert.deepEqual(draft.scheme.sections.map(s=>s.id),['general']);
   assert.deepEqual(draft.scheme.metadata.sectionRules['1'],{});
   assert.deepEqual(draft.scheme.metadata.sectionRules['2'],{correct:0,incorrect:0});

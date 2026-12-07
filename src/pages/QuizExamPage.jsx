@@ -247,7 +247,7 @@ function QuizExamPage() {
     if (endsAt && timeLeft === 0 && !submitting.current) autoSubmit();
   }, [timeLeft, endsAt]);
 
-  const displayName = getDecodedQuizName() || 'Quiz';
+  const displayName = paperInfo?.displayName || paperInfo?.Name || 'Quiz';
 
   if(resultHref)return <ExamTransition paper={paperInfo} placement="quiz_test_result" href={resultHref} kind="quiz" />;
   if(startGate)return <ExamTransition paper={paperInfo} placement="quiz_test_start" href={location.pathname+'?amxStart=1'} kind="quiz" />;
