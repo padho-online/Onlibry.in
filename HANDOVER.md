@@ -6,6 +6,20 @@ performed after Codex stopped at its usage limit. No feature was rebuilt, no
 historical data was imported or deleted, and no payment, order, capture or
 refund was created.
 
+## Continued release session - 2026-12-07
+
+Full evidence is in `docs/RELEASE-STATUS-20261207.md`. Production is now
+`dpl_EhtKfBgThQ7jSY2A3motnf7FQ13i` from `6a7e00e`. ExamEngineX student mock and
+quiz routes were exercised end-to-end in a real browser (start, answer, submit,
+scored results) and shipped. Instagram studio fixes shipped: Current Affairs
+carousel wiring, compose draft restore, deterministic duplicate key, per-slide
+image upload, and custom-template deletion. `firestore.rules` was replaced with
+deny-by-default owner/admin rules but is NOT deployed: local Firebase
+service-account credentials are placeholders, the CLI is unauthenticated and no
+Java/emulator is available. Razorpay capture/webhook remains blocked on the
+founder completing `plan_6bb749b1094d`. Do not deploy the new rules or enable
+public checkout until those steps pass.
+
 ## Preserved and reconciled source
 
 - `origin/main` is `71cdc70` ("Record Onlibry production and continuation

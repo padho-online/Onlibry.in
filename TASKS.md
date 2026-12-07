@@ -1,5 +1,19 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Completed (Continued release session, 2026-12-07)
+
+- [x] Deployed `6a7e00e` to Vercel production as `dpl_EhtKfBgThQ7jSY2A3motnf7FQ13i`; `https://onlibry.in` serves the new assets.
+- [x] Verified ExamEngineX student mock flow in production browser: 25 free mocks, start, answer, submit, results `/100`; guest attempt removed from D1 afterwards.
+- [x] Verified ExamEngineX student quiz flow in production browser: 64 free quizzes, start, answer, submit, results `/60`; guest attempt removed from D1 afterwards.
+- [x] Confirmed 0 of the 32 retired exam IDs appear in the live catalog.
+- [x] Shipped Instagram studio fixes: Current Affairs carousel wiring, compose draft restore, deterministic `manual:<hash>` duplicate key, per-slide Cloudinary upload/replace, custom-template deletion and blog section reordering.
+- [x] Replaced the broken catch-all `firestore.rules` with deny-by-default owner/admin rules. Not deployed: no usable Firebase credentials, CLI auth or emulator in this environment.
+- [x] Recorded the full evidence and blockers in `docs/RELEASE-STATUS-20261207.md`.
+- [ ] Founder: complete/void `plan_6bb749b1094d`, then verify capture, webhook, entitlement grant/revoke and lifecycle.
+- [ ] Firebase: supply real credentials or run `firebase login`, back up live rules, test and deploy `firestore.rules`.
+- [ ] Founder: decide legacy paid obligations and folder-to-file mappings before public checkout/folder sales.
+- [ ] Authorize one Instagram test publish and an AdsManagerX enabled-ad window if those browser baselines are required.
+
 ## Completed (Production recovery and deployment, 2026-12-07)
 
 ### Preservation and reconciliation

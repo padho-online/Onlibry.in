@@ -308,5 +308,27 @@ Current handover and exact continuation: [root handover](../../HANDOVER.md) and 
 - Applied production D1 migration `0008_exam_archives.sql` (additive `CREATE TABLE IF NOT EXISTS` with a foreign key to `exam_papers`) and deployed the production Worker `examenginex` as version `72b2c457-d8e2-4d61-a180-a70c3bfa2346`, with D1 `examenginex`, R2 `examenginex`, queue `examenginex-prod` and `EXAM_FREE_ACCESS=true`.
 - The previously deployed Worker already queried `exam_archives` (publish eligibility and paper listing) before the table existed; the migration removes that failure. `wrangler d1 migrations list` now reports no pending ExamEngineX migrations.
 - Read-only smoke: `GET https://onlibry.in/api/exam-engine?action=catalog&kind=mock` returned 200 with published items; the Worker root and admin routes still return 401 without the gateway secret.
-- Student routes remain on the legacy flow and `EXAM_STUDENT_CUTOVER` stays unset. Student cutover, paid-attempt production verification and the route rollback drill remain pending.
+- Student mock and quiz routes now serve the ExamEngineX catalog and attempt engine in production (deployed in `71cdc70`, re-verified on `6a7e00e`). The stale "legacy flow" note is superseded by the browser verification below. `EXAM_STUDENT_CUTOVER` is an admin-URL selector only; student traffic does not read it.
 - Rollback: `npx wrangler@4 rollback 5cc7ec06-98e2-4549-bd39-c89e5dafdfe7 --config examenginex/wrangler.production.toml` (prior observed version; it predates today's source). Do not roll D1 contents back over real records.
+
+## Student cutover verification - 7 December 2026 IST
+
+- Production `https://onlibry.in/mock-tests` listed 25 free mocks from
+  `/api/exam-engine?action=catalog&kind=mock`; `/quizzes` listed 64 free
+  quizzes. None of the 32 retired IDs appeared.
+- Real browser guest run: started `CPGET - Archeology` (100 questions, 90
+  minutes), selected option A, submitted, and the results page rendered
+  `1.00 Score / 100` with 1 correct, 0 incorrect, 99 unanswered, section marks
+  and the review tabs. Attempt id `2751633f-8764-4d34-8397-cb15c1698760` was
+  removed from production D1 afterwards (`remaining = 0`).
+- Real browser guest run: started `CPGET - BioChemistry - topics1 - 5`
+  (60 questions, 30 minutes), selected option A, submitted, and the results page
+  rendered `1.00 Score / 60` with 1 correct, 59 unanswered. Attempt id
+  `1b9d9422-8830-4b81-82ce-30e8a2e7fed5` was removed from production D1
+  afterwards (`remaining = 0`).
+- API-level autosave and resume were re-verified before the browser runs:
+  save advanced the revision, `GET attempt` returned the saved answer and the
+  identical deadline, and D1 stored the server-scored result. No correct
+  answers were exposed before submission.
+- Home, `/mock-tests` and `/quizzes` produced no browser console errors and no
+  network responses >= 400.
