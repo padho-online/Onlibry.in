@@ -229,6 +229,6 @@ export const adminFetchNotifications = () => adminRequest('admin_notifications')
 export const adminSendNotification = (payload) => adminRequest('admin_send_notification', { method: 'POST', body: payload });
 export const adminFetchAuditLogs = () => adminRequest('admin_audit_logs').then((d) => d.logs || []);
 
-export function adminProposeCommercialForm(kind,prompt) {
-  return request('admin_commercial_proposal',{method:'POST',body:{kind,prompt},requireAuth:true});
+export function adminProposeCommercialForm(kind,prompt,current) {
+  return request('admin_commercial_proposal',{method:'POST',body:{kind,prompt,current},requireAuth:true});
 }

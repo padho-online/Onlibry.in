@@ -317,24 +317,31 @@ const emptyPlan = {
   terms_conditions: '', packageIds: []
 };
 
-function CommercialProposal({kind,onApply}) {
+function CommercialProposal({kind,onApply,current,packages}) {
   const [prompt,setPrompt]=useState('');
   const [message,setMessage]=useState('');
   const [proposal,setProposal]=useState(null);
+  const [meta,setMeta]=useState(null);
   const [busy,setBusy]=useState(false);
+  const placeholder=kind==='plan'
+    ? 'e.g. ₹499 for 3 months with CPGET files, mocks and quizzes, ad-free but no downloads'
+    : 'e.g. All PDFs and all mock tests for 30 days at ₹199, ad-free, downloads allowed';
 
   async function generate() {
     setBusy(true);
     setProposal(null);
+    setMeta(null);
     setMessage('');
     try {
-      const result=await adminProposeCommercialForm(kind,prompt.trim());
-      const warnings=[
-        result.clarification,
-        result.unresolved?.length ? 'Select these items manually: '+result.unresolved.join(', ') : ''
-      ].filter(Boolean);
-      if(Object.keys(result.patch || {}).length) setProposal(result.patch);
-      setMessage(warnings.join(' ') || (Object.keys(result.patch || {}).length ? 'Draft ready to review.' : 'No supported changes were found.'));
+      const result=await adminProposeCommercialForm(kind,prompt.trim(),current||null);
+      const patch=result.patch||{};
+      setProposal(Object.keys(patch).length?patch:null);
+      setMeta(result);
+      setMessage(
+        !Object.keys(patch).length
+          ? (result.clarification || 'No supported changes were found. Add a price, validity or access scope and try again.')
+          : result.clarification || (result.source==='gemini' ? 'Gemini draft ready. Review it, then apply to the form.' : 'Draft ready from the local instruction parser. Review it, then apply to the form.')
+      );
     } catch (error) {
       setMessage(error.message);
     } finally {
@@ -342,17 +349,59 @@ function CommercialProposal({kind,onApply}) {
     }
   }
 
+  const packageNames=new Map((packages||[]).map(pkg=>[pkg.id,pkg.name]));
+  const rows=[];
+  if(proposal){
+    if(proposal.name!==undefined) rows.push(['Name',proposal.name,'name','text']);
+    if(proposal.category!==undefined) rows.push(['Category',proposal.category,'category','text']);
+    if(proposal.plan_type!==undefined) rows.push(['Plan type',proposal.plan_type,'plan_type','select',['custom','category','complete','all_website']]);
+    if(proposal.inclusion_mode!==undefined) rows.push(['Inclusion',proposal.inclusion_mode,'inclusion_mode','select',['static','dynamic']]);
+    if(proposal.selling_price!==undefined) rows.push(['Selling price',money(proposal.selling_price),'selling_price','number']);
+    if(proposal.original_price!==undefined) rows.push(['Original price',money(proposal.original_price),'original_price','number']);
+    if(proposal.validity_duration!==undefined) rows.push(['Validity duration',proposal.validity_duration,'validity_duration','number']);
+    if(proposal.validity_unit!==undefined) rows.push(['Validity unit',proposal.validity_unit,'validity_unit','select',['days','months','years','lifetime']]);
+    if(proposal.packageIds?.length) rows.push(['Packages',proposal.packageIds.map(id=>packageNames.get(id)||id).join(', ')]);
+    if(proposal.included_content?.length) rows.push(['Content',proposal.included_content.map(item=>`${item.type}: ${item.id==='*'?'all':item.id}`).join(', ')]);
+    if(proposal.included_benefits?.length) rows.push(['Included benefits',proposal.included_benefits.join(', ')]);
+    if(proposal.excluded_benefits?.length) rows.push(['Excluded benefits',proposal.excluded_benefits.join(', ')]);
+    if(typeof proposal.ad_free_benefits==='boolean') rows.push(['Ad-free',proposal.ad_free_benefits?'Yes':'No','ad_free_benefits','checkbox']);
+    if(typeof proposal.download_permissions==='boolean') rows.push(['Downloads',proposal.download_permissions?'Yes':'No','download_permissions','checkbox']);
+    if(proposal.status!==undefined) rows.push(['Status',proposal.status,'status','select',['active','inactive','archived']]);
+    if(proposal.visibility!==undefined) rows.push(['Visibility',proposal.visibility,'visibility','select',['public','hidden']]);
+    if(typeof proposal.is_featured==='boolean') rows.push(['Featured',proposal.is_featured?'Yes':'No','is_featured','checkbox']);
+    if(proposal.description!==undefined) rows.push(['Description',proposal.description,'description','textarea']);
+  }
+  const updateProposal=(key,type,value)=>setProposal(current=>current&&{...current,[key]:type==='number'?(value===''?'':Number(value)):type==='checkbox'?Boolean(value):value});
+
   return (
-    <details className="mb-3 rounded-lg border border-gray-200 p-3">
-      <summary className="cursor-pointer text-sm font-semibold">Draft with Gemini</summary>
+    <details className="mb-3 rounded-lg border border-gray-200 p-3" open={Boolean(proposal)}>
+      <summary className="cursor-pointer text-sm font-semibold">Describe a {kind} with Gemini</summary>
       <label className="mt-2 block text-xs text-gray-600">
-        Describe the changes in English, Hindi or Hinglish. Gemini receives the instruction you enter here.
-        <textarea className={inputClass} maxLength={1800} rows={3} value={prompt} onChange={event=>{setPrompt(event.target.value);setProposal(null);setMessage('');}} />
+        Write in English, Hindi or Hinglish. The instruction is resolved against the live categories, packages and content catalog.
+        <textarea className={inputClass} maxLength={1800} rows={3} placeholder={placeholder} value={prompt} onChange={event=>{setPrompt(event.target.value);setProposal(null);setMeta(null);setMessage('');}} />
       </label>
       <div className="mt-2 flex flex-wrap gap-2">
         <Button variant="secondary" disabled={busy || !prompt.trim()} onClick={generate}>{busy?'Generating…':'Generate draft'}</Button>
-        {proposal && <Button variant="secondary" onClick={()=>{onApply(proposal);setProposal(null);setMessage('Draft applied. Review the form before saving.');}}>Apply draft to form</Button>}
+        {proposal && <Button variant="secondary" onClick={()=>{onApply(proposal);setProposal(null);setMeta(null);setMessage('Draft applied. Review the form before saving.');}}>Apply draft to form</Button>}
       </div>
+      {meta?.source && <p className="mt-2 text-[11px] text-gray-500">Source: {meta.source==='gemini'?'Gemini':'Local instruction parser'}{meta.warning?' · '+meta.warning:''}</p>}
+      {meta?.unresolved?.length>0 && <p className="mt-2 rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-800">Select manually: {meta.unresolved.join(', ')}</p>}
+      {rows.length>0 && <div className="mt-3 rounded-lg border border-green-200 bg-green-50/60 p-3">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-green-800">Editable {kind} preview</p>
+        <p className="mb-2 text-[11px] text-green-900">Edit any draft value below before applying it to the form.</p>
+        <dl className="grid gap-2 text-xs sm:grid-cols-2">
+          {rows.map(([label,value,key,type,options])=><div key={label} className="flex min-w-0 flex-col gap-1">
+            <dt className="font-medium text-gray-700">{label}:</dt>
+            <dd className="min-w-0 break-words text-gray-800">
+              {!key ? String(value)
+                : type==='select' ? <select className={inputClass} value={proposal[key]??''} onChange={event=>updateProposal(key,type,event.target.value)}>{options.map(option=><option key={option} value={option}>{option}</option>)}</select>
+                : type==='checkbox' ? <label className="flex items-center gap-2"><input type="checkbox" checked={Boolean(proposal[key])} onChange={event=>updateProposal(key,type,event.target.checked)}/>{proposal[key]?'Yes':'No'}</label>
+                : type==='textarea' ? <textarea className={inputClass} rows={2} maxLength={800} value={proposal[key]??''} onChange={event=>updateProposal(key,type,event.target.value)}/>
+                : <input className={inputClass} type={type==='number'?'number':'text'} min={type==='number'?0:undefined} value={proposal[key]??''} onChange={event=>updateProposal(key,type,event.target.value)}/>}
+            </dd>
+          </div>)}
+        </dl>
+      </div>}
       {message && <p role="status" className="mt-2 text-xs text-gray-700">{message}</p>}
     </details>
   );
@@ -398,7 +447,7 @@ function PlanEditor({ plan, packages, onClose, onSaved }) {
   return (
     <Modal title={plan?.id ? 'Edit plan' : 'Create plan'} onClose={onClose} wide>
       <ErrorBox message={error} />
-      <CommercialProposal kind="plan" onApply={({included_benefits, excluded_benefits, ...patch}) => {
+      <CommercialProposal kind="plan" current={form} packages={packages} onApply={({included_benefits, excluded_benefits, ...patch}) => {
         setForm(current => ({...current, ...patch}));
         if (included_benefits) setBenefits(included_benefits.join('\n'));
         if (excluded_benefits) setExcluded(excluded_benefits.join('\n'));
@@ -670,7 +719,7 @@ function PackageEditor({ pkg, onClose, onSaved }) {
   return (
     <Modal title={pkg?.id ? 'Edit package' : 'Create package'} onClose={onClose} wide>
       <ErrorBox message={error} />
-      <CommercialProposal kind="package" onApply={({included_content,...patch})=>{
+      <CommercialProposal kind="package" current={form} onApply={({included_content,...patch})=>{
         setForm(current=>({...current,...patch}));
         if(included_content) setContent(included_content);
       }} />

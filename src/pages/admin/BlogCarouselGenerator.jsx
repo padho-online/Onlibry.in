@@ -1,15 +1,90 @@
 import React,{useState,useEffect,useRef} from 'react';
 import DOMPurify from 'dompurify';
-import html2canvas from "html2canvas";
-import logo from '../../assets/logo.png';
 import {getBlogPostBySlug} from '../../blogger/services/blogService';
+import {templateRequest,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+
 const field='w-full border rounded p-2',btn='border rounded px-3 py-2 disabled:opacity-50';
-import {createBlogTemplate} from '../../../lib/blog-carousel-template.js';
-const {clean,plain,metadata,structured,endSlide,paginate,render}=createBlogTemplate(DOMPurify,html2canvas,logo);
-export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){const [slides,setSlides]=useState([]),[caption,setCaption]=useState(''),[previews,setPreviews]=useState([]),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[part,setPart]=useState(0);const live=useRef([]);const clear=()=>{live.current.forEach(URL.revokeObjectURL);live.current=[];setPreviews([]);setPart(0);};useEffect(()=>()=>live.current.forEach(URL.revokeObjectURL),[]);
-useEffect(()=>{let active=true;clear();setSlides([]);setCaption('');setMsg('');if(!blog)return;setBusy(true);onBusy(true);(async()=>{try{const p=await getBlogPostBySlug(blog.slug);if(!p)throw Error('Could not load article');if(!active)return;const title=plain(p.title||blog.title),summary=plain(p.excerpt||p.meta?.description||'');setSlides([{kind:'cover',heading:title,body:metadata(p)},...structured(p.content),endSlide]);setCaption(`${title}\n\n${summary.slice(0,1200)}\n\nhttps://onlibry.in/blog/${encodeURIComponent(blog.slug)}\n#Onlibry #Education #StudentUpdates`.slice(0,2200));setMsg('Original HTML sections loaded. Edit headings or HTML before rendering.');}catch(e){if(active)setMsg(e.message);}finally{if(active){setBusy(false);onBusy(false);}}})();return()=>{active=false;onBusy(false);};},[blog]);
-async function run(fn){setBusy(true);onBusy(true);try{await fn();}catch(e){setMsg(e.message);}finally{setBusy(false);onBusy(false);}}
-function edit(i,k,v){clear();setSlides(s=>s.map((a,j)=>j===i?{...a,[k]:v}:a));}
-async function generate(){clear();const candidates=[];for(const [index,s] of slides.slice(1,-1).entries()){const priority=/important dates|examination overview|eligibility|application|important links|how to/i.test(s.heading)?1:0;for(const [sub,page] of (await paginate(s)).entries())candidates.push({page,index,sub,priority});}const selected=candidates.slice().sort((a,b)=>b.priority-a.priority||a.index-b.index||a.sub-b.sub).slice(0,8).sort((a,b)=>a.index-b.index||a.sub-b.sub);const pages=[slides[0],...selected.map(x=>x.page),slides[slides.length-1]];const out=[];for(let i=0;i<pages.length;i++){setMsg(`Rendering ${i+1}/${pages.length}`);out.push(await render(pages[i],i,pages.length));}const p=out.map(b=>({b,url:URL.createObjectURL(b)}));live.current=p.map(a=>a.url);setPreviews(p);setMsg(`${p.length} slides generated. ${candidates.length-selected.length} extra content slides omitted. Review before uploading.`);}
-async function upload(){const group=previews.slice(part*10,part*10+10),urls=[];for(const [i,p] of group.entries()){setMsg(`Uploading ${i+1}/${group.length}`);const fd=new FormData();fd.append('file',p.b,`blog-${part+1}-${i+1}.jpg`);fd.append('upload_preset','onlibry_blog');fd.append('folder','onlibry-instagram');const cloud=import.meta.env.VITE_CLOUDINARY_CLOUD_NAME||'djnwoi3hk';const r=await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`,{method:'POST',body:fd});const j=await r.json();if(!r.ok||!j.secure_url)throw Error(j.error?.message||'Upload failed');urls.push(j.secure_url.replace('/image/upload/','/image/upload/c_limit,w_1080,h_1350,f_jpg,q_90/'));}onCompose(urls,caption,part===0?`blog:${blog.slug}`:`blog:${blog.slug}:part:${part+1}`);setMsg('Uploaded. Review Compose post, then Prepare media.');}
-return <section className="border rounded p-3 space-y-3"><h2 className="font-bold text-lg">Blog Carousel Studio V3.2</h2><p>1080 × 1350 JPEG · Original HTML sections · Mandatory cover and end · maximum 10 slides</p><fieldset disabled={busy||disabled} className="space-y-3">{slides.map((s,i)=><div key={i} className="border rounded p-2 space-y-2"><label>Section {i+1} heading<input className={field} value={s.heading} onChange={e=>edit(i,'heading',e.target.value)}/></label><div className="prose max-w-none overflow-auto border p-3" dangerouslySetInnerHTML={{__html:clean(s.body)}}/><details><summary>Edit formatted HTML</summary><textarea className={field} rows={6} value={s.body} onChange={e=>edit(i,'body',e.target.value)}/></details><div className="flex flex-wrap gap-2"><button className={btn} disabled={i<=1} onClick={()=>{clear();setSlides(a=>{const n=[...a];const [item]=n.splice(i,1);n.splice(i-1,0,item);return n;});}}>Move up</button><button className={btn} disabled={i>=slides.length-2} onClick={()=>{clear();setSlides(a=>{const n=[...a];const [item]=n.splice(i,1);n.splice(i+1,0,item);return n;});}}>Move down</button><button className={btn} disabled={s.kind==='cover'||s.kind==='end'} onClick={()=>{clear();setSlides(a=>a.filter((_,j)=>j!==i));}}>Remove section</button></div></div>)}<button className={btn} disabled={!slides.length} onClick={()=>{clear();setSlides(a=>[...a.slice(0,-1),{kind:'content',heading:'',body:'<ul><li></li></ul>'},a[a.length-1]]);}}>Add section</button><label className="block">Caption<textarea className={field} rows={5} maxLength={2200} value={caption} onChange={e=>setCaption(e.target.value)}/></label><button className={btn} disabled={!slides.length} onClick={()=>run(generate)}>Generate blog carousel</button><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{previews.slice(part*10,part*10+10).map((p,i)=><div key={p.url}><img src={p.url} alt={`Slide ${part*10+i+1}`}/><a href={p.url} download={`blog-slide-${part*10+i+1}.jpg`}>Save slide</a></div>)}</div><button className={btn} disabled={!previews.length} onClick={()=>run(upload)}>Upload carousel & compose</button></fieldset><p role="status">{msg}</p></section>;}
+
+function clean(html){return DOMPurify.sanitize(html||'',{USE_PROFILES:{html:true}});}
+function plain(html){
+  const value=clean(html);
+  if(!value)return '';
+  const doc=new DOMParser().parseFromString(value,'text/html');
+  return String(doc.body.textContent||'').replace(/\s+/g,' ').trim();
+}
+function parsePost(post){
+  const doc=new DOMParser().parseFromString(clean(post.content),'text/html');
+  const blocks=[];
+  let heading='Key facts',content='';
+  doc.querySelectorAll('h1,h2,h3,p,li,tr').forEach(element=>{
+    if(/^H[1-3]$/.test(element.tagName)){
+      if(content.trim())blocks.push({heading,content});
+      heading=element.textContent.trim()||'Key facts';
+      content='';
+    }else if(!element.closest('li,tr')){
+      content+=' '+element.textContent;
+    }
+  });
+  if(content.trim())blocks.push({heading,content});
+  if(!blocks.length)blocks.push({heading,content:doc.body.textContent||''});
+  return blocks;
+}
+function postImage(post){
+  const candidates=[post.coverImage,post.featuredImage,post.cover_image,post.meta?.ogImage,post.og_image];
+  return candidates.find(value=>typeof value==='string'&&/^https:\/\//.test(value))||'';
+}
+
+export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
+  const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
+  const [sections,setSections]=useState([]),[caption,setCaption]=useState('');
+  const [slides,setSlides]=useState([]),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[active,setActive]=useState(''),[postInfo,setPostInfo]=useState(null);
+  const slidesRef=useRef([]);
+  useEffect(()=>{slidesRef.current=slides;},[slides]);
+  useEffect(()=>()=>releaseSlides(slidesRef.current),[]);
+  useEffect(()=>{let live=true;onBusy(true);templateRequest().then(lib=>{if(!live)return;setLibrary(lib);try{setTemplateId(resolveTemplate(lib,'blog')?.id||'');}catch{/* no assignment */}}).catch(error=>{if(live)setMsg(error.message);}).finally(()=>{if(live)onBusy(false);});return()=>{live=false;onBusy(false);};},[]);
+  useEffect(()=>{let alive=true;releaseSlides(slides);setSlides([]);setSections([]);setCaption('');setMsg('');setPostInfo(null);if(!blog)return;setBusy(true);onBusy(true);(async()=>{try{const post=await getBlogPostBySlug(blog.slug);if(!post)throw Error('Could not load article');if(!alive)return;const title=plain(post.title||blog.title),summary=plain(post.excerpt||post.meta?.description||'');setPostInfo(post);setSections(parsePost(post));setCaption(`${title}\n\n${summary.slice(0,1200)}\n\nhttps://onlibry.in/blog/${encodeURIComponent(blog.slug)}\n#Onlibry #Education #StudentUpdates`.slice(0,2200));setMsg('Article sections loaded. Edit, reorder or remove them before rendering.');}catch(error){if(alive)setMsg(error.message);}finally{if(alive){setBusy(false);onBusy(false);}}})().catch(()=>{});return()=>{alive=false;onBusy(false);};},[blog]);
+  const packs=(library?.packs||[]).filter(pack=>!pack.archived);
+  const pack=templateId?packs.find(item=>item.id===templateId):null;
+  const post=postInfo||{};
+  const record={kind:'blog',title:post.title||blog?.title,description:post.excerpt||post.description||blog?.description||blog?.excerpt,published:post.publishedAt||post.published||post.date,source:post.source,organization:post.organization,vacancies:post.vacancies,last_date:post.last_date,article_image:postImage(post)||blog?.image,article_featured_image:post.coverImage||post.featuredImage||blog?.image,article_thumbnail:post.meta?.ogImage||post.og_image};
+  function edit(index,changes){setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));releaseSlides(slides);setSlides([]);}
+  function move(index,direction){setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});releaseSlides(slides);setSlides([]);}
+  async function work(label,fn){setBusy(true);onBusy(true);setMsg('');setActive(label);try{await fn();}catch(error){setMsg(error.message);}finally{setBusy(false);onBusy(false);setActive('');}}
+  function chooseTemplate(value){setTemplateId(value);releaseSlides(slides);setSlides([]);}
+  function normalized(){return articleSections(sections.map(section=>({heading:section.heading,content:plain(section.html)})));}
+  async function generate(){await work('generate',async()=>{
+    const chosen=resolveTemplate(library,'blog',templateId);
+    if(!chosen)throw Error('Choose a saved template first');
+    const blocks=normalized();
+    if(!blocks.length)throw Error('Add at least one content section');
+    releaseSlides(slides);
+    const plan=carouselPlan(chosen,blocks);
+    setSlides(await renderPlan(chosen,record,plan,message=>setMsg(message)));
+    setMsg(`Rendered ${plan.length} slides with “${chosen.name}”. Review them, then upload.`);
+  });}
+  async function regenerate(index){await work('slide-'+index,async()=>{
+    const chosen=resolveTemplate(library,'blog',templateId);
+    const plan=carouselPlan(chosen,normalized());
+    if(slides[index]?.url?.startsWith('blob:'))URL.revokeObjectURL(slides[index].url);
+    const next=await renderPlanItem(chosen,record,plan,index);
+    setSlides(list=>list.map((slide,i)=>i===index?next:slide));
+    setMsg(`Regenerated slide ${index+1}; the other slides were left untouched.`);
+  });}
+  async function upload(){await work('upload',async()=>{
+    if(!slides.length)throw Error('Render the carousel first');
+    const chosen=resolveTemplate(library,'blog',templateId);
+    const plan=carouselPlan(chosen,normalized());
+    const urls=await uploadCarousel(slides,'blog',message=>setMsg(message));
+    onCompose(urls,caption,`blog:${blog.slug}`,composeMeta(chosen,plan));
+    setMsg('Uploaded. Review Compose post, then prepare and publish or schedule.');
+  });}
+  const lock=busy||disabled;
+  return <section className="border rounded p-3 space-y-3"><h2 className="font-bold text-lg">Blog Carousel Studio V4</h2><p>1080 x 1350 JPEG - cover, content and closing slides come from the selected saved template.</p><fieldset disabled={lock} className="space-y-3">
+    <div className="grid gap-2 sm:grid-cols-2"><label>Template<select className={field} value={templateId} onChange={event=>chooseTemplate(event.target.value)}><option value="">Choose a template</option>{packs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Slides per post<input className={field} readOnly value={pack?`Up to ${pack.maxSlides}`:'Choose a template'}/></label></div>
+    {sections.map((section,index)=><div key={index} className="border rounded p-2 space-y-2"><label>Section {index+1} heading<input className={field} value={section.heading} maxLength={200} onChange={event=>edit(index,{heading:event.target.value})}/></label><div className="prose max-w-none overflow-auto border p-3" dangerouslySetInnerHTML={{__html:clean(section.html)}}/><details><summary>Edit formatted HTML</summary><textarea className={field} rows={6} value={section.html} onChange={event=>edit(index,{html:event.target.value})}/></details><div className="flex flex-wrap gap-2 text-xs"><button className={btn} disabled={!index} onClick={()=>move(index,-1)}>Move up</button><button className={btn} disabled={index>=sections.length-1} onClick={()=>move(index,1)}>Move down</button><button className={btn} disabled={sections.length===1} onClick={()=>{setSections(list=>list.filter((_,i)=>i!==index));releaseSlides(slides);setSlides([]);}}>Remove section</button></div></div>)}
+    <button className={btn} onClick={()=>{setSections(list=>[...list,{heading:'Key highlights',html:'<p></p>'}]);releaseSlides(slides);setSlides([]);}}>Add section</button>
+    <label>Caption<textarea className={field} rows={5} maxLength={2200} value={caption} onChange={event=>setCaption(event.target.value)}/></label>
+    <div className="flex flex-wrap gap-2"><button className={btn} disabled={!sections.some(section=>plain(section.html))} onClick={generate}>{active==='generate'?'Rendering…':'Render all slides'}</button><button className={btn} disabled={!slides.length} onClick={upload}>{active==='upload'?'Uploading…':'Upload carousel & compose'}</button></div>
+    {slides.length>0&&<div className="grid grid-cols-2 md:grid-cols-4 gap-2">{slides.map((slide,index)=><div key={index} className="space-y-1"><img src={slide.url} alt={`Slide ${index+1}`}/><button className={btn} onClick={()=>regenerate(index)}>{active==='slide-'+index?'Regenerating…':'Regenerate slide '+(index+1)}</button></div>)}</div>}
+  </fieldset><p role="status">{msg}</p></section>;
+}

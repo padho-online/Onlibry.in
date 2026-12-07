@@ -1,30 +1,6 @@
-import {templateImageUrl} from '../../../lib/instagram-template.js';
 import {useEffect,useRef,useState} from 'react';
-import {auth} from '../../config/firebase';
-import regular from 'pdfjs-dist/standard_fonts/LiberationSans-Regular.ttf?url';
-import bold from 'pdfjs-dist/standard_fonts/LiberationSans-Bold.ttf?url';
-let fonts;
-function editorFonts() {
-  fonts??=Promise.all([[regular,'normal'],[bold,'bold']].map(async ([url,weight])=>{
-    const face=new FontFace('OnlibrySans','url('+url+')',{weight});
-    document.fonts.add(await face.load());
-  }));
-  return fonts;
-}
+import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,sectionRole,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
-
-export async function templateRequest(body,id) {
-  if (!auth.currentUser) throw Error('Admin login required');
-  const token=await auth.currentUser.getIdToken();
-  const url=new URLSearchParams({action:'templates',...(id?{id}:{})});
-  const response=await fetch('/api/instagram-autorender?'+url,{
-    cache:'no-store',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},
-    ...(body?{method:'POST',body:JSON.stringify(body)}:{})
-  });
-  const result=await response.json();
-  if (!response.ok) throw Error(result.error||'Template request failed');
-  return result.data;
-}
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
 const button='rounded border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-40';
@@ -32,37 +8,75 @@ const primary='rounded bg-emerald-800 text-white px-3 py-1.5 disabled:opacity-40
 const sample={title:'University admission schedule released',description:'Application instructions, key dates and eligibility details.',category:'University Notices',content:'Check the official notice for the application process and eligibility requirements.',heading:'Application instructions',website:'onlibry.in',slide_number:1,total_slides:7,logo:'onlibry-logo'};
 const freshLayer=type=>({type,label:type==='text'?'Text':type==='image'?'Image':'Shape',value:type==='text'?'{{title}}':type==='image'?'{{logo}}':'',x:120,y:420,w:420,h:180,color:'#2563eb',size:48,font:'sans-serif',align:'left',rotation:0});
 
-function loadAsset(url) {
-  if (url==='onlibry-logo') url=new URL('../../assets/logo.png',import.meta.url).href;
-  else if (!templateImageUrl(url)) return Promise.reject(Error('Image host is unsupported'));
-  return new Promise((resolve,reject)=>{
-    const image=new Image();
-    image.onload=()=>resolve(image);
-    image.onerror=()=>reject(Error('Image could not be loaded'));
-    image.src=url;
-  });
-}
-
-function ManualTemplate({packs,onCompose}) {
+function ManualTemplate({packs,onCompose,library}) {
   const [id,setId]=useState('');
   const [title,setTitle]=useState('');
-  const [content,setContent]=useState('');
+  const [description,setDescription]=useState('');
+  const [sections,setSections]=useState([{heading:'Key Highlights',content:''}]);
+  const [caption,setCaption]=useState('');
+  const [slides,setSlides]=useState([]);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
-  async function generate() {
-    setBusy(true);setStatus('');
-    try {
-      onCompose(await templateRequest({action:'render-manual',id,title,content}),title);
-      setStatus('Slides added to Manual Studio.');
-    } catch(e) {setStatus(e.message);}
-    finally {setBusy(false);}
-  }
-  return <div className="grid gap-2 rounded border p-3">
-    <h2 className="font-semibold">Generate a manual carousel</h2>
-    <label>Template<select className={field} value={id} onChange={e=>setId(e.target.value)}><option value="">Use Manual assignment</option>{packs.filter(p=>!p.archived).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
-    <label>Title<input className={field} value={title} maxLength={500} onChange={e=>setTitle(e.target.value)}/></label>
-    <label>Content<textarea className={field} value={content} maxLength={3680} rows={3} onChange={e=>setContent(e.target.value)}/></label>
-    <button className={primary} disabled={busy||!title.trim()} onClick={generate}>{busy?'Generating…':'Generate slides'}</button>
+  const [active,setActive]=useState('');
+  useEffect(()=>{
+    if(!library||id)return;
+    try{setId(resolveTemplate(library,'manual')?.id||'');}catch{/* assignment unavailable */}
+  },[library,id]);
+  const record={kind:'manual',title,description};
+  const editable=section=>({heading:section.heading,content:section.content,role:section.role||sectionRole(section.heading)});
+  function changeSection(index,changes){setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));}
+  function moveSection(index,direction){setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});}
+  function clearSlides(){releaseSlides(slides);setSlides([]);}
+  async function work(label,fn){setBusy(true);setStatus('');setActive(label);try{await fn();}catch(error){setStatus(error.message);}finally{setBusy(false);setActive('');}}
+  async function generate(){await work('generate',async()=>{
+    const chosen=resolveTemplate(library,'manual',id);
+    if(!chosen)throw Error('Choose a saved template first');
+    const normalized=articleSections(sections.map(editable));
+    if(!normalized.length)throw Error('Add at least one content section');
+    releaseSlides(slides);
+    const plan=carouselPlan(chosen,normalized);
+    const rendered=await renderPlan(chosen,record,plan,message=>setStatus(message));
+    setSlides(rendered);
+    setCaption(current=>current||`${title}\n\n${description}`.slice(0,2200).trim());
+    setStatus(`Rendered ${rendered.length} slides with “${chosen.name}”.`);
+  });}
+  async function regenerate(index){await work('slide-'+index,async()=>{
+    const chosen=resolveTemplate(library,'manual',id);
+    if(!chosen)throw Error('Choose a saved template first');
+    const normalized=articleSections(sections.map(editable));
+    const plan=carouselPlan(chosen,normalized);
+    const previous=slides[index];
+    if(previous?.url?.startsWith('blob:'))URL.revokeObjectURL(previous.url);
+    const next=await renderPlanItem(chosen,record,plan,index);
+    setSlides(list=>list.map((slide,i)=>i===index?next:slide));
+    setStatus(`Regenerated slide ${index+1}; the other slides were left untouched.`);
+  });}
+  async function upload(){await work('upload',async()=>{
+    if(!slides.length)throw Error('Render the carousel first');
+    const chosen=resolveTemplate(library,'manual',id);
+    const plan=carouselPlan(chosen,articleSections(sections.map(editable)));
+    const urls=await uploadCarousel(slides,'manual',message=>setStatus(message));
+    onCompose(urls,caption||`${title}\n\n${description}`.slice(0,2200).trim(),'',composeMeta(chosen,plan));
+    setStatus('Uploaded '+urls.length+' slides. Review them in Compose post, then prepare and publish or schedule.');
+  });}
+  return <div className="grid gap-3 rounded border p-3">
+    <h2 className="font-semibold">Generate a manual carousel from a saved template</h2>
+    <div className="grid gap-2 sm:grid-cols-2">
+      <label>Template<select className={field} value={id} onChange={event=>{setId(event.target.value);clearSlides();}}><option value="">Choose a template</option>{packs.filter(item=>!item.archived).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      <label>Title<input className={field} value={title} maxLength={500} onChange={event=>setTitle(event.target.value)}/></label>
+      <label className="sm:col-span-2">Description<textarea className={field} value={description} maxLength={800} rows={2} onChange={event=>setDescription(event.target.value)}/></label>
+    </div>
+    <div className="space-y-2">
+      {sections.map((section,index)=><div key={index} className="grid gap-1 rounded border p-2">
+        <input aria-label={`Section ${index+1} heading`} className={field} value={section.heading} maxLength={200} onChange={event=>changeSection(index,{heading:event.target.value})}/>
+        <textarea aria-label={`Section ${index+1} content`} className={field} rows={3} value={section.content} maxLength={12000} onChange={event=>changeSection(index,{content:event.target.value})}/>
+        <div className="flex flex-wrap gap-1 text-xs"><button className={button} disabled={busy||!index} onClick={()=>moveSection(index,-1)}>Move up</button><button className={button} disabled={busy||index>=sections.length-1} onClick={()=>moveSection(index,1)}>Move down</button><button className={button} disabled={busy||sections.length===1} onClick={()=>setSections(list=>list.filter((_,i)=>i!==index))}>Remove section</button></div>
+      </div>)}
+      <button className={button} disabled={busy||packs.length===0} onClick={()=>setSections(list=>[...list,{heading:'Key Highlights',content:''}])}>Add section</button>
+    </div>
+    <label>Caption<textarea className={field} rows={4} maxLength={2200} value={caption} onChange={event=>setCaption(event.target.value)} placeholder="Written automatically from the title and description if left blank"/></label>
+    <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!title.trim()||!sections.some(section=>section.content.trim())} onClick={generate}>{active==='generate'?'Rendering…':'Render all slides'}</button><button className={button} disabled={busy||!slides.length} onClick={upload}>{active==='upload'?'Uploading…':'Upload carousel & compose'}</button></div>
+    {slides.length>0&&<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{slides.map((slide,index)=><div key={index} className="space-y-1 rounded border p-1"><img src={slide.url} alt={`Slide ${index+1}`} className="w-full"/><button className={button} disabled={busy} onClick={()=>regenerate(index)}>{active==='slide-'+index?'Regenerating…':'Regenerate slide '+(index+1)}</button></div>)}</div>}
     {status&&<p role="status">{status}</p>}
   </div>;
 }
@@ -86,7 +100,7 @@ export default function TemplateStudioX({onCompose}) {
     const buffer=document.createElement('canvas');
     buffer.width=WIDTH;buffer.height=HEIGHT;
     const context=buffer.getContext('2d');
-    editorFonts().then(()=>paintSlide(context,slide,{...sample,title,slide_number:roles.indexOf(role)+1},loadAsset))
+    ensureTemplateFonts().then(()=>paintSlide(context,slide,{...sample,title,slide_number:roles.indexOf(role)+1},loadAsset))
       .then(()=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError('');}})
       .catch(e=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError(e.message);}});
     return ()=>{current=false;};
@@ -265,7 +279,7 @@ export default function TemplateStudioX({onCompose}) {
           </div>
         </div>}
       </div>
-      {onCompose&&<ManualTemplate packs={packs} onCompose={onCompose}/>}
+      {onCompose&&<ManualTemplate packs={packs} library={library} onCompose={onCompose}/>}
     </fieldset>}
   </section>;
 }

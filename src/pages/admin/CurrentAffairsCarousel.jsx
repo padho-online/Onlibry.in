@@ -1,6 +1,77 @@
 import React,{useState,useEffect,useRef} from 'react';
+import {templateRequest,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateImageUrl} from '../../../lib/instagram-template.js';
+
 const btn='border rounded px-3 py-2 disabled:opacity-50';
-const plain=s=>String(s||'').replace(/[*`#]/g,'').replace(/\s+/g,' ').trim();
-function initial(a){const blocks=String(a.body||'').split(/\n(?=## )/).map(b=>b.trim()).filter(Boolean);return [{heading:a.title,body:''},...blocks.slice(0,6).map(b=>{const lines=b.split('\n');const heading=lines.length>1?plain(lines.shift()):'Key facts';const body=plain(lines.join(' ')||b);return {heading,body:body.length>420?body.slice(0,420).replace(/\s+\S*$/,'')+' …':body};}),{heading:'Test your knowledge',body:'Read the full article and practice MCQs on Onlibry.in.'}];}
-function render(s,i,n){const c=document.createElement('canvas');c.width=1080;c.height=1350;const x=c.getContext('2d');x.fillStyle='#102b32';x.fillRect(0,0,1080,1350);x.fillStyle='#6ee7b7';x.fillRect(65,65,950,8);x.font='bold 36px Arial';x.fillText('ONLIBRY  /  CURRENT AFFAIRS',65,145);function wrap(t,y,size,color,bold){x.font=`${bold?'bold ':''}${size}px Arial`;x.fillStyle=color;let line='';for(const word of String(t).split(/\s+/)){if(x.measureText(word).width>950)throw Error('A word is too long; edit slide');if(line&&x.measureText(line+' '+word).width>950){if(y>1130)throw Error('Slide overflow; shorten text');x.fillText(line,65,y);y+=size*1.35;line=word;}else line+=(line?' ':'')+word;}if(y>1130)throw Error('Slide overflow; shorten text');x.fillText(line,65,y);return y+size*1.35;}let y=wrap(s.heading,275,54,'#ffffff',true);if(s.body)wrap(s.body,y+65,38,'#e2e8f0',false);x.fillStyle='#6ee7b7';x.font='30px Arial';x.fillText('Source: PIB  •  Onlibry.in',65,1240);x.fillText(`${i+1}/${n}`,940,1240);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('JPEG generation failed')),'image/jpeg',0.92));}
-export default function CurrentAffairsCarousel({article,disabled,onBusy,onCompose}){const [slides,setSlides]=useState(()=>initial(article)),[caption,setCaption]=useState(()=>`${article.title}\n\n${plain(article.description).slice(0,1200)}\n\nhttps://onlibry.in/current-affairs/article/${encodeURIComponent(article.slug)}\n#Onlibry #CurrentAffairs #PIB #CompetitiveExams`),[previews,setPreviews]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState('');const live=useRef([]);function clear(){live.current.forEach(URL.revokeObjectURL);live.current=[];setPreviews([]);}useEffect(()=>()=>live.current.forEach(URL.revokeObjectURL),[]);async function run(fn){setBusy(true);onBusy(true);setMsg('');try{await fn();}catch(e){setMsg(e.message);}finally{setBusy(false);onBusy(false);}}function edit(i,k,v){clear();setSlides(a=>a.map((s,j)=>j===i?{...s,[k]:v}:s));}async function generate(){clear();const out=[];for(let i=0;i<slides.length;i++)out.push(await render(slides[i],i,slides.length));const p=out.map(b=>({b,url:URL.createObjectURL(b)}));live.current=p.map(x=>x.url);setPreviews(p);setMsg('Review slides before uploading.');}async function upload(){const urls=[];for(const [i,p] of previews.entries()){setMsg(`Uploading ${i+1}/${previews.length}`);const fd=new FormData();fd.append('file',p.b,`current-affairs-${article.id}-${i+1}.jpg`);fd.append('upload_preset','onlibry_blog');fd.append('folder','onlibry-instagram');const cloud=import.meta.env.VITE_CLOUDINARY_CLOUD_NAME||'djnwoi3hk';const r=await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`,{method:'POST',body:fd});const j=await r.json();if(!r.ok||!j.secure_url)throw Error(j.error?.message||'Upload failed');urls.push(j.secure_url);}onCompose(urls,caption,`currentaffairs:${article.id}:1`);setMsg('Uploaded. Review Compose post before publishing or scheduling.');}return <section className="border rounded p-3 space-y-3"><h2 className="font-bold text-lg">Current Affairs Carousel Studio V4.2</h2><p>1080 × 1350 JPEG · Educational revision slides · Review excerpts for accuracy.</p><fieldset disabled={busy||disabled} className="space-y-3">{slides.map((s,i)=><div key={i} className="border rounded p-2 space-y-2"><input className="w-full border p-2" value={s.heading} onChange={e=>edit(i,'heading',e.target.value)}/><textarea className="w-full border p-2" rows={3} value={s.body} onChange={e=>edit(i,'body',e.target.value)}/></div>)}<label>Caption<textarea className="w-full border p-2" rows={5} maxLength={2200} value={caption} onChange={e=>setCaption(e.target.value)}/></label><button className={btn} onClick={()=>run(generate)}>Generate current affairs carousel</button><div className="grid grid-cols-2 md:grid-cols-4 gap-2">{previews.map((p,i)=><div key={p.url}><img src={p.url} alt={`Slide ${i+1}`}/><a href={p.url} download={`current-affairs-${i+1}.jpg`}>Save slide</a></div>)}</div><button className={btn} disabled={!previews.length} onClick={()=>run(upload)}>Upload carousel &amp; compose</button></fieldset><p role="status">{msg}</p></section>;}
+const field='w-full border rounded p-2';
+const plain=value=>String(value||'').replace(/[*`#]/g,'').replace(/\s+/g,' ').trim();
+
+function articleSectionsFrom(article){
+  const blocks=String(article.body||'').split(/\n(?=## )/).map(block=>block.trim()).filter(Boolean);
+  return blocks.slice(0,8).map(block=>{
+    const lines=block.split('\n');
+    const heading=lines.length>1?plain(lines.shift()):'Key facts';
+    const body=plain(lines.join(' ')||block);
+    return {heading,content:body.length>900?body.slice(0,900).replace(/\s+\S*$/,'')+' …':body};
+  });
+}
+
+function imageFrom(article){
+  let images=article.images;
+  if(typeof images==='string')try{images=JSON.parse(images);}catch{images=[];}
+  return [article.image,...(Array.isArray(images)?images:[])].map(templateImageUrl).find(Boolean)||'';
+}
+
+export default function CurrentAffairsCarousel({article,disabled,onBusy,onCompose}){
+  const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
+  const [sections,setSections]=useState(()=>articleSectionsFrom(article));
+  const [caption,setCaption]=useState(()=>`${article.title}\n\n${plain(article.description).slice(0,1200)}\n\nhttps://onlibry.in/current-affairs/article/${encodeURIComponent(article.slug)}\n#Onlibry #CurrentAffairs #PIB #CompetitiveExams`);
+  const [slides,setSlides]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[active,setActive]=useState('');
+  const slidesRef=useRef([]);
+  useEffect(()=>{slidesRef.current=slides;},[slides]);
+  useEffect(()=>()=>releaseSlides(slidesRef.current),[]);
+  useEffect(()=>{let live=true;onBusy(true);templateRequest().then(lib=>{if(!live)return;setLibrary(lib);try{setTemplateId(resolveTemplate(lib,'currentaffairs')?.id||'');}catch{/* no assignment */}}).catch(error=>{if(live)setMsg(error.message);}).finally(()=>{if(live)onBusy(false);});return()=>{live=false;onBusy(false);};},[]);
+  const image=imageFrom(article);
+  const record={kind:'currentaffairs',title:article.title,description:plain(article.description),source:article.source||'PIB',published:article.published,article_image:image,article_featured_image:image,article_thumbnail:image,pib_image:image};
+  const packs=(library?.packs||[]).filter(pack=>!pack.archived);
+  const pack=templateId?packs.find(item=>item.id===templateId):null;
+  function edit(index,changes){setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));releaseSlides(slides);setSlides([]);}
+  function move(index,direction){setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});releaseSlides(slides);setSlides([]);}
+  async function work(label,fn){setBusy(true);onBusy(true);setMsg('');setActive(label);try{await fn();}catch(error){setMsg(error.message);}finally{setBusy(false);onBusy(false);setActive('');}}
+  function chooseTemplate(value){setTemplateId(value);releaseSlides(slides);setSlides([]);}
+  async function generate(){await work('generate',async()=>{
+    const chosen=resolveTemplate(library,'currentaffairs',templateId);
+    if(!chosen)throw Error('Choose a saved template first');
+    const normalized=articleSections(sections);
+    if(!normalized.length)throw Error('Add at least one content section');
+    releaseSlides(slides);
+    const plan=carouselPlan(chosen,normalized);
+    setSlides(await renderPlan(chosen,record,plan,message=>setMsg(message)));
+    setMsg(`Rendered ${plan.length} slides with “${chosen.name}”. Review them, then upload.`);
+  });}
+  async function regenerate(index){await work('slide-'+index,async()=>{
+    const chosen=resolveTemplate(library,'currentaffairs',templateId);
+    const plan=carouselPlan(chosen,articleSections(sections));
+    if(slides[index]?.url?.startsWith('blob:'))URL.revokeObjectURL(slides[index].url);
+    const next=await renderPlanItem(chosen,record,plan,index);
+    setSlides(list=>list.map((slide,i)=>i===index?next:slide));
+    setMsg(`Regenerated slide ${index+1}; the other slides were left untouched.`);
+  });}
+  async function upload(){await work('upload',async()=>{
+    if(!slides.length)throw Error('Render the carousel first');
+    const chosen=resolveTemplate(library,'currentaffairs',templateId);
+    const plan=carouselPlan(chosen,articleSections(sections));
+    const urls=await uploadCarousel(slides,'current-affairs',message=>setMsg(message));
+    onCompose(urls,caption,`currentaffairs:${article.id}:1`,composeMeta(chosen,plan));
+    setMsg('Uploaded. Review Compose post before publishing or scheduling.');
+  });}
+  const lock=busy||disabled;
+  return <section className="border rounded p-3 space-y-3"><h2 className="font-bold text-lg">Current Affairs Carousel Studio V5</h2><p>1080 x 1350 JPEG - every slide is rendered by the selected saved template.</p><fieldset disabled={lock} className="space-y-3">
+    <div className="grid gap-2 sm:grid-cols-2"><label>Template<select className={field} value={templateId} onChange={event=>chooseTemplate(event.target.value)}><option value="">Choose a template</option>{packs.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label><label>Slides per post<input className={field} readOnly value={pack?`Up to ${pack.maxSlides}`:'Choose a template'}/></label></div>
+    {sections.map((section,index)=><div key={index} className="border rounded p-2 space-y-2"><input aria-label={`Section ${index+1} heading`} className={field} value={section.heading} maxLength={200} onChange={event=>edit(index,{heading:event.target.value})}/><textarea aria-label={`Section ${index+1} content`} className={field} rows={3} maxLength={12000} value={section.content} onChange={event=>edit(index,{content:event.target.value})}/><div className="flex flex-wrap gap-2 text-xs"><button className={btn} disabled={!index} onClick={()=>move(index,-1)}>Move up</button><button className={btn} disabled={index>=sections.length-1} onClick={()=>move(index,1)}>Move down</button><button className={btn} disabled={sections.length===1} onClick={()=>{setSections(list=>list.filter((_,i)=>i!==index));releaseSlides(slides);setSlides([]);}}>Remove section</button></div></div>)}
+    <button className={btn} onClick={()=>{setSections(list=>[...list,{heading:'Key facts',content:''}]);releaseSlides(slides);setSlides([]);}}>Add section</button>
+    <label>Caption<textarea className={field} rows={5} maxLength={2200} value={caption} onChange={event=>setCaption(event.target.value)}/></label>
+    <div className="flex flex-wrap gap-2"><button className={btn} disabled={!sections.some(section=>section.content.trim())} onClick={generate}>{active==='generate'?'Rendering…':'Render all slides'}</button><button className={btn} disabled={!slides.length} onClick={upload}>{active==='upload'?'Uploading…':'Upload carousel & compose'}</button></div>
+    {slides.length>0&&<div className="grid grid-cols-2 md:grid-cols-4 gap-2">{slides.map((slide,index)=><div key={index} className="space-y-1"><img src={slide.url} alt={`Slide ${index+1}`}/><button className={btn} onClick={()=>regenerate(index)}>{active==='slide-'+index?'Regenerating…':'Regenerate slide '+(index+1)}</button></div>)}</div>}
+  </fieldset><p role="status">{msg}</p></section>;
+}
