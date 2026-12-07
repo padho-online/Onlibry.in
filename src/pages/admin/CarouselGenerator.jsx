@@ -64,7 +64,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
      const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,width,height);
      await page.render({canvasContext:ctx,viewport:viewportScaled,transform:[1,0,0,1,(width-viewportScaled.width)/2,(height-viewportScaled.height)/2]}).promise;
      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('JPEG generation failed')),'image/jpeg',0.92));
-     pages.push({canvas,blob});page.cleanup();
+     pages.push({blob});page.cleanup();
     }
     const plan=carouselPlan(chosen,record(),pages);
     const slides=await renderPlan(chosen,record(),plan,message=>setMsg(message));
@@ -76,7 +76,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
  async function regenerate(index){await run(async()=>{
   const chosen=resolveTemplate(library,'exam',templateId);
   const current=groups[part];if(!chosen||!current)throw Error('Generate a carousel first');
-  const pages=current.filter(slide=>slide.role==='page').map(slide=>({canvas:slide.canvas,blob:slide.blob}));
+  const pages=current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob}));
   const plan=carouselPlan(chosen,record(),pages);
   if(current[index]?.role==='page')throw Error('PDF pages are not template slides; regenerate the carousel to refresh them');
   const previous=current[index];
@@ -90,7 +90,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
   const chosen=resolveTemplate(library,'exam',templateId);
   const urls=await uploadCarousel(current,'exam-part-'+(part+1),message=>setMsg(message));
   const pages=current.filter(slide=>slide.role==='page').length;
-  const plan=carouselPlan(chosen,record(),current.filter(slide=>slide.role==='page').map(slide=>({canvas:slide.canvas,blob:slide.blob})));
+  const plan=carouselPlan(chosen,record(),current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob})));
   onCompose(urls,`${f.university}\n${f.title}\n${f.course}\n${groups.length>1?`Part ${part+1}/${groups.length}\n`:''}https://onlibry.in${notice?.detail||''}\n#Onlibry #ExamUpdates`,notice?.id?`${notice.id}:${part+1}`:'',{...composeMeta(chosen,plan),pages});
   setMsg('Uploaded. Review Compose post and prepare media.');
  });}

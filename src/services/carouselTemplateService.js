@@ -137,7 +137,7 @@ export async function renderPlanItem(pack, record, plan, index) {
   if (!entry) throw Error('Slide not found');
   if (entry.type === 'page') {
     const page = entry.page;
-    const canvas = page?.canvas || page;
+    const canvas = page?.canvas || (typeof page?.getContext === 'function' ? page : undefined);
     const blob = page?.blob || await canvasToBlob(canvas);
     return { canvas, blob, role: 'page', url: URL.createObjectURL(blob) };
   }
