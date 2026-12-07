@@ -45,6 +45,10 @@
       "destination": "/api/sitemap"
     },
     {
+      "source": "/sitemap-:section(pages|blogs|current-affairs|images|exams|files|categories).xml",
+      "destination": "/api/sitemap?section=:section"
+    },
+    {
       "source": "/api/(.*)",
       "destination": "/api/$1"
     },
@@ -75,6 +79,18 @@
     {
       "source": "/",
       "destination": "/api/render?path=/"
+    },
+    {
+      "source": "/study-file/:id",
+      "destination": "/api/render?path=/study-file/:id"
+    },
+    {
+      "source": "/practice/:kind(mock-test|quiz)/:id",
+      "destination": "/api/render?path=/practice/:kind/:id"
+    },
+    {
+      "source": "/study/:kind(category|subject)/:id",
+      "destination": "/api/render?path=/study/:kind/:id"
     },
     {
       "source": "/:page(pricing|files|folders|mock-tests|quizzes|blog|exam-updates|notifications|info)",

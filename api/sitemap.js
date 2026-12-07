@@ -1,145 +1,103 @@
+import { catalogCategories, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
+import { categories } from '../lib/currentaffairs-categories.js';
+const DOMAIN='https://onlibry.in';
+const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
+const pages=['/','/pricing','/files','/folders','/mock-tests','/quizzes','/blog','/exam-updates','/notifications','/info','/current-affairs'];
+const sections=['pages','blogs','current-affairs','images','exams','files','categories'];
+const reserved=new Set(['dashboard','create','edit','admin','login']);
+const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 
-const DOMAIN = 'https://onlibry.in';
-
-const PUBLIC_ROUTES = [
-  '/',
-  '/pricing',
-  '/files',
-  '/folders',
-  '/mock-tests',
-  '/quizzes',
-  '/blog',
-  '/exam-updates',
-  '/notifications',
-  '/info'
-];
-
-const RESERVED_SLUGS = new Set([
-  'dashboard',
-  'create',
-  'edit',
-  'admin',
-  'login'
-]);
-
-function escapeXML(value) {
-  return String(value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
+function date(value){
+  if(!value)return '';
+  const utc=typeof value==='string'&&/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(value)?
+    value.replace(' ','T')+'Z':value;
+  const parsed=new Date(utc);
+  return Number.isFinite(parsed.getTime())?parsed.toISOString():'';
 }
 
-function validDate(value) {
-  if (!value) return null;
-
-  const date = new Date(value);
-
-  return Number.isNaN(date.getTime())
-    ? null
-    : date.toISOString();
+async function feed(base,path){
+  const url=new URL(path,base);
+  if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Invalid public feed configuration');
+  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
+  if(!response.ok)throw Error('Public feed status '+response.status);
+  return response.json();
 }
 
-function createURL(path, lastmod = null) {
-  return `
-  <url>
-    <loc>${escapeXML(DOMAIN + path)}</loc>
-    ${lastmod ? `<lastmod>${lastmod}</lastmod>` : ''}
-  </url>`;
+function image(value){
+  try{
+    const url=new URL(value);
+    if(url.protocol!=='https:'||url.username||url.password||url.port)return null;
+    const publicHost=['cdn.onlibry.in','res.cloudinary.com','pib.gov.in','www.pib.gov.in','static.pib.gov.in'].includes(url.hostname);
+    if(!publicHost||/\/(?:private|authenticated|onlibry-instagram|instagram(?:-\w+)?|carousel(?:-\w+)?|temp|tmp)\//i.test(url.pathname))return null;
+    return url.href;
+  }catch{return null;}
 }
 
-export default async function handler(req, res) {
-  try {
-    const API_URL = process.env.VITE_BLOG_API_URL;
+function imagesFor(post){
+  let source=post.images;
+  if(typeof source==='string'){
+    try{source=JSON.parse(source);}catch{source=[];}
+  }
+  return [...new Set([post.og_image,...(Array.isArray(source)?source:[])].map(image).filter(Boolean))];
+}
 
-    if (!API_URL) {
-      throw new Error('Blog API URL missing');
+function posts(rows,prefix){
+  if(!Array.isArray(rows))throw Error('Invalid public feed');
+  const seen=new Set();
+  return rows.flatMap(post=>{
+    if(typeof post.slug!=='string'||!/^[a-z0-9_-]+$/i.test(post.slug)||reserved.has(post.slug.toLowerCase())||seen.has(post.slug))return [];
+    seen.add(post.slug);
+    return [{path:prefix+encodeURIComponent(post.slug),modified:date(post.updated_at||post.updated)||date(post.published_at||post.published),images:imagesFor(post)}];
+  });
+}
+
+async function blog(){
+  const data=await feed(process.env.VITE_BLOG_API_URL,'/api/sitemap');
+  if(data.success!==true)throw Error('Blog sitemap unavailable');
+  return posts(data.posts,'/blog/');
+}
+async function currentAffairs(){
+  const rows=await feed(process.env.CAX_WORKER_URL,'/public');
+  return [...posts(rows,'/current-affairs/article/'), ...categories(rows).map(category=>({
+    path:'/current-affairs/category/'+encodeURIComponent(category),images:[]
+  }))];
+}
+
+function urlset(entries,includeImages){
+  if(entries.length>50000)throw Error('Sitemap URL limit exceeded');
+  const items=entries.map(({path,modified,images})=>'<url><loc>'+escape(DOMAIN+path)+'</loc>'+
+    (modified?'<lastmod>'+modified+'</lastmod>':'')+
+    (includeImages?images.map(url=>'<image:image><image:loc>'+escape(url)+'</image:loc></image:image>').join(''):'')+'</url>');
+  return '<urlset xmlns="'+namespace+'"'+(includeImages?' xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"':'')+'>'+items.join('\n')+'</urlset>';
+}
+
+export default async function handler(req,res){
+  if(!['GET','HEAD'].includes(req.method))return res.status(405).end();
+  try{
+    const section=req.query?.section;
+    let xml;
+    if(!section){
+      xml='<sitemapindex xmlns="'+namespace+'">'+sections.map(name=>'<sitemap><loc>'+DOMAIN+'/sitemap-'+name+'.xml</loc></sitemap>').join('')+'</sitemapindex>';
+    }else if(section==='pages')xml=urlset(pages.map(path=>({path})),false);
+    else if(section==='blogs')xml=urlset(await blog(),false);
+    else if(section==='current-affairs')xml=urlset(await currentAffairs(),false);
+    else if(section==='images')xml=urlset((await Promise.all([blog(),currentAffairs()])).flat().filter(row=>row.images.length),true);
+    else if(section==='exams'||section==='files'){
+      const rows=await (section==='exams'?publicExams():publicFiles());
+      xml=urlset(rows.map(row=>({path:row.path,modified:date(row.updated)})),false);
+    }else if(section==='categories'){
+      const rows=(await Promise.all([publicExams(),publicFiles()])).flat();
+      xml=urlset(catalogCategories(rows),false);
     }
-
-    const response = await fetch(
-      `${API_URL.replace(/\/+$/, '')}/api/sitemap`,
-      {
-        signal: AbortSignal.timeout(10000)
-      }
-    );
-
-    if (!response.ok) {
-      throw new Error(`Blog API error: ${response.status}`);
-    }
-
-    const data = await response.json();
-
-    if (!data.success || !Array.isArray(data.posts)) {
-      throw new Error('Invalid sitemap response');
-    }
-
-    const urls = PUBLIC_ROUTES.map(
-      route => createURL(route)
-    );
-
-    const seen = new Set();
-
-    for (const post of data.posts) {
-      if (typeof post.slug !== 'string') continue;
-
-      if (!/^[a-zA-Z0-9_-]+$/.test(post.slug)) {
-        continue;
-      }
-
-      if (RESERVED_SLUGS.has(post.slug.toLowerCase())) {
-        continue;
-      }
-
-      if (seen.has(post.slug)) continue;
-
-      seen.add(post.slug);
-
-      const lastmod =
-        validDate(post.updated_at) ||
-        validDate(post.published_at);
-
-      urls.push(
-        createURL(
-          `/blog/${encodeURIComponent(post.slug)}`,
-          lastmod
-        )
-      );
-    }
-
-    if (urls.length > 50000) {
-      throw new Error('Sitemap URL limit exceeded');
-    }
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${urls.join('\n')}
-</urlset>`;
-
-    if (Buffer.byteLength(xml, 'utf8') > 52428800) {
-      throw new Error('Sitemap size limit exceeded');
-    }
-
-    res.setHeader(
-      'Content-Type',
-      'application/xml; charset=utf-8'
-    );
-
-    res.setHeader(
-      'Cache-Control',
-      'public, s-maxage=300, stale-while-revalidate=60'
-    );
-
-    return res.status(200).send(xml);
-
-  } catch (error) {
-    console.error('SitemapX:', error);
-
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Retry-After', '300');
-
-    return res.status(503).send(
-      'Sitemap temporarily unavailable'
-    );
+    else return res.status(404).end();
+    if(Buffer.byteLength(xml)>50*1024*1024)throw Error('Sitemap size limit exceeded');
+    res.setHeader('Content-Type','application/xml; charset=utf-8');
+    res.setHeader('Cache-Control','public, s-maxage=120, stale-while-revalidate=30');
+    return res.status(200).send('<?xml version="1.0" encoding="UTF-8"?>\n'+xml);
+  }catch(error){
+    console.error('SitemapX:',error.message);
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Retry-After','120');
+    return res.status(503).send('Sitemap temporarily unavailable');
   }
 }

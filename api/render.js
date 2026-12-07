@@ -156,6 +156,32 @@ function createMetadata({
   `;
 }
 
+async function renderCatalogPage(path,res) {
+  const { catalogCategories,publicFiles,publicExams } = await import('../lib/public-catalog-seo.js');
+  const catalog = path.startsWith('/study-file/') ? await publicFiles() :
+    path.startsWith('/practice/') ? await publicExams() :
+    catalogCategories((await Promise.all([publicFiles(),publicExams()])).flat());
+  const item=catalog.find(entry=>entry.path===path);
+  if(!item)return res.status(404).send('Page not found');
+  const canonical=DOMAIN+item.path;
+  const description=item.description || ('Browse '+item.title+' on Onlibry.');
+  const metadata=createMetadata({title:item.title+' | Onlibry',description,canonical,type:'website'});
+  const schema=JSON.stringify({
+    '@context':'https://schema.org','@type':item.items?'CollectionPage':'WebPage',
+    name:item.title,description,url:canonical
+  }).replace(/</g,'\\u003c');
+  const tags=item.tags?.length?'<p>'+item.tags.map(escapeHTML).join(' · ')+'</p>':'';
+  const content=item.items
+    ? '<ul>'+item.items.map(row=>'<li><a href="'+escapeHTML(row.path)+'">'+escapeHTML(row.title)+'</a></li>').join('')+'</ul>'
+    : '<p><a href="'+escapeHTML(item.href)+'">'+(item.kind==='file'?'Open file':'Start practice')+'</a></p>';
+  res.setHeader('Content-Type','text/html; charset=utf-8');
+  res.setHeader('Cache-Control','public, s-maxage=60');
+  return res.send('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'+
+    metadata+'<script type="application/ld+json">'+schema+'</script>'+
+    '<style>body{font:1rem/1.6 system-ui;margin:clamp(1rem,6vw,5rem);color:#17352a}a{color:#136840}</style></head><body>'+
+    '<nav><a href="/">Onlibry</a></nav><main><h1>'+escapeHTML(item.title)+'</h1><p>'+escapeHTML(description)+'</p>'+tags+content+'</main></body></html>');
+}
+
 export default async function handler(req, res) {
   if (req.query?.engine === 'currentaffairsx') {
     const {default: handler} = await import('../lib/currentaffairs-public.js');
@@ -179,6 +205,10 @@ export default async function handler(req, res) {
     }
 
     const path = rawPath.replace(/\/+$/, "") || "/";
+
+    if (/^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[a-z0-9._-]+$/i.test(path)) {
+      return await renderCatalogPage(path,res);
+    }
 
     let title;
     let description;
