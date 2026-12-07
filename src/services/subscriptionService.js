@@ -223,3 +223,7 @@ export async function adminDownloadEventsCsv(params = {}) {
 export const adminFetchNotifications = () => adminRequest('admin_notifications').then((d) => d.notifications || []);
 export const adminSendNotification = (payload) => adminRequest('admin_send_notification', { method: 'POST', body: payload });
 export const adminFetchAuditLogs = () => adminRequest('admin_audit_logs').then((d) => d.logs || []);
+
+export function adminProposeCommercialForm(kind,prompt) {
+  return request('admin_commercial_proposal',{method:'POST',body:{kind,prompt},requireAuth:true});
+}
