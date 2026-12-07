@@ -1,3 +1,114 @@
+# Recovery and production deployment — 7 December 2026 IST (OpenCode)
+
+This section supersedes the worker, migration and deployment status in the stop
+checkpoint below. It records the preservation, reconciliation and deployment
+performed after Codex stopped at its usage limit. No feature was rebuilt, no
+historical data was imported or deleted, and no payment, order, capture or
+refund was created.
+
+## Preserved and reconciled source
+
+- `origin/main` is `71cdc70` ("Record Onlibry production and continuation
+  checkpoint"). `codex/onlibry-system-upgrade` is the same commit, and the
+  SubscriptionX V1.1 / LoggerX work (through `7fb0d4e`) is already an ancestor
+  of main. Nothing needed rebuilding and no conflict was introduced.
+- Recovery branch `recovery/onlibry-codex-20261207` is `f2fd142` ("Recovery
+  snapshot: preserve unfinished Onlibry workspace 2026-12-07"). It was created
+  from the primary worktree (`C:\Users\mdhab\HABIBUL\PROJECT HUB\Onlibry.in`,
+  `feature/examenginex-v1` at `bb9eca2`) with all 52 modified, removed and
+  untracked paths, then pushed to GitHub. Tags
+  `checkpoint/onlibry-main-20261207` (`71cdc70`) and
+  `checkpoint/onlibry-recovery-20261207` (`f2fd142`) are pushed too. The
+  primary worktree's index, files and branch were left untouched; no reset,
+  clean or force-push was used.
+- Rollback tag `rollback/onlibry-production-20261207` still pins `4f2034f`;
+  the earlier tag `rollback/onlibry-handover-20261207` remains at `878709d`.
+
+## Deployed
+
+- Vercel production `onlibry-react` is Ready and aliased to
+  `https://onlibry.in`: `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` (created
+  2026-12-07 14:57 IST, immediately after the `71cdc70` push). The previous
+  Ready rollback deployment is `dpl_2NH9KFHKzrN5wNB4Cn7yBnBJEXdq` from
+  `4f2034f`.
+- ExamEngineX Worker `examenginex` deployed from `71cdc70`: version
+  `72b2c457-d8e2-4d61-a180-a70c3bfa2346`. Production D1 migration
+  `0008_exam_archives.sql` applied (additive `CREATE TABLE IF NOT EXISTS`);
+  no migrations are pending now. This closes a live mismatch where the
+  previously deployed Worker already queried `exam_archives` before the table
+  existed.
+- SubscriptionX Worker `onlibry-subscriptionx` deployed from `71cdc70`:
+  version `90212beb-f8ff-477f-aa14-3cdc3a0e9f22`. Its D1 migration
+  `0003_loggerx_identity_savedfiles.sql` had already been applied manually
+  (all columns, indexes, `sub_customer_saved_files` and policy settings were
+  verified) but was missing from `d1_migrations`; the ledger row was recorded
+  so future runs are clean. No table was dropped.
+- Fresh commercial Worker `onlibry-subscriptionx-fresh`
+  (`67cd58a2-7ca6-4cbc-baf3-057da551393c`) and the blog Worker
+  `onlibry-blog-api` (`7c105a61-b1d1-4ccf-8b8e-3c623c5b18d9`) were not
+  changed. Fresh D1 already has migrations `0001`–`0003`.
+
+## Verified (read-only)
+
+- `https://onlibry.in/`, `/mock-tests`, `/quizzes`, `/files`, `/sitemap.xml`
+  and `/subscriptionx?verification=1` returned HTTP 200.
+- `GET /api/subscriptionx?action=plans` returned
+  `200 {"success":true,"plans":[]}` (the production catalog is intentionally
+  empty).
+- `POST /api/subscriptionx?action=create_order` returned 503 while public
+  checkout is paused; the `verification=1` storefront actions returned 401
+  without a signed-in verification account. Direct requests to
+  `onlibry-subscriptionx` returned 401 without the gateway secret.
+- `GET /api/exam-engine?action=catalog&kind=mock` returned 200 with published
+  items.
+- `npm run build` passed before deployment. No credentials were printed or
+  changed.
+
+## Preserved but not merged or enabled
+
+- The unfinished worktree snapshot on `recovery/onlibry-codex-20261207`
+  (including `blog-api/src/public-library.js`, `examenginex/activity.js`,
+  `autonomous-paper.js`, `marked-pdf.js`, `official-evidence.js`,
+  `docs/examenginex/CUTOVER-GAPS.md` and related edits) exists only on that
+  branch. Review it path by path against main before integrating; do not merge
+  it wholesale.
+- `EXAM_STUDENT_CUTOVER` remains unset and the legacy student routes are
+  unchanged. Production Firebase rules were not deployed. The SubscriptionX
+  catalog remains empty and public checkout remains paused.
+
+## Rollback
+
+- Frontend: promote `dpl_2NH9KFHKzrN5wNB4Cn7yBnBJEXdq` (source `4f2034f`) in
+  Vercel.
+- Workers: `npx wrangler@4 rollback <version> --config <matching-config>`.
+  Prior observed versions are examenginex
+  `5cc7ec06-98e2-4549-bd39-c89e5dafdfe7` and subscriptionx
+  `72502b37-b13c-4826-bf97-2cc8415599cb`; both predate today's source and are
+  last-resort only. Do not roll D1 contents back over real records.
+- Git: `71cdc70` is the deployed source; `recovery/onlibry-codex-20261207`
+  holds the unfinished work. Never force-push.
+
+## Exact next-session steps
+
+1. Founder-only: resolve the existing unpaid `plan_6bb749b1094d` order
+   read-only in `onlibry-commerce-fresh` and Razorpay. If it was already
+   captured, reconcile fulfillment; if it is still unpaid, the founder signs in
+   at `https://onlibry.in/subscriptionx?verification=1` and completes the
+   existing order personally. Do not create a replacement order, charge,
+   capture or refund.
+2. After capture, verify the `webhook_captured` audit action, automatic
+   order/payment/subscription registration, one entitlement per scope, paid
+   mock/quiz and premium PDF reading (downloads denied), unrelated-content
+   denial, ad-free behavior, expiry/renewal/cancellation and idempotency. Keep
+   public checkout paused throughout.
+3. Then follow `docs/subscriptionx/RELEASE_ACCEPTANCE.md` for commercial
+   cutover, and `docs/examenginex/PROGRESS.md` plus `CUTOVER-GAPS.md` for the
+   student-route reconciliation and rollback drill.
+4. Never merge the recovery snapshot wholesale; cherry-pick only reviewed and
+   tested changes.
+
+---
+
 # Onlibry stop checkpoint — 7 December 2026 IST
 
 The owner requested a preservation stop. Resume from GitHub main and use the [release acceptance checklist](docs/subscriptionx/RELEASE_ACCEPTANCE.md) as the remaining-work ledger. Checkout, payment verification and feature work were paused at this checkpoint.
@@ -7,7 +118,7 @@ The owner requested a preservation stop. Resume from GitHub main and use the [re
 - GitHub main and `codex/onlibry-system-upgrade` are reconciled. The deployed application source checkpoint is `4f2034facbe220c4b57eccee352c5f43e51b8ba8`. The subsequent handover commit is documentation only.
 - The original feature worktree's 52 modified, removed and untracked source/documentation paths are preserved on `codex/onlibry-unfinished-20261207` at `881781f55249139c342d224fb203a766f68d5e9d`. It is a backup of the pre-existing unfinished feature worktree, with parent `bb9eca2`. Its original index, files and branch were left in place. Review changes individually against main before integrating them.
 - Rollback tag `rollback/onlibry-production-20261207` pins `4f2034f`, the last verified application code. Its Ready Vercel rollback deployment is `dpl_2NH9KFHKzrN5wNB4Cn7yBnBJEXdq`. Retain earlier `dpl_3o6TbNJmjq21aj75x2qd3MEdArb9` for a separate emergency rollback; it predates the production checkout pause, so preserve that control if it is ever used. Existing early Git rollback tag `rollback/onlibry-handover-20261207` remains at `878709d`.
-- Fresh commercial Cloudflare Worker `onlibry-subscriptionx-fresh` is active at `67cd58a2-7ca6-4cbc-baf3-057da551393c` with public checkout paused, folder sales disabled and the designated one-account plan restriction. Its immediately prior checkpoint is `5fed8b8a-f31d-42df-87e3-07a0470f6848`. The production legacy PDF, ExamEngineX, blog and other Workers were not replaced. Neither production Firebase rules nor production student routing were switched. No new schema change is needed for this deployment. Fresh D1 already has its SubscriptionX migrations; gated ExamEngineX and folder-membership production migrations remain pending.
+- Fresh commercial Cloudflare Worker `onlibry-subscriptionx-fresh` is active at `67cd58a2-7ca6-4cbc-baf3-057da551393c` with public checkout paused, folder sales disabled and the designated one-account plan restriction. Its immediately prior checkpoint is `5fed8b8a-f31d-42df-87e3-07a0470f6848`. At the time of that stop the production legacy PDF, ExamEngineX, blog and other Workers were not replaced; see the recovery section above for the 7 December deployment of the ExamEngineX and SubscriptionX production Workers. Neither production Firebase rules nor production student routing were switched. No new schema change is needed for this deployment. Fresh D1 already has its SubscriptionX migrations; gated ExamEngineX and folder-membership production migrations remain pending.
 - Production Vercel has the restricted checkout gateway and public-order pause configured. Keep public checkout disabled in both Vercel and the fresh Worker. Preserve all existing users, content and commerce records. Do not publish secrets or move historical ledgers into fresh D1.
 
 ## Completed evidence

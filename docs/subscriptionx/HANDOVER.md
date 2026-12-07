@@ -15,6 +15,33 @@ Start by confirming the three missing Razorpay secret bindings on
 Worker version, event names and rollback procedure are in the root handover.
 No financial operation has been performed.
 
+## Production deployment — 7 December 2026 IST (OpenCode recovery)
+
+- Deployed application source `71cdc70` (identical to `origin/main` and
+  `codex/onlibry-system-upgrade`) to Vercel production
+  `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY`, aliased to `https://onlibry.in`.
+- Production Worker `onlibry-subscriptionx` redeployed from `71cdc70` as
+  `90212beb-f8ff-477f-aa14-3cdc3a0e9f22`. The previous Worker predated the
+  captured-payment, restricted-verification and LoggerX/saved-file changes that
+  the deployed frontend already calls.
+- `onlibry-subscriptionx-db` already contained the `0003` schema (verified:
+  identity columns, event indexes, `sub_customer_saved_files`, CRM profile
+  columns and LoggerX policy settings); the migration was missing from
+  `d1_migrations`, so the ledger row was recorded. No table was dropped and no
+  data was changed.
+- The fresh commercial Worker `onlibry-subscriptionx-fresh`
+  (`67cd58a2-7ca6-4cbc-baf3-057da551393c`) and fresh D1 are unchanged; fresh D1
+  has migrations `0001`–`0003`.
+- Public checkout remains paused at the Vercel proxy
+  (`ONLIBRY_PUBLIC_CHECKOUT_PAUSED=true`): `POST
+  /api/subscriptionx?action=create_order` returns 503. The only enabled checkout
+  path is the account-restricted `verification=1` route, which targets the
+  fresh Worker and returned 401 when signed out.
+- Smoke: HTTP 200 for `/`, `/mock-tests`, `/quizzes`, `/files`, `/sitemap.xml`
+  and `/subscriptionx?verification=1`; `GET /api/subscriptionx?action=plans`
+  returned `{"success":true,"plans":[]}`; direct Worker calls returned 401. See
+  the root handover for rollback and next steps.
+
 ## Historical launch notes
 
 ## Branch / Worktree
@@ -104,10 +131,15 @@ Do not edit `0001`/`0002`; they are already applied remotely.
 
 ## Verified State
 
-- D1 migrations 0001 + 0002 + 0003 applied remotely.
+- D1 migrations `0001` + `0002` + `0003` are present remotely. `0003` was
+  applied manually earlier and its ledger row was recorded on 2026-12-07 after
+  schema verification.
 - Worker deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
-  (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
+  (production version `90212beb-f8ff-477f-aa14-3cdc3a0e9f22` from `71cdc70`;
+  earlier V1.1 code version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
+- Vercel production `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` from `71cdc70` is Ready
+  and aliased to `https://onlibry.in`.
 - `SUBSCRIPTION_GATEWAY_SECRET` set on the Worker and in Vercel production.
 - Direct Worker calls without the gateway secret return 401.
 - Razorpay live keys and webhook secret set on the Worker (founder authorized).
@@ -181,7 +213,9 @@ credential locations, reuse verdict and rotation procedure.
 
 ## Blockers
 
-- No frontend deployment yet (waits for ExamEngineX reconciliation and approval).
+- The frontend is deployed, but public commercial checkout stays paused until
+  the founder completes and verifies the restricted live payment and the release
+  acceptance checklist. Do not remove `ONLIBRY_PUBLIC_CHECKOUT_PAUSED` yet.
 - No production catalog data yet (business decision; create it in the admin console).
 - Legacy purchase reconciliation not implemented.
 - Remote deletion of the retired logging Apps Script needs Google account access.

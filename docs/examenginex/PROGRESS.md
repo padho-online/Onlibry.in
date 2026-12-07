@@ -301,3 +301,12 @@ Current handover and exact continuation: [root handover](../../HANDOVER.md) and 
 - AdsManagerX served no ads during the grant. The deployed global AdsManagerX setting is disabled, so the browser run could not establish an enabled-ad baseline. The AdsManagerX eligibility tests passed and the fresh Worker verified the scoped ad-free decision and its removal.
 - Found a catalog presentation issue: the player accepted the server grant but the catalog card showed Unlock / Pro. RenderX also used the production HTML template for protected preview catalog routes. Upgrade commit `f2f6299` corrects both issues and was pushed to the protected preview branch only. ExamEngineX smoke, AdsManagerX configuration test and production build passed.
 - Next: verify the newer preview asset routing. Use the original signed-in protected storefront for the owner-led payment if the newer preview is still waiting for Firebase sign-in. After the owner pays, confirm real Razorpay capture, signed webhook audit, D1 fulfillment and purchased benefits independently of any admin grant. Public checkout remains paused.
+
+## Production deployment — 7 December 2026 IST
+
+- `origin/main` at `71cdc70` is the deployed application source. Vercel production `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` is Ready on `https://onlibry.in`.
+- Applied production D1 migration `0008_exam_archives.sql` (additive `CREATE TABLE IF NOT EXISTS` with a foreign key to `exam_papers`) and deployed the production Worker `examenginex` as version `72b2c457-d8e2-4d61-a180-a70c3bfa2346`, with D1 `examenginex`, R2 `examenginex`, queue `examenginex-prod` and `EXAM_FREE_ACCESS=true`.
+- The previously deployed Worker already queried `exam_archives` (publish eligibility and paper listing) before the table existed; the migration removes that failure. `wrangler d1 migrations list` now reports no pending ExamEngineX migrations.
+- Read-only smoke: `GET https://onlibry.in/api/exam-engine?action=catalog&kind=mock` returned 200 with published items; the Worker root and admin routes still return 401 without the gateway secret.
+- Student routes remain on the legacy flow and `EXAM_STUDENT_CUTOVER` stays unset. Student cutover, paid-attempt production verification and the route rollback drill remain pending.
+- Rollback: `npx wrangler@4 rollback 5cc7ec06-98e2-4549-bd39-c89e5dafdfe7 --config examenginex/wrangler.production.toml` (prior observed version; it predates today's source). Do not roll D1 contents back over real records.

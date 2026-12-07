@@ -1,15 +1,19 @@
 # SubscriptionX - Frontend Production Deployment
 
-Status: **prepared, intentionally not executed.** Deployment waits for ExamEngineX
-reconciliation and explicit cutover approval, per `AGENTS.md`.
+Status: **executed 7 December 2026.** Main `71cdc70` is live on
+`https://onlibry.in` as production `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY`. Public
+checkout remains paused and the account-restricted verification route is the
+only enabled checkout path. Keep the guardrails below for future releases.
 
 ## Release identity
 
 | Item | Value |
 | --- | --- |
-| Branch | `subscriptionx-v1` |
-| Prepared commit | `a38ec1c` (pushed to `origin/subscriptionx-v1`) |
-| Backend | Worker V1.1 deployed, D1 migrations `0001`-`0003` applied |
+| Branch | `main` |
+| Deployed commit | `71cdc70` (reconciled with `codex/onlibry-system-upgrade`) |
+| Prepared commit | `a38ec1c` (originally prepared on `subscriptionx-v1`) |
+| Backend | Worker `90212beb-f8ff-477f-aa14-3cdc3a0e9f22`; D1 migrations `0001`-`0003` present |
+| Vercel | `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` (Ready, alias `onlibry.in`) |
 | Build | `npm run build` passes |
 | Tests | `node subscriptionx/test.js` and the ExamEngineX/AdsManagerX suites pass |
 
@@ -23,9 +27,10 @@ reconciliation and explicit cutover approval, per `AGENTS.md`.
 - Keep `EXAM_STUDENT_CUTOVER` unset until the cutover is approved.
 - Keep `/pricing`, the cart, existing purchases, saved files and free content
   working. SubscriptionX routes are additive.
-- Do not deploy the frontend before the ExamEngineX branch is reconciled; the
-  only overlapping files are `src/pages/ExamPage.jsx` and
-  `src/pages/QuizExamPage.jsx` (small LoggerX instrumentation additions).
+- Do not deploy frontend changes before the ExamEngineX branch is reconciled;
+  the only overlapping files are `src/pages/ExamPage.jsx` and
+  `src/pages/QuizExamPage.jsx` (small LoggerX instrumentation additions). This
+  reconciliation was completed at `71cdc70`; keep the rule for future releases.
 
 ## Pre-deployment checklist
 

@@ -1,5 +1,21 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Completed (Production recovery and deployment, 2026-12-07)
+
+### Preservation and reconciliation
+- [x] Preserved the primary worktree's 52 modified/removed/untracked paths on `recovery/onlibry-codex-20261207` (`f2fd142`) and pushed it with tags `checkpoint/onlibry-main-20261207` (`71cdc70`) and `checkpoint/onlibry-recovery-20261207` (`f2fd142`). No reset, clean or force-push was used.
+- [x] Confirmed `origin/main` = `codex/onlibry-system-upgrade` = `71cdc70`; SubscriptionX V1.1/LoggerX (`7fb0d4e`) is an ancestor. Nothing was rebuilt, and the recovery snapshot was not merged wholesale.
+- [x] Verified `npm run build` before deployment.
+
+### Production deployment
+- [x] Vercel production `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` from `71cdc70` is Ready and aliased to `https://onlibry.in`; rollback deployment `dpl_2NH9KFHKzrN5wNB4Cn7yBnBJEXdq` (`4f2034f`) recorded.
+- [x] Applied ExamEngineX D1 migration `0008_exam_archives.sql` (additive) and deployed Worker `examenginex` version `72b2c457-d8e2-4d61-a180-a70c3bfa2346`.
+- [x] Deployed SubscriptionX Worker `onlibry-subscriptionx` version `90212beb-f8ff-477f-aa14-3cdc3a0e9f22` from `71cdc70`; recorded the already-applied `0003` ledger row after schema verification. No table dropped.
+- [x] Kept the fresh commercial Worker, blog Worker, fresh D1, Firebase rules, legacy student routes and `EXAM_STUDENT_CUTOVER` unchanged.
+- [x] Read-only smoke: home, mock/quiz catalogs, files, sitemap and restricted storefront HTTP 200; `/api/subscriptionx?action=plans` 200 with an empty catalog; public `create_order` 503; verification actions 401 when signed out; direct Worker calls 401; `/api/exam-engine?action=catalog&kind=mock` 200 with published items.
+- [ ] Founder-only: reconcile the existing unpaid `plan_6bb749b1094d` order and complete/verify the restricted live payment. Keep public checkout paused; do not create a new order, charge, capture or refund.
+- [ ] ExamEngineX student cutover, Firebase rules deployment and merging the recovery snapshot remain pending the release acceptance checklist.
+
 ## Completed (SubscriptionX production config, 2026-12-06)
 
 ### Razorpay, logging retirement and release preparation
@@ -30,7 +46,7 @@
 - [x] Updated `docs/subscriptionx/EVENT_CATALOG.md`, `API_CONTRACTS.md`, `PROGRESS.md`, `HANDOVER.md`, `DATABASE_SCHEMA.md`, `docs/examenginex/ARCHITECTURE.md` and `PROJECT_TREE.txt`.
 - [x] Verified `node subscriptionx/test.js` (17 sections incl. trusted identity, saved state, CRM profile, admin filters), ExamEngineX smoke/parser, AdsManagerX config/GPT tests and `npm run build`.
 - [x] Applied migration `0003` to remote D1 (15 queries) and deployed Worker V1.1 (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`); verified unauthenticated calls still return 401.
-- [ ] Frontend production deploy remains blocked by ExamEngineX reconciliation/cutover approval. Razorpay keys and real payments still require explicit founder authorization.
+- [x] Frontend production deploy completed 2026-12-07 (`dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY`). Public checkout remains paused; real-payment verification still requires explicit founder authorization.
 
 ## Completed (Session 2026-12-06, OpenCode continuation)
 

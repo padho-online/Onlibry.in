@@ -21,10 +21,12 @@
 - [x] Recommendations weight saves highest, decay over time, subtract unsaves and
   exclude owned plans/packages.
 - [x] Admin plan/package UI now has preview, duplicate and version history.
-- [x] Migration `0003` applied to the remote D1 database and the V1.1 Worker
-  deployed (version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
-- [ ] Frontend production deploy still waits for ExamEngineX reconciliation and
-  explicit cutover approval.
+- [x] Migration `0003` present on the remote D1 database (schema verified and
+  ledger row recorded 2026-12-07); production Worker redeployed from `71cdc70`
+  as `90212beb-f8ff-477f-aa14-3cdc3a0e9f22`.
+- [x] Frontend deployed to production `https://onlibry.in` as
+  `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY`. Public checkout remains paused; the
+  account-restricted verification route is the only enabled checkout path.
 
 ## Active Branch / Worktree
 
@@ -39,13 +41,17 @@
   (`80f083c2-2040-4dc2-a573-da512bc51bf9`)
 - `0001_subscriptionx_init.sql`: applied remotely.
 - `0002_subscriptionx_hardening.sql`: applied remotely (13 commands).
-- `0003_loggerx_identity_savedfiles.sql`: applied remotely (15 queries, V1.1).
+- `0003_loggerx_identity_savedfiles.sql`: schema present remotely; the
+  `d1_migrations` row was recorded on 2026-12-07 after verifying every column,
+  index, table and setting. No data changed.
 
 ## Deployment
 
 - Worker `onlibry-subscriptionx` deployed:
   `https://onlibry-subscriptionx.mdhabibul12212141.workers.dev`
-  (V1.1 version `884b01dc-7ae5-4933-8597-e10f28f21f0a`).
+  (production version `90212beb-f8ff-477f-aa14-3cdc3a0e9f22` from `71cdc70`).
+- Vercel production `dpl_KvsQS5aid7FUJMvN5b1oJhZeLGWY` from `71cdc70` is Ready
+  on `https://onlibry.in`.
 - Razorpay live keys and webhook secret set on the Worker. Webhook
   `U8qVvpMwViPDdB` is active for `payment.authorized`, `payment.captured`,
   `payment.failed`, `refund.created`, `refund.processed`. See
@@ -55,9 +61,12 @@
 - `SUBSCRIPTION_GATEWAY_SECRET` configured on the Worker and in Vercel production.
 - Direct unauthenticated Worker calls return 401; the Razorpay webhook route is
   reachable and waits for its own secret.
-- Razorpay keys are intentionally not configured in the Worker yet, so paid checkout
-  is disabled until the founder authorizes enabling real payments.
-- Frontend routes are not deployed yet; legacy `/pricing` remains the live flow.
+- Razorpay Live keys and the webhook secret are configured on the Worker, but
+  public checkout is paused at the Vercel proxy
+  (`ONLIBRY_PUBLIC_CHECKOUT_PAUSED=true`); paid checkout stays disabled until
+  the founder completes and verifies the restricted payment.
+- The frontend is deployed on `https://onlibry.in`; legacy `/pricing` remains
+  live and unchanged.
 
 ## Status Summary
 
