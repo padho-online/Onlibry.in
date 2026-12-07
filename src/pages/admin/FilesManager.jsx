@@ -1,4 +1,4 @@
-import { contentPrice } from '../../../lib/content-price.js';
+import { contentPrice, filePremiumMark } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
 // FULLY FIXED - Only update fields that have values in Editor sheet
@@ -248,8 +248,8 @@ function FilesManager() {
           
           // Price - ONLY if not empty and is valid number
           if (row.price !== undefined && row.price !== null && row.price.toString().trim() !== '') {
-            const priceNum = parseInt(row.price);
-            if (!isNaN(priceNum)) {
+            const priceNum = contentPrice(row.price);
+            if (priceNum !== null) {
               updateParams.price = priceNum;
               console.log(`  💰 Updating price: ${priceNum}`);
             }
@@ -264,6 +264,7 @@ function FilesManager() {
           // Is Premium - ONLY if not empty
           if (row.isPremium !== undefined && row.isPremium !== null && row.isPremium.toString().trim() !== '') {
             const premiumStr = row.isPremium.toString().toLowerCase().trim();
+            if (!['true','false','yes','no','1','0'].includes(premiumStr)) throw new Error('Unrecognized Free/Paid marking');
             updateParams.isPremium = (premiumStr === 'true' || premiumStr === 'yes' || premiumStr === '1');
             console.log(`  ⭐ Updating isPremium: ${updateParams.isPremium}`);
           }
@@ -404,6 +405,10 @@ function FilesManager() {
 
   // Update file metadata
   const handleUpdateFile = async (file) => {
+    if (editForm.isPremium === null) {
+      setMessage({type:'error',text:'Select a Free or Paid marking for this file'});
+      return;
+    }
     if (contentPrice(editForm.price) === null) {
       setMessage({ type: 'error', text: 'Enter a valid file price' });
       return;
@@ -492,7 +497,7 @@ function FilesManager() {
     setDetailsId(null);
     setEditingFile(file.id);
     setEditForm({ name: file.name || '', price: file.price ?? '',
-      isPremium: !!file.isPremium, showOnWebsite: file.showOnWebsite !== false,
+      isPremium: filePremiumMark(file), showOnWebsite: file.showOnWebsite !== false,
       tags: tagsToString(file.tags, file.tagsString) });
   };
   const sizeLabel = file => Number.isFinite(Number(file.size)) && file.size != null
@@ -669,7 +674,7 @@ function FilesManager() {
                       <td className="fm-mobile-card" colSpan={7}>
                         <div className="fm-compact-text">
                           <div className="fm-name">{file.name}</div>
-                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>₹{file.price ?? '—'}</span><span>{file.isPremium ? 'Premium' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
+                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>₹{file.price ?? '—'}</span><span>{filePremiumMark(file) === null || (filePremiumMark(file) && !(contentPrice(file.price) > 0)) ? 'Administrator review' : filePremiumMark(file) ? 'Paid' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
                           <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || '—'}</div>
                         </div>
                         {fileActions(file)}

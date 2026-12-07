@@ -127,7 +127,7 @@ export default function ExamResultsShell({
     } catch (error) {
       const status = error?.status;
       if (status === 401 || status === 403) {
-        updateExplanation(key, { status: 'unauthorized', failure: 'Please sign in again to view explanations.' });
+        updateExplanation(key, { status: 'unauthorized', failure: status === 401 ? 'Sign in to view explanations.' : 'Your access does not include this explanation.' });
       } else if (status === 409) {
         updateExplanation(key, { status: 'unauthorized', failure: error.message || 'Submit the paper before requesting explanations.' });
       } else {

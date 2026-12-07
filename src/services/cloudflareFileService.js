@@ -1,4 +1,4 @@
-import { contentPrice } from '../../lib/content-price.js';
+import { contentPrice, filePremiumMark } from '../../lib/content-price.js';
 // src/services/cloudflareFileService.js
 // UPDATED for single file storage (no /books/ folder)
 
@@ -68,7 +68,7 @@ export async function getAllFilesFromSheet(forceRefresh = false) {
             id: fileId,
             originalId: file.id,
             price: contentPrice(file.price),
-            isPremium: contentPrice(file.price) !== 0,
+            isPremium: filePremiumMark(file),
             tags: finalTags,
             tagsList: tagsArray,
             tagsString: file.tagsString || '',
@@ -159,7 +159,7 @@ export async function addFileToSheet(fileData, user) {
         fileSize: fileData.size,
         mimeType: fileData.mimeType,
         price,
-        isPremium: price > 0,
+        isPremium: fileData.isPremium,
         showOnWebsite: fileData.showOnWebsite !== false,
         tags: fileData.tags || '',
         cloudflareKey: fileData.fileId,

@@ -348,7 +348,7 @@ function FilesPage() {
                   name: file.name,
                   size: file.size,
                   price: file.price,
-                  isPremium: file.is_premium === 1,
+                  isPremium: file.is_premium,
                   showOnWebsite: file.show_on_website === 1,
                   tagsString: file.tags,
                   cloudflareKey: file.cloudflare_key,

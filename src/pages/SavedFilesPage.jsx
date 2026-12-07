@@ -53,7 +53,7 @@ function SavedFilesPage() {
           id: item.file_id,
           name: item.file_name || 'Unknown',
           price: item.price,
-          isPremium: item.is_premium === 1,
+          isPremium: item.is_premium,
           cloudflareKey: item.cloudflare_key,
           type: 'file'
         }));

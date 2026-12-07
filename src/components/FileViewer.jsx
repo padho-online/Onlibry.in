@@ -1,4 +1,4 @@
-import { contentPrice } from '../../lib/content-price.js';
+import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 import PageSkeleton from './PageSkeleton';
 // src/components/FileViewer.jsx
 // UPDATED - Handles preview mode from URL params + Ad Gate for free files
@@ -36,7 +36,7 @@ function FileViewer() {
   // 🔥 Get preview mode from URL param
   const isPreviewMode = searchParams.get('preview') === 'true';
   const previewFileName = searchParams.get('fileName') || '';
-  const price = contentPrice(file?.price);
+  const price = filePurchasePrice(file);
 
   const actualFileId = fileId || searchParams.get('fileId');
 
@@ -271,7 +271,7 @@ function FileViewer() {
             key={pdfUrl}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
-            adAccess={{...adAccess,isSubscribed:adAccess.isSubscribed || fileAccess?.adFree === true,isPaid:price > 0,isPurchased,isPreview:isPreviewMode}}
+            adAccess={{...adAccess,isSubscribed:adAccess.isSubscribed || fileAccess?.adFree === true,isPaid:filePremiumMark(file) === true,isPurchased,isPreview:isPreviewMode}}
             fileName={file?.name || previewFileName}
             isSubscribed={isSubscribed}
             canDownload={canDownload}

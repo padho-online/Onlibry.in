@@ -1065,7 +1065,7 @@ export default function ExamEngineX() {
                   <tr key={item.identityKind+'/'+item.paperId} className="border-t border-slate-200">
                     <td className="p-2 font-medium">{item.title}</td><td className="p-2">{item.kind === 'quiz' ? 'Quiz' : 'Mock test'}</td>
                     <td className="p-2">{item.metadata?.category || '—'}</td><td className="p-2">{item.questionCount}</td>
-                    <td className="p-2">{item.durationSeconds/60} min</td><td className="p-2">{item.metadata?.price ?? '—'}</td>
+                    <td className="p-2">{item.durationSeconds/60} min</td><td className="p-2">{item.metadata?.price ?? '—'}{item.free === false && !(Number(item.metadata?.price) > 0) && ' · Paid price needs review'}</td>
                     <td className="p-2">{item.archivedAt?'Archived':item.activeVersion ? item.activeVersion===item.versionId?'Published':'Published · draft update' : item.versionState==='draft'?'Draft':'Unpublished'}</td>
                     <td className="p-2 whitespace-nowrap">{new Date(item.updatedAt).toLocaleDateString()}</td>
                     <td className="p-2"><div className="flex flex-wrap gap-1">

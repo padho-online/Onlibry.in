@@ -314,6 +314,14 @@ export async function evaluateAccess(db, {
   const id = String(resourceId ?? '');
 
   const now=nowMs();
+  if (type === 'mock_explanation' || type === 'quiz_explanation') {
+    const grant = userId && await first(db, `SELECT expires_at FROM sub_explanation_permissions
+      WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*')
+      AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+      ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,type,id,now,now);
+    return {allowed:!!grant,reason:grant?'active_entitlement':'explanation_access_required',
+      expiresAt:grant?.expires_at ?? null,downloadAllowed:false,adFree:false};
+  }
   const globalAds=userId&&await first(db,`SELECT expires_at AS expiresAt FROM sub_entitlements WHERE user_id=?
     AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
     AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,now,now);
@@ -2744,6 +2752,11 @@ async function handleRequest(request, env) {
            WHERE ${where} ORDER BY e.created_at DESC LIMIT 400`,
           ...params
         );
+        const permissions = await all(db,`SELECT e.*, 'admin_grant' AS source_type,p.email AS user_email
+          FROM sub_explanation_permissions e LEFT JOIN sub_customer_profiles p ON p.user_id=e.user_id
+          WHERE ${where} ORDER BY e.created_at DESC LIMIT 400`,...params);
+        entitlements.push(...permissions);
+        entitlements.sort((a,b)=>b.created_at-a.created_at);
         return json({ success: true, entitlements });
       }
 
@@ -2758,6 +2771,14 @@ async function handleRequest(request, env) {
         let expiresAt = body.expiresAt ? (Number(body.expiresAt) || Date.parse(body.expiresAt)) : null;
         if (!expiresAt && days > 0) expiresAt = now + days * 86400000;
         if (expiresAt !== null && !Number.isFinite(expiresAt)) throw new RequestError('Invalid expiry');
+        if (['mock_explanation','quiz_explanation'].includes(resourceType)) {
+          const id = newId('explain_',16);
+          await run(db,`INSERT INTO sub_explanation_permissions
+            (id,user_id,resource_type,resource_id,source_id,starts_at,expires_at,status,created_at,updated_at)
+            VALUES (?,?,?,?,?,?,?,'active',?,?)`,id,targetUser,resourceType,resourceId,admin,now,expiresAt,now,now);
+          await logAudit(db,admin,'access_granted','explanation',id,{userId:targetUser,resourceType,resourceId,expiresAt});
+          return json({success:true,entitlementId:id});
+        }
         const id = newId('ent_', 16);
         await run(
           db,
@@ -2782,9 +2803,10 @@ async function handleRequest(request, env) {
 
       if (action === 'admin_revoke_entitlement' && method === 'POST') {
         const id = String(body.id || '');
-        const row = await first(db, 'SELECT * FROM sub_entitlements WHERE id=?', id);
+        const table = id.startsWith('explain_') ? 'sub_explanation_permissions' : 'sub_entitlements';
+        const row = await first(db, 'SELECT * FROM '+table+' WHERE id=?', id);
         if (!row) throw new RequestError('Entitlement not found', 404);
-        await run(db, "UPDATE sub_entitlements SET status='revoked', updated_at=? WHERE id=?", nowMs(), id);
+        await run(db, "UPDATE "+table+" SET status='revoked', updated_at=? WHERE id=?", nowMs(), id);
         await logAudit(db, admin, 'access_revoked', 'entitlement', id, { userId: row.user_id });
         return json({ success: true });
       }

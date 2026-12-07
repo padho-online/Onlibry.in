@@ -1284,7 +1284,7 @@ function AccessTab() {
             <Field label="User id"><input className={inputClass} value={grant.userId} onChange={(e) => setGrant({ ...grant, userId: e.target.value })} /></Field>
             <Field label="Resource type">
               <select className={inputClass} value={grant.resourceType} onChange={(e) => setGrant({ ...grant, resourceType: e.target.value })}>
-                {['file', 'folder', 'mock', 'quiz', 'category', 'subject', 'all_website', 'ad_free'].map((value) => <option key={value} value={value}>{value}</option>)}
+                {['file', 'folder', 'mock', 'quiz', 'category', 'subject', 'all_website', 'ad_free', 'mock_explanation', 'quiz_explanation'].map((value) => <option key={value} value={value}>{value}</option>)}
               </select>
             </Field>
             <Field label="Resource id" hint="Use * for all content of this type."><input className={inputClass} value={grant.resourceId} onChange={(e) => setGrant({ ...grant, resourceId: e.target.value })} /></Field>

@@ -1,3 +1,4 @@
+import { contentPrice } from '../../lib/content-price.js';
 // src/services/examEngineService.js
 // Student-facing client for the single ExamEngineX backend.
 // The browser never receives correct answers before submission, and never sees
@@ -71,8 +72,8 @@ export function mapCatalogItem(item) {
   const metadata = item.metadata || {};
   const kind = item.kind === 'quiz' ? 'quiz' : 'mock';
   const duration = Math.max(1, Math.round((Number(item.durationSeconds) || (kind === 'quiz' ? 1800 : 5400)) / 60));
-  const isFree = Boolean(item.free);
-  const price=isFree?0:Math.max(0,markingNumber(metadata.price,0));
+  const isFree = item.free === true;
+  const price = contentPrice(metadata.price);
   return {
     id: item.id,
     originalName: item.slug,
@@ -87,7 +88,8 @@ export function mapCatalogItem(item) {
     price,
     totalQuestions: Number(item.questionCount) || 0,
     instructions: metadata.instructions || '',
-    displayPrice: isFree?'Free':price>0?'₹'+price:'Paid'
+    classificationReview: typeof item.free !== 'boolean',
+    displayPrice: isFree ? 'Free' : item.free === false && price > 0 ? '₹'+price : 'Administrator review'
   };
 }
 

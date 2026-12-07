@@ -15,7 +15,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -88,6 +88,17 @@ async function runTests() {
   scoped.run('overlap-download','overlap-user','download','file','overlap-file',now-1000,now+10000,now,now,1,0);
   scoped.run('overlap-ads','overlap-user','no-ads','ad_free','*',now-1000,now+15000,now,now,0,1);
   scoped.run('folder-read','overlap-user','folder-benefit','folder','selected-folder',now-1000,now+10000,now,now,1,0);
+  const explainGrant=await callWorker('admin_grant_access',{method:'POST',headers:{'X-Admin-Id':'fixture-admin'},
+    body:{userId:'explain-user',resourceType:'mock_explanation',resourceId:'selected-mock',days:1}});
+  assert.equal(explainGrant.status,200,JSON.stringify(explainGrant.data));
+  const explain = (userId,resourceType,resourceId)=>evaluateAccess(db,{userId,resourceType,resourceId});
+  assert.equal((await explain('explain-user','mock_explanation','selected-mock')).allowed,true);
+  for (const type of ['quiz_explanation','mock','quiz','file','ad_free'])
+    assert.equal((await explain('explain-user',type,'selected-mock')).allowed,false);
+  assert.equal((await explain('explain-user','mock_explanation','other')).allowed,false);
+  assert.equal((await explain('overlap-user','mock_explanation','overlap-file')).allowed,false);
+  sql.prepare("UPDATE sub_explanation_permissions SET expires_at=? WHERE id=?").run(now-1,explainGrant.data.entitlementId);
+  assert.equal((await explain('explain-user','mock_explanation','selected-mock')).allowed,false);
   const inFolder=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'another-file',folderId:'selected-folder'});
   assert.equal(inFolder.allowed,true);
   assert.equal(inFolder.downloadAllowed,true);

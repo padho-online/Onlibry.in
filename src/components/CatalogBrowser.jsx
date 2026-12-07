@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchMySubscriptions } from '../services/subscriptionService';
+import { evaluateAccess } from '../services/subscriptionService';
 import {
   Award,
   BookOpen,
@@ -23,7 +23,6 @@ import {
 import { buildCategorySummary, groupPapersByCategory, readLocalAttemptMeta } from '../utils/examCatalog';
 
 const freshEntitlements = import.meta.env.VITE_ONLIBRY_FRESH_COMMERCIAL === 'true';
-const normalize = (value) => String(value || '').trim().toLowerCase();
 
 const THEMES = {
   mock: {
@@ -80,8 +79,11 @@ export default function CatalogBrowser({
     let live = true;
     async function refresh() {
       try {
-        const { entitlements } = await fetchMySubscriptions();
-        if (live) setFreshAccess({ uid, entitlements });
+        const decisions = await Promise.all(papers.filter(p=>!p.isFree && !p.classificationReview).map(async paper=>{
+          const decision = await evaluateAccess({resourceType:kind,resourceId:paper.id,category:paper.category,subject:paper.subject});
+          return [paper.id,decision.allowed === true];
+        }));
+        if (live) setFreshAccess({uid, status:Object.fromEntries(decisions)});
       } catch {
         if (live) setFreshAccess(null);
       }
@@ -94,24 +96,12 @@ export default function CatalogBrowser({
       clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, [uid]);
+  }, [uid,kind,papers]);
 
   const isSubscribed = !freshEntitlements && legacySubscription;
-  const purchasedStatus = useMemo(() => {
-    if (!freshEntitlements) return legacyPurchases || {};
-    if (!uid || freshAccess?.uid !== uid) return {};
-    const now = Date.now();
-    const active = freshAccess.entitlements.filter(grant =>
-      Number(grant.starts_at) <= now && (grant.expires_at == null || Number(grant.expires_at) > now)
-    );
-    return Object.fromEntries(papers.filter(paper => active.some(grant => {
-      const { resource_type: type, resource_id: id } = grant;
-      return type === 'all_website' ||
-        (type === kind && (id === '*' || id === String(paper.id))) ||
-        (type === 'category' && normalize(id) !== '' && normalize(id) === normalize(paper.category)) ||
-        (type === 'subject' && normalize(id) !== '' && normalize(id) === normalize(paper.subject));
-    })).map(paper => [paper.id, true]));
-  }, [freshAccess, kind, legacyPurchases, papers, uid]);
+  const purchasedStatus = freshEntitlements
+    ? (uid && freshAccess?.uid === uid ? freshAccess.status : {})
+    : legacyPurchases || {};
 
   const categorySummaries = useMemo(() => buildCategorySummary(papers), [papers]);
 
@@ -191,7 +181,7 @@ export default function CatalogBrowser({
     const isFree = paper.isFree;
     const hasAccess = isFree || isSubscribed || isPurchased;
     const localMeta = localMetaByName.get(paper.originalName);
-    const defaultPrice = kind === 'quiz' ? 29 : 49;
+    const priceLabel = paper.classificationReview || !(paper.price > 0) ? 'Administrator review' : '₹'+paper.price;
 
     return (
       <article
@@ -223,11 +213,11 @@ export default function CatalogBrowser({
               </span>
             ) : hasAccess ? (
               <span className="inline-flex items-center gap-0.5 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                <Unlock size={10} /> Unlocked
+                <Unlock size={10} /> Paid · Unlocked · {priceLabel}
               </span>
             ) : (
               <span className="inline-flex items-center rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                ₹{paper.price || defaultPrice}
+                {priceLabel}
               </span>
             )}
           </div>
@@ -288,6 +278,7 @@ export default function CatalogBrowser({
               </button>
               <button
                 onClick={inCart ? (e) => onRemoveFromCart(paper.id, e) : (e) => onAddToCart(paper, e)}
+                disabled={!inCart && (paper.classificationReview || !(paper.price > 0))}
                 title={inCart ? 'Remove from cart' : 'Add to cart'}
                 className="px-3 py-2 bg-slate-100 hover:bg-slate-200 rounded-xl flex items-center justify-center transition dark:bg-slate-800 dark:hover:bg-slate-700"
               >

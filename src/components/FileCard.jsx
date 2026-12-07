@@ -1,5 +1,5 @@
 import { evaluateAccess } from '../services/subscriptionService';
-import { contentPrice } from '../../lib/content-price.js';
+import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 // src/components/FileCard.jsx - D1 Database Version
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -12,7 +12,7 @@ import { BookOpenText, ShoppingCart, Trash2, Star, Bookmark, Lock } from 'lucide
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
 function FileCard({ file }) {
-  const price = contentPrice(file.price);
+  const price = filePurchasePrice(file);
   const { user } = useAuth();
   const { addToCart, isInCart, removeFromCart } = useCart();
   const navigate = useNavigate();
@@ -50,7 +50,7 @@ function FileCard({ file }) {
           setIsSaved(saved);
           
           // Check if file is purchased (only for premium files)
-          if (price > 0) {
+          if (filePremiumMark(file) === true) {
             const decision = await evaluateAccess({ resourceType: 'file', resourceId: file.originalId || file.id, category: file.category, folderId: file.folderId });
             if (active) setHasAccess(decision.allowed === true);
           }
@@ -66,7 +66,7 @@ function FileCard({ file }) {
     };
     checkStatus();
     return () => { active = false; };
-  }, [file.id, file.originalId, file.category, file.folderId, price, user]);
+  }, [file.id, file.originalId, file.category, file.folderId, file.isPremium, file.is_premium, price, user]);
 
   const handleView = () => {
     if (!user && price !== 0) {
@@ -174,7 +174,7 @@ const handleSaveToggle = async (e) => {
       type: 'premium',
       actions: [
         { icon: BookOpenText, onClick: handleSample, label: 'Sample' },
-        { icon: ShoppingCart, onClick: inCart ? handleRemoveFromCart : handleAddToCart, label: inCart ? 'Remove' : 'Cart' },
+        ...(price > 0 ? [{ icon: ShoppingCart, onClick: inCart ? handleRemoveFromCart : handleAddToCart, label: inCart ? 'Remove' : 'Cart' }] : []),
         { icon: Lock, onClick: handleSubscribe, label: 'Subscribe' }
       ]
     };
@@ -215,7 +215,7 @@ const handleSaveToggle = async (e) => {
             {file.name}
           </h3>
           <span className={`ml-1 px-1.5 py-0.5 text-[9px] font-semibold rounded-full whitespace-nowrap ${file.isPremium ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>
-            {price === null ? 'Price unavailable' : price === 0 ? 'Free' : `₹${price}`}
+            {price === null ? 'Administrator review' : price === 0 ? 'Free' : `₹${price}${hasAccess ? ' · Unlocked' : ''}`}
           </span>
         </div>
 

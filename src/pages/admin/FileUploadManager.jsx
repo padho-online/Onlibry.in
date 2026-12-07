@@ -154,7 +154,7 @@ function FileUploadManager() {
           fileSize: fileItem.file.size,
           mimeType: fileItem.file.type,
           price,
-          isPremium: price > 0,
+          isPremium: fileItem.metadata.isPremium,
           showOnWebsite: showOnWebsiteValue,
           tags: fileItem.metadata.tags || '',
           cloudflareKey: uploadResult.fileId,

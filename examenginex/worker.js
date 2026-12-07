@@ -14,7 +14,12 @@ const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const kindOk=kind=>kind==='mock'||kind==='quiz';
-const freePrice=value=>{const price=Number(value);return !Number.isFinite(price)||price<=0;};
+const markedFree = value => value === 1 || value === true;
+function publishedMark(row) {
+  if (row.free !== 0 && row.free !== 1) return null;
+  if (row.versionMark != null && row.versionMark !== (row.free ? 'true' : 'false')) return null;
+  return markedFree(row.free);
+}
 const idOk=id=>typeof id==='string'&&id.length>0&&id.length<=180;
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
 const first=(db,sql,...params)=>db.prepare(sql).bind(...params).first();
@@ -66,17 +71,16 @@ async function getAttempt(db,id,owner){
 function attemptExam(attempt){
   const scheme=JSON.parse(attempt.scheme);
   return {id:attempt.paperId,slug:attempt.slug,kind:attempt.examKind,title:attempt.title,
-    durationSeconds:attempt.durationSeconds,free:freePrice(scheme.metadata?.price),
+    durationSeconds:attempt.durationSeconds,free:markedFree(attempt.free),
     metadata:scheme.metadata,markingDefault:scheme.default};
 }
 
 async function result(db,attempt){
   const questions=await loadQuestions(db,attempt.version_id);
-  const trust=JSON.parse(attempt.scheme).metadata?.sourceTrust;
   return {
     ...summary(attempt),exam:attemptExam(attempt),title:attempt.title,score:JSON.parse(attempt.score),
-    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation,reviewStatus})=>({
-      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId,explanation:reviewStatus==='approved'||['google-sheet','structured-file','manual','trusted-pdf'].includes(trust)?explanation:undefined
+    questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId})=>({
+      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId
     }))
   };
 }
@@ -98,7 +102,7 @@ async function finish(db,attempt,provided){
   return result(db,latest);
 }
 
-async function start(db,body,request,freeAccess=false){
+async function start(db,body,request){
   const owner=ownerHeader(request);
   if(!kindOk(body.kind)||!idOk(body.paperId)||!uuid.test(body.attemptId))throw new RequestError('Invalid attempt request');
   const prior=await first(db,'SELECT owner,version_id FROM exam_attempts WHERE id=?',body.attemptId);
@@ -106,10 +110,11 @@ async function start(db,body,request,freeAccess=false){
     if(prior.owner!==owner)throw new RequestError('Attempt not found',404);
     return getAttempt(db,body.attemptId,owner);
   }
-  const paper=await first(db,`SELECT p.id,p.free,json_extract(v.scheme,'$.metadata.price') AS price,v.id AS version_id,v.duration_seconds FROM exam_papers p
+  const paper=await first(db,`SELECT p.id,p.free,json_type(v.scheme,'$.examination.free') AS versionMark,json_extract(v.scheme,'$.metadata.price') AS price,v.id AS version_id,v.duration_seconds FROM exam_papers p
     JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
-  if(!freeAccess&&!freePrice(paper.price)&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
+  if (publishedMark(paper) === null) throw new RequestError('Administrator review required for exam marking',409);
+  if(!markedFree(paper.free)&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
   const now=Date.now();
   await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
     VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
@@ -302,7 +307,7 @@ export default {
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind'),paperId=params.get('id');
         if(!kindOk(kind)||!idOk(paperId))throw new RequestError('Invalid exam identity');
-        const row=await first(db,`SELECT p.id,p.kind AS identityKind,v.id AS versionId,p.free,
+        const row=await first(db,`SELECT p.id,p.kind AS identityKind,v.id AS versionId,p.free,json_type(v.scheme,'$.examination.free') AS versionMark,
           coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,
           json_extract(v.scheme,'$.metadata.price') AS price,
           json_extract(v.scheme,'$.metadata.category') AS category,
@@ -310,20 +315,21 @@ export default {
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE p.id=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?`,paperId,kind);
         if(!row)throw new RequestError('Paper not found',404);
-        return json({...row,free:env.EXAM_FREE_ACCESS==='true'||freePrice(row.price)});
+        if (publishedMark(row) === null) throw new RequestError('Administrator review required for exam marking',409);
+        return json({...row,free:publishedMark(row)});
       }
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind')||'';
         if(kind&&!kindOk(kind))throw new RequestError('Invalid catalog kind');
-        const rows=await all(db,`SELECT coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS kind,p.id,p.slug,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,p.free,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
+        const rows=await all(db,`SELECT coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS kind,p.id,p.slug,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,p.free,json_type(v.scheme,'$.examination.free') AS versionMark,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
           json_extract(v.scheme,'$.metadata') AS metadata,json_extract(v.scheme,'$.default') AS markingDefault,
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
         return json({items:rows.map(r=>{
           const metadata=r.metadata?JSON.parse(r.metadata):null;
-          return {...r,free:env.EXAM_FREE_ACCESS==='true'||freePrice(metadata?.price),metadata,
+          return {...r,free:publishedMark(r),metadata,
             markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null};
         })});
       }
@@ -412,7 +418,7 @@ export default {
           ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
         return json({items:rows.slice(0,25).map(r=>{
           const metadata=r.metadata?JSON.parse(r.metadata):null;
-          return {...r,free:env.EXAM_FREE_ACCESS==='true'||freePrice(metadata?.price),metadata};
+          return {...r,free:markedFree(r.free),metadata};
         }),next:rows.length>25?rows[24].id:null});
       }
       if(method==='GET'&&pathname==='/admin/audit'){
@@ -467,7 +473,7 @@ export default {
         if(!row)return json({error:'Version not found'},404);
         const questions=await loadQuestions(db,row.id);
         return json({versionId:row.id,state:row.state,draft:{identityKind:row.kind,kind:JSON.parse(row.scheme).examination?.kind??row.kind,paperId:row.paper_id,slug:row.slug,title:JSON.parse(row.scheme).examination?.title??row.title,
-          free:freePrice(JSON.parse(row.scheme).metadata?.price),durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
+          free:markedFree(row.free),durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
           sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
       }
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);
@@ -477,11 +483,14 @@ export default {
       }
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
-      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request,env.EXAM_FREE_ACCESS==='true')));
+      if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
       const explanationPath=/^\/attempts\/([a-f0-9-]{36})\/explanations$/.exec(pathname);
       if(explanationPath&&['GET','POST'].includes(method)){
         const owner=ownerHeader(request);
         const attempt=await getAttempt(db,explanationPath[1],owner);
+        if (attempt.submitted_at === null) return json({error:'Submit the paper first'},409);
+        if (!owner.startsWith('firebase:') || request.headers.get('X-Explanation-Attempt') !== attempt.id)
+          return json({error:'Explanation access required',kind:attempt.examKind,paperId:attempt.paperId},403);
         const params=new URL(request.url).searchParams;
         const body=method==='POST'?await readBody(request):{};
         const explanation=await requestExplanation({db,env,attempt,

@@ -1,4 +1,5 @@
-import { contentPrice } from '../../lib/content-price.js';
+import { evaluateAccess } from './subscriptionService';
+import { contentPrice, filePremiumMark } from '../../lib/content-price.js';
 // src/services/fileService.js
 // UPDATED for single file storage - WITH GOOGLE SHEET LOGS
 
@@ -168,28 +169,12 @@ export async function isFileSaved(fileId) {
 }
 
 export async function canAccessFile(fileId) {
-  const user = auth.currentUser;
-  
-  if (!user) {
-    const file = await getFileByIdFromSheet(fileId);
-    return !file?.isPremium;
-  }
-  
-  try {
-    const userDoc = await getDoc(doc(db, 'users', user.uid));
-    const userData = userDoc.data() || {};
-    
-    // Premium user has access to all files
-    if (userData.subscription?.isActive === true) return true;
-    // User purchased this specific file
-    if ((userData.purchasedFiles || []).includes(fileId)) return true;
-    
-    const file = await getFileByIdFromSheet(fileId);
-    return !file?.isPremium;
-  } catch (error) {
-    console.error('Error:', error);
-    return false;
-  }
+  const file = await getFileByIdFromSheet(fileId);
+  const mark = filePremiumMark(file);
+  if (mark === false) return true;
+  if (mark !== true || !auth.currentUser) return false;
+  const decision = await evaluateAccess({resourceType:'file',resourceId:file.originalId || file.id,category:file.category});
+  return decision.allowed === true;
 }
 
 export async function getFilePrice(fileId) {

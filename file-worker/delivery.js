@@ -1,4 +1,4 @@
-import { contentPrice } from '../lib/content-price.js';
+
 const encoder = new TextEncoder();
 const noStore = 'private, no-store, max-age=0';
 const validKey = key => /^[a-z0-9][a-z0-9._-]{0,240}$/i.test(key);
@@ -51,12 +51,12 @@ export default async function deliverPdf(request, env) {
   if (request.method === 'OPTIONS') return reply(204, cors);
 
   const row = await env.CATALOG.prepare(
-    "SELECT id, price, show_on_website FROM files WHERE COALESCE(NULLIF(cloudflare_key,''),id)=? AND status='active' LIMIT 2"
+    "SELECT id, price, is_premium, show_on_website FROM files WHERE COALESCE(NULLIF(cloudflare_key,''),id)=? AND status='active' LIMIT 2"
   ).bind(key).all();
   if (row.results.length !== 1 || row.results[0].show_on_website !== 1) return reply(404, cors);
   const file = row.results[0];
-  if (contentPrice(file.price) === null) return reply(403, cors);
-  if ((contentPrice(file.price) !== 0 || mode === 'download') &&
+  if (file.is_premium !== 0 && file.is_premium !== 1) return reply(403, cors);
+  if ((file.is_premium === 1 || mode === 'download') &&
       !(await verifyGrant(env.FILE_DELIVERY_SECRET, url.searchParams.get('grant'), file.id, mode))) {
     return reply(403, cors);
   }
