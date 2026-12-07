@@ -135,6 +135,11 @@ function PackageCard({ pkg, onBuy, busy }) {
 export default function SubscriptionXPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const verification = window.location.hostname === 'onlibry.in' &&
+    new URLSearchParams(window.location.search).get('verification') === '1';
+  const storefrontPath = verification ? '/subscriptionx?verification=1' : '/subscriptionx';
+  const subscriptionsPath = verification ? '/my-subscriptions?verification=1' : '/my-subscriptions';
+
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState([]);
   const [packages, setPackages] = useState([]);
@@ -223,7 +228,7 @@ export default function SubscriptionXPage() {
   const startPayment = async () => {
     if (!checkout) return;
     if (!user) {
-      navigate('/login', { state: { from: '/subscriptionx' } });
+      navigate('/login', { state: { from: { pathname: storefrontPath } } });
       return;
     }
 
@@ -242,7 +247,7 @@ export default function SubscriptionXPage() {
         setSuccess('Your free access is now active.');
         setCheckout(null);
         setProcessing('');
-        setTimeout(() => navigate('/my-subscriptions', { state: { justPurchased: true } }), 700);
+        setTimeout(() => navigate(subscriptionsPath, { state: { justPurchased: true } }), 700);
         return;
       }
 
@@ -273,7 +278,7 @@ export default function SubscriptionXPage() {
             setSuccess('Payment verified. Your access is active.');
             setCheckout(null);
             setProcessing('');
-            setTimeout(() => navigate('/my-subscriptions', { state: { justPurchased: true } }), 900);
+            setTimeout(() => navigate(subscriptionsPath, { state: { justPurchased: true } }), 900);
           } catch (verificationError) {
             setError(`Payment received (${response.razorpay_payment_id}). Activation is being verified. If it does not appear within a minute, contact support with this payment id.`);
             setProcessing('');
@@ -359,7 +364,7 @@ export default function SubscriptionXPage() {
           </p>
           {!user && (
             <button
-              onClick={() => navigate('/login', { state: { from: '/subscriptionx' } })}
+              onClick={() => navigate('/login', { state: { from: { pathname: storefrontPath } } })}
               className="mt-4 inline-flex items-center gap-2 rounded-xl bg-white px-4 py-2 text-sm font-bold text-green-700"
             >
               Sign in to continue <ChevronRight size={16} />

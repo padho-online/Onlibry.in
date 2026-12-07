@@ -18,6 +18,11 @@ async function authHeaders(required = false) {
 
 async function request(action, { method = 'GET', body, params = {}, requireAuth = false } = {}) {
   const search = new URLSearchParams({ action });
+  if (window.location.hostname === 'onlibry.in' &&
+      ['/subscriptionx', '/my-subscriptions'].includes(window.location.pathname) &&
+      new URLSearchParams(window.location.search).get('verification') === '1') {
+    search.set('verification', '1');
+  }
   for (const [key, value] of Object.entries(params || {})) {
     if (value === undefined || value === null || value === '') continue;
     search.set(key, String(value));

@@ -2177,6 +2177,9 @@ async function handleRequest(request, env) {
           return json({success:true,order:{id:orderId,razorpayOrderId:existing.razorpay_order_id,
             keyId:env.RAZORPAY_KEY_ID,amount:1,amountPaise:100,currency:'INR',itemName:item.name,itemType,itemId}});
         }
+        if (body.reuseVerificationOrderOnly === true) {
+          throw new RequestError('The existing verification order is unavailable', 409);
+        }
         const reservation=await run(db,`INSERT INTO sub_orders
           (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
           VALUES (?, ?, 'plan', ?, 1, 'INR', 'created', ?, ?, ?)
