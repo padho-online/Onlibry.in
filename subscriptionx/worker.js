@@ -98,6 +98,94 @@ function normalizeContentItems(content) {
   return list;
 }
 
+// Dynamic package conditions are stored as [{field,operator,values}]. They are
+// evaluated against live catalog metadata at request time, never against the
+// browser. Supported fields are intentionally limited to values the catalog
+// actually exposes.
+const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'folder', 'tag', 'year', 'free', 'title']);
+const CONDITION_OPERATORS = new Set(['in', 'not_in', 'equals', 'contains']);
+
+export function normalizeConditions(value) {
+  const raw = Array.isArray(value) ? value : [];
+  const out = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== 'object') continue;
+    const field = String(entry.field || '').trim().toLowerCase();
+    if (!CONDITION_FIELDS.has(field)) continue;
+    const operator = CONDITION_OPERATORS.has(entry.operator) ? entry.operator : 'in';
+    const values = (Array.isArray(entry.values) ? entry.values : [entry.value])
+      .map((item) => String(item ?? '').trim())
+      .filter(Boolean)
+      .slice(0, 50);
+    if (!values.length) continue;
+    out.push({ field, operator, values });
+  }
+  return out;
+}
+
+function conditionValues(resource, field) {
+  if (field === 'type') return [normalizeResourceType(resource.type)];
+  if (field === 'category') return [resource.category];
+  if (field === 'subject') return [resource.subject];
+  if (field === 'folder') return [resource.folderId];
+  if (field === 'tag' || field === 'tags') return arrayFrom(resource.tags);
+  if (field === 'year') return [resource.year, String(resource.title || '').match(/(?:19|20)\d{2}/)?.[0]];
+  if (field === 'free') return [resource.free === true || resource.free === 1 ? 'true' : resource.free === false || resource.free === 0 ? 'false' : ''];
+  if (field === 'title') return [resource.title, resource.name];
+  return [];
+}
+
+export function conditionMatches(conditions, operator, resource) {
+  const list = normalizeConditions(conditions);
+  if (!list.length) return false;
+  const matches = list.map((condition) => {
+    const available = conditionValues(resource, condition.field)
+      .filter((value) => value !== undefined && value !== null)
+      .map((value) => String(value).trim().toLowerCase())
+      .filter(Boolean);
+    const wanted = condition.values.map((value) => value.toLowerCase());
+    const hit = wanted.some((value) => available.some((candidate) =>
+      condition.operator === 'contains' ? candidate.includes(value) : candidate === value));
+    if (condition.operator === 'not_in') return !hit;
+    return hit;
+  });
+  return String(operator || 'AND').toUpperCase() === 'OR' ? matches.some(Boolean) : matches.every(Boolean);
+}
+
+export function scopeMatches(resource, scope) {
+  return normalizeContentItems(scope).some((selector) => {
+    if (selector.type === 'all_website') return true;
+    if (selector.type === normalizeResourceType(resource.type)) {
+      return selector.id === '*' || selector.id === String(resource.id || '');
+    }
+    if (selector.type === 'folder') return normalizeResourceType(resource.type) === 'file' && selector.id === String(resource.folderId || '');
+    if (selector.type === 'category') return selector.id.toLowerCase() === String(resource.category || '').toLowerCase();
+    if (selector.type === 'subject') return selector.id.toLowerCase() === String(resource.subject || '').toLowerCase();
+    return false;
+  });
+}
+
+export function explanationPeriodStart(policy, now = nowMs()) {
+  const date = new Date(now);
+  if (policy === 'daily') return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+  if (policy === 'weekly') {
+    const day = date.getUTCDay();
+    const start = Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
+    return start - ((day + 6) % 7) * 86400000;
+  }
+  if (policy === 'monthly') return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), 1);
+  return 0;
+}
+
+export function priceReview(freeMark, price) {
+  if (freeMark !== 0 && freeMark !== 1) return 'missing_mark';
+  if (freeMark === 1) return 'ok';
+  if (price === null || price === undefined || price === '') return 'missing_price';
+  const value = Number(price);
+  if (!Number.isFinite(value) || value <= 0) return 'invalid_price';
+  return 'ok';
+}
+
 export function expiryFrom(duration, unit, base = nowMs()) {
   if (unit === 'lifetime') return null;
   if (!['days', 'weeks', 'months', 'years'].includes(unit) ||
@@ -308,10 +396,14 @@ export async function evaluateAccess(db, {
   subject,
   folderId,
   identityResourceType,
-  isFreeResource = false
+  isFreeResource = false,
+  tags = [],
+  year = null,
+  title = null
 }) {
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId ?? '');
+  const resource = { type, id, category, subject, folderId, tags, year, title, free: isFreeResource };
 
   const now=nowMs();
   if (type === 'mock_explanation' || type === 'quiz_explanation') {
@@ -325,8 +417,37 @@ export async function evaluateAccess(db, {
   const globalAds=userId&&await first(db,`SELECT expires_at AS expiresAt FROM sub_entitlements WHERE user_id=?
     AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
     AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,now,now);
-  if(isFreeResource)return {allowed:true,reason:'free_content',entitlementSource:'free',
-    expiresAt:globalAds?.expiresAt ?? null,downloadAllowed:false,adFree:!!globalAds};
+  const activeRules = userId ? await all(db, `SELECT * FROM sub_entitlement_rules
+    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
+    userId, now, now) : [];
+  const ruleMatches = activeRules.filter((rule) => {
+    if (normalizeContentItems(arrayFrom(rule.excluded_content)).some((selector) => {
+      if (selector.type === 'all_website') return true;
+      if (selector.type === type) return selector.id === '*' || selector.id === id;
+      if (selector.type === 'folder') return type === 'file' && selector.id === String(folderId || '');
+      if (selector.type === 'category') return selector.id.toLowerCase() === String(category || '').toLowerCase();
+      if (selector.type === 'subject') return selector.id.toLowerCase() === String(subject || '').toLowerCase();
+      return false;
+    })) return false;
+    return conditionMatches(arrayFrom(rule.conditions), rule.condition_operator, resource);
+  });
+  const ruleDownload = ruleMatches.find((rule) => bool(rule.download_allowed));
+  const ruleAdFree = ruleMatches.some((rule) => bool(rule.ad_free));
+
+  if(isFreeResource){
+    let download = ruleDownload;
+    if (!download && userId) {
+      const permissions = await all(db, `SELECT * FROM sub_download_permissions
+        WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
+        userId, now, now);
+      download = permissions.find((row) => {
+        const scope = arrayFrom(row.scope);
+        return !scope.length || scopeMatches(resource, scope);
+      });
+    }
+    return {allowed:true,reason:'free_content',entitlementSource:'free',
+      expiresAt:download?.expires_at ?? null,downloadAllowed:!!download,adFree:!!globalAds||ruleAdFree};
+  }
   if(!userId)return {allowed:false,reason:'login_required',entitlementSource:null,
     expiresAt:null,downloadAllowed:false,adFree:false};
 
@@ -357,10 +478,13 @@ export async function evaluateAccess(db, {
     return b.expiresAt-a.expiresAt;
   });
   const best=matches[0];
-  const download=matches.find(grant=>grant.downloadAllowed);
-  return {allowed:!!best,reason:best?.reason||'subscription_required',
-    entitlementSource:best?.entitlementSource??null,expiresAt:best?.expiresAt??null,
-    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??null,adFree:!!globalAds||matches.some(grant=>grant.adFree)};
+  const ruleBest=ruleMatches[0]?{reason:'active_entitlement',entitlementSource:ruleMatches[0].source_type+':'+ruleMatches[0].source_id,expiresAt:ruleMatches[0].expires_at,downloadAllowed:false,adFree:bool(ruleMatches[0].ad_free)}:null;
+  const winner=best||ruleBest;
+  const download=matches.find(grant=>grant.downloadAllowed)||ruleDownload;
+  return {allowed:!!winner,reason:winner?.reason||'subscription_required',
+    entitlementSource:winner?.entitlementSource??null,expiresAt:winner?.expiresAt??null,
+    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??null,
+    adFree:!!globalAds||ruleAdFree||matches.some(grant=>grant.adFree)};
 }
 
 async function grantEntitlements(db, {
@@ -424,6 +548,342 @@ async function grantEntitlements(db, {
   return granted;
 }
 
+// A dynamic package is stored as a rule version. The rule is evaluated at
+// request time, so content published later is covered without a new purchase.
+async function grantDynamicRule(db, {
+  userId,
+  sourceType,
+  sourceId,
+  orderId = null,
+  ruleVersion = null,
+  conditions,
+  conditionOperator = 'AND',
+  excludedContent = [],
+  downloadAllowed = false,
+  adFree = false,
+  explanationAllowed = false,
+  startsAt,
+  expiresAt
+}) {
+  const normalized = normalizeConditions(conditions);
+  if (!normalized.length) return null;
+  const exclusions = JSON.stringify(normalizeContentItems(excludedContent));
+  const id = 'rule_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}|${exclusions}`);
+  await run(
+    db,
+    `INSERT INTO sub_entitlement_rules
+     (id, user_id, source_type, source_id, order_id, rule_version, conditions, condition_operator,
+      excluded_content, starts_at, expires_at, download_allowed, ad_free, explanation_allowed,
+      status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       expires_at=excluded.expires_at, status='active',
+       download_allowed=MAX(sub_entitlement_rules.download_allowed, excluded.download_allowed),
+       ad_free=MAX(sub_entitlement_rules.ad_free, excluded.ad_free),
+       explanation_allowed=MAX(sub_entitlement_rules.explanation_allowed, excluded.explanation_allowed),
+       updated_at=excluded.updated_at`,
+    id, userId, sourceType, sourceId, orderId, ruleVersion,
+    JSON.stringify(normalized), String(conditionOperator || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
+    exclusions, startsAt, expiresAt, downloadAllowed ? 1 : 0, adFree ? 1 : 0,
+    explanationAllowed ? 1 : 0, nowMs(), nowMs()
+  );
+  return { id, conditions: normalized };
+}
+
+async function grantDownloadPermission(db, {
+  userId, sourceType, sourceId, orderId = null, scope = [], startsAt, expiresAt
+}) {
+  const normalized = normalizeContentItems(scope);
+  const id = 'dl_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}`);
+  await run(
+    db,
+    `INSERT INTO sub_download_permissions
+     (id, user_id, source_type, source_id, order_id, scope, starts_at, expires_at, status, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
+    id, userId, sourceType, sourceId, orderId, JSON.stringify(normalized),
+    startsAt, expiresAt, nowMs(), nowMs()
+  );
+  return { id };
+}
+
+async function grantExplanationPermission(db, {
+  userId, sourceType, sourceId, orderId = null, startsAt, expiresAt
+}) {
+  const granted = [];
+  for (const type of ['mock_explanation', 'quiz_explanation']) {
+    const id = 'exp_' + hashKey(`${userId}|${sourceId}|${orderId}|${type}|*`);
+    await run(
+      db,
+      `INSERT INTO sub_explanation_permissions
+       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at)
+       VALUES (?, ?, ?, '*', ?, ?, ?, 'active', ?, ?)
+       ON CONFLICT(id) DO UPDATE SET
+         expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
+      id, userId, type, sourceId, startsAt, expiresAt, nowMs(), nowMs()
+    );
+    granted.push({ id, resourceType: type, resourceId: '*' });
+  }
+  return granted;
+}
+
+// ---------------------------------------------------------------------------
+// Catalog snapshot for individual sales
+// ---------------------------------------------------------------------------
+
+async function catalogFetch(env, path) {
+  const base = env.CATALOG_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
+  const request = new Request(new URL(path, base), { signal: AbortSignal.timeout(15000) });
+  const response = await (env.CATALOG_SERVICE ? env.CATALOG_SERVICE.fetch(request) : fetch(request));
+  if (!response.ok) throw new RequestError('Content catalog is unavailable', 502);
+  const data = await response.json();
+  if (data.success !== true) throw new RequestError('Content catalog returned invalid data', 502);
+  return data;
+}
+
+async function examCatalogItems(env, kind) {
+  if (!env.EXAM_SERVICE) return [];
+  const internal = env.SUBSCRIPTION_INTERNAL_SECRET || '';
+  const gateway = env.EXAM_GATEWAY_SECRET || '';
+  if (!internal && !gateway) return [];
+  const request = new Request(new URL('/catalog?kind=' + encodeURIComponent(kind), 'https://examenginex'), {
+    headers: internal
+      ? { 'X-Subscription-Service': internal }
+      : { Authorization: 'Bearer ' + gateway },
+    signal: AbortSignal.timeout(15000)
+  });
+  const response = await env.EXAM_SERVICE.fetch(request);
+  if (!response.ok) throw new RequestError('Exam catalog is unavailable', 502);
+  const data = await response.json();
+  return Array.isArray(data.items) ? data.items : [];
+}
+
+async function syncContentPrices(db, env) {
+  const now = nowMs();
+  const rows = [];
+  const files = (await catalogFetch(env, '/api/files?page=1&limit=1000')).files || [];
+  for (const file of files) {
+    const freeMark = file.is_premium === 0 ? 1 : file.is_premium === 1 ? 0 : null;
+    const price = file.price === null || file.price === undefined || file.price === '' ? null : Number(file.price);
+    rows.push({ type: 'file', id: file.id, name: file.display_name || file.name || file.id,
+      category: file.category || null, subject: null, freeMark, price,
+      review: priceReview(freeMark, price) });
+  }
+  for (const [type, kind] of [['mock', 'mock'], ['quiz', 'quiz']]) {
+    let items = [];
+    try { items = await examCatalogItems(env, kind); } catch { items = []; }
+    for (const item of items) {
+      const freeMark = item.free === true ? 1 : item.free === false ? 0 : null;
+      const price = item.metadata?.price === null || item.metadata?.price === undefined ? null : Number(item.metadata.price);
+      rows.push({ type, id: String(item.id), name: item.title || item.slug || item.id,
+        category: item.metadata?.category || null, subject: item.metadata?.subject || null,
+        freeMark, price, review: priceReview(freeMark, price) });
+    }
+  }
+  for (const row of rows) {
+    await run(
+      db,
+      `INSERT INTO sub_content_prices
+       (content_type, content_id, name, category, subject, free_mark, source_price, individual_price,
+        sellable, review, synced_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?)
+       ON CONFLICT(content_type, content_id) DO UPDATE SET
+         name=excluded.name, category=excluded.category, subject=excluded.subject,
+         free_mark=excluded.free_mark, source_price=excluded.source_price,
+         review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
+      row.type, row.id, row.name, row.category, row.subject, row.freeMark, row.price,
+      row.review, now, now
+    );
+  }
+  return { synced: rows.length, at: now };
+}
+
+async function resolveIndividualProduct(db, env, resourceType, resourceId) {
+  const type = normalizeResourceType(resourceType);
+  if (!['file', 'mock', 'quiz'].includes(type) || !resourceId) {
+    throw new RequestError('Unsupported individual content type', 400);
+  }
+  const settings = await loadSettings(db);
+  if (String(settings.individual_sales_enabled || 'true') === 'false') {
+    throw new RequestError('Individual purchases are currently unavailable', 404);
+  }
+  let row = await first(db, 'SELECT * FROM sub_content_prices WHERE content_type=? AND content_id=?', type, resourceId);
+  const stale = !row || Number(row.synced_at || 0) < nowMs() - 6 * 3600000;
+  if (stale) {
+    try {
+      await syncContentPrices(db, env);
+      row = await first(db, 'SELECT * FROM sub_content_prices WHERE content_type=? AND content_id=?', type, resourceId);
+    } catch {
+      // Keep the last verified snapshot when the catalog is temporarily down.
+    }
+  }
+  if (!row) throw new RequestError('Content is not available for purchase', 404);
+  if (!bool(row.sellable)) throw new RequestError('This content is not sold individually', 404);
+  const price = round2(row.individual_price ?? row.source_price ?? 0);
+  if (row.review === 'missing_mark' || priceReview(row.free_mark, price) !== 'ok') {
+    throw new RequestError('This content needs an administrator price review', 409);
+  }
+  if (Number(row.free_mark) === 1) throw new RequestError('This content is free', 409);
+  if (!(price > 0)) throw new RequestError('This content needs an administrator price review', 409);
+  return {
+    id: type + ':' + resourceId,
+    resourceType: type,
+    resourceId,
+    name: row.name || resourceId,
+    category: row.category || null,
+    selling_price: price,
+    original_price: price,
+    currency: 'INR'
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Explanation allowance
+// ---------------------------------------------------------------------------
+
+async function explanationState(db, userId, kind, paperId, questionId = '') {
+  const type = normalizeResourceType(kind) + '_explanation';
+  if (!['mock_explanation', 'quiz_explanation'].includes(type) || !paperId) {
+    throw new RequestError('Invalid explanation request', 400);
+  }
+  const settings = await loadSettings(db);
+  const now = nowMs();
+  const purchased = await first(db, `SELECT expires_at FROM sub_explanation_permissions
+    WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*')
+      AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+    ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`, userId, type, paperId, now, now);
+  const limit = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
+  const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
+    ? settings.explanation_reset_policy : 'lifetime';
+  const periodStart = explanationPeriodStart(policy, now);
+  const used = await first(db, `SELECT COUNT(*) AS count FROM sub_explanation_usage
+    WHERE user_id=? AND consumed_at>=?`, userId, periodStart);
+  const questionKey = String(questionId || '').slice(0, 240);
+  const already = questionKey ? await first(db, `SELECT id FROM sub_explanation_usage
+    WHERE user_id=? AND resource_type=? AND resource_id=? AND question_id=?`, userId, normalizeResourceType(kind), paperId, questionKey) : null;
+  const usedCount = Number(used?.count || 0);
+  const remaining = Math.max(0, limit - usedCount);
+  return {
+    purchased: !!purchased,
+    purchasedExpiresAt: purchased?.expires_at ?? null,
+    freeAllowance: limit,
+    resetPolicy: policy,
+    used: usedCount,
+    remaining,
+    alreadyUnlocked: !!already,
+    allowed: !!purchased || !!already || remaining > 0
+  };
+}
+
+async function consumeExplanationAllowance(db, userId, kind, paperId, questionId) {
+  const state = await explanationState(db, userId, kind, paperId, questionId);
+  if (state.purchased || state.alreadyUnlocked) return { ...state, consumed: false };
+  if (state.remaining <= 0) return { ...state, consumed: false };
+  const id = 'expu_' + hashKey(`${userId}|${kind}|${paperId}|${questionId}`);
+  const result = await run(db, `INSERT INTO sub_explanation_usage
+    (id, user_id, resource_type, resource_id, question_id, consumed_at)
+    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
+    id, userId, normalizeResourceType(kind), paperId, String(questionId).slice(0, 240), nowMs());
+  return { ...(await explanationState(db, userId, kind, paperId, questionId)), consumed: Number(result?.meta?.changes || 0) > 0 };
+}
+
+// ---------------------------------------------------------------------------
+// Contextual unlock options
+// ---------------------------------------------------------------------------
+
+async function unlockOptions(db, { userId = null, resourceType, resourceId, action = 'access', category, subject, folderId, questionId }) {
+  const settings = await loadSettings(db);
+  if (String(settings.recommendations_enabled || 'true') === 'false') return { options: [], message: 'Recommendations are currently disabled.' };
+  const type = normalizeResourceType(resourceType);
+  const id = String(resourceId || '');
+  const resource = { type, id, category, subject, folderId, title: null, free: false };
+  const options = [];
+  const now = nowMs();
+
+  const push = (entry) => {
+    if (!entry || Number(entry.price) < 0) return;
+    options.push(entry);
+  };
+
+  const [benefits, packages, plans, planLinks] = await Promise.all([
+    all(db, `SELECT * FROM sub_benefits WHERE status='active' AND visibility='public' ORDER BY display_order ASC, price ASC`),
+    all(db, `SELECT * FROM sub_packages WHERE status='active' AND visibility='public' ORDER BY display_order ASC, selling_price ASC`),
+    all(db, `SELECT * FROM sub_plans WHERE status='active' AND visibility='public' ORDER BY display_order ASC, selling_price ASC`),
+    all(db, `SELECT pp.plan_id, pp.package_id FROM sub_plan_packages pp`)
+  ]);
+  const packagesByPlan = new Map();
+  for (const link of planLinks) {
+    if (!packagesByPlan.has(link.plan_id)) packagesByPlan.set(link.plan_id, new Set());
+    packagesByPlan.get(link.plan_id).add(link.package_id);
+  }
+
+  if (action === 'download') {
+    for (const benefit of benefits.filter((b) => b.benefit_type === 'download')) {
+      const scope = arrayFrom(benefit.scope);
+      if (!scope.length || scopeMatches(resource, scope)) push({
+        kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
+        validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
+        unlocks: 'Download access for this content'
+      });
+    }
+  } else if (action === 'ads') {
+    for (const benefit of benefits.filter((b) => b.benefit_type === 'ad_free')) push({
+      kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
+      validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
+      unlocks: 'Removes applicable advertisements'
+    });
+  } else if (action === 'explanation') {
+    for (const benefit of benefits.filter((b) => b.benefit_type === 'explanation')) push({
+      kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
+      validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
+      unlocks: 'Unlimited explanations for the configured scope'
+    });
+  } else {
+    const individual = userId ? await first(db, `SELECT * FROM sub_content_prices
+      WHERE content_type=? AND content_id=? AND sellable=1`, type, id) : null;
+    if (individual && Number(individual.free_mark) === 0) {
+      const price = Number(individual.individual_price ?? individual.source_price ?? 0);
+      if (price > 0) push({ kind: 'individual', id: type + ':' + id, name: individual.name || id, price, validity: 'lifetime', unlocks: 'This item only' });
+    }
+    const isDynamic = (pkg) => pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, resource);
+    const isIncluded = (pkg) => arrayFrom(pkg.included_content).some((item) =>
+      (item.type === type || item.type === 'all_website') &&
+      (item.id === '*' || item.id === id || item.type === 'all_website'));
+    for (const pkg of packages) {
+      if (isIncluded(pkg) || isDynamic(pkg)) push({
+        kind: 'package', id: pkg.id, name: pkg.name, price: Number(pkg.selling_price),
+        validity: pkg.is_lifetime ? 'lifetime' : `${pkg.validity_duration} ${pkg.validity_unit}`,
+        unlocks: 'This item and the rest of ' + pkg.name
+      });
+    }
+    for (const plan of plans) {
+      const linked = packagesByPlan.get(plan.id) || new Set();
+      const covered = ['complete', 'all_website'].includes(plan.plan_type) ||
+        (plan.plan_type === 'category' && String(plan.category || '').toLowerCase() === String(category || '').toLowerCase()) ||
+        packages.some((pkg) => linked.has(pkg.id) && (isIncluded(pkg) || isDynamic(pkg)));
+      if (covered) push({
+        kind: 'plan', id: plan.id, name: plan.name, price: Number(plan.selling_price),
+        validity: plan.is_lifetime ? 'lifetime' : `${plan.validity_duration} ${plan.validity_unit}`,
+        unlocks: 'This item and everything in ' + plan.name
+      });
+    }
+  }
+
+  if (userId) {
+    const owned = new Set();
+    const rows = await all(db, `SELECT source_id FROM sub_entitlements WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at>?)`, userId, now);
+    for (const row of rows) owned.add(row.source_id);
+    for (const option of options) if (owned.has(option.id)) option.owned = true;
+  }
+  options.sort((a, b) => Number(a.price) - Number(b.price));
+  return {
+    options,
+    message: options.length ? 'Choose an option that unlocks this action.' : 'No applicable offer is configured for this action yet.'
+  };
+}
+
+
 async function sweepExpired(db, settings = null) {
   const now = nowMs();
   const soonDays = Number(settings?.expiring_soon_days || 7);
@@ -437,6 +897,24 @@ async function sweepExpired(db, settings = null) {
   await run(
     db,
     `UPDATE sub_entitlements SET status='expired', updated_at=?
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
+    now, now
+  );
+  await run(
+    db,
+    `UPDATE sub_entitlement_rules SET status='expired', updated_at=?
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
+    now, now
+  );
+  await run(
+    db,
+    `UPDATE sub_download_permissions SET status='expired', updated_at=?
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
+    now, now
+  );
+  await run(
+    db,
+    `UPDATE sub_explanation_permissions SET status='revoked', updated_at=?
      WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
     now, now
   );
@@ -594,6 +1072,26 @@ async function grantForOrder(db, order, now, settings) {
       granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
         orderId:order.id,content,startsAt:now,expiresAt,excludedContent:arrayFrom(pkg.excluded_content),downloadAllowed:bool(pkg.download_permissions),
         adFree:bool(pkg.ad_free_benefits)}));
+      if (pkg.inclusion_mode === 'dynamic') {
+        const rule = await grantDynamicRule(db, {
+          userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
+          ruleVersion: pkg.active_version_id || pkg.version_id || null,
+          conditions: parseJson(pkg.conditions, []),
+          conditionOperator: pkg.condition_operator,
+          excludedContent: parseJson(pkg.excluded_content, []),
+          downloadAllowed: bool(pkg.download_permissions),
+          adFree: bool(pkg.ad_free_benefits),
+          explanationAllowed: bool(pkg.explanation_benefits),
+          startsAt: now, expiresAt
+        });
+        if (rule) granted.push(rule);
+      }
+      if (bool(pkg.explanation_benefits)) {
+        granted.push(...await grantExplanationPermission(db, {
+          userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
+          startsAt: now, expiresAt
+        }));
+      }
     }
 
     return { subscriptionId, expiresAt, granted, plan, snapshot, settings, renewal: Number(activeCurrent?.expires_at || 0) > now };
@@ -626,8 +1124,81 @@ async function grantForOrder(db, order, now, settings) {
       downloadAllowed: bool(pkg.download_permissions),
       adFree: bool(pkg.ad_free_benefits)
     });
+    if (pkg.inclusion_mode === 'dynamic') {
+      const rule = await grantDynamicRule(db, {
+        userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id,
+        ruleVersion: pkg.active_version_id || pkg.version_id || null,
+        conditions: parseJson(pkg.conditions, []),
+        conditionOperator: pkg.condition_operator,
+        excludedContent: parseJson(pkg.excluded_content, []),
+        downloadAllowed: bool(pkg.download_permissions),
+        adFree: bool(pkg.ad_free_benefits),
+        explanationAllowed: bool(pkg.explanation_benefits),
+        startsAt: now, expiresAt
+      });
+      if (rule) granted.push(rule);
+    }
+    if (bool(pkg.explanation_benefits)) {
+      granted.push(...await grantExplanationPermission(db, {
+        userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id, startsAt: now, expiresAt
+      }));
+    }
 
     return { packageId: pkg.id, expiresAt, granted, package: pkg, snapshot, settings, renewal: Number(activeCurrent?.expires_at || 0) > now };
+  }
+
+  if (order.item_type === 'individual') {
+    const product = snapshot.product || {};
+    if (snapshot.productType === 'benefit') {
+      const benefit = product;
+      if (!benefit?.id) throw new RequestError('Benefit no longer exists', 409);
+      const previous = benefit.benefit_type === 'download'
+        ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_download_permissions
+             WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active'`, userId, benefit.id)
+        : benefit.benefit_type === 'explanation'
+          ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_explanation_permissions
+               WHERE user_id=? AND source_id=? AND status='active'`, userId, benefit.id)
+          : await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_entitlements
+               WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active'`, userId, benefit.id);
+      const base = Math.max(now, Number(previous?.expires_at || 0));
+      const expiresAt = bool(benefit.is_lifetime) ? null : expiryFrom(benefit.validity_duration, benefit.validity_unit, base);
+      const granted = [];
+      if (benefit.benefit_type === 'download') {
+        granted.push(await grantDownloadPermission(db, {
+          userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id,
+          scope: parseJson(benefit.scope, []), startsAt: now, expiresAt
+        }));
+      } else if (benefit.benefit_type === 'ad_free') {
+        granted.push(...await grantEntitlements(db, {
+          userId, sourceType: 'individual', sourceId: benefit.id, orderId: order.id,
+          content: [{ type: 'ad_free', id: '*' }], startsAt: now, expiresAt,
+          downloadAllowed: false, adFree: true
+        }));
+      } else if (benefit.benefit_type === 'explanation') {
+        granted.push(...await grantExplanationPermission(db, {
+          userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, startsAt: now, expiresAt
+        }));
+      }
+      return { benefitId: benefit.id, expiresAt, granted, benefit, snapshot, settings, renewal: false };
+    }
+
+    const resourceType = normalizeResourceType(snapshot.resourceType || order.item_id.split(':')[0]);
+    const resourceId = String(snapshot.resourceId || order.item_id.split(':').slice(1).join(':'));
+    if (!['file', 'mock', 'quiz'].includes(resourceType) || !resourceId) {
+      throw new RequestError('Unsupported individual product', 400);
+    }
+    const granted = await grantEntitlements(db, {
+      userId,
+      sourceType: 'individual',
+      sourceId: `${resourceType}:${resourceId}`,
+      orderId: order.id,
+      content: [{ type: resourceType, id: resourceId }],
+      startsAt: now,
+      expiresAt: null,
+      downloadAllowed: resourceType === 'file',
+      adFree: false
+    });
+    return { individualId: `${resourceType}:${resourceId}`, expiresAt: null, granted, snapshot, settings, renewal: false };
   }
 
   throw new RequestError('Unsupported order item type', 400);
@@ -838,7 +1409,7 @@ export async function fulfillOrder(db, env, order, {
   );
 
   const orderSnapshot = parseJson(order.snapshot, {});
-  const itemName = grant?.plan?.name || grant?.package?.name || orderSnapshot?.name || order.item_id;
+  const itemName = grant?.benefit?.name || grant?.plan?.name || grant?.package?.name || orderSnapshot?.name || order.item_id;
   const itemCategory = grant?.plan?.category || grant?.package?.category || orderSnapshot?.category || null;
   await recordEvent(db, {
     userId: order.user_id,
@@ -905,11 +1476,12 @@ export async function fulfillOrder(db, env, order, {
     });
   }
   if (order.item_type === 'individual') {
+    const isBenefit = orderSnapshot?.productType === 'benefit';
     await recordEvent(db, {
       userId: order.user_id,
-      eventType: 'individual_product_purchased',
+      eventType: isBenefit ? 'benefit_purchased' : 'individual_product_purchased',
       module: 'commerce',
-      resourceType: orderSnapshot?.resourceType || 'file',
+      resourceType: isBenefit ? 'benefit' : (orderSnapshot?.resourceType || 'file'),
       resourceId: order.item_id,
       resourceName: itemName,
       status: 'success',
@@ -924,6 +1496,8 @@ export async function fulfillOrder(db, env, order, {
     amount: order.amount,
     subscriptionId: grant.subscriptionId || null,
     packageId: grant.packageId || null,
+    benefitId: grant.benefitId || null,
+    individualId: grant.individualId || null,
     expiresAt: grant.expiresAt ?? null,
     entitlements: grant.granted?.length || 0
   };
@@ -1573,6 +2147,8 @@ async function savePackage(db, adminId, body) {
   const validityUnit = body.validity_unit === 'weeks' ? 'days' : body.validity_unit;
   const duration = validityUnit === 'lifetime' ? 1 : Number(body.validity_duration) * (body.validity_unit === 'weeks' ? 7 : 1);
   const content = normalizeContentItems(body.included_content || []).map((item) => ({ type: item.type, id: item.id }));
+  const conditions = normalizeConditions(body.conditions || []);
+  const conditionOperator = String(body.condition_operator || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
 
   await run(
     db,
@@ -1580,8 +2156,9 @@ async function savePackage(db, adminId, body) {
      (id, name, description, thumbnail, original_price, selling_price, currency,
       validity_duration, validity_unit, is_lifetime, is_featured, display_order, status, visibility,
       inclusion_mode, included_content, excluded_content, ad_free_benefits, download_permissions,
+      conditions, condition_operator, explanation_benefits,
       created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name=excluded.name, description=excluded.description, thumbnail=excluded.thumbnail,
        original_price=excluded.original_price, selling_price=excluded.selling_price,
@@ -1590,7 +2167,9 @@ async function savePackage(db, adminId, body) {
        display_order=excluded.display_order, status=excluded.status, visibility=excluded.visibility,
        inclusion_mode=excluded.inclusion_mode, included_content=excluded.included_content,
        excluded_content=excluded.excluded_content, ad_free_benefits=excluded.ad_free_benefits,
-       download_permissions=excluded.download_permissions, updated_at=excluded.updated_at`,
+       download_permissions=excluded.download_permissions,
+       conditions=excluded.conditions, condition_operator=excluded.condition_operator,
+       explanation_benefits=excluded.explanation_benefits, updated_at=excluded.updated_at`,
     id, name, String(body.description || ''), String(body.thumbnail || ''),
     round2(body.original_price || 0), round2(body.selling_price || 0),
     duration, validityUnit,
@@ -1600,9 +2179,12 @@ async function savePackage(db, adminId, body) {
     body.visibility === 'hidden' ? 'hidden' : 'public',
     body.inclusion_mode === 'dynamic' ? 'dynamic' : 'static',
     JSON.stringify(content),
-    JSON.stringify(Array.isArray(body.excluded_content) ? body.excluded_content : []),
+    JSON.stringify(normalizeContentItems(body.excluded_content || [])),
     bool(body.ad_free_benefits) ? 1 : 0,
     body.download_permissions === false ? 0 : 1,
+    JSON.stringify(conditions),
+    conditionOperator,
+    bool(body.explanation_benefits) ? 1 : 0,
     now, now
   );
 
@@ -1628,6 +2210,51 @@ async function savePackage(db, adminId, body) {
   });
 
   return { packageId: id, versionId, versionNumber };
+}
+
+async function saveBenefit(db, adminId, body) {
+  const id = body.id || newId('bnf_', 12);
+  const name = String(body.name || '').trim();
+  if (!name) throw new RequestError('Benefit name is required');
+  const benefitType = ['download', 'ad_free', 'explanation'].includes(body.benefit_type)
+    ? body.benefit_type : '';
+  if (!benefitType) throw new RequestError('Select a supported benefit type');
+  const existing = await first(db, 'SELECT * FROM sub_benefits WHERE id=?', id);
+  expiryFrom(body.validity_duration, body.validity_unit);
+  const validityUnit = body.validity_unit === 'weeks' ? 'days' : body.validity_unit;
+  const duration = validityUnit === 'lifetime' ? 1 : Number(body.validity_duration) * (body.validity_unit === 'weeks' ? 7 : 1);
+  const scope = normalizeContentItems(body.scope || []);
+  const now = nowMs();
+  await run(
+    db,
+    `INSERT INTO sub_benefits
+     (id, name, description, benefit_type, price, original_price, currency, validity_duration,
+      validity_unit, is_lifetime, scope, free_allowance, reset_policy, status, visibility,
+      display_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       name=excluded.name, description=excluded.description, benefit_type=excluded.benefit_type,
+       price=excluded.price, original_price=excluded.original_price,
+       validity_duration=excluded.validity_duration, validity_unit=excluded.validity_unit,
+       is_lifetime=excluded.is_lifetime, scope=excluded.scope,
+       free_allowance=excluded.free_allowance, reset_policy=excluded.reset_policy,
+       status=excluded.status, visibility=excluded.visibility,
+       display_order=excluded.display_order, updated_at=excluded.updated_at`,
+    id, name, String(body.description || ''), benefitType,
+    round2(body.price || 0), round2(body.original_price || 0),
+    duration, validityUnit,
+    bool(body.is_lifetime) || validityUnit === 'lifetime' ? 1 : 0,
+    JSON.stringify(scope),
+    int(body.free_allowance, 0),
+    ['lifetime', 'daily', 'weekly', 'monthly'].includes(body.reset_policy) ? body.reset_policy : 'lifetime',
+    ['active', 'inactive', 'archived'].includes(body.status) ? body.status : 'inactive',
+    body.visibility === 'public' ? 'public' : 'hidden',
+    int(body.display_order, 0), now, now
+  );
+  await logAudit(db, adminId, existing ? 'benefit_updated' : 'benefit_created', 'benefit', id, {
+    name, benefit_type: benefitType, price: round2(body.price || 0)
+  });
+  return { benefitId: id };
 }
 
 async function saveCoupon(db, adminId, body) {
@@ -1841,6 +2468,23 @@ async function handleRequest(request, env) {
       });
     }
 
+    if (method === 'GET' && action === 'benefits') {
+      const settings = await loadSettings(db);
+      if (String(settings.benefits_enabled || 'true') === 'false') {
+        return json({ success: true, benefits: [] });
+      }
+      const benefits = await all(db, `SELECT * FROM sub_benefits
+        WHERE status='active' AND visibility='public' ORDER BY display_order ASC, price ASC`);
+      return json({
+        success: true,
+        benefits: benefits.map((benefit) => ({
+          ...benefit,
+          scope: arrayFrom(benefit.scope),
+          is_lifetime: bool(benefit.is_lifetime)
+        }))
+      });
+    }
+
     if (method === 'GET' && action === 'packages') {
       const packages = await all(
         db,
@@ -1853,10 +2497,13 @@ async function handleRequest(request, env) {
           ...pkg,
           included_content: arrayFrom(pkg.included_content),
           excluded_content: arrayFrom(pkg.excluded_content),
+          conditions: arrayFrom(pkg.conditions),
+          condition_operator: pkg.condition_operator || 'AND',
           is_lifetime: bool(pkg.is_lifetime),
           is_featured: bool(pkg.is_featured),
           ad_free_benefits: bool(pkg.ad_free_benefits),
-          download_permissions: bool(pkg.download_permissions)
+          download_permissions: bool(pkg.download_permissions),
+          explanation_benefits: bool(pkg.explanation_benefits)
         }))
       });
     }
@@ -1888,6 +2535,36 @@ async function handleRequest(request, env) {
     if (method === 'POST' && action === 'evaluate_access') {
       const decision = await evaluateAccess(db, { ...body, userId:request.headers.get('X-User-Id') });
       return json({ success: true, decision });
+    }
+
+    if (method === 'GET' && action === 'explanation_status') {
+      const uid = requireUser(userId || url.searchParams.get('userId'));
+      const state = await explanationState(db, uid,
+        url.searchParams.get('kind'),
+        url.searchParams.get('paperId') || url.searchParams.get('resourceId'),
+        url.searchParams.get('questionId') || '');
+      return json({ success: true, ...state });
+    }
+
+    if (method === 'POST' && action === 'consume_explanation') {
+      const uid = requireUser(userId);
+      const state = await consumeExplanationAllowance(db, uid,
+        String(body.kind || ''), String(body.paperId || body.resourceId || ''), String(body.questionId || ''));
+      return json({ success: true, ...state });
+    }
+
+    if (method === 'POST' && action === 'unlock_options') {
+      const options = await unlockOptions(db, {
+        userId: userId || null,
+        resourceType: body.resourceType,
+        resourceId: body.resourceId,
+        action: body.action || 'access',
+        category: body.category,
+        subject: body.subject,
+        folderId: body.folderId,
+        questionId: body.questionId
+      });
+      return json({ success: true, ...options });
     }
 
     if (method === 'GET' && action === 'recommendations') {
@@ -2054,27 +2731,47 @@ async function handleRequest(request, env) {
     // ------------------------------------------------------------------
     if (action === 'create_order' && method === 'POST') {
       const uid = requireUser(userId);
-      const itemType = body.itemType === 'package' ? 'package' : 'plan';
-      const itemTable = itemType === 'package' ? 'sub_packages' : 'sub_plans';
-      const itemId = String(body.itemId || '');
+      const requestedType = String(body.itemType || 'plan');
+      const productType = requestedType === 'benefit' ? 'benefit'
+        : requestedType === 'individual' ? 'individual' : null;
+      const itemType = productType ? 'individual' : requestedType === 'package' ? 'package' : 'plan';
+      let item = null;
+      let itemId = String(body.itemId || '');
+      if (productType === 'benefit') {
+        const settings = await loadSettings(db);
+        if (String(settings.benefits_enabled || 'true') === 'false') {
+          throw new RequestError('Benefit purchases are currently unavailable', 404);
+        }
+        item = await first(db, `SELECT * FROM sub_benefits WHERE id=? AND status='active'`, itemId);
+        if (!item || item.visibility !== 'public') throw new RequestError('Item is not available', 404);
+      } else if (productType === 'individual') {
+        item = await resolveIndividualProduct(db, env, String(body.resourceType || ''), String(body.itemId || ''));
+        itemId = item.id;
+      } else {
+        const itemTable = itemType === 'package' ? 'sub_packages' : 'sub_plans';
+        item = await first(db, `SELECT * FROM ${itemTable} WHERE id=? AND status='active'`, itemId);
+      }
       const restrictedItem = itemType==='plan' && itemId===env.VERIFICATION_PLAN_ID;
       const restrictedCheckout = restrictedItem && verificationPlan===itemId && Boolean(verificationPlan);
       if (restrictedItem && !restrictedCheckout) throw new RequestError('Item is not available', 404);
       if (env.COMMERCIAL_CHECKOUT_PAUSED==='true' && !restrictedCheckout) {
         throw new RequestError('Checkout is temporarily unavailable', 503);
       }
-      const item = await first(db, `SELECT * FROM ${itemTable} WHERE id=? AND status='active'`, itemId);
       if (!item) throw new RequestError('Item is not available', 404);
       if (item.visibility === 'hidden' && !restrictedCheckout) throw new RequestError('Item is not available', 404);
+      if (!item.is_lifetime && item.validity_duration !== undefined) {
+        expiryFrom(item.validity_duration, item.validity_unit);
+      }
       if (!isActiveWindow(item)) throw new RequestError('Item is not available', 404);
 
-      await enforceProductBenefits(db, env, itemType, item);
-      const price = round2(item.selling_price);
+      if (!productType) await enforceProductBenefits(db, env, itemType, item);
+      const price = round2(productType === 'benefit' ? item.price : item.selling_price);
       if (price < 0) throw new RequestError('Invalid price', 400);
 
       let discount = 0;
       let coupon = null;
       const couponCode = String(body.couponCode || '').trim().toUpperCase();
+      if (couponCode && productType) throw new RequestError('Coupons do not apply to this purchase', 400);
       if (couponCode) {
         const validation = await validateCoupon(db, {
           code: couponCode, itemType, itemId, price, userId: uid
@@ -2091,6 +2788,11 @@ async function handleRequest(request, env) {
         "SELECT pkg.* FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'", itemId) : [];
       const snapshot = {
         product: item, packages,
+        ...(productType === 'benefit'
+          ? { productType: 'benefit' }
+          : productType === 'individual'
+            ? { productType: 'individual', resourceType: item.resourceType, resourceId: item.resourceId }
+            : {}),
         name: item.name,
         itemType,
         itemId,
@@ -2304,6 +3006,26 @@ async function handleRequest(request, env) {
          ORDER BY created_at DESC`,
         uid, nowMs()
       );
+      const downloads = await all(
+        db,
+        `SELECT * FROM sub_download_permissions
+         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?)
+         ORDER BY created_at DESC`,
+        uid, nowMs(), nowMs()
+      );
+      const explanations = await all(
+        db,
+        `SELECT * FROM sub_explanation_permissions
+         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?)
+         ORDER BY created_at DESC`,
+        uid, nowMs(), nowMs()
+      );
+      const allowance = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
+      const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
+        ? settings.explanation_reset_policy : 'lifetime';
+      const usedRow = await first(db, 'SELECT COUNT(*) AS count FROM sub_explanation_usage WHERE user_id=? AND consumed_at>=?',
+        uid, explanationPeriodStart(policy));
+      const usedCount = Number(usedRow?.count || 0);
       return json({
         success: true,
         subscriptions: subs.map((s) => ({
@@ -2317,6 +3039,20 @@ async function handleRequest(request, env) {
           ad_free: bool(e.ad_free)
         })),
         purchases: purchases.map((p) => ({ ...p, download_allowed: bool(p.download_allowed), ad_free: bool(p.ad_free) })),
+        benefits: {
+          downloads: downloads.map((row) => ({ ...row, scope: arrayFrom(row.scope) })),
+          adFree: entitlements.filter((row) => bool(row.ad_free)).map((row) => ({
+            id: row.id, sourceType: row.source_type, sourceId: row.source_id, expiresAt: row.expires_at
+          })),
+          explanations: explanations.map((row) => ({ ...row }))
+        },
+        explanationAllowance: {
+          freeAllowance: allowance,
+          resetPolicy: policy,
+          used: usedCount,
+          remaining: Math.max(0, allowance - usedCount),
+          unlimited: explanations.length > 0
+        },
         orders: orders.map((o) => ({ ...o, snapshot: parseJson(o.snapshot, {}) })),
         unreadNotifications: Number(unread?.count || 0)
       });
@@ -2377,7 +3113,8 @@ async function handleRequest(request, env) {
       }
 
       if (action === 'admin_save_settings' && method === 'POST') {
-        const allowed = ['storefront_enabled', 'support_email', 'currency', 'expiring_soon_days', 'refund_window_days', 'recommendation_weights'];
+        const allowed = ['storefront_enabled', 'support_email', 'currency', 'expiring_soon_days', 'refund_window_days', 'recommendation_weights',
+          'explanation_free_allowance', 'explanation_reset_policy', 'benefits_enabled', 'individual_sales_enabled', 'recommendations_enabled'];
         const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
         const now = nowMs();
         for (const key of allowed) {
@@ -2456,7 +3193,12 @@ async function handleRequest(request, env) {
           packages: packages.map((pkg) => ({
             ...pkg,
             included_content: arrayFrom(pkg.included_content),
-            excluded_content: arrayFrom(pkg.excluded_content)
+            excluded_content: arrayFrom(pkg.excluded_content),
+            conditions: arrayFrom(pkg.conditions),
+            condition_operator: pkg.condition_operator || 'AND',
+            ad_free_benefits: bool(pkg.ad_free_benefits),
+            download_permissions: bool(pkg.download_permissions),
+            explanation_benefits: bool(pkg.explanation_benefits)
           }))
         });
       }
@@ -2480,6 +3222,81 @@ async function handleRequest(request, env) {
           url.searchParams.get('id') || ''
         );
         return json({ success: true, versions: versions.map((v) => ({ ...v, snapshot: parseJson(v.snapshot, {}) })) });
+      }
+
+      if (action === 'admin_benefits' && method === 'GET') {
+        const benefits = await all(db, 'SELECT * FROM sub_benefits ORDER BY display_order ASC, created_at DESC');
+        return json({
+          success: true,
+          benefits: benefits.map((benefit) => ({
+            ...benefit,
+            scope: arrayFrom(benefit.scope),
+            is_lifetime: bool(benefit.is_lifetime)
+          }))
+        });
+      }
+
+      if (action === 'admin_save_benefit' && method === 'POST') {
+        return json({ success: true, ...(await saveBenefit(db, admin, body)) });
+      }
+
+      if (action === 'admin_archive_benefit' && method === 'POST') {
+        const status = ['active', 'inactive', 'archived'].includes(body.status) ? body.status : 'archived';
+        await run(db, 'UPDATE sub_benefits SET status=?, updated_at=? WHERE id=?', status, nowMs(), String(body.id || ''));
+        await logAudit(db, admin, 'benefit_status_changed', 'benefit', body.id, { status });
+        return json({ success: true });
+      }
+
+      if (action === 'admin_content_prices' && method === 'GET') {
+        const type = ['file', 'mock', 'quiz'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : '';
+        const review = ['ok', 'missing_mark', 'missing_price', 'invalid_price'].includes(url.searchParams.get('review')) ? url.searchParams.get('review') : '';
+        const search = String(url.searchParams.get('search') || '').trim().toLowerCase();
+        const where = [];
+        const params = [];
+        if (type) { where.push('content_type=?'); params.push(type); }
+        if (review) { where.push('review=?'); params.push(review); }
+        if (search) { where.push('(lower(name) LIKE ? OR lower(content_id) LIKE ? OR lower(category) LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
+        const rows = await all(db, `SELECT * FROM sub_content_prices ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+          ORDER BY CASE review WHEN 'invalid_price' THEN 0 WHEN 'missing_price' THEN 1 WHEN 'missing_mark' THEN 2 ELSE 3 END,
+                   content_type ASC, name ASC LIMIT 400`, ...params);
+        const totals = await all(db, `SELECT content_type, review, COUNT(*) AS count FROM sub_content_prices GROUP BY content_type, review`);
+        const last = await first(db, 'SELECT MAX(synced_at) AS synced_at FROM sub_content_prices');
+        return json({
+          success: true,
+          prices: rows.map((row) => ({ ...row, sellable: bool(row.sellable) })),
+          totals,
+          syncedAt: last?.synced_at || null
+        });
+      }
+
+      if (action === 'admin_sync_content_prices' && method === 'POST') {
+        const result = await syncContentPrices(db, env);
+        await logAudit(db, admin, 'content_prices_synced', 'content_prices', null, result);
+        return json({ success: true, ...result });
+      }
+
+      if (action === 'admin_save_content_price' && method === 'POST') {
+        const type = ['file', 'mock', 'quiz'].includes(body.contentType) ? body.contentType : '';
+        const contentId = String(body.contentId || '');
+        if (!type || !contentId) throw new RequestError('Select a catalog item');
+        const row = await first(db, 'SELECT * FROM sub_content_prices WHERE content_type=? AND content_id=?', type, contentId);
+        if (!row) throw new RequestError('Catalog item has not been synced yet', 404);
+        const individualPrice = body.individualPrice === '' || body.individualPrice === null || body.individualPrice === undefined
+          ? null : round2(body.individualPrice);
+        if (individualPrice !== null && (!Number.isFinite(individualPrice) || individualPrice < 0)) {
+          throw new RequestError('Enter a valid individual price');
+        }
+        const sellable = bool(body.sellable);
+        if (sellable && (Number(row.free_mark) !== 0 || !((individualPrice ?? Number(row.source_price)) > 0))) {
+          throw new RequestError('Only Paid content with a positive price can be sold individually');
+        }
+        await run(db, `UPDATE sub_content_prices SET individual_price=?, sellable=?, updated_at=?
+          WHERE content_type=? AND content_id=?`,
+          individualPrice, sellable ? 1 : 0, nowMs(), type, contentId);
+        await logAudit(db, admin, 'content_price_updated', 'content', contentId, {
+          contentType: type, individualPrice, sellable
+        });
+        return json({ success: true });
       }
 
       if (action === 'admin_catalog' && method === 'GET') {

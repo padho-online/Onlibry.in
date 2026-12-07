@@ -75,6 +75,24 @@ export async function fetchPublicPackages() {
   return data.packages || [];
 }
 
+export async function fetchPublicBenefits() {
+  const data = await request('benefits');
+  return data.benefits || [];
+}
+
+export async function fetchUnlockOptions(payload) {
+  const data = await request('unlock_options', { method: 'POST', body: payload });
+  return { options: data.options || [], message: data.message || '' };
+}
+
+export async function fetchExplanationStatus({ kind, paperId, questionId }) {
+  return request('explanation_status', { params: { kind, paperId, questionId }, requireAuth: true });
+}
+
+export async function consumeExplanation({ kind, paperId, questionId }) {
+  return request('consume_explanation', { method: 'POST', requireAuth: true, body: { kind, paperId, questionId } });
+}
+
 export async function validateSubscriptionCoupon({ code, itemType, itemId }) {
   const data = await request('validate_coupon', {
     method: 'POST',
@@ -109,11 +127,11 @@ export async function fetchRecommendations() {
 // Checkout
 // ---------------------------------------------------------------------------
 
-export async function createSubscriptionOrder({ itemType, itemId, couponCode }) {
+export async function createSubscriptionOrder({ itemType, itemId, resourceType, couponCode }) {
   const data = await request('create_order', {
     method: 'POST',
     requireAuth: true,
-    body: { itemType, itemId, couponCode }
+    body: { itemType, itemId, resourceType, couponCode }
   });
   return data.order;
 }
@@ -189,6 +207,12 @@ export const adminFetchPackages = () => adminRequest('admin_packages').then((d) 
 export const adminSavePackage = (pkg) => adminRequest('admin_save_package', { method: 'POST', body: pkg });
 export const adminArchivePackage = (id, status = 'archived') => adminRequest('admin_archive_package', { method: 'POST', body: { id, status } });
 export const adminFetchPackageVersions = (id) => adminRequest('admin_package_versions', { params: { id } }).then((d) => d.versions || []);
+export const adminFetchBenefits = () => adminRequest('admin_benefits').then((d) => d.benefits || []);
+export const adminSaveBenefit = (benefit) => adminRequest('admin_save_benefit', { method: 'POST', body: benefit });
+export const adminArchiveBenefit = (id, status = 'archived') => adminRequest('admin_archive_benefit', { method: 'POST', body: { id, status } });
+export const adminFetchContentPrices = (params = {}) => adminRequest('admin_content_prices', { params });
+export const adminSyncContentPrices = () => adminRequest('admin_sync_content_prices', { method: 'POST', body: {} });
+export const adminSaveContentPrice = (payload) => adminRequest('admin_save_content_price', { method: 'POST', body: payload });
 export const adminFetchCatalog = () => adminRequest('admin_catalog').then((d) => d.catalog || { files: [], mocktests: [], quizzes: [], categories: [] });
 export const adminFetchSubscriptions = (params = {}) => adminRequest('admin_subscriptions', { params }).then((d) => d.subscriptions || []);
 export const adminUpdateSubscription = (payload) => adminRequest('admin_update_subscription', { method: 'POST', body: payload });

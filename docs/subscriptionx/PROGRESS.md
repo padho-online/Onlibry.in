@@ -290,3 +290,31 @@ See docs/subscriptionx/PHASE-1-STAGING.md for exact counts, files, tests, releas
 Administrator markings determine Free or Paid for files, mock tests and quizzes. Free permits reading or starting an exam regardless of stored price. Paid requires an applicable entitlement. Individual checkout requires a valid positive configured price. Missing or conflicting markings and invalid Paid prices require administrator review. Preserve configured prices when switching markings. Evaluate downloads, eligible advertising and explanations independently. An entitlement personalizes access while preserving the Paid classification.
 
 A read-only live catalog query grouped active published files by is_premium: 504 Free and 329 Paid. All 833 had positive numeric prices. Zero rows were written. Production release remains blocked pending settlement, action-specific explanations, staged browser verification, recovery and rollback, and financial reconciliation. Keep the student cutover pending founder approval.
+
+## SubscriptionX commercial ecosystem - 8 December 2026 IST
+
+### Implemented
+- Added `subscriptionx/migrations/0006_commercial_ecosystem.sql`: independent `sub_benefits`, separate `sub_download_permissions`, dynamic-package `sub_entitlement_rules`, unique `sub_explanation_usage`, `sub_content_prices` for server-verified individual prices, package condition/explanation columns and default settings (`explanation_free_allowance=5`, `explanation_reset_policy=lifetime`, benefits/individual/recommendations enabled).
+- `subscriptionx/worker.js`: benefit CRUD/public listing; free and paid benefit fulfillment into download/ad-free/explanation grants; individual `create_order`/fulfillment with server-resolved prices; dynamic rule grants evaluated at request time against live catalog metadata; `explanation_status`/`consume_explanation`; `unlock_options`; admin content-price sync/review/save with invalid-Paid-price reporting; capability settings; customer dashboard payload for benefits and allowance.
+- Free/Paid marking remains authoritative. Individual sales are rejected for Free content, missing markings, missing prices or invalid prices. No fallback price and no automatic classification change.
+- Dynamic package conditions and rule versions are snapshotted at order creation, so later admin edits do not change purchased terms.
+- `lib/subscriptionx-core.js`: verified `benefits`, `unlock_options`, `explanation_status` and `consume_explanation` actions; passes tags/year/title to access evaluation.
+- `lib/examenginex-public.js`: after the existing explicit explanation grant check, a signed-in student can consume the configured free allowance. Consumption is idempotent per user + paper + question and happens on accepted unique delivery (ready/queued/generating) so parallel tabs cannot exceed the quota. Exhausted allowance returns `EXPLANATION_ALLOWANCE_EXHAUSTED`.
+- `examenginex/worker.js`: published `/access/paper` now returns metadata (price/category/subject/tags/year) and accepts a dedicated `X-Subscription-Service` credential from the SubscriptionX Worker. Vercel's `EXAM_GATEWAY_SECRET` is unchanged.
+- Admin UI: Individual Pricing and Benefits tabs, dynamic condition builder, explanation benefit toggle, allowance/reset/capability settings, affected-content preview badges.
+- Storefront: Benefits tab with download/ad-free/explanation products; customer portal shows active benefits and remaining free explanations.
+- `subscriptionx/test.js`: migrations 0004-0006 and new tests for benefit download scope, explanation allowance idempotency, dynamic condition rules and individual-item fulfillment. All passed.
+
+### Deployed
+- D1 `onlibry-subscriptionx-db`: applied pending `0004`, `0005` and `0006` migrations.
+- Cloudflare `onlibry-subscriptionx`: version `f32c55c9-8ae3-4e9f-9057-d30b499a3de9`; `COMMERCIAL_CHECKOUT_PAUSED=true` retained.
+- Cloudflare `examenginex`: production version with metadata-bearing `/access/paper` and internal service credential. Verified `GET /catalog?kind=mock` with the internal header returns 200 and 26 items.
+- Added `SUBSCRIPTION_INTERNAL_SECRET` to both Workers via stdin (value never printed or stored in the repository).
+
+### Verified locally
+- `node subscriptionx/test.js`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs` and `npm run build` passed.
+
+### Not verified / open
+- No real paid checkout, capture, refund or entitlement was created. Checkout remains paused by design.
+- Authenticated admin browser walkthrough of the new tabs and a real individual purchase need the founder's manual test.
+- Live catalog sync must be run once by an admin (Individual Pricing -> Sync live catalog) before individual prices can be configured.

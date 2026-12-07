@@ -4,6 +4,10 @@ compatibility_date = "2026-12-06"
 workers_dev = true
 preview_urls = false
 
+[vars]
+# Checkout stays disabled until the founder enables it explicitly.
+COMMERCIAL_CHECKOUT_PAUSED = "true"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "onlibry-subscriptionx-db"
@@ -15,3 +19,8 @@ migrations_dir = "migrations"
 [[services]]
 binding = "CATALOG_SERVICE"
 service = "onlibry-main-api"
+
+# Authoritative exam pricing/catalog for individual mock/quiz sales.
+[[services]]
+binding = "EXAM_SERVICE"
+service = "examenginex"

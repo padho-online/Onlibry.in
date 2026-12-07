@@ -15,7 +15,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -591,6 +591,108 @@ async function runTests() {
   });
   assert.equal(filteredEvents.status, 200);
   assert.ok(filteredEvents.data.events.every((event) => event.user_id));
+
+  // 18. Independent benefit purchase grants a download permission but does
+  //     not unlock paid viewing or other resources.
+  const benefit = await callWorker('admin_save_benefit', {
+    method: 'POST', headers: adminHeaders,
+    body: {
+      name: 'Download Access', benefit_type: 'download', price: 0,
+      validity_duration: 30, validity_unit: 'days', scope: [{ type: 'file', id: '*' }],
+      status: 'active', visibility: 'public'
+    }
+  });
+  assert.equal(benefit.status, 200, JSON.stringify(benefit.data));
+  const benefitOrder = await callWorker('create_order', {
+    method: 'POST', headers: { 'X-User-Id': 'benefit_buyer' },
+    body: { itemType: 'benefit', itemId: benefit.data.benefitId }
+  });
+  assert.equal(benefitOrder.status, 200, JSON.stringify(benefitOrder.data));
+  assert.equal(benefitOrder.data.order.free, true);
+  const downloadAccess = await evaluateAccess(db, {
+    userId: 'benefit_buyer', resourceType: 'file', resourceId: 'free-file', isFreeResource: true
+  });
+  assert.equal(downloadAccess.allowed, true);
+  assert.equal(downloadAccess.downloadAllowed, true);
+  const paidStillBlocked = await evaluateAccess(db, {
+    userId: 'benefit_buyer', resourceType: 'file', resourceId: 'paid-file', isFreeResource: false
+  });
+  assert.equal(paidStillBlocked.allowed, false);
+
+  // 19. Explanation allowance is five unique unlocks, idempotent per question.
+  const allowedQuestions = ['q1', 'q2', 'q3', 'q4', 'q5'];
+  for (const questionId of allowedQuestions) {
+    const result = await callWorker('consume_explanation', {
+      method: 'POST', headers: { 'X-User-Id': 'allowance_user' },
+      body: { kind: 'mock', paperId: 'paper_allow', questionId }
+    });
+    assert.equal(result.status, 200, JSON.stringify(result.data));
+    assert.equal(result.data.consumed, true);
+  }
+  const repeatQuestion = await callWorker('consume_explanation', {
+    method: 'POST', headers: { 'X-User-Id': 'allowance_user' },
+    body: { kind: 'mock', paperId: 'paper_allow', questionId: 'q1' }
+  });
+  assert.equal(repeatQuestion.data.consumed, false);
+  assert.equal(repeatQuestion.data.used, 5);
+  const overAllowance = await callWorker('consume_explanation', {
+    method: 'POST', headers: { 'X-User-Id': 'allowance_user' },
+    body: { kind: 'mock', paperId: 'paper_allow', questionId: 'q6' }
+  });
+  assert.equal(overAllowance.data.allowed, false);
+  assert.equal(overAllowance.data.remaining, 0);
+
+  // 20. Dynamic package rules match live content conditions at request time.
+  const dynamicConditionPackage = await callWorker('admin_save_package', {
+    method: 'POST', headers: adminHeaders,
+    body: {
+      name: 'Dynamic Condition Package', selling_price: 149, validity_duration: 30,
+      validity_unit: 'days', inclusion_mode: 'dynamic', included_content: [],
+      conditions: [{ field: 'category', operator: 'in', values: ['WEBSITE'] }],
+      condition_operator: 'AND'
+    }
+  });
+  assert.equal(dynamicConditionPackage.status, 200);
+  const dynamicRow = sql.prepare('SELECT * FROM sub_packages WHERE id=?').get(dynamicConditionPackage.data.packageId);
+  const dynamicOrder = {
+    id: 'subord_dynamic_rule', user_id: 'dynamic_rule_buyer', item_type: 'package',
+    item_id: dynamicRow.id, amount: 149, discount_amount: 0, coupon_code: null,
+    snapshot: JSON.stringify({ name: dynamicRow.name, product: dynamicRow }), status: 'created'
+  };
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
+    VALUES (?, ?, 'package', ?, 149, 'INR', 'created', ?, ?, ?)`)
+    .run(dynamicOrder.id, dynamicOrder.user_id, dynamicOrder.item_id, dynamicOrder.snapshot, now, now);
+  await fulfillOrder(db, env, dynamicOrder, { paymentId: 'pay_dynamic_rule' });
+  const ruleAllowed = await evaluateAccess(db, {
+    userId: 'dynamic_rule_buyer', resourceType: 'file', resourceId: 'new-website-file', category: 'WEBSITE'
+  });
+  assert.equal(ruleAllowed.allowed, true);
+  const ruleDenied = await evaluateAccess(db, {
+    userId: 'dynamic_rule_buyer', resourceType: 'file', resourceId: 'other-file', category: 'OTHER'
+  });
+  assert.equal(ruleDenied.allowed, false);
+
+  // 21. Individual product fulfillment grants only the purchased item.
+  const individualOrder = {
+    id: 'subord_individual_file', user_id: 'individual_buyer', item_type: 'individual',
+    item_id: 'file:paid-file', amount: 49, discount_amount: 0, coupon_code: null,
+    snapshot: JSON.stringify({
+      productType: 'individual', resourceType: 'file', resourceId: 'paid-file', name: 'Paid file'
+    }), status: 'created'
+  };
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
+    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?)`)
+    .run(individualOrder.id, individualOrder.user_id, individualOrder.item_id, individualOrder.snapshot, now, now);
+  await fulfillOrder(db, env, individualOrder, { paymentId: 'pay_individual' });
+  const individualAccess = await evaluateAccess(db, {
+    userId: 'individual_buyer', resourceType: 'file', resourceId: 'paid-file'
+  });
+  assert.equal(individualAccess.allowed, true);
+  assert.equal(individualAccess.downloadAllowed, true);
+  const individualOther = await evaluateAccess(db, {
+    userId: 'individual_buyer', resourceType: 'file', resourceId: 'another-paid-file'
+  });
+  assert.equal(individualOther.allowed, false);
 
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }

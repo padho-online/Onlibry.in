@@ -16,11 +16,15 @@ import {
   adminFetchSubscriptions, adminGrantAccess, adminRevokeEntitlement,
   adminSaveCoupon, adminSaveCustomer, adminSavePackage, adminSavePlan,
   adminSaveSettings, adminSendNotification, adminToggleCoupon, adminUpdateSubscription,
+  adminFetchBenefits, adminSaveBenefit, adminArchiveBenefit,
+  adminFetchContentPrices, adminSyncContentPrices, adminSaveContentPrice,
   adminDownloadEventsCsv
 } from '../../services/subscriptionService';
 
 const TABS = [
   { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'individual', label: 'Individual Pricing', icon: Tag },
+  { id: 'benefits', label: 'Benefits', icon: Gift },
   { id: 'plans', label: 'Plan Manager', icon: CrownIcon },
   { id: 'packages', label: 'Package Manager', icon: Package },
   { id: 'subscriptions', label: 'Subscriptions', icon: Users },
@@ -302,6 +306,273 @@ function OverviewTab() {
         </ul>
       </Panel>
     </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Individual pricing
+// ---------------------------------------------------------------------------
+
+const EMPTY_CONTENT_PRICE = { contentType: 'file', contentId: '', name: '', freeMark: null, sourcePrice: null, individualPrice: '', sellable: false };
+
+function IndividualPricingTab() {
+  const [filters, setFilters] = useState({ type: '', review: '', search: '' });
+  const [query, setQuery] = useState({ type: '', review: '', search: '' });
+  const { data, loading, error, reload } = useAdminData(() => adminFetchContentPrices(query), [query]);
+  const [editing, setEditing] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const sync = async () => {
+    setNotice('');
+    try {
+      const result = await adminSyncContentPrices();
+      setNotice(`Synced ${result.synced || 0} catalog items from the live catalog.`);
+      await reload(true);
+    } catch (syncError) {
+      setFormError(syncError.message);
+    }
+  };
+
+  const save = async () => {
+    setSaving(true);
+    setFormError('');
+    try {
+      await adminSaveContentPrice({
+        contentType: editing.content_type,
+        contentId: editing.content_id,
+        individualPrice: editing.individual_price === '' ? null : Number(editing.individual_price),
+        sellable: Boolean(editing.sellable)
+      });
+      setEditing(null);
+      await reload(true);
+    } catch (saveError) {
+      setFormError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const totals = data?.totals || [];
+  const reviewCount = (review) => totals.filter((row) => row.review === review).reduce((sum, row) => sum + Number(row.count || 0), 0);
+
+  return (
+    <Panel
+      title="Individual pricing"
+      description="Server-verified prices for buying one file, mock test or quiz. The browser never supplies the amount."
+      actions={<Button icon={Download} onClick={sync}>Sync live catalog</Button>}
+    >
+      <ErrorBox message={error || formError} />
+      {notice && <p className="mb-2 rounded border border-green-200 bg-green-50 p-2 text-xs text-green-800">{notice}</p>}
+      <div className="mb-3 grid gap-2 sm:grid-cols-3">
+        <Stat label="Paid with invalid price" value={reviewCount('invalid_price') + reviewCount('missing_price') + reviewCount('missing_mark')} tone="amber" />
+        <Stat label="Sellable individually" value={(data?.prices || []).filter((row) => row.sellable).length} tone="green" />
+        <Stat label="Last synced" value={data?.syncedAt ? dateTimeLabel(data.syncedAt) : 'Never'} />
+      </div>
+      <div className="mb-3 flex flex-wrap gap-2">
+        <select className={inputClass} value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}>
+          <option value="">All content types</option><option value="file">Files</option><option value="mock">Mock tests</option><option value="quiz">Quizzes</option>
+        </select>
+        <select className={inputClass} value={filters.review} onChange={(e) => setFilters({ ...filters, review: e.target.value })}>
+          <option value="">All price states</option><option value="invalid_price">Invalid price</option><option value="missing_price">Missing price</option><option value="missing_mark">Missing marking</option><option value="ok">Valid</option>
+        </select>
+        <input className={inputClass} placeholder="Search name, id or category" value={filters.search} onChange={(e) => setFilters({ ...filters, search: e.target.value })} />
+        <Button variant="secondary" icon={Search} onClick={() => setQuery(filters)}>Search</Button>
+      </div>
+      {loading ? <Loading /> : (
+        <Table
+          rows={data?.prices || []}
+          empty="No synced content yet. Use Sync live catalog."
+          columns={[
+            { key: 'name', label: 'Content', render: (row) => <div><p className="font-semibold text-gray-900">{row.name || row.content_id}</p><p className="text-[10px] text-gray-500">{row.content_type} · {row.content_id}</p></div> },
+            { key: 'category', label: 'Category', render: (row) => row.category || '-' },
+            { key: 'mark', label: 'Marking', render: (row) => row.free_mark === 1 ? <Badge tone="green">Free</Badge> : row.free_mark === 0 ? <Badge tone="blue">Paid</Badge> : <Badge tone="amber">Missing</Badge> },
+            { key: 'source', label: 'Catalog price', render: (row) => row.source_price === null ? '-' : money(row.source_price) },
+            { key: 'review', label: 'Review', render: (row) => <Badge tone={row.review === 'ok' ? 'green' : 'amber'}>{row.review.replace(/_/g, ' ')}</Badge> },
+            { key: 'sell', label: 'Individual', render: (row) => row.sellable ? <Badge tone="green">{money(row.individual_price ?? row.source_price)}</Badge> : <span className="text-xs text-gray-400">Not sold</span> },
+            { key: 'actions', label: '', render: (row) => <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, individual_price: row.individual_price ?? '' }); }}>Edit</Button> }
+          ]}
+        />
+      )}
+      {editing && (
+        <Modal title="Individual sale settings" onClose={() => setEditing(null)}>
+          <ErrorBox message={formError} />
+          <p className="mb-3 text-xs text-gray-600">{editing.name} · {editing.content_type}</p>
+          <div className="grid gap-3">
+            <Field label="Individual price (₹)" hint="Leave blank to use the live catalog price.">
+              <input type="number" min="0" className={inputClass} value={editing.individual_price} onChange={(e) => setEditing({ ...editing, individual_price: e.target.value })} />
+            </Field>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={Boolean(editing.sellable)} onChange={(e) => setEditing({ ...editing, sellable: e.target.checked })} />
+              Sell this item individually
+            </label>
+            <p className="text-[11px] text-gray-500">Only Paid content with a positive price can be sold. Free content stays free.</p>
+          </div>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setEditing(null)}>Cancel</Button>
+            <Button icon={saving ? Loader2 : Check} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save'}</Button>
+          </div>
+        </Modal>
+      )}
+    </Panel>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Benefits
+// ---------------------------------------------------------------------------
+
+const emptyBenefit = {
+  name: '', description: '', benefit_type: 'download', price: 0, original_price: 0,
+  validity_duration: 30, validity_unit: 'days', is_lifetime: false, scopeMode: 'all',
+  category: '', free_allowance: 0, reset_policy: 'lifetime', status: 'active',
+  visibility: 'public', display_order: 0
+};
+
+function benefitScope(benefit) {
+  const scope = benefit.scope || [];
+  if (!scope.length) return { scopeMode: 'all', category: '' };
+  if (scope.length === 1 && scope[0].type === 'file' && scope[0].id === '*') return { scopeMode: 'files', category: '' };
+  if (scope.length === 1 && scope[0].type === 'mock' && scope[0].id === '*') return { scopeMode: 'mocks', category: '' };
+  if (scope.length === 1 && scope[0].type === 'quiz' && scope[0].id === '*') return { scopeMode: 'quizzes', category: '' };
+  if (scope.length === 1 && scope[0].type === 'category') return { scopeMode: 'category', category: scope[0].id };
+  return { scopeMode: 'all', category: '' };
+}
+
+function scopeFromForm(form) {
+  if (form.scopeMode === 'files') return [{ type: 'file', id: '*' }];
+  if (form.scopeMode === 'mocks') return [{ type: 'mock', id: '*' }];
+  if (form.scopeMode === 'quizzes') return [{ type: 'quiz', id: '*' }];
+  if (form.scopeMode === 'category' && form.category.trim()) return [{ type: 'category', id: form.category.trim() }];
+  return [];
+}
+
+function BenefitEditor({ benefit, onClose, onSaved }) {
+  const [form, setForm] = useState(() => benefit?.id ? { ...benefit, ...benefitScope(benefit) } : { ...emptyBenefit });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+
+  const save = async () => {
+    setSaving(true);
+    setError('');
+    try {
+      await adminSaveBenefit({
+        id: form.id, name: form.name, description: form.description, benefit_type: form.benefit_type,
+        price: form.price, original_price: form.original_price,
+        validity_duration: form.validity_duration, validity_unit: form.validity_unit,
+        is_lifetime: Boolean(form.is_lifetime), scope: scopeFromForm(form),
+        free_allowance: form.free_allowance, reset_policy: form.reset_policy,
+        status: form.status, visibility: form.visibility, display_order: form.display_order
+      });
+      await onSaved();
+      onClose();
+    } catch (saveError) {
+      setError(saveError.message);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal title={form.id ? 'Edit benefit' : 'Create benefit'} onClose={onClose} wide>
+      <ErrorBox message={error} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field label="Benefit name"><input className={inputClass} value={form.name} onChange={(e) => update('name', e.target.value)} /></Field>
+        <Field label="Benefit type">
+          <select className={inputClass} value={form.benefit_type} onChange={(e) => update('benefit_type', e.target.value)}>
+            <option value="download">Download access</option>
+            <option value="ad_free">Go ad-free</option>
+            <option value="explanation">Explanation access</option>
+          </select>
+        </Field>
+        <Field label="Selling price (₹)"><input type="number" min="0" className={inputClass} value={form.price} onChange={(e) => update('price', e.target.value)} /></Field>
+        <Field label="Original price (₹)"><input type="number" min="0" className={inputClass} value={form.original_price} onChange={(e) => update('original_price', e.target.value)} /></Field>
+        <Field label="Validity">
+          <div className="mt-1 flex gap-2">
+            <input type="number" min="1" className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_duration} onChange={(e) => update('validity_duration', e.target.value)} />
+            <select className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_unit} onChange={(e) => update('validity_unit', e.target.value)}>
+              <option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option><option value="years">Years</option><option value="lifetime">Lifetime</option>
+            </select>
+          </div>
+        </Field>
+        <Field label="Status">
+          <select className={inputClass} value={form.status} onChange={(e) => update('status', e.target.value)}>
+            <option value="active">Active</option><option value="inactive">Inactive</option><option value="archived">Archived</option>
+          </select>
+        </Field>
+        <Field label="Visibility">
+          <select className={inputClass} value={form.visibility} onChange={(e) => update('visibility', e.target.value)}>
+            <option value="public">Public</option><option value="hidden">Hidden</option>
+          </select>
+        </Field>
+        <Field label="Applicable content">
+          <select className={inputClass} value={form.scopeMode} onChange={(e) => update('scopeMode', e.target.value)}>
+            <option value="all">All applicable content</option>
+            <option value="files">All free files</option>
+            <option value="mocks">All mock tests</option>
+            <option value="quizzes">All quizzes</option>
+            <option value="category">One category</option>
+          </select>
+        </Field>
+        {form.scopeMode === 'category' && (
+          <Field label="Category name"><input className={inputClass} value={form.category} onChange={(e) => update('category', e.target.value)} /></Field>
+        )}
+        <Field label="Display order"><input type="number" className={inputClass} value={form.display_order} onChange={(e) => update('display_order', e.target.value)} /></Field>
+        {form.benefit_type === 'explanation' && (
+          <Field label="Reference free allowance" hint="The global allowance in Settings controls the actual free quota.">
+            <input type="number" min="0" className={inputClass} value={form.free_allowance} onChange={(e) => update('free_allowance', e.target.value)} />
+          </Field>
+        )}
+        <div className="flex flex-wrap items-center gap-4 sm:col-span-2">
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.is_lifetime)} onChange={(e) => update('is_lifetime', e.target.checked)} /> Lifetime access</label>
+        </div>
+        <div className="sm:col-span-2"><Field label="Description"><textarea className={inputClass} rows="2" value={form.description} onChange={(e) => update('description', e.target.value)} /></Field></div>
+      </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <Button variant="secondary" onClick={onClose}>Cancel</Button>
+        <Button icon={saving ? Loader2 : Check} onClick={save} disabled={saving}>{saving ? 'Saving…' : 'Save benefit'}</Button>
+      </div>
+    </Modal>
+  );
+}
+
+function BenefitsTab() {
+  const { data: benefits, loading, error, reload } = useAdminData(() => adminFetchBenefits(), []);
+  const [editing, setEditing] = useState(null);
+
+  const archive = async (benefit) => {
+    if (!window.confirm(`Archive ${benefit.name}? Existing active grants stay intact.`)) return;
+    await adminArchiveBenefit(benefit.id, 'archived');
+    await reload(true);
+  };
+
+  return (
+    <Panel title="Independent benefits" description="Download, ad-free and explanation products sold without a full subscription." actions={<Button icon={Plus} onClick={() => setEditing({})}>New benefit</Button>}>
+      <ErrorBox message={error} />
+      {loading ? <Loading /> : (
+        <Table
+          rows={benefits || []}
+          empty="No benefits yet."
+          columns={[
+            { key: 'name', label: 'Benefit', render: (row) => <div><p className="font-semibold text-gray-900">{row.name}</p><p className="text-[10px] text-gray-500">{row.id}</p></div> },
+            { key: 'type', label: 'Type', render: (row) => <Badge tone="purple">{row.benefit_type}</Badge> },
+            { key: 'price', label: 'Price', render: (row) => money(row.price) },
+            { key: 'validity', label: 'Validity', render: (row) => row.is_lifetime ? 'Lifetime' : `${row.validity_duration} ${row.validity_unit}` },
+            { key: 'scope', label: 'Scope', render: (row) => (row.scope || []).length ? row.scope.map((item) => `${item.type}:${item.id}`).join(', ') : 'All applicable' },
+            { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'active' ? 'green' : row.status === 'archived' ? 'red' : 'amber'}>{row.status}</Badge> },
+            { key: 'actions', label: '', render: (row) => (
+              <div className="flex gap-1">
+                <Button variant="ghost" icon={Pencil} onClick={() => setEditing(row)}>Edit</Button>
+                {row.status !== 'archived' && <Button variant="ghost" icon={Trash2} onClick={() => archive(row)}>Archive</Button>}
+              </div>
+            ) }
+          ]}
+        />
+      )}
+      {editing && <BenefitEditor benefit={editing} onClose={() => setEditing(null)} onSaved={() => reload(true)} />}
+    </Panel>
   );
 }
 
@@ -650,12 +921,53 @@ const emptyPackage = {
   name: '', description: '', original_price: 0, selling_price: 0, validity_duration: 30,
   validity_unit: 'days', is_lifetime: false, is_featured: false, display_order: 0,
   status: 'active', visibility: 'hidden', inclusion_mode: 'static', included_content: [],
-  excluded_content: [], ad_free_benefits: false, download_permissions: true
+  excluded_content: [], ad_free_benefits: false, download_permissions: true,
+  explanation_benefits: false, conditions: [], condition_operator: 'AND'
 };
+
+const CONDITION_FIELD_OPTIONS = [
+  { value: 'category', label: 'Category' },
+  { value: 'subject', label: 'Subject' },
+  { value: 'type', label: 'Content type' },
+  { value: 'folder', label: 'Folder id' },
+  { value: 'tag', label: 'Tag' },
+  { value: 'year', label: 'Year' },
+  { value: 'title', label: 'Title contains' },
+  { value: 'free', label: 'Free mark (true/false)' }
+];
+
+function ConditionRow({ condition, onChange, onRemove }) {
+  const values = Array.isArray(condition.values) ? condition.values.join(', ') : '';
+  return (
+    <div className="grid gap-2 rounded-lg border border-gray-200 p-2 sm:grid-cols-[1fr_1fr_2fr_auto]">
+      <select className={inputClass} value={condition.field} onChange={(e) => onChange({ ...condition, field: e.target.value })}>
+        {CONDITION_FIELD_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+      <select className={inputClass} value={condition.operator} onChange={(e) => onChange({ ...condition, operator: e.target.value })}>
+        <option value="in">is any of</option>
+        <option value="not_in">is none of</option>
+        <option value="equals">equals</option>
+        <option value="contains">contains</option>
+      </select>
+      <input
+        className={inputClass}
+        placeholder="Comma separated values"
+        value={values}
+        onChange={(e) => onChange({ ...condition, values: e.target.value.split(',').map((value) => value.trim()).filter(Boolean) })}
+      />
+      <Button variant="ghost" icon={Trash2} onClick={onRemove} aria-label="Remove condition" />
+    </div>
+  );
+}
 
 function PackageEditor({ pkg, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({ ...emptyPackage, ...pkg, included_content: pkg?.included_content || [] }));
   const [content, setContent] = useState(() => (pkg?.included_content || []).map((item) => ({ type: item.type, id: item.id })));
+  const [conditions, setConditions] = useState(() => (pkg?.conditions || []).map((condition) => ({
+    field: condition.field || 'category',
+    operator: condition.operator || 'in',
+    values: Array.isArray(condition.values) ? condition.values : []
+  })));
   const [catalog, setCatalog] = useState(null);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -706,7 +1018,10 @@ function PackageEditor({ pkg, onClose, onSaved }) {
     setSaving(true);
     setError('');
     try {
-      await adminSavePackage({ ...form, included_content: content });
+      if (form.inclusion_mode === 'dynamic' && conditions.length === 0) {
+        throw new Error('Add at least one condition for a dynamic package.');
+      }
+      await adminSavePackage({ ...form, included_content: content, conditions, condition_operator: form.condition_operator });
       await onSaved();
       onClose();
     } catch (saveError) {
@@ -756,7 +1071,35 @@ function PackageEditor({ pkg, onClose, onSaved }) {
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.is_lifetime)} onChange={(e) => update('is_lifetime', e.target.checked)} /> Lifetime</label>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.ad_free_benefits)} onChange={(e) => update('ad_free_benefits', e.target.checked)} /> Ad-free</label>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.download_permissions)} onChange={(e) => update('download_permissions', e.target.checked)} /> Downloads</label>
+          <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.explanation_benefits)} onChange={(e) => update('explanation_benefits', e.target.checked)} /> Explanations</label>
         </div>
+        {form.inclusion_mode === 'dynamic' && (
+          <div className="sm:col-span-2">
+            <Field
+              label={`Dynamic conditions (${conditions.length})`}
+              hint="Future content matching these conditions is included while the package is active. Purchased rule versions stay unchanged when the package is edited later."
+            >
+              <div className="mt-1 space-y-2">
+                {conditions.map((condition, index) => (
+                  <ConditionRow
+                    key={index}
+                    condition={condition}
+                    onChange={(next) => setConditions((current) => current.map((entry, i) => (i === index ? next : entry)))}
+                    onRemove={() => setConditions((current) => current.filter((_, i) => i !== index))}
+                  />
+                ))}
+                {conditions.length === 0 && <p className="text-xs text-gray-500">No conditions yet.</p>}
+              </div>
+            </Field>
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <Button variant="secondary" icon={Plus} onClick={() => setConditions((current) => [...current, { field: 'category', operator: 'in', values: [] }])}>Add condition</Button>
+              <select className="rounded-lg border border-gray-300 px-2 py-1.5 text-xs" value={form.condition_operator} onChange={(e) => update('condition_operator', e.target.value)}>
+                <option value="AND">Match all conditions</option>
+                <option value="OR">Match any condition</option>
+              </select>
+            </div>
+          </div>
+        )}
         <div className="sm:col-span-2"><Field label="Description"><textarea className={inputClass} rows="2" value={form.description} onChange={(e) => update('description', e.target.value)} /></Field></div>
         <div className="sm:col-span-2">
           <Field label={`Included content (${content.length})`} hint="Select a content type or choose individual resources from the live catalog.">
@@ -825,6 +1168,7 @@ function PackagePreviewModal({ pkg, onClose }) {
         <div className="mt-3 flex flex-wrap gap-2">
           {pkg.ad_free_benefits ? <Badge tone="purple">Ad-free</Badge> : null}
           {pkg.download_permissions ? <Badge tone="green">Downloads</Badge> : null}
+          {pkg.explanation_benefits ? <Badge tone="blue">Explanations</Badge> : null}
         </div>
       </div>
       <div className="mt-4 flex justify-end"><Button variant="secondary" onClick={onClose}>Close</Button></div>
@@ -1995,6 +2339,29 @@ function SettingsTab() {
             <Field label="Currency"><input className={inputClass} value={form.currency || 'INR'} onChange={(e) => setForm({ ...form, currency: e.target.value })} /></Field>
             <Field label="Expiring soon window (days)"><input type="number" className={inputClass} value={form.expiring_soon_days || 7} onChange={(e) => setForm({ ...form, expiring_soon_days: e.target.value })} /></Field>
             <Field label="Refund window (days)"><input type="number" className={inputClass} value={form.refund_window_days || 7} onChange={(e) => setForm({ ...form, refund_window_days: e.target.value })} /></Field>
+            <Field label="Free explanation allowance" hint="Unique explanations a signed-in student can unlock before needing an explanation benefit. Set 0 to disable the free quota.">
+              <input type="number" min="0" className={inputClass} value={form.explanation_free_allowance ?? 5} onChange={(e) => setForm({ ...form, explanation_free_allowance: e.target.value })} />
+            </Field>
+            <Field label="Allowance reset policy" hint="Reopening an already unlocked explanation never consumes the allowance again.">
+              <select className={inputClass} value={form.explanation_reset_policy || 'lifetime'} onChange={(e) => setForm({ ...form, explanation_reset_policy: e.target.value })}>
+                <option value="lifetime">Lifetime</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="monthly">Monthly</option>
+              </select>
+            </Field>
+            <div className="sm:col-span-2 grid gap-2">
+              {[['benefits_enabled', 'Independent benefits'], ['individual_sales_enabled', 'Individual content sales'], ['recommendations_enabled', 'Smart unlock recommendations']].map(([key, label]) => (
+                <label key={key} className="flex items-center justify-between rounded-xl border border-gray-200 px-3 py-2">
+                  <span className="text-sm font-semibold text-gray-800">{label}</span>
+                  <input
+                    type="checkbox"
+                    checked={String(form[key] ?? 'true') !== 'false'}
+                    onChange={(e) => setForm({ ...form, [key]: e.target.checked ? 'true' : 'false' })}
+                  />
+                </label>
+              ))}
+            </div>
             <div className="sm:col-span-2">
               <Field label="Recommendation weights" hint="JSON weights used by the deterministic recommendation model.">
                 <input className={inputClass} value={typeof form.recommendation_weights === 'string' ? form.recommendation_weights : JSON.stringify(form.recommendation_weights || {})} onChange={(e) => setForm({ ...form, recommendation_weights: e.target.value })} />
@@ -2022,6 +2389,8 @@ export default function SubscriptionManager() {
   const content = useMemo(() => {
     switch (tab) {
       case 'overview': return <OverviewTab />;
+      case 'individual': return <IndividualPricingTab />;
+      case 'benefits': return <BenefitsTab />;
       case 'plans': return <PlansTab />;
       case 'packages': return <PackagesTab />;
       case 'subscriptions': return <SubscriptionsTab />;

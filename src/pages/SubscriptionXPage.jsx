@@ -13,6 +13,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript } from '../services/razorpay';
 import {
   createSubscriptionOrder,
+  fetchPublicBenefits,
   fetchPublicPackages,
   fetchPublicPlans,
   fetchPublicSettings,
@@ -132,6 +133,46 @@ function PackageCard({ pkg, onBuy, busy }) {
   );
 }
 
+function BenefitCard({ benefit, onBuy, busy }) {
+  const icons = { download: ShieldCheck, ad_free: Gift, explanation: Sparkles };
+  const Icon = icons[benefit.benefit_type] || Gift;
+  const scope = Array.isArray(benefit.scope) ? benefit.scope : [];
+  const scopeLabel = scope.length
+    ? scope.map((item) => `${item.type}:${item.id === '*' ? 'all' : item.id}`).join(', ')
+    : 'All applicable content';
+  return (
+    <div className="flex flex-col rounded-2xl border border-gray-200 bg-white p-5 shadow-sm transition hover:shadow-lg">
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <div>
+          <h3 className="text-base font-bold text-gray-900">{benefit.name}</h3>
+          <p className="mt-1 text-xs text-gray-500">{benefit.description || 'Independent benefit'}</p>
+        </div>
+        <span className="rounded-lg bg-amber-50 p-2 text-amber-700"><Icon size={18} /></span>
+      </div>
+      <div className="mb-3 flex items-end gap-2">
+        <span className="text-2xl font-extrabold text-gray-900">{formatPrice(benefit.price)}</span>
+        {Number(benefit.original_price) > Number(benefit.price) && (
+          <span className="pb-1 text-xs text-gray-400 line-through">{formatPrice(benefit.original_price)}</span>
+        )}
+        <span className="pb-1 text-xs text-gray-500">/ {validityLabel(benefit.validity_duration, benefit.validity_unit, benefit.is_lifetime)}</span>
+      </div>
+      <div className="mb-4 space-y-1.5 text-xs text-gray-600">
+        <p className="flex items-center gap-2"><BadgeCheck size={14} className="text-green-600" /> {scopeLabel}</p>
+        {benefit.benefit_type === 'explanation' && <p className="flex items-center gap-2"><Sparkles size={14} className="text-green-600" /> Unlimited explanation unlocks while active</p>}
+      </div>
+      <button
+        type="button"
+        onClick={() => onBuy('benefit', benefit)}
+        disabled={busy}
+        className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500 px-4 py-2.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {busy ? <Loader2 size={16} className="animate-spin" /> : <ChevronRight size={16} />}
+        Get benefit
+      </button>
+    </div>
+  );
+}
+
 export default function SubscriptionXPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -143,6 +184,7 @@ export default function SubscriptionXPage() {
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState([]);
   const [packages, setPackages] = useState([]);
+  const [benefits, setBenefits] = useState([]);
   const [settings, setSettings] = useState({ storefront_enabled: true });
   const [recommendations, setRecommendations] = useState(null);
   const [tab, setTab] = useState('plans');
@@ -159,16 +201,18 @@ export default function SubscriptionXPage() {
     setLoading(true);
     (async () => {
       try {
-        const [storeSettings, storePlans, storePackages, recs] = await Promise.all([
+        const [storeSettings, storePlans, storePackages, storeBenefits, recs] = await Promise.all([
           fetchPublicSettings().catch(() => ({ storefront_enabled: true })),
           fetchPublicPlans().catch(() => []),
           fetchPublicPackages().catch(() => []),
+          fetchPublicBenefits().catch(() => []),
           fetchRecommendations().catch(() => null)
         ]);
         if (!mounted) return;
         setSettings(storeSettings || {});
         setPlans(storePlans || []);
         setPackages(storePackages || []);
+        setBenefits(storeBenefits || []);
         setRecommendations(recs);
         if (!(storePlans || []).length && (storePackages || []).length) setTab('packages');
       } finally {
@@ -189,13 +233,16 @@ export default function SubscriptionXPage() {
     setSuccess('');
     setCoupon(null);
     setCouponCode('');
-    setCheckout({ type, item });
+    const normalized = type === 'benefit'
+      ? { ...item, selling_price: item.price, original_price: item.original_price }
+      : item;
+    setCheckout({ type, item: normalized });
     logCheckoutEvent('checkout_opened', {
       itemType: type,
       itemId: item.id,
       itemName: item.name,
       category: item.category,
-      amount: item.selling_price
+      amount: normalized.selling_price
     });
   };
 
@@ -344,7 +391,7 @@ export default function SubscriptionXPage() {
     );
   }
 
-  const empty = plans.length === 0 && packages.length === 0;
+  const empty = plans.length === 0 && packages.length === 0 && benefits.length === 0;
   const recommendedPlanIds = recommendedIds.planIds || new Set();
   const recommendedPackageIds = recommendedIds.packageIds || new Set();
   const orderedPlans = [...plans].sort((a, b) => Number(recommendedPlanIds.has(b.id)) - Number(recommendedPlanIds.has(a.id)));
@@ -404,6 +451,14 @@ export default function SubscriptionXPage() {
             >
               Content packages ({packages.length})
             </button>
+            {benefits.length > 0 && (
+              <button
+                onClick={() => setTab('benefits')}
+                className={`rounded-full px-4 py-2 text-sm font-semibold transition ${tab === 'benefits' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}
+              >
+                Benefits ({benefits.length})
+              </button>
+            )}
           </div>
 
           {recommendations?.reason && (recommendations.recommendedPlans?.length || recommendations.recommendedPackages?.length) > 0 && (
@@ -426,9 +481,9 @@ export default function SubscriptionXPage() {
                 ))}
               </div>
             ) : (
-              <EmptyTab label="No membership plans are published yet." onSwitch={() => setTab('packages')} />
+              <EmptyTab label="No membership plans are published yet." onSwitch={() => setTab(packages.length ? 'packages' : 'benefits')} />
             )
-          ) : (
+          ) : tab === 'packages' ? (
             orderedPackages.length ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {orderedPackages.map((pkg) => (
@@ -441,7 +496,22 @@ export default function SubscriptionXPage() {
                 ))}
               </div>
             ) : (
-              <EmptyTab label="No content packages are published yet." onSwitch={() => setTab('plans')} />
+              <EmptyTab label="No content packages are published yet." onSwitch={() => setTab(plans.length ? 'plans' : 'benefits')} />
+            )
+          ) : (
+            benefits.length ? (
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {benefits.map((benefit) => (
+                  <BenefitCard
+                    key={benefit.id}
+                    benefit={benefit}
+                    busy={processing === `benefit:${benefit.id}`}
+                    onBuy={openCheckout}
+                  />
+                ))}
+              </div>
+            ) : (
+              <EmptyTab label="No independent benefits are published yet." onSwitch={() => setTab('plans')} />
             )
           )}
         </>
@@ -452,7 +522,9 @@ export default function SubscriptionXPage() {
           <div className="w-full max-w-md rounded-t-2xl bg-white p-5 shadow-2xl sm:rounded-2xl" onClick={(event) => event.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">{checkout.type === 'plan' ? 'Membership plan' : 'Content package'}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-gray-500">
+                  {checkout.type === 'plan' ? 'Membership plan' : checkout.type === 'package' ? 'Content package' : 'Independent benefit'}
+                </p>
                 <h2 className="mt-1 text-lg font-bold text-gray-900">{checkout.item.name}</h2>
               </div>
               <button onClick={() => setCheckout(null)} disabled={Boolean(processing)} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100">
@@ -477,6 +549,7 @@ export default function SubscriptionXPage() {
               </div>
             </div>
 
+            {checkout.type !== 'benefit' && (
             <div className="mt-4">
               <label className="text-xs font-semibold text-gray-700">Coupon code</label>
               <div className="mt-1 flex gap-2">
@@ -499,6 +572,7 @@ export default function SubscriptionXPage() {
               {coupon && !coupon.valid && <p className="mt-1 text-xs text-red-600">{coupon.reason}</p>}
               {coupon?.valid && <p className="mt-1 text-xs text-green-700">{coupon.reason}</p>}
             </div>
+            )}
 
             {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
 

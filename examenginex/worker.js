@@ -30,15 +30,23 @@ class RequestError extends Error {
   constructor(message,status=400){super(message);this.status=status;}
 }
 
+function secureEqual(a,b){
+  if(typeof a!=='string'||typeof b!=='string'||a.length!==b.length)return false;
+  let mismatch=0;
+  for(let i=0;i<a.length;i++)mismatch|=a.charCodeAt(i)^b.charCodeAt(i);
+  return mismatch===0;
+}
+
 function gateway(request,env){
+  // Cloudflare service-to-service calls from SubscriptionX use a dedicated
+  // secret so the Vercel gateway credential never has to be shared with it.
+  const internal=request.headers.get('X-Subscription-Service')||'';
+  const internalKey=env.SUBSCRIPTION_INTERNAL_SECRET;
+  if(typeof internalKey==='string'&&internalKey.length>=32&&secureEqual(internal,internalKey))return true;
   const provided=request.headers.get('Authorization')||'';
   const key=env.EXAM_GATEWAY_SECRET;
   if(typeof key!=='string'||key.length<32)return false;
-  const expected='Bearer '+key;
-  if(provided.length!==expected.length)return false;
-  let mismatch=0;
-  for(let i=0;i<provided.length;i++)mismatch|=provided.charCodeAt(i)^expected.charCodeAt(i);
-  return mismatch===0;
+  return secureEqual(provided,'Bearer '+key);
 }
 
 async function readBody(request){
@@ -311,12 +319,13 @@ export default {
           coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,
           json_extract(v.scheme,'$.metadata.price') AS price,
           json_extract(v.scheme,'$.metadata.category') AS category,
-          json_extract(v.scheme,'$.metadata.subject') AS subject
+          json_extract(v.scheme,'$.metadata.subject') AS subject,
+          json_extract(v.scheme,'$.metadata') AS metadata
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE p.id=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?`,paperId,kind);
         if(!row)throw new RequestError('Paper not found',404);
         if (publishedMark(row) === null) throw new RequestError('Administrator review required for exam marking',409);
-        return json({...row,free:publishedMark(row)});
+        return json({...row,metadata:row.metadata?JSON.parse(row.metadata):null,free:publishedMark(row)});
       }
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;

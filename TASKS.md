@@ -1,5 +1,17 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Completed (SubscriptionX commercial ecosystem, 2026-12-08)
+
+- [x] Added migration `0006_commercial_ecosystem.sql` and applied pending `0004`, `0005`, `0006` migrations to production `onlibry-subscriptionx-db`.
+- [x] Implemented independent benefit products (download/ad-free/explanation), individual file/mock/quiz purchases with server-resolved prices, dynamic package conditions, explanation free allowance (default 5, configurable reset), unlock options and the customer benefits dashboard.
+- [x] Added admin Individual Pricing and Benefits tabs, dynamic condition builder, explanation toggle and allowance/capability settings.
+- [x] Deployed `onlibry-subscriptionx` Worker version `f32c55c9-8ae3-4e9f-9057-d30b499a3de9` and production `examenginex` with metadata `/access/paper` plus an internal service credential.
+- [x] Kept `COMMERCIAL_CHECKOUT_PAUSED=true`; no plan, package, price, marking, question, answer key, existing subscription, purchase or entitlement was changed.
+- [x] Local checks passed: SubscriptionX tests, ExamEngineX smoke/parser, AdsManagerX config/GPT and `npm run build`.
+- [ ] Founder: after Vercel deployment, open Admin -> SubscriptionX -> Individual Pricing, run "Sync live catalog", then mark only reviewed Paid items sellable.
+- [ ] Founder: manually test one individual purchase and one benefit purchase only after enabling checkout.
+- [ ] Not verified: live paid checkout, capture, refund, authenticated browser walkthrough of the new admin tabs.
+
 ## Completed (Continued release session, 2026-12-07)
 
 - [x] Deployed `6a7e00e` to Vercel production as `dpl_EhtKfBgThQ7jSY2A3motnf7FQ13i`; `https://onlibry.in` serves the new assets.

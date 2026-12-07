@@ -4,8 +4,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  AlertCircle, BadgeCheck, Bell, CalendarDays, CreditCard, Crown,
-  FileText, Loader2, Package, RefreshCw, ShieldCheck, Sparkles
+  AlertCircle, BadgeCheck, Bell, CalendarDays, CreditCard, Crown, Download,
+  FileText, Gift, Loader2, Package, RefreshCw, ShieldCheck, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -203,6 +203,50 @@ export default function MySubscriptionsPage() {
                 </div>
               </div>
             ))}
+          </div>
+        )}
+      </section>
+
+      <section>
+        <h2 className="mb-3 text-lg font-bold text-gray-900">Independent benefits</h2>
+        {(!data.benefits || (!data.benefits.downloads?.length && !data.benefits.adFree?.length && !data.benefits.explanations?.length)) ? (
+          <div className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">
+            <p>No independent benefits are active.</p>
+            <p className="mt-2 text-xs text-gray-500">
+              Explanation allowance: {data.explanationAllowance?.unlimited
+                ? 'Unlimited while your explanation benefit is active'
+                : `${data.explanationAllowance?.remaining ?? 0} of ${data.explanationAllowance?.freeAllowance ?? 0} free unique explanations remaining`}
+              {data.explanationAllowance && !data.explanationAllowance.unlimited && data.explanationAllowance.resetPolicy !== 'lifetime'
+                ? ` (resets ${data.explanationAllowance.resetPolicy})`
+                : ''}
+            </p>
+          </div>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-3">
+            {data.benefits?.downloads?.length > 0 && (
+              <div className="rounded-2xl border border-gray-200 bg-white p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Download size={15} className="text-green-700" /> Download access</p>
+                <p className="mt-1 text-xs text-gray-500">{data.benefits.downloads.length} active permission{data.benefits.downloads.length === 1 ? '' : 's'}</p>
+              </div>
+            )}
+            {data.benefits?.adFree?.length > 0 && (
+              <div className="rounded-2xl border border-gray-200 bg-white p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-gray-800"><ShieldCheck size={15} className="text-green-700" /> Ad-free</p>
+                <p className="mt-1 text-xs text-gray-500">{data.benefits.adFree.length} active grant{data.benefits.adFree.length === 1 ? '' : 's'}</p>
+              </div>
+            )}
+            {data.benefits?.explanations?.length > 0 && (
+              <div className="rounded-2xl border border-gray-200 bg-white p-4">
+                <p className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Gift size={15} className="text-green-700" /> Explanations</p>
+                <p className="mt-1 text-xs text-gray-500">Unlimited while active</p>
+              </div>
+            )}
+          </div>
+        )}
+        {data.explanationAllowance && !data.explanationAllowance.unlimited && (
+          <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-xs text-blue-800">
+            Free explanation allowance: {data.explanationAllowance.used} used, {data.explanationAllowance.remaining} remaining
+            {data.explanationAllowance.resetPolicy !== 'lifetime' ? ` · resets ${data.explanationAllowance.resetPolicy}` : ' · lifetime'}
           </div>
         )}
       </section>
