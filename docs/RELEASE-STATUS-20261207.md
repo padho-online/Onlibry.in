@@ -76,6 +76,23 @@ API smoke (production):
 - `/api/instagram-autorender?action=templates` 401 when signed out.
 - `/api/adsmanagerx` 200 with `enabled: false`.
 - `/api/loggerx` GET 400 (endpoint expects its POST contract).
+- Public `POST /api/subscriptionx` `create_order` 503 (checkout paused).
+- Direct SubscriptionX and ExamEngineX Worker roots 401 without auth.
+- Sitemap index and `pages`, `exams`, `files`, `images` sections 200 with
+  `application/xml`; `robots.txt` 200; home canonical is
+  `https://onlibry.in/`.
+
+Commercial reconciliation (read-only, fresh D1 `onlibry-commerce-fresh`):
+
+- 3 hidden verification plans exist, including `plan_6bb749b1094d`
+  ("24-Hour Premium Plan", INR 1, 1 day, hidden, active).
+- Exactly 1 order: `subverify_1ofux69`, plan `plan_6bb749b1094d`, INR 1,
+  status `created` (unpaid), Razorpay order reference present, no fulfilment.
+- 0 payments, 0 subscriptions, 0 refunds, 1 order total.
+- 9 entitlements exist and all 9 are `revoked`; 0 are active now. No leftover
+  admin grant is currently usable.
+- No order, payment, capture, refund or entitlement was created or changed by
+  this session.
 
 Shipped assets confirmed in the production bundle (not just local build):
 
@@ -104,7 +121,7 @@ Shipped assets confirmed in the production bundle (not just local build):
 | Retired exams excluded | PASS | 0 of the 32 retired IDs present in live catalogs. |
 | Attempt autosave/resume and server scoring | PASS | Earlier API runs plus D1 score rows; guest test attempts cleaned up. |
 | Route/deployment rollback drill | PARTIAL | Hobby plan blocks multi-step rollback; one-step target recorded. |
-| Razorpay capture, webhook, activation | BLOCKED | Founder must complete the existing unpaid `plan_6bb749b1094d` order. No payment created or captured by this session. |
+| Razorpay capture, webhook, activation | BLOCKED | Existing order `subverify_1ofux69` reconciled read-only: INR 1, status `created`, no payment/subscription/refund, 0 active entitlements. Founder must complete the payment; no payment was created or captured by this session. |
 | Public checkout | BLOCKED | Remains paused by design; catalog and founder acceptance outstanding. |
 | Legacy paid obligations | BLOCKED | Founder decision required before withdrawing access. |
 | Folder sales | BLOCKED | No verified folder-to-file mappings; catalog intentionally empty. |
@@ -117,7 +134,7 @@ Shipped assets confirmed in the production bundle (not just local build):
 | Current Affairs carousel | PASS | CurrentAffairsCarousel is now rendered for selected PIB articles. |
 | LoggerX / CRM | PASS | Previously verified and unchanged. |
 | AdsManagerX browser ad suppression | NOT VERIFIED | Master switch is disabled (`enabled:false`); no enabled-ad baseline can be observed without changing production ad behaviour. |
-| SEO sitemap/canonicals/protected exclusion | PARTIAL | Existing routes and sitemaps return 200; image sitemap does not include files/exams, and the SPA catch-all can soft-404 unknown paths. Not changed in this session. |
+| SEO sitemap/canonicals/protected exclusion | PARTIAL | Sitemap index plus pages/exams/files/images 200, robots.txt 200, canonical present, retired/paid exams excluded. Image sitemap still omits files/exams, and the SPA catch-all can soft-404 unknown paths. Not changed in this session. |
 | Instagram live publishing | NOT VERIFIED | No authorized test post was created. |
 | Legacy Apps Script retirement | BLOCKED | Requires Google account access. |
 | Admin UI production browser check | NOT VERIFIED | No admin credentials were available; deployment verified via shipped bundle strings and API auth checks. |

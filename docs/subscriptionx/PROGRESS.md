@@ -1,5 +1,20 @@
 # SubscriptionX - Progress Tracking
 
+## Verification-order reconciliation - 7 December 2026 IST (read-only)
+
+- Fresh D1 `onlibry-commerce-fresh` holds 3 hidden verification plans,
+  including `plan_6bb749b1094d` ("24-Hour Premium Plan", INR 1, 1 day).
+- Exactly one order exists: `subverify_1ofux69`, item
+  `plan_6bb749b1094d`, INR 1, status `created` (unpaid), Razorpay order
+  reference present, `fulfilled_at` empty.
+- Counts: 0 payments, 0 subscriptions, 0 refunds, 1 order. All 9 entitlements
+  are `revoked`; 0 are active now.
+- No order, payment, capture, refund or entitlement was created or modified.
+  Public `create_order` still returns 503 and direct Worker calls return 401.
+- The founder must complete/void this exact order before any replacement is
+  created. After payment, verify capture, webhook audit, D1 fulfilment,
+  automatic activation, entitlement grant, expiry and revocation.
+
 ## V1.1 - LoggerX single source of truth
 
 - [x] Activity logging moved fully off Google Sheets; LoggerX-only client with
