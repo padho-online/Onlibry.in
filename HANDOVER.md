@@ -628,3 +628,10 @@ The mandatory per-requirement production checks and evidence are recorded in doc
 - Fix: added the `CATALOG_SERVICE -> onlibry-main-api` service binding to `subscriptionx/wrangler.toml`, matching the fresh Worker config; `admin_catalog` already prefers `env.CATALOG_SERVICE` when present. Deployed Worker version `2444c02e-10db-40ff-9b09-187c5ebe340c`. No frontend, pricing, payment, entitlement or plan/package data changed.
 - Read-only production verification: `admin_catalog` now returns 200 with 4 categories, 833 files, 23 mock tests and 64 quizzes; `admin_packages` still returns 200 with an empty list (not treated as an error); both `admin_commercial_proposal` kinds return 200 with editable drafts built from the live catalog.
 - Remaining configuration gap: Production has no `GEMINI_API_KEY`/`GEMINI_MODEL`, so proposals currently use the deterministic local instruction parser and show the parser warning. Add the Gemini credentials to enable AI translation; no key was fabricated or committed.
+
+### Enable Production Gemini drafting - 7 December 2026 IST
+
+- Added Production environment variables through the Vercel project API: `GEMINI_API_KEY` as a sensitive secret and `GEMINI_MODEL=gemini-3.5-flash-lite`. The key was read from the owner's local credentials sheet in-process and was not printed, committed or written to the workspace.
+- Validated the credential with one read-only model lookup (`models/gemini-3.5-flash-lite` returned 200 and `generateContent`) before spending generation quota.
+- Redeployed Vercel Production `dpl_5MaPSi6atXFe1moXi9P9PZJw13uZM`; `onlibry.in` is Ready and both admin draft endpoints now report `source: gemini` with no local-fallback warning.
+- Minimal live verification used one request per generator: the plan draft returned ₹199/1 month/CPGET and the package draft returned ₹149/30 days with the live `CPGET` category. No plan, package, payment, entitlement or UI code was changed; drafts remain preview-only and are not saved automatically.
