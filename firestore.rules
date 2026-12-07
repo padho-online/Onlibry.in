@@ -1,9 +1,19 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isFreshCommercialCollection(collection) {
+      return collection in ['commercialPaymentIntents', 'commercialEntitlementGrants', 'commercialPurchases'];
+    }
+
+    match /{collection}/{record} {
+      allow read: if isFreshCommercialCollection(collection) && request.auth != null &&
+        resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
     // Allow read access to everyone
     match /{collection}/{document=**} {
-      allow read: if !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview', 'paymentIntents', 'entitlementGrants', 'purchases']);
+      allow read: if !isFreshCommercialCollection(collection) && !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview', 'paymentIntents', 'entitlementGrants', 'purchases']);
     }
     
     // Users collection - users can read/write their own data
@@ -61,8 +71,8 @@ service cloud.firestore {
 
     // Other collections
     match /{collection}/{docId} {
-      allow read: if !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview', 'paymentIntents', 'entitlementGrants', 'purchases']);
-      allow write: if request.auth != null && !(collection in ['adsmanagerx', 'instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview']);
+      allow read: if !isFreshCommercialCollection(collection) && !(collection in ['instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview', 'paymentIntents', 'entitlementGrants', 'purchases']);
+      allow write: if request.auth != null && !isFreshCommercialCollection(collection) && !(collection in ['adsmanagerx', 'instagramSchedule', 'instagramSchedulePreview', 'instagramJobs', 'instagramDetect', 'instagramDetectPreview']);
     }
   }
 }
