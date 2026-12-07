@@ -706,6 +706,32 @@ async function runTests() {
   assert.equal(readingOnly.downloadAllowed,false);
   assert.equal(readingOnly.adFree,false);
 
+  sql.prepare(`INSERT INTO sub_content_prices
+    (content_type,content_id,name,free_mark,individual_price,sellable,synced_at,updated_at)
+    VALUES ('file','offer-fixture','Fixture PDF',0,17.5,1,?,?)`).run(now, now);
+  const addPackage = sql.prepare(`INSERT INTO sub_packages
+    (id,name,original_price,selling_price,validity_duration,validity_unit,download_permissions,
+     inclusion_mode,included_content,excluded_content,conditions,created_at,updated_at)
+    VALUES (?,?,10,10,7,'days',0,?,?,?,?,?,?)`);
+  addPackage.run('fixture_static','Static science','static','[{"type":"category","id":"Fixture science"}]','[]','[]',now,now);
+  addPackage.run('fixture_dynamic','Dynamics','dynamic','[]','[]','[{"field":"tag","values":["fixture mechanics"]}]',now,now);
+  addPackage.run('fixture_excluded','Excluded','static','[{"type":"all_website","id":"*"}]',
+    '[{"type":"file","id":"offer-fixture"}]','[]',now,now);
+  addPackage.run('fixture_ad_free','Ad free only','static','[{"type":"ad_free","id":"*"}]','[]','[]',now,now);
+  const addPlan = sql.prepare(`INSERT INTO sub_plans
+    (id,name,category,plan_type,original_price,selling_price,validity_duration,validity_unit,end_date,created_at,updated_at)
+    VALUES (?,?,'Fixture science','category',25,25,14,'days',?,?,?)`);
+  addPlan.run('fixture_current','Current science',null,now,now);
+  addPlan.run('fixture_expired','Expired science','2000-01-01',now,now);
+  const offers = await callWorker('unlock_options', {method:'POST',body:{
+    resourceType:'file',resourceId:'offer-fixture',category:'Fixture science',tags:['fixture mechanics']
+  }});
+  assert.equal(offers.status,200);
+  const offered = new Map(offers.data.options.map(offer => [offer.id,offer]));
+  assert.equal(offered.get('file:offer-fixture')?.price,17.5);
+  for (const id of ['fixture_static','fixture_dynamic','fixture_current']) assert.ok(offered.has(id),id);
+  for (const id of ['fixture_excluded','fixture_ad_free','fixture_expired']) assert.ok(!offered.has(id),id);
+
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 
