@@ -561,7 +561,6 @@ const emptyPackage = {
 function PackageEditor({ pkg, onClose, onSaved }) {
   const [form, setForm] = useState(() => ({ ...emptyPackage, ...pkg, included_content: pkg?.included_content || [] }));
   const [content, setContent] = useState(() => (pkg?.included_content || []).map((item) => ({ type: item.type, id: item.id })));
-  const [contentText, setContentText] = useState(() => JSON.stringify((pkg?.included_content || []).map((item) => ({ type: item.type, id: item.id })), null, 2));
   const [catalog, setCatalog] = useState(null);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [search, setSearch] = useState('');
@@ -581,47 +580,33 @@ function PackageEditor({ pkg, onClose, onSaved }) {
     }
   };
 
-  const syncContent = (next) => {
-    setContent(next);
-    setContentText(JSON.stringify(next, null, 2));
-  };
-
-  const addContent = (item) => {
-    setContent((current) => {
-      if (current.some((entry) => entry.type === item.type && entry.id === item.id)) return current;
-      const next = [...current, { type: item.type, id: String(item.id) }];
-      setContentText(JSON.stringify(next, null, 2));
-      return next;
+  const toggleContent = (item) => {
+    setContent(current => {
+      const matches = entry => entry.type === item.type && entry.id === item.id;
+      return current.some(matches)
+        ? current.filter(entry => !matches(entry))
+        : [...current, {type:item.type,id:item.id}];
     });
   };
 
+  const allItems = useMemo(() => [
+    ...(catalog?.categories || []).map(category=>({type:'category',id:category,name:category})),
+    ...(catalog?.files || []),
+    ...(catalog?.mocktests || []),
+    ...(catalog?.quizzes || [])
+  ], [catalog]);
+  const labelFor = item => allItems.find(entry=>entry.type===item.type && entry.id===item.id)?.name || item.id;
+
   const catalogItems = useMemo(() => {
-    if (!catalog) return [];
-    const all = [
-      ...(catalog.categories || []).map((category) => ({ type: 'category', id: category, name: `Category · ${category}` })),
-      ...(catalog.files || []),
-      ...(catalog.mocktests || []),
-      ...(catalog.quizzes || [])
-    ];
     const query = search.trim().toLowerCase();
-    return (query ? all.filter((item) => `${item.name} ${item.id} ${item.category}`.toLowerCase().includes(query)) : all).slice(0, 80);
-  }, [catalog, search]);
+    return (query ? allItems.filter(item=>`${item.name} ${item.category || ''}`.toLowerCase().includes(query)) : allItems).slice(0,80);
+  }, [allItems,search]);
 
   const save = async () => {
     setSaving(true);
     setError('');
     try {
-      let finalContent = content;
-      if (contentText.trim()) {
-        try {
-          const parsed = JSON.parse(contentText);
-          if (!Array.isArray(parsed)) throw new Error('Content must be a JSON array');
-          finalContent = parsed.map((item) => ({ type: item.type, id: String(item.id) }));
-        } catch (parseError) {
-          throw new Error('Included content JSON is invalid: ' + parseError.message, { cause: parseError });
-        }
-      }
-      await adminSavePackage({ ...form, included_content: finalContent });
+      await adminSavePackage({ ...form, included_content: content });
       await onSaved();
       onClose();
     } catch (saveError) {
@@ -675,8 +660,8 @@ function PackageEditor({ pkg, onClose, onSaved }) {
               {content.length === 0 && <span className="text-xs text-gray-500">No content selected.</span>}
               {content.map((item) => (
                 <span key={`${item.type}:${item.id}`} className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-1 text-[10px] font-semibold text-green-800">
-                  {item.type}:{item.id}
-                  <button onClick={() => syncContent(content.filter((entry) => !(entry.type === item.type && entry.id === item.id)))}><X size={11} /></button>
+                  {labelFor(item)}
+                  <button aria-label={'Remove '+labelFor(item)} onClick={() => toggleContent(item)}><X size={11} /></button>
                 </span>
               ))}
             </div>
@@ -687,20 +672,15 @@ function PackageEditor({ pkg, onClose, onSaved }) {
           </div>
           {catalog && (
             <div className="mt-2 max-h-44 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
-              {catalogItems.map((item) => (
-                <button key={`${item.type}:${item.id}`} onClick={() => addContent(item)} className="flex w-full items-center justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:bg-green-50">
-                  <span className="truncate">{item.name} <span className="text-gray-400">({item.type}:{item.id})</span></span>
-                  <Plus size={12} className="shrink-0 text-green-700" />
-                </button>
+              {catalogItems.map(item=>(
+                <label key={`${item.type}:${item.id}`} className="flex items-center gap-2 rounded px-2 py-1 text-xs hover:bg-green-50">
+                  <input type="checkbox" checked={content.some(entry=>entry.type===item.type && entry.id===item.id)} onChange={()=>toggleContent(item)} />
+                  <span className="truncate">{item.name} <span className="text-gray-500">({item.type})</span></span>
+                </label>
               ))}
               {catalogItems.length === 0 && <p className="text-xs text-gray-500">No matching catalog items.</p>}
             </div>
           )}
-        </div>
-        <div className="sm:col-span-2">
-          <Field label="Manual content JSON" hint='Example: [{"type":"file","id":"123"}] or [{"type":"category","id":"CPGET"}]'>
-            <textarea value={contentText} onChange={(event) => setContentText(event.target.value)} rows={5} className={`${inputClass} font-mono text-xs`} />
-          </Field>
         </div>
       </div>
       <div className="mt-4 flex justify-end gap-2">
