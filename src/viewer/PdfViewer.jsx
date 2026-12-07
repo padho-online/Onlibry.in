@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import {pdfAdAfter} from '../adsmanagerx/config';
 import * as pdfjs from 'pdfjs-dist';
@@ -10,7 +10,7 @@ function ToolIcon({name}) {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-function Page({ doc, number, width, zoom, rotation, locked, onSubscribe, onBuyFile, preview, retryKey }) {
+function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, preview, retryKey }) {
   const host = useRef(null), canvas = useRef(null);
   const [near, setNear] = useState(false), [ratio, setRatio] = useState(1.414), [error, setError] = useState(false);
   useEffect(() => {
@@ -38,11 +38,13 @@ function Page({ doc, number, width, zoom, rotation, locked, onSubscribe, onBuyFi
   return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{width: width * zoom, maxWidth: 'none'}}>
     <div className="text-center text-xs mb-2 text-slate-600">Page {number}</div>
     <div className="relative bg-white text-slate-900 border border-slate-200 shadow-sm" style={{aspectRatio: 1 / ratio}}>
-      {locked ? <div className="absolute inset-0 bg-white text-slate-900 flex flex-col items-center justify-center p-2 sm:p-4 text-center overflow-auto"><div className="my-auto w-full max-w-sm space-y-2 text-xs sm:text-sm"><p>To download and unlock all files, subscribe to any pack.</p><p className="font-semibold">🔒 Page {number} is locked</p><button onClick={onBuyFile} className="bg-green-700 text-white rounded px-3 py-2 font-semibold">Buy File</button><p>to unlock all pages</p><p className="pt-2 border-t border-slate-200">Download is only available for subscribed users</p><button onClick={onSubscribe} className="bg-green-700 text-white rounded px-3 py-2 font-semibold">Subscribe Now</button></div></div> : <><canvas ref={canvas} className="block w-full h-full" aria-label={`PDF page ${number}`} />{preview && <span className="absolute bottom-8 left-1/2 -translate-x-1/2 text-slate-500/40 font-bold pointer-events-none">Onlibry.in</span>}{error && <div className="absolute inset-0 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
+      {locked ? <div className="absolute inset-0 overflow-auto bg-slate-50 p-3 text-center text-slate-900 sm:p-5">
+        {near && (renderLockedPage?.(number) || <p>Page {number} is locked</p>)}
+      </div> : <><canvas ref={canvas} className="block w-full h-full" aria-label={`PDF page ${number}`} />{preview && <span className="absolute bottom-8 left-1/2 -translate-x-1/2 text-slate-500/40 font-bold pointer-events-none">Onlibry.in</span>}{error && <div className="absolute inset-0 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
     </div>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, isolatedSample=false, onDownload, onPageChange, onSubscribe, onBuyFile, onClose}) {
+export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, onClose}) {
   const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);
@@ -51,7 +53,8 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document'
   const scroll=useRef(null), root=useRef(null), currentRef=useRef(1), callback=useRef(onPageChange);
   callback.current=onPageChange;
   const preview=isPreviewMode&&!isSubscribed;
-  useEffect(()=>{ let active=true; setDoc(null);setError('');setProgress(null);setCurrent(1);setJump('1');currentRef.current=1;
+  const pageCount = doc ? (preview && totalPages ? totalPages : doc.numPages) : 0;
+  useEffect(()=>{ let active=true; setDoc(null);setError('');setProgress(null);
     if(!pdfUrl) return;
     const task=pdfjs.getDocument({url:pdfUrl,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',cMapPacked:true});
     task.onProgress=({loaded,total})=>{if(active&&total>0)setProgress(Math.min(100,Math.round(loaded/total*100)));};
@@ -59,12 +62,16 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document'
     return ()=>{active=false;task.destroy().catch(()=>{});};
   },[pdfUrl,retry]);
   useEffect(()=>{const el=scroll.current;if(!el)return;const ro=new ResizeObserver(()=>setWidth(Math.max(120,Math.min(1000,el.clientWidth-24))));ro.observe(el);return()=>ro.disconnect();},[]);
-  const go=(n)=>{if(!doc)return;const p=Math.max(1,Math.min(doc.numPages,Number(n)||1));scroll.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView({block:'start'});setJump(String(p));};
+  useLayoutEffect(() => {
+    if (doc && currentRef.current > 1)
+      scroll.current?.querySelector(`[data-page="${currentRef.current}"]`)?.scrollIntoView({block:'start'});
+  }, [doc]);
+  const go=(n)=>{if(!doc)return;const p=Math.max(1,Math.min(pageCount,Number(n)||1));scroll.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView({block:'start'});setJump(String(p));};
   const onScroll=()=>{const el=scroll.current;if(!el)return;const top=el.getBoundingClientRect().top;const pages=el.querySelectorAll('[data-page]');let lo=0,hi=pages.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(pages[mid].getBoundingClientRect().bottom<=top+20)lo=mid+1;else hi=mid;}const n=Number(pages[lo]?.dataset.page);if(n&&n!==currentRef.current){currentRef.current=n;setCurrent(n);setJump(String(n));callback.current?.(n);}};
   const btn='inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-slate-200 bg-white text-slate-900 text-sm';
   const tools = <>
     <button className={btn} aria-label="Previous page" title="Previous page" onClick={()=>go(current-1)}>‹</button>
-    <form className="flex items-center gap-1" onSubmit={e=>{e.preventDefault();go(jump);}}><input aria-label="Page number" className="w-14 border rounded px-1" type="number" min="1" max={doc?.numPages||1} value={jump} onChange={e=>setJump(e.target.value)}/><span className="text-xs"> / {doc?.numPages||0}</span></form>
+    <form className="flex items-center gap-1" onSubmit={e=>{e.preventDefault();go(jump);}}><input aria-label="Page number" className="w-14 border rounded px-1" type="number" min="1" max={pageCount||1} value={jump} onChange={e=>setJump(e.target.value)}/><span className="text-xs"> / {pageCount}</span></form>
     <button className={btn} aria-label="Next page" title="Next page" onClick={()=>go(current+1)}>›</button>
     <button className={btn} aria-label="Zoom out" title="Zoom out" onClick={()=>setZoom(z=>Math.max(.5,z-.25))}>−</button>
     <span className="text-xs">{Math.round(zoom*100)}%</span>
@@ -83,7 +90,7 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document'
       <div className={compact?(menuOpen?'absolute right-2 top-full z-50 bg-white border rounded shadow-lg p-2 flex flex-wrap gap-1 max-w-[calc(100vw-16px)]':'hidden'):'flex items-center gap-1 whitespace-nowrap'}> {tools} {!preview&&canDownload&&onDownload&&<button className={btn} onClick={onDownload} aria-label="Download" title="Download"><ToolIcon name="download"/><span className="hidden sm:inline">Download</span></button>}</div>
       {onClose&&<button className={btn} onClick={onClose} aria-label="Close viewer" title="Close viewer">✕</button>}
     </div>
-    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:doc.numPages},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&!isolatedSample&&i%3!==0} onSubscribe={onSubscribe} preview={preview} retryKey={pageRetry} onBuyFile={onBuyFile}/>{pdfAdAfter(i+1,doc.numPages,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>
-    <div className="shrink-0 px-3 py-1 text-xs">Page {current} / {doc?.numPages||0}<progress className="w-full block" value={current} max={doc?.numPages||1}/></div>
+    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:pageCount},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i>=Math.min(3,doc.numPages)} renderLockedPage={renderLockedPage} preview={preview} retryKey={pageRetry}/>{!preview && pdfAdAfter(i+1,pageCount,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>
+    <div className="shrink-0 px-3 py-1 text-xs">Page {current} / {pageCount}<progress className="w-full block" value={current} max={pageCount||1}/></div>
   </div>;
 }

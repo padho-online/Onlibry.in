@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import worker, {
   expiryFrom,
   evaluateAccess,
+  filePackageCovers,
   generateRecommendations,
   computeCouponDiscount,
   validateCoupon,
@@ -694,6 +695,17 @@ async function runTests() {
   });
   assert.equal(individualOther.allowed, false);
 
+  const readingOrder = {...individualOrder, id:'subord_reading_file', user_id:'reading_buyer',
+    snapshot:JSON.stringify({...JSON.parse(individualOrder.snapshot),product:{downloadAllowed:false}})};
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
+    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?)`)
+    .run(readingOrder.id, readingOrder.user_id, readingOrder.item_id, readingOrder.snapshot, now, now);
+  await fulfillOrder(db, env, readingOrder, {paymentId:'pay_reading_fixture'});
+  const readingOnly = await evaluateAccess(db, {userId:'reading_buyer',resourceType:'file',resourceId:'paid-file'});
+  assert.equal(readingOnly.allowed,true);
+  assert.equal(readingOnly.downloadAllowed,false);
+  assert.equal(readingOnly.adFree,false);
+
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 
@@ -701,3 +713,12 @@ runTests().catch((err) => {
   console.error('❌ Test failed:', err);
   process.exit(1);
 });
+
+const fileOffer = {type:'file',id:'file-offer',category:'Science',title:'Physics 2025',tags:['Mechanics']};
+assert.equal(filePackageCovers({included_content:[{type:'folder',id:'science'}]}, fileOffer, ['science']), true);
+assert.equal(filePackageCovers({included_content:[{type:'category',id:'SCIENCE'}]}, fileOffer), true);
+assert.equal(filePackageCovers({included_content:[{type:'ad_free',id:'*'}]}, fileOffer), false);
+assert.equal(filePackageCovers({included_content:[{type:'all_website',id:'*'}],
+  excluded_content:[{type:'file',id:'file-offer'}]}, fileOffer), false);
+assert.equal(filePackageCovers({inclusion_mode:'dynamic',conditions:[{field:'tag',values:['Mechanics']}]},fileOffer), true);
+assert.equal(filePackageCovers({inclusion_mode:'dynamic',conditions:[{field:'tag',values:['Unrelated']}]},fileOffer), false);

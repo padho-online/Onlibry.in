@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { loadRazorpayScript } from "../services/razorpay";
 import { createPaymentOrder, verifyPayment } from "../services/paymentService";
 import { db } from '../config/firebase';
@@ -18,7 +18,6 @@ function PricingPage() {
   const location = useLocation();
   const [loading, setLoading] = useState(false);
   const [processingPlan, setProcessingPlan] = useState(null);
-  const [activeTab, setActiveTab] = useState('subscription');
   const [razorpayLoaded, setRazorpayLoaded] = useState(false);
   const [plans, setPlans] = useState([]);
   const [plansLoading, setPlansLoading] = useState(true);
@@ -33,8 +32,7 @@ function PricingPage() {
 
   useEffect(() => {
     loadRazorpayScript().then(setRazorpayLoaded);
-    if (location.state?.activeTab === 'cart' || new URLSearchParams(location.search).get('tab') === 'cart') setActiveTab('cart');
-    loadPlans();
+
   }, []);
 
   const loadPlans = async () => {
@@ -464,24 +462,8 @@ function PricingPage() {
     }
   };
 
-  // Check if user is on current plan
-  const isCurrentPlan = (plan) => {
-    if (!isSubscribed) return false;
-    const currentType = subscriptionType?.toLowerCase();
-    if (plan.id === 'free') return false;
-    if (plan.id === 'weekly' && currentType === 'weekly') return true;
-    if (plan.id === 'monthly' && currentType === 'monthly') return true;
-    if (plan.id === 'yearly' && currentType === 'yearly') return true;
-    return plan.id === currentType;
-  };
-
-  if (plansLoading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="w-8 h-8 border-4 border-green-500 border-t-transparent rounded-full animate-spin"></div>
-      </div>
-    );
-  }
+  if (location.state?.activeTab !== 'cart' && new URLSearchParams(location.search).get('tab') !== 'cart')
+    return <Navigate replace to="/subscriptionx" />;
 
   return (
     <div className="py-3 md:py-6">
@@ -494,79 +476,8 @@ function PricingPage() {
         </div>
       )}
 
-      <h1 className="text-xl md:text-3xl font-bold text-center text-gray-800 mb-2">Pricing & Cart</h1>
-      <p className="text-xs md:text-sm text-center text-gray-500 mb-5">Choose a plan or purchase files</p>
+      <h1 className="mb-5 text-center text-xl font-bold text-gray-800 md:text-3xl">My Cart ({getCartCount()})</h1>
 
-      <div className="flex justify-center mb-5">
-        <div className="bg-gray-100 rounded-lg p-1 flex gap-1">
-          <button onClick={() => setActiveTab('subscription')} className={`px-4 py-1.5 rounded-lg text-sm font-medium ${activeTab === 'subscription' ? 'bg-green-600 text-white' : 'text-gray-600'}`}>
-            <Crown size={14} className="inline mr-1" /> Plans
-          </button>
-          <button onClick={() => setActiveTab('cart')} className={`px-4 py-1.5 rounded-lg text-sm font-medium ${activeTab === 'cart' ? 'bg-green-600 text-white' : 'text-gray-600'}`}>
-            <ShoppingCart size={14} className="inline mr-1" /> Cart ({getCartCount()})
-          </button>
-        </div>
-      </div>
-
-      {isSubscribed && activeTab === 'subscription' && (
-        <div className="bg-green-50 rounded-lg p-3 text-center mb-5">
-          <p className="text-green-700 text-sm">🎉 You are on <strong>{subscriptionType?.toUpperCase()}</strong> plan!</p>
-        </div>
-      )}
-
-      {activeTab === 'subscription' && (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {plans.map((plan) => {
-              const isCurrent = isCurrentPlan(plan);
-              const periodText = getPeriodText(plan.period, plan.durationDays);
-              const monthlyEquivalent = plan.price / (plan.durationDays / 30);
-              
-              return (
-                <div key={plan.id} className={`relative bg-white rounded-xl shadow-md p-4 border ${plan.isPopular ? 'border-green-500 ring-2 ring-green-500/20' : 'border-gray-200'}`}>
-                  {plan.isPopular && plan.price > 0 && (
-                    <div className="absolute top-0 right-0 bg-green-500 text-white text-[9px] px-2 py-0.5 rounded-bl-lg">POPULAR</div>
-                  )}
-                  <h3 className="text-base font-bold text-gray-800">{plan.name}</h3>
-                  <div className="mt-2 mb-3">
-                    <span className="text-2xl font-bold">{plan.price === 0 ? 'Free' : `₹${plan.price}`}</span>
-                    {periodText !== 'lifetime' && plan.price > 0 && (
-                      <span className="text-xs text-gray-500">/{periodText}</span>
-                    )}
-                  </div>
-                  {plan.price > 0 && plan.durationDays > 30 && (
-                    <p className="text-[10px] text-green-600 mb-3">Just ₹{Math.round(monthlyEquivalent)}/month</p>
-                  )}
-                  <ul className="space-y-1.5 mb-4">
-                    {(plan.features || []).map((feature, i) => (
-                      <li key={i} className="flex items-center gap-1.5 text-[11px] text-gray-600">
-                        <Check size={10} className="text-green-500" />
-                        {feature}
-                      </li>
-                    ))}
-                  </ul>
-                  <button 
-                    onClick={() => handleSubscribe(plan)} 
-                    disabled={isCurrent || plan.price === 0 || (isSubscribed && plan.price > 0)} 
-                    className={`w-full py-2 rounded-lg text-white text-sm font-medium ${isCurrent ? 'bg-gray-400' : plan.buttonClass} disabled:opacity-50`}
-                  >
-                    {isCurrent ? 'Current Plan' : (plan.price === 0 ? 'Free' : 'Upgrade')}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-          
-          {plans.filter(p => p.price > 0).length > 0 && (
-            <div className="mt-8 p-4 bg-gray-50 rounded-xl text-center">
-              <h3 className="font-semibold text-gray-800 mb-2">Need Just One File?</h3>
-              <button onClick={() => setActiveTab('cart')} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm">View Cart ({getCartCount()})</button>
-            </div>
-          )}
-        </>
-      )}
-
-      {activeTab === 'cart' && (
         <div className="bg-white rounded-xl shadow-md overflow-hidden">
           <div className="bg-green-600 p-3 text-white">
             <h2 className="font-bold text-base">Your Cart</h2>
@@ -614,7 +525,6 @@ function PricingPage() {
             </>
           )}
         </div>
-      )}
     </div>
   );
 }

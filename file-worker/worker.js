@@ -11,7 +11,7 @@ export default {
       }
       const id = url.searchParams.get('id') || '';
       const rows = (await env.CATALOG.prepare(
-        "SELECT id, COALESCE(NULLIF(cloudflare_key,''),id) AS objectKey, name, price, is_premium, category FROM files WHERE status='active' AND show_on_website=1 AND (id=? OR cloudflare_key=?) LIMIT 2"
+        "SELECT id, COALESCE(NULLIF(cloudflare_key,''),id) AS objectKey, name, price, is_premium, category, tags, created_at FROM files WHERE status='active' AND show_on_website=1 AND (id=? OR cloudflare_key=?) LIMIT 2"
       ).bind(id,id).all()).results;
       if (rows.length !== 1) return new Response(null, {status:404});
       const file = rows[0];

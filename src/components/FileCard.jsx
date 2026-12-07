@@ -79,11 +79,7 @@ function FileCard({ file }) {
   };
 
   const handleSample = () => {
-    if (!user) {
-      navigate('/login', { state: { from: { pathname: '/files', fileId: file.id } } });
-      return;
-    }
-    navigate(`/viewer/${file.id}?preview=true`);
+    navigate('/viewer/' + encodeURIComponent(file.id) + '?preview=true');
   };
 
   const handleSubscribe = () => {

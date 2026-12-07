@@ -165,6 +165,13 @@ export function scopeMatches(resource, scope) {
   });
 }
 
+export function filePackageCovers(pkg, resource, folders = []) {
+  const contexts = [resource, ...folders.map(folderId => ({...resource,folderId}))];
+  return contexts.some(context => !scopeMatches(context, arrayFrom(pkg.excluded_content)) &&
+    (scopeMatches(context, arrayFrom(pkg.included_content)) ||
+      (pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, context))));
+}
+
 export function explanationPeriodStart(policy, now = nowMs()) {
   const date = new Date(now);
   if (policy === 'daily') return Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate());
@@ -752,7 +759,8 @@ async function resolveIndividualProduct(db, env, resourceType, resourceId) {
     category: row.category || null,
     selling_price: price,
     original_price: price,
-    currency: 'INR'
+    currency: 'INR',
+    ...(type === 'file' ? {downloadAllowed:false} : {})
   };
 }
 
@@ -810,12 +818,12 @@ async function consumeExplanationAllowance(db, userId, kind, paperId, questionId
 // Contextual unlock options
 // ---------------------------------------------------------------------------
 
-async function unlockOptions(db, { userId = null, resourceType, resourceId, action = 'access', category, subject, folderId, questionId }) {
+async function unlockOptions(db, env, { userId = null, resourceType, resourceId, action = 'access', category, subject, folderId, folders = [], tags, year, title, questionId }) {
   const settings = await loadSettings(db);
   if (String(settings.recommendations_enabled || 'true') === 'false') return { options: [], message: 'Recommendations are currently disabled.' };
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId || '');
-  const resource = { type, id, category, subject, folderId, title: null, free: false };
+  const resource = { type, id, category, subject, folderId, title, tags, year, free: false };
   const options = [];
   const now = nowMs();
 
@@ -858,9 +866,10 @@ async function unlockOptions(db, { userId = null, resourceType, resourceId, acti
       unlocks: 'Unlimited explanations for the configured scope'
     });
   } else {
-    const individual = userId ? await first(db, `SELECT * FROM sub_content_prices
+    const individual = (userId || type === 'file') && String(settings.individual_sales_enabled || 'true') !== 'false'
+      ? await first(db, `SELECT * FROM sub_content_prices
       WHERE content_type=? AND content_id=? AND sellable=1`, type, id) : null;
-    if (individual && Number(individual.free_mark) === 0) {
+    if (individual && (type !== 'file' || individual.review !== 'missing_mark') && Number(individual.free_mark) === 0) {
       const price = Number(individual.individual_price ?? individual.source_price ?? 0);
       if (price > 0) push({ kind: 'individual', id: type + ':' + id, name: individual.name || id, price, validity: 'lifetime', unlocks: 'This item only' });
     }
@@ -868,8 +877,11 @@ async function unlockOptions(db, { userId = null, resourceType, resourceId, acti
     const isIncluded = (pkg) => arrayFrom(pkg.included_content).some((item) =>
       (item.type === type || item.type === 'all_website') &&
       (item.id === '*' || item.id === id || item.type === 'all_website'));
+    const covers = pkg => type === 'file'
+      ? filePackageCovers(pkg, resource, Array.isArray(folders) ? folders.slice(0,100) : [])
+      : isIncluded(pkg) || isDynamic(pkg);
     for (const pkg of packages) {
-      if (isIncluded(pkg) || isDynamic(pkg)) push({
+      if (covers(pkg) && (type !== 'file' || isActiveWindow(pkg, now))) push({
         kind: 'package', id: pkg.id, name: pkg.name, price: Number(pkg.selling_price),
         validity: pkg.is_lifetime ? 'lifetime' : `${pkg.validity_duration} ${pkg.validity_unit}`,
         unlocks: 'This item and the rest of ' + pkg.name
@@ -878,9 +890,9 @@ async function unlockOptions(db, { userId = null, resourceType, resourceId, acti
     for (const plan of plans) {
       const linked = packagesByPlan.get(plan.id) || new Set();
       const covered = ['complete', 'all_website'].includes(plan.plan_type) ||
-        (plan.plan_type === 'category' && String(plan.category || '').toLowerCase() === String(category || '').toLowerCase()) ||
-        packages.some((pkg) => linked.has(pkg.id) && (isIncluded(pkg) || isDynamic(pkg)));
-      if (covered) push({
+        (plan.plan_type === 'category' && (type !== 'file' || plan.category) && String(plan.category || '').toLowerCase() === String(category || '').toLowerCase()) ||
+        packages.some((pkg) => linked.has(pkg.id) && covers(pkg));
+      if (covered && (type !== 'file' || isActiveWindow(plan, now))) push({
         kind: 'plan', id: plan.id, name: plan.name, price: Number(plan.selling_price),
         validity: plan.is_lifetime ? 'lifetime' : `${plan.validity_duration} ${plan.validity_unit}`,
         unlocks: 'This item and everything in ' + plan.name
@@ -893,6 +905,40 @@ async function unlockOptions(db, { userId = null, resourceType, resourceId, acti
     const rows = await all(db, `SELECT source_id FROM sub_entitlements WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at>?)`, userId, now);
     for (const row of rows) owned.add(row.source_id);
     for (const option of options) if (owned.has(option.id)) option.owned = true;
+  }
+  if (type === 'file' && action === 'access') {
+    if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true') return {options:[],message:'Checkout is temporarily unavailable.'};
+    for (let i = options.length - 1; i >= 0; i--) {
+      const offer = options[i];
+      if (offer.kind === 'individual') {
+        offer.unlocks = 'Read this PDF';
+        continue;
+      }
+      const item = (offer.kind === 'package' ? packages : plans).find(row => row.id === offer.id);
+      try {
+        if (!item || item.selling_price == null || !Number.isFinite(offer.price) ||
+            (offer.kind === 'plan' && item.id === env.VERIFICATION_PLAN_ID)) {
+          options.splice(i, 1);
+          continue;
+        }
+        if (!bool(item.is_lifetime)) expiryFrom(item.validity_duration, item.validity_unit, now);
+        await enforceProductBenefits(db, env, offer.kind, item);
+        const direct = offer.kind === 'plan' && (['complete','all_website'].includes(item.plan_type) ||
+          (item.plan_type === 'category' && item.category &&
+            String(item.category).toLowerCase() === String(category || '').toLowerCase()));
+        const linked = offer.kind === 'package' ? [item] : packages.filter(pkg =>
+          packagesByPlan.get(item.id)?.has(pkg.id) && filePackageCovers(pkg, resource, Array.isArray(folders) ? folders.slice(0,100) : []));
+        offer.unlocks = 'Read every page of this PDF';
+        offer.permissions = [
+          ...(direct || linked.some(pkg => bool(pkg.download_permissions)) ? ['Download this PDF'] : []),
+          ...(['complete','all_website'].includes(item.plan_type) || linked.some(pkg => bool(pkg.ad_free_benefits)) ? ['Ad-free access'] : []),
+          ...(linked.some(pkg => bool(pkg.explanation_benefits)) ? ['Explanations in the included scope'] : [])
+        ];
+      } catch (error) {
+        if (!(error instanceof RequestError)) throw error;
+        options.splice(i, 1);
+      }
+    }
   }
   options.sort((a, b) => Number(a.price) - Number(b.price));
   return {
@@ -1213,7 +1259,7 @@ async function grantForOrder(db, order, now, settings) {
       content: [{ type: resourceType, id: resourceId }],
       startsAt: now,
       expiresAt: null,
-      downloadAllowed: resourceType === 'file',
+      downloadAllowed: resourceType === 'file' && product.downloadAllowed !== false,
       adFree: false
     });
     return { individualId: `${resourceType}:${resourceId}`, expiresAt: null, granted, snapshot, settings, renewal: false };
@@ -2572,7 +2618,7 @@ async function handleRequest(request, env) {
     }
 
     if (method === 'POST' && action === 'unlock_options') {
-      const options = await unlockOptions(db, {
+      const options = await unlockOptions(db, env, {
         userId: userId || null,
         resourceType: body.resourceType,
         resourceId: body.resourceId,
@@ -2580,7 +2626,7 @@ async function handleRequest(request, env) {
         category: body.category,
         subject: body.subject,
         folderId: body.folderId,
-        questionId: body.questionId
+        questionId: body.questionId, folders: body.folders, tags: body.tags, year: body.year, title: body.title
       });
       return json({ success: true, ...options });
     }
