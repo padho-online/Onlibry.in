@@ -121,3 +121,11 @@ verify a customer benefit.
   category/package access, signed PDF byte ranges, and attempt versioning.
   Those checks do not close the corresponding production items above.
  - Cloudflare fresh Worker a0d672b7-8409-4742-a555-05bc1ea055c8 returned 401 without authentication, 200 with zero plans for authenticated catalog, and 503 for checkout. Live exam sitemap returned 200.
+
+- Live controlled checkout preparation: the isolated Worker saved a hidden INR 1
+  plan and package, resolved the designated Firebase account, returned the plan
+  only to that account and denied a different account before order creation.
+  The catalog binding served 833 files, 23 mock tests and 64 quizzes. D1 still
+  held zero orders, payments and entitlements. The concurrent-order test uses
+  mocked Razorpay and verifies one gateway order. Live capture and renewal stay
+  unchecked. Never start a verification order from an automated probe.

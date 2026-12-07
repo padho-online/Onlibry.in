@@ -145,6 +145,7 @@ export default function SubscriptionXPage() {
 
   useEffect(() => {
     let mounted = true;
+    setLoading(true);
     (async () => {
       try {
         const [storeSettings, storePlans, storePackages, recs] = await Promise.all([
@@ -164,7 +165,7 @@ export default function SubscriptionXPage() {
       }
     })();
     return () => { mounted = false; };
-  }, []);
+  }, [user?.uid]);
 
   const recommendedIds = useMemo(() => {
     const planIds = new Set((recommendations?.recommendedPlans || []).map((p) => p.id));

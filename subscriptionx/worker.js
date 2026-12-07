@@ -492,6 +492,9 @@ function razorpayCredentials(env) {
   const keyId = env.RAZORPAY_KEY_ID;
   const keySecret = env.RAZORPAY_KEY_SECRET;
   if (!keyId || !keySecret) throw new RequestError('Payment gateway is not configured', 503);
+  if (env.RAZORPAY_TEST_ONLY === 'true' && !keyId.startsWith('rzp_test_')) {
+    throw new RequestError('This Worker only accepts Razorpay test credentials', 503);
+  }
   return { keyId, keySecret };
 }
 
@@ -539,7 +542,7 @@ async function fetchRazorpayPayment(env, paymentId) {
 }
 
 async function captureIfAuthorized(env, payment) {
-  if (payment?.status !== 'authorized') return payment;
+  if (payment?.status !== 'authorized' || env.RAZORPAY_DISABLE_MANUAL_CAPTURE === 'true') return payment;
   try {
     return await razorpayRequest(env, `/payments/${encodeURIComponent(payment.id)}/capture`, {
       method: 'POST',
@@ -1830,6 +1833,10 @@ async function handleRequest(request, env) {
       });
     }
 
+    const verificationPlan = userId && userId===env.VERIFICATION_USER_UID
+      ? env.VERIFICATION_PLAN_ID || ''
+      : '';
+
     if (method === 'GET' && action === 'plans') {
       const plans = await all(
         db,
@@ -1838,8 +1845,9 @@ async function handleRequest(request, env) {
            FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id = pkg.id
            WHERE pp.plan_id = p.id) AS packages
          FROM sub_plans p
-         WHERE p.status='active' AND p.visibility='public'
-         ORDER BY p.display_order ASC, p.selling_price ASC`
+         WHERE p.status='active' AND ((p.visibility='public' AND p.id<>?) OR p.id=?)
+         ORDER BY p.display_order ASC, p.selling_price ASC`,
+        env.VERIFICATION_PLAN_ID || '',verificationPlan
       );
       const now = nowMs();
       return json({
@@ -2073,16 +2081,19 @@ async function handleRequest(request, env) {
     // Customer endpoints
     // ------------------------------------------------------------------
     if (action === 'create_order' && method === 'POST') {
-      if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true') {
-        throw new RequestError('Checkout is temporarily unavailable', 503);
-      }
       const uid = requireUser(userId);
       const itemType = body.itemType === 'package' ? 'package' : 'plan';
       const itemTable = itemType === 'package' ? 'sub_packages' : 'sub_plans';
       const itemId = String(body.itemId || '');
+      const restrictedItem = itemType==='plan' && itemId===env.VERIFICATION_PLAN_ID;
+      const restrictedCheckout = restrictedItem && verificationPlan===itemId && Boolean(verificationPlan);
+      if (restrictedItem && !restrictedCheckout) throw new RequestError('Item is not available', 404);
+      if (env.COMMERCIAL_CHECKOUT_PAUSED==='true' && !restrictedCheckout) {
+        throw new RequestError('Checkout is temporarily unavailable', 503);
+      }
       const item = await first(db, `SELECT * FROM ${itemTable} WHERE id=? AND status='active'`, itemId);
       if (!item) throw new RequestError('Item is not available', 404);
-      if (item.visibility === 'hidden') throw new RequestError('Item is not available', 404);
+      if (item.visibility === 'hidden' && !restrictedCheckout) throw new RequestError('Item is not available', 404);
       if (!isActiveWindow(item)) throw new RequestError('Item is not available', 404);
 
       await enforceProductBenefits(db, env, itemType, item);
@@ -2102,7 +2113,7 @@ async function handleRequest(request, env) {
       }
 
       const finalAmount = round2(Math.max(0, price - discount));
-      const orderId = newId('subord_', 18);
+      const orderId = restrictedCheckout ? 'subverify_'+hashKey(uid+'|'+itemId) : newId('subord_', 18);
       const now = nowMs();
       const snapshot = {
         name: item.name,
@@ -2114,6 +2125,9 @@ async function handleRequest(request, env) {
         couponCode: coupon?.code || null
       };
 
+      if (restrictedCheckout && (price!==1 || finalAmount!==1 || couponCode)) {
+        throw new RequestError('Verification requires a single full-price payment',409);
+      }
       if (finalAmount === 0) {
         await run(
           db,
@@ -2145,21 +2159,47 @@ async function handleRequest(request, env) {
 
       if (finalAmount < 1) throw new RequestError('Order amount is too small', 400);
 
+      if (restrictedCheckout) {
+        if (price!==1 || finalAmount!==1 || couponCode || item.visibility!=='hidden' ||
+            (env.VERIFICATION_PAYMENT_MODE!=='live') || !env.RAZORPAY_KEY_ID?.startsWith('rzp_live_') ||
+            !env.RAZORPAY_WEBHOOK_SECRET) {
+          throw new RequestError('Restricted verification checkout is not configured', 503);
+        }
+        const existing = await first(db,'SELECT * FROM sub_orders WHERE id=?',orderId);
+        if (existing?.status==='paid') throw new RequestError('This verification order is already paid',409);
+        if (existing?.razorpay_order_id) {
+          return json({success:true,order:{id:orderId,razorpayOrderId:existing.razorpay_order_id,
+            keyId:env.RAZORPAY_KEY_ID,amount:1,amountPaise:100,currency:'INR',itemName:item.name,itemType,itemId}});
+        }
+        const reservation=await run(db,`INSERT INTO sub_orders
+          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
+          VALUES (?, ?, 'plan', ?, 1, 'INR', 'created', ?, ?, ?)
+          ON CONFLICT(id) DO NOTHING`,orderId,uid,itemId,JSON.stringify(snapshot),now,now);
+        if (!reservation?.meta?.changes) {
+          throw new RequestError('Verification order is pending review. A second order was not started',409);
+        }
+      }
+
       const gatewayOrder = await createRazorpayOrder(env, {
         amountPaise: toPaise(finalAmount),
         receipt: orderId,
         notes: { orderId, userId: uid, itemType, itemId }
       });
 
-      await run(
-        db,
-        `INSERT INTO sub_orders
-         (id, user_id, razorpay_order_id, item_type, item_id, amount, currency, discount_amount,
-          coupon_code, status, snapshot, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, 'created', ?, ?, ?)`,
-        orderId, uid, gatewayOrder.order.id, itemType, itemId, finalAmount, discount,
-        coupon?.code || null, JSON.stringify(snapshot), now, now
-      );
+      if (restrictedCheckout) {
+        await run(db,'UPDATE sub_orders SET razorpay_order_id=?,updated_at=? WHERE id=?',
+          gatewayOrder.order.id,now,orderId);
+      } else {
+        await run(
+          db,
+          `INSERT INTO sub_orders
+           (id, user_id, razorpay_order_id, item_type, item_id, amount, currency, discount_amount,
+            coupon_code, status, snapshot, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, 'created', ?, ?, ?)`,
+          orderId, uid, gatewayOrder.order.id, itemType, itemId, finalAmount, discount,
+          coupon?.code || null, JSON.stringify(snapshot), now, now
+        );
+      }
 
       await recordEvent(db, {
         userId: uid, eventType: 'checkout_started', module: 'commerce',
@@ -2466,14 +2506,27 @@ async function handleRequest(request, env) {
 
       if (action === 'admin_catalog' && method === 'GET') {
         const base = env.CATALOG_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
-        const [files, tests, quizzes] = await Promise.allSettled([
-          fetch(`${base}/api/files?page=1&limit=500`, { signal: AbortSignal.timeout(12000) }).then((r) => r.json()),
-          fetch(`${base}/api/mock-tests`, { signal: AbortSignal.timeout(12000) }).then((r) => r.json()),
-          fetch(`${base}/api/quizzes`, { signal: AbortSignal.timeout(12000) }).then((r) => r.json())
+        async function load(path) {
+          const request = new Request(new URL(path,base),{signal:AbortSignal.timeout(12000)});
+          const response = await (env.CATALOG_SERVICE ? env.CATALOG_SERVICE.fetch(request) : fetch(request));
+          if (!response.ok) throw new RequestError('Content catalog is unavailable', 502);
+          const result = await response.json();
+          if (result.success !== true) throw new RequestError('Content catalog returned invalid data', 502);
+          return result;
+        }
+        const [files,tests,quizzes] = await Promise.all([
+          load('/api/files?page=1&limit=200'), load('/api/mock-tests'), load('/api/quizzes')
         ]);
-        const fileItems = files.status === 'fulfilled' ? (files.value.files || []) : [];
-        const testItems = tests.status === 'fulfilled' ? (tests.value.tests || []) : [];
-        const quizItems = quizzes.status === 'fulfilled' ? (quizzes.value.quizzes || []) : [];
+        const pages = Number(files.pagination?.totalPages);
+        if (!Number.isInteger(pages) || pages<0 || pages>50) {
+          throw new RequestError('File catalog page count is invalid', 502);
+        }
+        const fileItems = [...(files.files || [])];
+        for(let page=2;page<=pages;page++) {
+          fileItems.push(...(await load('/api/files?page='+page+'&limit=200')).files);
+        }
+        const testItems = tests.tests || [];
+        const quizItems = quizzes.quizzes || [];
         const categories = new Set();
         for (const item of [...fileItems, ...testItems, ...quizItems]) {
           if (item.category) categories.add(item.category);

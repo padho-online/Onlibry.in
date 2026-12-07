@@ -9,9 +9,16 @@ REQUIRE_SUBSCRIPTION_GATEWAY = "true"
 COMMERCIAL_CHECKOUT_PAUSED = "true"
 FOLDER_SALES_ENABLED = "false"
 REQUIRE_VERIFIED_BENEFITS = "true"
+RAZORPAY_DISABLE_MANUAL_CAPTURE = "true"
+VERIFICATION_PLAN_ID = "plan_release_verification_1"
+VERIFICATION_PAYMENT_MODE = "live"
 
 [[d1_databases]]
 binding = "DB"
 database_name = "onlibry-commerce-fresh"
 database_id = "696b11d5-4238-4d2e-b73c-f64bccb5d0bf"
 migrations_dir = "migrations"
+
+[[services]]
+binding = "CATALOG_SERVICE"
+service = "onlibry-main-api"

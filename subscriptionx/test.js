@@ -479,6 +479,36 @@ async function runTests() {
     globalThis.fetch=originalFetch;
   }
 
+  const liveCheckPlan=await callWorker('admin_save_plan',{method:'POST',headers:adminHeaders,body:{
+    name:'Controlled verification',selling_price:1,status:'active',visibility:'hidden',plan_type:'complete'
+  }});
+  const liveCheckEnv={...secureEnv,VERIFICATION_PLAN_ID:liveCheckPlan.data.planId,
+    VERIFICATION_USER_UID:'verification_buyer',COMMERCIAL_CHECKOUT_PAUSED:'true',
+    VERIFICATION_PAYMENT_MODE:'live',RAZORPAY_KEY_ID:'rzp_live_stub',RAZORPAY_KEY_SECRET:'mock-only'};
+  const checkOrder=uid=>worker.fetch(workerRequest('create_order',{
+    method:'POST',headers:{Authorization:'Bearer gateway_secret_test','X-User-Id':uid},
+    body:{itemType:'plan',itemId:liveCheckPlan.data.planId}
+  }),liveCheckEnv);
+  const realFetch=globalThis.fetch;
+  try {
+    let gatewayCalls=0;
+    globalThis.fetch=async (url,input)=>{
+      assert.ok(String(url).endsWith('/orders'));
+      assert.equal(JSON.parse(input.body).amount,100);
+      gatewayCalls++;
+      return Response.json({id:'order_reused'});
+    };
+    assert.equal((await checkOrder('wrong_buyer')).status,404);
+    const [firstResponse,retryResponse]=await Promise.all([checkOrder('verification_buyer'),checkOrder('verification_buyer')]);
+    assert.ok([firstResponse.status,retryResponse.status].includes(200));
+    assert.equal(gatewayCalls,1);
+    const repeat=await checkOrder('verification_buyer');
+    assert.equal((await repeat.json()).order.razorpayOrderId,'order_reused');
+    assert.equal(gatewayCalls,1);
+  } finally {
+    globalThis.fetch=realFetch;
+  }
+
   // 14. Admin analytics
   const analytics = await callWorker('admin_analytics', { headers: adminHeaders, query: '&section=overview' });
   assert.equal(analytics.status, 200);
