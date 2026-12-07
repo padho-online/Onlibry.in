@@ -313,7 +313,7 @@ const emptyPlan = {
   name: '', description: '', category: 'website', plan_type: 'custom', original_price: 0,
   selling_price: 0, validity_duration: 30, validity_unit: 'days', is_lifetime: false,
   is_renewable: true, is_featured: false, popular_label: '', display_order: 0,
-  status: 'active', visibility: 'public', included_benefits: [], excluded_benefits: [],
+  status: 'active', visibility: 'hidden', included_benefits: [], excluded_benefits: [],
   terms_conditions: '', packageIds: []
 };
 
@@ -398,7 +398,11 @@ function PlanEditor({ plan, packages, onClose, onSaved }) {
   return (
     <Modal title={plan?.id ? 'Edit plan' : 'Create plan'} onClose={onClose} wide>
       <ErrorBox message={error} />
-      <CommercialProposal kind="plan" onApply={patch=>setForm(current=>({...current,...patch}))} />
+      <CommercialProposal kind="plan" onApply={({included_benefits, excluded_benefits, ...patch}) => {
+        setForm(current => ({...current, ...patch}));
+        if (included_benefits) setBenefits(included_benefits.join('\n'));
+        if (excluded_benefits) setExcluded(excluded_benefits.join('\n'));
+      }} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Plan name"><input className={inputClass} value={form.name} onChange={(e) => update('name', e.target.value)} /></Field>
         <Field label="Category"><input className={inputClass} value={form.category} onChange={(e) => update('category', e.target.value)} placeholder="CPGET, NEET, website…" /></Field>
@@ -596,7 +600,7 @@ function PlansTab() {
 const emptyPackage = {
   name: '', description: '', original_price: 0, selling_price: 0, validity_duration: 30,
   validity_unit: 'days', is_lifetime: false, is_featured: false, display_order: 0,
-  status: 'active', visibility: 'public', inclusion_mode: 'static', included_content: [],
+  status: 'active', visibility: 'hidden', inclusion_mode: 'static', included_content: [],
   excluded_content: [], ad_free_benefits: false, download_permissions: true
 };
 
@@ -637,7 +641,12 @@ function PackageEditor({ pkg, onClose, onSaved }) {
     ...(catalog?.mocktests || []),
     ...(catalog?.quizzes || [])
   ], [catalog]);
-  const labelFor = item => allItems.find(entry=>entry.type===item.type && entry.id===item.id)?.name || item.id;
+  const catalogScopes = [
+    { type: 'file', id: '*', name: 'All PDFs' },
+    { type: 'mock', id: '*', name: 'All mock tests' },
+    { type: 'quiz', id: '*', name: 'All quizzes' }
+  ];
+  const labelFor = item => [...catalogScopes, ...allItems].find(entry=>entry.type===item.type && entry.id===item.id)?.name || item.id;
 
   const catalogItems = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -701,7 +710,7 @@ function PackageEditor({ pkg, onClose, onSaved }) {
         </div>
         <div className="sm:col-span-2"><Field label="Description"><textarea className={inputClass} rows="2" value={form.description} onChange={(e) => update('description', e.target.value)} /></Field></div>
         <div className="sm:col-span-2">
-          <Field label={`Included content (${content.length})`} hint="Select resources from the live catalog or add them manually.">
+          <Field label={`Included content (${content.length})`} hint="Select a content type or choose individual resources from the live catalog.">
             <div className="mt-1 flex flex-wrap gap-1 rounded-lg border border-gray-200 p-2">
               {content.length === 0 && <span className="text-xs text-gray-500">No content selected.</span>}
               {content.map((item) => (
@@ -712,6 +721,14 @@ function PackageEditor({ pkg, onClose, onSaved }) {
               ))}
             </div>
           </Field>
+          <div className="mt-2 flex flex-wrap gap-3">
+            {catalogScopes.map(item => (
+              <label key={item.type} className="flex items-center gap-1 text-xs">
+                <input type="checkbox" checked={content.some(entry => entry.type === item.type && entry.id === '*')} onChange={() => toggleContent(item)} />
+                {item.name}
+              </label>
+            ))}
+          </div>
           <div className="mt-2 flex items-center gap-2">
             <Button variant="secondary" icon={catalogBusy ? Loader2 : Download} onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? 'Loading…' : 'Load live catalog'}</Button>
             {catalog && <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search catalog…" className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />}
