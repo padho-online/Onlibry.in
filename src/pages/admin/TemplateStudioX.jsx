@@ -24,8 +24,8 @@ function ManualTemplate({packs,onCompose,library}) {
   },[library,id]);
   const record={kind:'manual',title,description};
   const editable=section=>({heading:section.heading,content:section.content,role:section.role||sectionRole(section.heading)});
-  function changeSection(index,changes){setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));}
-  function moveSection(index,direction){setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});}
+  function changeSection(index,changes){clearSlides();setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));}
+  function moveSection(index,direction){clearSlides();setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});}
   function clearSlides(){releaseSlides(slides);setSlides([]);}
   async function work(label,fn){setBusy(true);setStatus('');setActive(label);try{await fn();}catch(error){setStatus(error.message);}finally{setBusy(false);setActive('');}}
   async function generate(){await work('generate',async()=>{
@@ -70,9 +70,9 @@ function ManualTemplate({packs,onCompose,library}) {
       {sections.map((section,index)=><div key={index} className="grid gap-1 rounded border p-2">
         <input aria-label={`Section ${index+1} heading`} className={field} value={section.heading} maxLength={200} onChange={event=>changeSection(index,{heading:event.target.value})}/>
         <textarea aria-label={`Section ${index+1} content`} className={field} rows={3} value={section.content} maxLength={12000} onChange={event=>changeSection(index,{content:event.target.value})}/>
-        <div className="flex flex-wrap gap-1 text-xs"><button className={button} disabled={busy||!index} onClick={()=>moveSection(index,-1)}>Move up</button><button className={button} disabled={busy||index>=sections.length-1} onClick={()=>moveSection(index,1)}>Move down</button><button className={button} disabled={busy||sections.length===1} onClick={()=>setSections(list=>list.filter((_,i)=>i!==index))}>Remove section</button></div>
+        <div className="flex flex-wrap gap-1 text-xs"><button className={button} disabled={busy||!index} onClick={()=>moveSection(index,-1)}>Move up</button><button className={button} disabled={busy||index>=sections.length-1} onClick={()=>moveSection(index,1)}>Move down</button><button className={button} disabled={busy||sections.length===1} onClick={()=>{clearSlides();setSections(list=>list.filter((_,i)=>i!==index));}}>Remove section</button></div>
       </div>)}
-      <button className={button} disabled={busy||packs.length===0} onClick={()=>setSections(list=>[...list,{heading:'Key Highlights',content:''}])}>Add section</button>
+      <button className={button} disabled={busy||packs.length===0} onClick={()=>{clearSlides();setSections(list=>[...list,{heading:'Key Highlights',content:''}]);}}>Add section</button>
     </div>
     <label>Caption<textarea className={field} rows={4} maxLength={2200} value={caption} onChange={event=>setCaption(event.target.value)} placeholder="Written automatically from the title and description if left blank"/></label>
     <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!title.trim()||!sections.some(section=>section.content.trim())} onClick={generate}>{active==='generate'?'Rendering…':'Render all slides'}</button><button className={button} disabled={busy||!slides.length} onClick={upload}>{active==='upload'?'Uploading…':'Upload carousel & compose'}</button></div>
