@@ -282,3 +282,5 @@ Staging PDF extraction, reviewed publication and weighted scoring verified. Next
 - Before release, reconcile with current main and verify a signed-in paid attempt, a previously purchased exam after a type edit, and existing subscription access. Sitewide entitlement enforcement, remaining analytics coverage, and production deployment are still pending.
 
 Paid exam order pricing now reads the active published ExamEngineX version server-side and honors the production free-access override. Historical mocktest payment grants map to the ExamEngineX mock identity. Local build and exam, subscription, payment and AdsManagerX checks passed. GitHub main was fetched and had no commits missing from the candidate branch. Live checkout, student cutover and remaining system acceptance checks are pending. No migrations were applied.
+
+Current handover and exact continuation: [root handover](../../HANDOVER.md) and [mandatory acceptance](../subscriptionx/RELEASE_ACCEPTANCE.md). No ExamEngineX Worker or student routing change was made in the handover.

@@ -142,3 +142,5 @@ The fresh SubscriptionX Worker is deployed on Cloudflare, bound only to onlibry-
 - [ ] Verify Firebase rule enforcement and complete coordinated production cutover after the above checks. Preserve live SEOX.
 
 The mandatory per-requirement production checks and evidence are recorded in docs/subscriptionx/RELEASE_ACCEPTANCE.md.
+
+Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory acceptance](RELEASE_ACCEPTANCE.md). The owner must initiate the restricted Live Mode payment personally. Fresh checkout remains isolated.

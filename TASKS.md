@@ -181,3 +181,5 @@ The fresh SubscriptionX Worker is deployed on Cloudflare, bound only to onlibry-
 - [ ] Verify Firebase rule enforcement and complete coordinated production cutover after the above checks. Preserve live SEOX.
 
 The mandatory per-requirement production checks and evidence are recorded in docs/subscriptionx/RELEASE_ACCEPTANCE.md.
+
+Use [mandatory release acceptance](docs/subscriptionx/RELEASE_ACCEPTANCE.md) and the [latest handover](HANDOVER.md) for all remaining work. The first blocker is the missing live Razorpay bindings on the exact fresh Worker.

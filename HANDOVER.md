@@ -1,5 +1,210 @@
 # HANDOVER.md — Session Handover (2026-12-06, OpenCode continuation)
 
+## Current continuation checkpoint — 7 December 2026 IST
+
+This section supersedes older deployment status and payment instructions below.
+[Release acceptance](docs/subscriptionx/RELEASE_ACCEPTANCE.md) is the single
+mandatory checklist. Preserve unchecked items and distinguish code, local or
+staging evidence, and actual production verification.
+
+### Resume here
+
+- Checkout `codex/onlibry-system-upgrade` from GitHub at its latest handover
+  commit. The last application checkpoint is `41e4ea0`. The local upgrade
+  worktree is `C:/Users/mdhab/.codex/worktrees/free-exam-cutover/Onlibry.in`.
+- The production-safe frontend source checkpoint on `main` is `878709d`
+  (Package Maker visual selector). It includes `128428c` (SEO). The local safe
+  release worktree is `C:/Users/mdhab/.codex/worktrees/onlibry-public-discovery/Onlibry.in`.
+- The primary workspace `C:/Users/mdhab/HABIBUL/PROJECT HUB/Onlibry.in` is
+  `feature/examenginex-v1` at `bb9eca2`, with many pre-existing edits and
+  untracked files. It was reviewed by status, not modified, staged, or treated
+  as verified release work. Do not reset, clean or sweep it into main. Use
+  `git worktree list` to identify the other historical checkouts. Use
+  `origin/main` as the remote release baseline, since the local `main` ref
+  in the primary repository is stale.
+
+### What must be delivered
+
+- Treat PlansX, Package Maker and SubscriptionX as one system. Visual plan and
+  package authoring must persist. Every advertised price, scope, benefit and
+  lifecycle operation must work after payment through centralized server-side
+  entitlements. Manual and Gemini-created combinations of already supported
+  benefits must work without a code change. Gemini receives only the admin's
+  entered instruction, with local reference validation and explicit save or
+  grant approval. No client can grant access, set a payment status or become
+  an administrator.
+- Complete new user management, LoggerX and authoritative site analytics.
+  Show real UID, name and email where appropriate. Retire only the old
+  logging integrations and records after confirming their scope. Preserve
+  content and catalog Google Sheets and do not migrate old activity.
+- Complete secure File Worker delivery and separate read/download benefits.
+  Use verified folder membership, preserve public files and valid customer
+  access, and keep folder sales disabled until verified.
+- Complete ExamEngineX trusted Sheets, Excel, CSV and manual imports,
+  background PDF extraction and publication, optional individual review and
+  bulk approval, exams and section configuration, pricing and access,
+  versioned updates, clean math/content rendering, attempt resume and
+  results. Preserve exam IDs and in-progress attempts through updates. Trusted
+  Sheets make zero Gemini calls. No MinerU or new PDF extraction engine in
+  this release. No bulk AI explanations on import, publish or result load.
+- Complete TemplateStudioX visual category templates, dynamic sections and
+  article images. Verify InstaPublishX persists carousel edits, including
+  remove, undo, reorder, upload, replace and regenerate, and publishes exactly
+  the approved carousel without disturbing existing posts or shared assets.
+- Complete AdsManagerX entitlement-based ad eligibility and remaining SEO
+  metadata and discovery requirements. Preserve the live SEO release and
+  prevent private content, attempts and answers from being indexed.
+- Start new commerce and operational history fresh. Do not import the 44
+  historical purchases or old plans, subscriptions, entitlements, attempts,
+  results, logs or analytics. Retain secure financial archives and resolve
+  paid obligations before withdrawing valid access. Preserve user accounts,
+  content, published exams/posts, existing automations and unrelated modules.
+
+### Deployment and verification inventory
+
+| Area | Delivered or verified so far | Still open |
+| --- | --- | --- |
+| SEOX | `128428c` on main and Vercel. Public exam, file and category landing pages and XML sitemaps exercised on live catalog data. Live canonical exam page and unknown-file 404 verified. Blog Worker added image metadata. Current Affairs category and PIB image metadata preserved. | Remaining per-route checks include full university/course/subject coverage and public thumbnails. |
+| PlansX and Package Maker | Main `878709d` deployed checkbox-based package selection. Admin route returned HTTP 200. The isolated Worker persisted a real hidden package and plan using the live catalog. | Signed-in production CRUD, all plan/package controls, exact activated benefits and storefront lifecycle remain open. |
+| Gemini administration | `20c9f1f` adds instruction-only plan/package drafts. Admin gateway checks authorization, then validates field values and resolves names locally. Local validator and build passed. | Live configured Gemini, signed-in save flow and admin subscription-grant proposal verification. |
+| SubscriptionX and payments | Isolated new Worker deployed. Fresh D1 schema applied with no historical import. Local tests passed for signed/captured payment handling, cross-order and currency rejects, repeated activation, scoped read-only file access and expiry, ad-free expiry, unauthorized folder sales and concurrent order reservation. | Controlled owner payment, captured activation, live renewal/cancellation/expiry, allowed/denied benefits and public cutover. |
+| Secure PDF delivery | Candidate Worker and preview-compatible gateway support Firebase-authorized scoped short-lived URL grants, no-store headers and byte ranges. Tests and Wrangler dry run passed. Stable folder schema and importer prepared. | Signed-in desktop/mobile PDF and R2 checks, long reads/refresh and production Worker/frontend coordination; live folder feed has no verifiable PDF memberships. |
+| ExamEngineX | Earlier trusted-import and stable exam identity work shipped at `3c6220a`. Staging checked mock/quiz import, background PDF auto-publish, autosave/resume and versioned scoring. Upgrade branch adds bulk review, pricing/entitlement checks, math scroll fixes and stored attempt analytics. Local suites passed. | Live admin Sheets and PDF acceptance, paid exam checkout, student route cutover, active attempt recovery/rollback and full section/title checks. |
+| LoggerX, analytics and user management | LoggerX code replaces old Sheet writes. Upgrade includes actual D1 exam counts/scores, payment conversion and identity-aware customer views. | Production data and authorization audits, old Apps Script deployment ownership/remote retirement, full user management and entitlement integration. |
+| TemplateStudioX and InstaPublishX | Upgrade code covers portions of visual template sections, article image lookup and approval carousel edit/reorder/undo. | Live template persistence and render, image upload/replace/regeneration and approved Instagram scheduling/publication. No new production Instagram deployment or test publication. |
+| AdsManagerX | Existing module remains live. Upgrade adds entitlement-based ad access hooks. Config and GPT service tests passed. | Signed-in production suppression/expiry checks across all surfaces. |
+
+### Exact restricted live payment checkpoint
+
+Application commit `41e4ea0` deployed isolated Worker version
+`bafe25de-b237-4e5c-92ff-a9214335ded1`. The hidden once-only INR 1 plan
+`plan_release_verification_1` uses a hidden one-day file package. The
+designated Firebase identity was resolved and verified via the trusted gateway.
+The plan was visible only to that account; an unrelated account received 404
+before order creation. A local concurrency test used a mocked gateway and
+created one reusable order. The code keeps public checkout paused and manual
+capture disabled. The isolated D1 read showed zero orders, payments and
+entitlements. No order, charge, capture, refund or other financial transaction
+was initiated. Payment capture, automatic activation, actual benefits, renewal
+and expiry are still unverified. Folder sales remain disabled.
+
+- Protected storefront preview:
+  [SubscriptionX verification](https://onlibry-react-at99abs05-onlibrys-projects.vercel.app/subscriptionx),
+  deployment `dpl_8BM7kzwUM9X1BbNH6XKcjwpJnEQH`. The first preview had a
+  malformed preview Firebase key; the replacement is READY and returned an
+  empty signed-out plan list. A signed-in browser checkout has not been run.
+- Worker: `onlibry-subscriptionx-fresh`. Latest observed secret listing had
+  `SUBSCRIPTION_GATEWAY_SECRET` and `VERIFICATION_USER_UID`, but not
+  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET`.
+  The owner reported configuration; the exact Worker bindings still need
+  confirmation. Use the owner's existing Live Mode pair without rotating or
+  revoking it. Never paste secrets into chat or Git.
+- Webhook:
+  `https://onlibry-subscriptionx-fresh.mdhabibul12212141.workers.dev/?action=razorpay_webhook`.
+  Add a separate Razorpay webhook and secret for `payment.authorized`,
+  `payment.captured`, `payment.failed`, `refund.created` and
+  `refund.processed`. Leave the existing production webhook in place.
+- The owner personally initiates and completes the verification payment.
+  Never create a Razorpay order, charge, manual capture or refund from an
+  automated check. A second paid renewal requires an explicit owner-led
+  transaction. Do not reset the one-order guard to bypass a pending attempt.
+
+### Services and runtime configuration
+
+| Service | Configuration and storage |
+| --- | --- |
+| Live SubscriptionX | `subscriptionx/wrangler.toml`, Worker `onlibry-subscriptionx`, D1 `onlibry-subscriptionx-db` (`80f083c2-2040-4dc2-a573-da512bc51bf9`). Live Vercel still uses the existing checkout. |
+| Fresh SubscriptionX | `subscriptionx/wrangler.fresh.toml`, Worker `onlibry-subscriptionx-fresh`, D1 `onlibry-commerce-fresh` (`696b11d5-4238-4d2e-b73c-f64bccb5d0bf`). D1 migrations 0001–0003 already applied. `CATALOG_SERVICE` binds `onlibry-main-api`. |
+| Catalog and File Worker | Catalog Worker `onlibry-main-api` uses `onlibry_main_db` (`3ad9c93b-fbaf-4d28-a427-81034b673e9b`). The deployed legacy File Worker is `onlibry` with R2 `buck`. Candidate `file-worker/wrangler.toml` adds the D1 catalog and uses `file-worker/file-folder-membership.sql` and `import-folders.mjs`. Migration and secure Worker are not deployed. |
+| ExamEngineX | Workers `examenginex` and `examenginex-staging`, D1/R2 names match their respective environments; D1 IDs `6ad738e3-cccb-4634-94db-805b6f3ded20` and `b79ca7b4-a03b-41f2-aebb-2ba419ba43ec`. Queue bindings are `examenginex-prod` and `examenginex-staging`. Use the matching Wrangler config. |
+| Blog and Current Affairs | `onlibry-blog-api` at `7c105a61-b1d1-4ccf-8b8e-3c623c5b18d9`; `onlibry-blog-db` (`78d44019-0c84-4a3b-ab94-f5ba355f1c95`) and `onlibry-currentaffairs-db` (`01676332-81c6-4a58-a3c8-277dbf0ffa94`). Preserve Current Affairs and publishing automations. |
+| Vercel and Firebase | Project `onlibry-react`, production `onlibry.in`, last explicitly verified frontend deployment `dpl_88jzdZR7mnaJaYG2yfwTtuDBBCwH` from `878709d`. Preserve Firebase Auth and user/account rules until verified cutover. |
+
+Environment names only:
+
+- Fresh Worker: `SUBSCRIPTION_GATEWAY_SECRET`, `VERIFICATION_USER_UID`,
+  `VERIFICATION_PLAN_ID`, `VERIFICATION_PAYMENT_MODE`, the three Razorpay
+  names above, `REQUIRE_SUBSCRIPTION_GATEWAY`, `COMMERCIAL_CHECKOUT_PAUSED`,
+  `REQUIRE_VERIFIED_BENEFITS`, `FOLDER_SALES_ENABLED`,
+  `RAZORPAY_DISABLE_MANUAL_CAPTURE`. All release guard values come from the
+  checked-in fresh config or secret bindings. Do not remove the guards.
+- Vercel gateway: `SUBSCRIPTION_WORKER_URL`, `SUBSCRIPTION_GATEWAY_SECRET`,
+  `ONLIBRY_FRESH_COMMERCIAL`, `SUBSCRIPTION_FIRESTORE_MIRROR`,
+  `INDEXX_ADMIN_UIDS` and Firebase server bindings
+  `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`
+  with client `VITE_FIREBASE_*` settings. Only the protected preview points
+  at the fresh Worker with fresh mode enabled. Preserve production settings.
+- Secure PDFs: `FILE_DELIVERY_SECRET` on Worker and Vercel,
+  `ADMIN_SECRET_KEY` on File Worker, `VITE_CLOUDFLARE_WORKER_URL`,
+  `VITE_SECURE_FILE_DELIVERY`. Leave the frontend switch off in production.
+- ExamEngineX: `EXAM_ENGINE_URL`, `EXAM_GATEWAY_SECRET`, `GEMINI_API_KEY`,
+  `GEMINI_MODEL`, `EXAM_FREE_ACCESS` and `EXAM_STUDENT_CUTOVER`.
+  Production uses the free-access override. Leave student cutover unset.
+- Gemini admin uses server-only `GEMINI_API_KEY` and `GEMINI_MODEL`.
+  Catalog and SEO use `D1_API_URL`, `VITE_SHEET_API_URL`,
+  `VITE_BLOG_API_URL`, `CAX_WORKER_URL` and `SEO_DEFAULT_IMAGE`.
+  Publishing uses `INSTAGRAM_USER_ID`, `INSTAGRAM_ACCESS_TOKEN`,
+  `VITE_CLOUDINARY_CLOUD_NAME` and `INSTAGRAM_CLEANUP_ENABLED`.
+- Historical offline archives and gateway credentials are held in separate
+  Windows CurrentUser-encrypted local stores under `%LOCALAPPDATA%/Onlibry`.
+  The D1 archive included 16 file and 28 mock-test purchase rows; the Firebase
+  export included 60 legacy payment log rows. Razorpay and shared payment
+  sheet archival completeness and customer fulfillment/refunds remain open.
+
+### Next tasks in priority order
+
+1. With the owner, confirm the exact three Razorpay bindings on the fresh
+   Worker using `wrangler secret list --config subscriptionx/wrangler.fresh.toml`
+   (names only) and confirm the separate webhook in the Razorpay dashboard.
+   Do not change existing live keys or webhook. After readiness, the owner
+   opens the protected preview, signs into the designated account and
+   completes the INR 1 payment. Observe only the resulting records and check
+   verified capture, exactly one order/payment/subscription, intended and
+   denied benefits, and idempotent callback behavior. Keep public checkout
+   paused regardless of the outcome until the acceptance checklist passes.
+2. Verify signed-in PDF read/download scopes and other customer benefits,
+   owner-approved renewal/cancellation/expiry, and authorized admin and
+   Gemini plan/package workflows. Do not enable folder products.
+3. Complete ExamEngineX, LoggerX/analytics/user management, templates and
+   Instagram, ads and outstanding SEO checks independently. Use the
+   existing checklist for closure and do not rerun already-passed tests
+   unless relevant code or environment changed.
+4. Resolve outstanding historical paid obligations before removing promised
+   access. Preserve financial archives and educational content. Then
+   coordinate Firebase, new payment/entitlement routing, secure File Worker
+   and first public commercial release only after all relevant checks pass.
+
+### Deployment and rollback runbook
+
+- Work from a clean isolated checkout and fetch GitHub main. Record the
+  baseline commit, Vercel deployment ID, Worker deployments and encrypted
+  database backup before any release. Keep the Vercel Hobby function cap and
+  use the existing `api/indexx.js` dispatch. No frontend runtime change is
+  included in this documentation-only handover.
+- For a later approved fresh Worker code release use
+  `wrangler deploy --config subscriptionx/wrangler.fresh.toml`. Do not recreate
+  the database or repeat already-applied migrations. If a future migration
+  is required, use the exact fresh database and matching config, then verify
+  before switching traffic. For secure PDF, use the file-worker config only
+  after private R2/access/range checks and the reviewed membership decision.
+- For a later approved production frontend release, merge only tested
+  production-safe code, push fast-forward main, build once and verify the
+  Vercel production deployment/alias. Keep unrelated flags unchanged.
+- Git rollback checkpoints precede SEO and Package Maker updates at
+  `rollback/onlibry-public-discovery-20261207` and
+  `rollback/onlibry-package-selector-20261207`. For frontend rollback,
+  promote the recorded known-good Vercel deployment (the prior SEO-only
+  deployment was `dpl_DnkhevFa6qcU4oXE2q38TyfnJe2m`) and revert the offending
+  main commit without rewriting history. For Cloudflare, use
+  `wrangler rollback <version> --config <matching-config>` after reviewing
+  binding compatibility. Prior IDs include blog
+  `f70b583b-e16c-4df3-abf7-a642073107be` and fresh
+  `a0d672b7-8409-4742-a555-05bc1ea055c8` (before the restricted checkout).
+  Leave existing checkout in service. Do not roll back database contents over
+  real order or attempt records; restore an archive to isolated storage first.
+
+## Historical notes
+
 ## Branch & Commit Status
 - **Active branch:** `feature/examenginex-v1` (in sync with `origin/main`)
 - **Latest code commit:** `0212516` (`Expose deterministic quality audit in ExamEngineX admin`); documentation follows in a later commit on the same branches (check `git log -n 3 --oneline`). Both branches are pushed and in sync.

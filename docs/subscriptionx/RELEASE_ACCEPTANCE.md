@@ -129,3 +129,28 @@ verify a customer benefit.
   held zero orders, payments and entitlements. The concurrent-order test uses
   mocked Razorpay and verifies one gateway order. Live capture and renewal stay
   unchecked. Never start a verification order from an automated probe.
+
+### Handover evidence — 7 December 2026 IST
+
+- Application checkpoint `41e4ea0`; Worker `onlibry-subscriptionx-fresh`,
+  version `bafe25de-b237-4e5c-92ff-a9214335ded1`. The INR 1 plan
+  `plan_release_verification_1` was created for the designated Firebase
+  account. Trusted-gateway verification showed the plan only for that
+  account and returned 404 to an unrelated account before order creation.
+- Fresh isolated D1 had zero orders, payments and entitlements at handover.
+  No financial transaction of any kind was initiated. Public checkout and
+  folder sales are disabled. The protected
+  [preview](https://onlibry-react-at99abs05-onlibrys-projects.vercel.app/subscriptionx)
+  returned an empty signed-out plan list. Signed-in browser and payment
+  acceptance items above remain unchecked.
+- Latest observed secret names on the fresh Worker did not include
+  `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET` or `RAZORPAY_WEBHOOK_SECRET`.
+  Use the existing live pair and a separate webhook secret. Webhook endpoint:
+  `https://onlibry-subscriptionx-fresh.mdhabibul12212141.workers.dev/?action=razorpay_webhook`.
+  Events: `payment.authorized`, `payment.captured`, `payment.failed`,
+  `refund.created`, `refund.processed`. Confirm the binding names and
+  webhook on the exact Worker before inviting the designated account to pay.
+  No automated order, payment, manual capture or refund is authorized.
+- Existing production remains at the safe frontend source checkpoint
+  `878709d`. The handover is documentation only. Capture, automatic activation,
+  paid benefit enforcement, renewal and expiry remain unverified.
