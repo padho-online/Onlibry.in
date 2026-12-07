@@ -1,5 +1,22 @@
 # SubscriptionX - Handover
 
+## Current status — 7 December 2026 IST
+
+The root [handover](../../HANDOVER.md#current-continuation-checkpoint--7-december-2026-ist)
+and [release acceptance](RELEASE_ACCEPTANCE.md) govern continuation. Earlier
+notes below refer to the original SubscriptionX launch, not the isolated fresh
+Worker. The owner chose fresh operational storage, no historical import, and
+an owner-initiated restricted Live Mode payment. Existing live credentials,
+customer access and public checkout must remain in place while the verification
+is pending.
+
+Start by confirming the three missing Razorpay secret bindings on
+`onlibry-subscriptionx-fresh` and the independent webhook. The exact preview,
+Worker version, event names and rollback procedure are in the root handover.
+No financial operation has been performed.
+
+## Historical launch notes
+
 ## Branch / Worktree
 
 - Branch: `subscriptionx-v1`
