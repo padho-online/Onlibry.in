@@ -24,6 +24,12 @@ import {
 
 import logo from '../assets/logo.png';
 
+const commercialLinks = [
+  ['My Cart', '/pricing?tab=cart'], ['Pricing', '/subscriptionx'], ['Subscription Plans', '/subscriptionx?tab=plans'],
+  ['Benefits', '/subscriptionx?tab=benefits'], ['My Subscription', '/my-subscriptions'],
+  ['My Purchases', '/my-subscriptions#purchases'], ['Payment History', '/my-subscriptions#payments']
+];
+
 function Header() {
   const { user, logout, isSubscribed } = useAuth();
   const { getCartCount } = useCart();
@@ -31,6 +37,8 @@ function Header() {
   const location = useLocation();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  React.useEffect(() => { setCartOpen(false); setMobileMenuOpen(false); }, [location.key]);
 
   const handleLogout = async () => {
     await logout();
@@ -172,9 +180,8 @@ function Header() {
             </div>
 
             {/* CART ICON */}
-            <Link
-              to="/pricing"
-              state={{ activeTab: 'cart' }}
+            <div className="relative">
+            <button type="button" aria-label="Commercial menu" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}
               className={`relative shrink-0 p-1 sm:p-2 rounded-lg transition ${
                 isActive('/pricing') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
               }`}
@@ -185,7 +192,11 @@ function Header() {
                   {getCartCount()}
                 </span>
               )}
-            </Link>
+            </button>
+            {cartOpen && <nav aria-label="Commercial" className="absolute right-0 w-52 rounded-lg border bg-white p-2 shadow-lg">
+              {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setCartOpen(false)} />)}
+            </nav>}
+            </div>
 
             {/* PRO BADGE */}
             {isSubscribed && (
@@ -220,7 +231,9 @@ function Header() {
 
             {/* MOBILE MENU BUTTON */}
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-label="Main menu"
+              aria-expanded={mobileMenuOpen}
+              onClick={() => { setMobileMenuOpen(!mobileMenuOpen); setCartOpen(false); }}
               className="md:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
