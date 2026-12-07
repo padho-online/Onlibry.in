@@ -244,3 +244,11 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Local verification: `node lib/commercial-proposal.test.mjs` (English, Hindi, Hinglish, lifetime, package resolution, edit context, local fallback and mocked Gemini response), `node lib/payment-rules.test.mjs`, ExamEngineX smoke/parser, AdsManagerX config/GPT and `npm run build` all passed.
 - Not yet browser-verified: admin template rendering, per-slide regeneration, scheduling and publishing require an authorized admin session. No payment, order, capture, refund or entitlement was created. No real Instagram post was published.
 - Next: deploy to Production, confirm the new studio chunks are served and core routes still return 200, then have the founder add the Gemini key/domain and run one template render, one single-slide regeneration, one saved scheduler draft and one live Gemini plan draft.
+
+### Production deployment of template and Gemini-draft work - 7 December 2026 IST
+
+- Pushed commit `077134b` to `origin/main` and deployed Vercel Production `dpl_7WNWiEZfe5MoTgaraECJ9R94MTbE` (READY, alias `https://onlibry.in`).
+- Live HTTP checks returned 200 for `/`, `/mock-tests`, `/quizzes`, `/files`, `/subscriptionx`, `/sitemap.xml` and `/robots.txt`. `https://www.onlibry.in/` returns the expected 308 redirect to `https://onlibry.in/`.
+- The live entry bundle references the new lazy chunks. Direct HTTP 200 with `application/javascript` confirmed for `TemplateStudioX-DpCrD_of.js`, `carouselTemplateService-DJQRTx2G.js`, `InstaPublishX-DRBS9QIc.js`, `SchedulerX-C9tdM9gF.js`, `BlogCarouselGenerator-CsYbYvus.js`, `CurrentAffairsCarousel-BcUcw-WO.js` and `CarouselGenerator-D_839v2Q.js`.
+- Live bundle string checks passed for per-slide regeneration in all four studios, template metadata persistence in InstaPublishX/SchedulerX, and the editable draft preview plus local instruction fallback in SubscriptionManager.
+- Still not browser-verified end to end because admin authentication is required. No payment, order, capture, refund or entitlement was created by the agent. No Instagram post was published. Live Gemini remains blocked until the founder adds Production `GEMINI_API_KEY` and `GEMINI_MODEL`.
