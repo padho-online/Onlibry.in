@@ -6,6 +6,8 @@ function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
   const [selected,setSelected]=useState([]);
   const [dragged,setDragged]=useState(null);
   const [asset,setAsset]=useState('');
+  const [uploading,setUploading]=useState(-1);
+  const [error,setError]=useState('');
   function remove(indices) {
     onSave(urls.filter((_,index)=>!indices.includes(index)));
     setSelected([]);
@@ -16,12 +18,35 @@ function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
     next.splice(to,0,next.splice(from,1)[0]);
     onSave(next);
   }
+  async function uploadSlide(file,index) {
+    if(!file)return;
+    setError('');
+    if(file.size>8*1024*1024){setError('Image limit: 8 MB');return;}
+    setUploading(index);
+    try {
+      const fd=new FormData();
+      fd.append('file',file);
+      fd.append('upload_preset','onlibry_blog');
+      fd.append('folder','onlibry-instagram');
+      const cloud=import.meta.env.VITE_CLOUDINARY_CLOUD_NAME||'djnwoi3hk';
+      const response=await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`,{method:'POST',body:fd});
+      const json=await response.json();
+      if(!response.ok||!json.secure_url)throw Error(json.error?.message||'Image upload failed');
+      const url=json.secure_url.replace('/image/upload/','/image/upload/c_fill,w_1080,h_1350,f_jpg,q_90/');
+      onSave(urls.map((old,i)=>i===index?url:old));
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setUploading(-1);
+    }
+  }
   return <div className="space-y-2">
     <div className="flex flex-wrap gap-2">
       <button className={btn} disabled={locked||urls.length===1} onClick={()=>setSelected(urls.map((_,i)=>i))}>Select All</button>
       <button className={btn} disabled={locked||!selected.length||selected.length===urls.length} onClick={()=>remove(selected)}>Remove Selected Images</button>
       {canUndo&&<button className={btn} disabled={locked} onClick={onUndo}>Undo image edit</button>}
     </div>
+    {error&&<p role="status" className="text-red-700">{error}</p>}
     <div className="flex flex-wrap gap-2">{urls.map((url,index)=><div key={url} draggable={!locked}
       onDragStart={()=>setDragged(index)} onDragEnd={()=>setDragged(null)}
       onDragOver={event=>event.preventDefault()} onDrop={event=>{event.preventDefault();move(dragged,index);setDragged(null);}}
@@ -34,6 +59,7 @@ function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
         <button type="button" aria-label={'Move slide '+(index+1)+' later'} disabled={locked||index===urls.length-1} onClick={()=>move(index,index+1)}>→</button>
         <button type="button" disabled={locked||urls.length===1} onClick={()=>remove([index])}>Remove</button>
       </div>
+      <label className="block text-xs cursor-pointer underline">{uploading===index?'Uploading…':'Upload replacement'}<input type="file" accept="image/*" className="hidden" disabled={locked||uploading>=0} onChange={event=>{uploadSlide(event.target.files?.[0],index);event.target.value='';}}/></label>
       {asset.trim()&&<button type="button" disabled={locked} onClick={()=>onSave(urls.map((old,i)=>i===index?asset.trim():old))}>Replace</button>}
     </div>)}</div>
     <div className="flex flex-wrap items-end gap-2">

@@ -205,6 +205,7 @@ export default function TemplateStudioX({onCompose}) {
             <button className={button} onClick={fileExport}>Export JSON</button>
             {pack.id&&<button className={button} onClick={()=>save('archive',{archived:!pack.archived})}>{pack.archived?'Unarchive':'Archive'}</button>}
             {pack.id?.startsWith('stock-')&&<button className={button} onClick={()=>save('reset')}>Reset original</button>}
+            {pack.id?.startsWith('custom-')&&<button className={button} onClick={()=>{if(!window.confirm('Delete this custom template permanently? Posts already generated are unaffected.'))return;work(async()=>{await templateRequest({action:'delete',id:pack.id,revision:pack.revision});setPack(null);setLibrary(await templateRequest());setMessage('Template deleted.');});}}>Delete</button>}
             {!!pack.versions?.length&&<label>Restore version<select className={field} value="" onChange={e=>e.target.value&&save('restore',{version:e.target.value})}><option value="">Choose version</option>{pack.versions.map(v=><option key={v.id} value={v.id}>{new Date(v.updatedAt).toLocaleString()}</option>)}</select></label>}
           </div>
           <div className="flex flex-wrap gap-1">{roles.map(key=><button key={key} className={(role===key?primary:button)+' capitalize'} onClick={()=>{setRole(key);setIndex(null);}}>{key}</button>)}</div>
