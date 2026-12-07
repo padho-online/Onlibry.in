@@ -1,6 +1,7 @@
 // src/services/subscriptionService.js
 // Client API service for SubscriptionX storefront, customer portal and admin.
 
+import { useEffect, useState } from 'react';
 import { auth } from '../config/firebase';
 
 const BASE_URL = '/api/subscriptionx';
@@ -126,21 +127,42 @@ export async function fetchRecommendations() {
 // Checkout
 // ---------------------------------------------------------------------------
 
+export function notifyCommercialAccessChanged() {
+  window.dispatchEvent(new Event('onlibry-commercial-access-changed'));
+}
+
+export function useCommercialAccessVersion() {
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    const refresh = () => setVersion(previous => previous + 1);
+    window.addEventListener('onlibry-commercial-access-changed', refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      window.removeEventListener('onlibry-commercial-access-changed', refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, []);
+  return version;
+}
+
 export async function createSubscriptionOrder({ itemType, itemId, resourceType, couponCode }) {
   const data = await request('create_order', {
     method: 'POST',
     requireAuth: true,
     body: { itemType, itemId, resourceType, couponCode }
   });
+  if (data.order?.free) notifyCommercialAccessChanged();
   return data.order;
 }
 
 export async function verifySubscriptionPayment({ orderId, razorpayPaymentId, razorpayOrderId, razorpaySignature }) {
-  return request('verify_payment', {
+  const result = await request('verify_payment', {
     method: 'POST',
     requireAuth: true,
     body: { orderId, razorpayPaymentId, razorpayOrderId, razorpaySignature }
   });
+  notifyCommercialAccessChanged();
+  return result;
 }
 
 export async function reconcileSubscriptionPayment({ orderId, paymentId }) {

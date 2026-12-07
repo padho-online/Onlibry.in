@@ -1,3 +1,4 @@
+import { useCommercialAccessVersion } from '../services/subscriptionService';
 import { getFileDelivery } from '../services/subscriptionService';
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 // src/components/FileCard.jsx - D1 Database Version
@@ -12,6 +13,7 @@ import { BookOpenText, ShoppingCart, Trash2, Star, Bookmark, Lock } from 'lucide
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
 function FileCard({ file }) {
+  const accessVersion = useCommercialAccessVersion();
   const price = filePurchasePrice(file);
   const { user } = useAuth();
   const { addToCart, isInCart, removeFromCart } = useCart();
@@ -66,7 +68,7 @@ function FileCard({ file }) {
     };
     checkStatus();
     return () => { active = false; };
-  }, [file.id, file.originalId, file.category, file.folderId, file.isPremium, file.is_premium, price, user]);
+  }, [file.id, file.originalId, file.category, file.folderId, file.isPremium, file.is_premium, price, user, accessVersion]);
 
   const handleView = () => {
     if (!user && price !== 0) {

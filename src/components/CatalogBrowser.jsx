@@ -1,3 +1,4 @@
+import { useCommercialAccessVersion } from '../services/subscriptionService';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -84,10 +85,11 @@ export default function CatalogBrowser({
   const [checkoutBusy, setCheckoutBusy] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
 
+  const accessVersion = useCommercialAccessVersion();
   const uid = user?.uid;
   const [freshAccess, setFreshAccess] = useState(null);
   useEffect(() => {
-    if (!freshEntitlements || !uid) return;
+    if (!uid) return;
     let live = true;
     async function refresh() {
       try {
@@ -108,12 +110,12 @@ export default function CatalogBrowser({
       clearInterval(interval);
       window.removeEventListener('focus', refresh);
     };
-  }, [uid,kind,papers]);
+  }, [uid,kind,papers, accessVersion]);
 
   const isSubscribed = !freshEntitlements && legacySubscription;
   const purchasedStatusBase = freshEntitlements
     ? (uid && freshAccess?.uid === uid ? freshAccess.status : {})
-    : legacyPurchases || {};
+    : { ...legacyPurchases, ...(freshAccess?.uid === uid ? Object.fromEntries(Object.entries(freshAccess?.status || {}).filter(([, allowed]) => allowed)) : {}) };
   const purchasedStatus = useMemo(
     () => ({ ...purchasedStatusBase, ...unlockedNow }),
     [purchasedStatusBase, unlockedNow]

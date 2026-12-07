@@ -1,3 +1,4 @@
+import { useCommercialAccessVersion } from '../services/subscriptionService';
 // src/pages/SubscriptionXPage.jsx
 // SubscriptionX customer storefront: dynamic plans, packages, coupons and
 // server-verified Razorpay checkout. The legacy /pricing page (cart + item
@@ -181,6 +182,7 @@ export default function SubscriptionXPage() {
   const storefrontPath = verification ? '/subscriptionx?verification=1' : '/subscriptionx';
   const subscriptionsPath = verification ? '/my-subscriptions?verification=1' : '/my-subscriptions';
 
+  const accessVersion = useCommercialAccessVersion();
   const [loading, setLoading] = useState(true);
   const [plans, setPlans] = useState([]);
   const [packages, setPackages] = useState([]);
@@ -222,7 +224,7 @@ export default function SubscriptionXPage() {
       }
     })();
     return () => { mounted = false; };
-  }, [user?.uid]);
+  }, [user?.uid, accessVersion]);
 
   const recommendedIds = useMemo(() => {
     const planIds = new Set((recommendations?.recommendedPlans || []).map((p) => p.id));

@@ -1,3 +1,4 @@
+import { notifyCommercialAccessChanged } from './subscriptionService';
 // src/services/paymentService.js
 // Server-authoritative payment flow. The browser never decides the price and never
 // writes premium flags: /api/payments creates the Razorpay order and, after the
@@ -29,6 +30,7 @@ async function callPaymentApi(payload) {
   if (!response.ok || data.success === false) {
     throw new Error(data.error || `Payment request failed (${response.status})`);
   }
+  if (payload.action === 'verify' || payload.action === 'reconcile') notifyCommercialAccessChanged();
   return data;
 }
 

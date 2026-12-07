@@ -1,3 +1,4 @@
+import { useCommercialAccessVersion } from '../services/subscriptionService';
 // src/pages/MySubscriptionsPage.jsx
 // Customer portal for SubscriptionX: active plans, access, purchases and alerts.
 
@@ -48,6 +49,7 @@ function expiryProgress(subscription) {
 export default function MySubscriptionsPage() {
   const { user } = useAuth();
   const location = useLocation();
+  const accessVersion = useCommercialAccessVersion();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
@@ -82,7 +84,7 @@ export default function MySubscriptionsPage() {
     });
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user?.uid]);
+  }, [user?.uid, accessVersion]);
 
   const activeSubscriptions = useMemo(
     () => data.subscriptions.filter((sub) => ['active', 'trial', 'expiring_soon'].includes(sub.status)),
