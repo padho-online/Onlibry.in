@@ -1,7 +1,8 @@
 
 const encoder = new TextEncoder();
 const noStore = 'private, no-store, max-age=0';
-const validKey = key => /^[a-z0-9][a-z0-9._-]{0,240}$/i.test(key);
+export const validDeliveryKey = key => typeof key === 'string' &&
+  /^[a-z0-9][a-z0-9._&'()+,\p{L}\p{M}\p{S}\u2013-]{0,240}$/iu.test(key);
 const reply = (status, headers = {}) => new Response(null, {
   status,
   headers: {'Cache-Control': noStore, 'X-Robots-Tag': 'noindex, nofollow', ...headers}
@@ -36,11 +37,11 @@ export default async function deliverPdf(request, env) {
   if (!path) return reply(404);
   let key;
   try {
-    key = decodeURIComponent(path[2]).replace(/\.pdf$/i, '');
+    key = decodeURIComponent(path[2]);
   } catch {
     return reply(404);
   }
-  if (!validKey(key)) return reply(404);
+  if (!validDeliveryKey(key)) return reply(404);
   const mode = path[1] === 'download' ? 'download' : 'view';
   const cors = {
     'Access-Control-Allow-Origin': '*',
@@ -50,9 +51,14 @@ export default async function deliverPdf(request, env) {
   };
   if (request.method === 'OPTIONS') return reply(204, cors);
 
-  const row = await env.CATALOG.prepare(
+  const statement = env.CATALOG.prepare(
     "SELECT id, price, is_premium, show_on_website FROM files WHERE COALESCE(NULLIF(cloudflare_key,''),id)=? AND status='active' LIMIT 2"
-  ).bind(key).all();
+  );
+  let row = await statement.bind(key).all();
+  if (row.results.length === 0 && /\.pdf$/i.test(key)) {
+    key = key.slice(0, -4);
+    row = await statement.bind(key).all();
+  }
   if (row.results.length !== 1 || row.results[0].show_on_website !== 1) return reply(404, cors);
   const file = row.results[0];
   if (file.is_premium !== 0 && file.is_premium !== 1) return reply(403, cors);
@@ -73,7 +79,8 @@ export default async function deliverPdf(request, env) {
     'X-Robots-Tag': 'noindex, nofollow',
     'X-Content-Type-Options': 'nosniff',
     'Content-Type': 'application/pdf',
-    'Content-Disposition': mode === 'download' ? 'attachment; filename="' + key + '.pdf"' : 'inline',
+    'Content-Disposition': mode === 'download' ? "attachment; filename*=UTF-8''" +
+      encodeURIComponent(key + '.pdf').replace(/['()*]/g, char => '%' + char.charCodeAt(0).toString(16)) : 'inline',
     'Accept-Ranges': 'bytes',
     'ETag': object.httpEtag,
     'Content-Length': String(range?.length ?? object.size)
