@@ -54,6 +54,11 @@ function FileViewer() {
   }, [actualFileId, authLoading, isSubscribed, user?.uid, isPreviewMode]);
 
 
+  useEffect(() => {
+    if (!pdfUrl.startsWith('blob:')) return;
+    return () => URL.revokeObjectURL(pdfUrl);
+  }, [pdfUrl]);
+
   const loadFile = async () => {
     setLoading(true);
     setError(null);
@@ -66,8 +71,14 @@ function FileViewer() {
     
     try {
       try {
-        const {url, decision, file:metadata} = await getFileDelivery(actualFileId, 'view');
+        const {url, sample, decision, file:metadata} = await getFileDelivery(actualFileId, isPreviewMode ? 'preview' : 'view');
         setFile(metadata);
+        if (sample) {
+          const bytes = Uint8Array.from(atob(sample), char => char.charCodeAt(0));
+          setPdfUrl(URL.createObjectURL(new Blob([bytes], {type:'application/pdf'})));
+          setCanView(true);
+          return;
+        }
         const pdf = await fetch(url, {method:'HEAD', cache:'no-store'});
         if (pdf.status === 404) throw Error('This PDF is missing from storage. Please contact support.');
         if (pdf.status === 403 || pdf.status === 401) throw Error('The file server rejected this access link. Please retry.');
@@ -324,7 +335,7 @@ function FileViewer() {
             isSubscribed={isSubscribed}
             canDownload={canDownload}
             isPreviewMode={isPreviewMode}
-            previewLimit={3}
+            isolatedSample={pdfUrl.startsWith('blob:')}
             userEmail={user?.email}
             onDownload={handleDownload}
             onPageChange={(page) => console.log('Page changed:', page)}
