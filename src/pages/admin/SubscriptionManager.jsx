@@ -328,7 +328,9 @@ function IndividualPricingTab() {
     setNotice('');
     try {
       const result = await adminSyncContentPrices();
-      setNotice(`Synced ${result.synced || 0} catalog items from the live catalog.`);
+      const counts = result.counts || {};
+      const summary = `Synced ${result.synced || 0} items: ${counts.mock || 0} mock tests, ${counts.quiz || 0} quizzes, ${counts.file || 0} files.`;
+      setNotice(result.warnings?.length ? `${summary} ${result.warnings.join('; ')}` : summary);
       await reload(true);
     } catch (syncError) {
       setFormError(syncError.message);

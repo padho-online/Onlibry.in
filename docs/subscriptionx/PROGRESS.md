@@ -333,3 +333,10 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - Set the Vercel production variable `ONLIBRY_PUBLIC_CHECKOUT_PAUSED=false`, removing the Vercel proxy pause gate in `lib/subscriptionx-core.js` and the legacy `lib/payment-core.js` create-order gate for production.
 - Customer-facing checkout now reaches the real create-order path for individual files, mock tests, quizzes, independent benefits and packages. No static pause banner or client-side price logic was introduced.
 - Unchanged: Razorpay keys/webhook, signature verification, server-side price resolution, Free/Paid marking authority, entitlement grants, existing prices/classifications and customer records. No orders or payments were created during activation.
+
+### Individual catalog sync fix (mock/quiz) - 8 December 2026 IST
+
+- Root cause: `syncContentPrices` wrote every catalog row with a separate awaited D1 statement. With 833 files the Worker request budget was exhausted before the mock/quiz catalogs were upserted (D1 showed only 87 file rows and no mock/quiz rows). Exam catalog errors were also swallowed silently.
+- Fix: exam catalogs are collected first, each source failure is reported as a warning, and rows are upserted in 25-row multi-value chunks (37 statements for ~923 items). The admin sync response now returns per-type counts and warnings; the Individual Pricing notice shows mock/quiz/file counts.
+- Individual Pricing list now orders quizzes/mocks before files and allows up to 1000 rows so synced exam content is visible without changing filters.
+- Deployed `onlibry-subscriptionx` version `16077df8-50dc-438d-94e5-24020aefe456`. No prices, markings, plans, packages, benefits or customer records were changed; sync still only refreshes catalog metadata and leaves sellable prices admin-controlled.

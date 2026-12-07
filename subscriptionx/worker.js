@@ -662,17 +662,13 @@ async function examCatalogItems(env, kind) {
 async function syncContentPrices(db, env) {
   const now = nowMs();
   const rows = [];
-  const files = (await catalogFetch(env, '/api/files?page=1&limit=1000')).files || [];
-  for (const file of files) {
-    const freeMark = file.is_premium === 0 ? 1 : file.is_premium === 1 ? 0 : null;
-    const price = file.price === null || file.price === undefined || file.price === '' ? null : Number(file.price);
-    rows.push({ type: 'file', id: file.id, name: file.display_name || file.name || file.id,
-      category: file.category || null, subject: null, freeMark, price,
-      review: priceReview(freeMark, price) });
-  }
+  const warnings = [];
+  // Exams first: the exam catalogs are small and authoritative, so they still
+  // sync even if the much larger file catalog is slow or unavailable.
   for (const [type, kind] of [['mock', 'mock'], ['quiz', 'quiz']]) {
     let items = [];
-    try { items = await examCatalogItems(env, kind); } catch { items = []; }
+    try { items = await examCatalogItems(env, kind); }
+    catch (error) { warnings.push(`${kind} catalog: ${error?.message || 'unavailable'}`); }
     for (const item of items) {
       const freeMark = item.free === true ? 1 : item.free === false ? 0 : null;
       const price = item.metadata?.price === null || item.metadata?.price === undefined ? null : Number(item.metadata.price);
@@ -681,22 +677,46 @@ async function syncContentPrices(db, env) {
         freeMark, price, review: priceReview(freeMark, price) });
     }
   }
-  for (const row of rows) {
+  try {
+    const files = (await catalogFetch(env, '/api/files?page=1&limit=1000')).files || [];
+    for (const file of files) {
+      const freeMark = file.is_premium === 0 ? 1 : file.is_premium === 1 ? 0 : null;
+      const price = file.price === null || file.price === undefined || file.price === '' ? null : Number(file.price);
+      rows.push({ type: 'file', id: file.id, name: file.display_name || file.name || file.id,
+        category: file.category || null, subject: null, freeMark, price,
+        review: priceReview(freeMark, price) });
+    }
+  } catch (error) {
+    warnings.push(`file catalog: ${error?.message || 'unavailable'}`);
+  }
+
+  // Upsert in multi-row chunks. Row-by-row writes exceed the Worker request
+  // budget for a catalog this size and previously stopped mid-sync.
+  const CHUNK = 25;
+  for (let offset = 0; offset < rows.length; offset += CHUNK) {
+    const chunk = rows.slice(offset, offset + CHUNK);
+    const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?)').join(', ');
+    const params = [];
+    for (const row of chunk) {
+      params.push(row.type, row.id, row.name, row.category, row.subject, row.freeMark,
+        row.price, row.review, now, now);
+    }
     await run(
       db,
       `INSERT INTO sub_content_prices
        (content_type, content_id, name, category, subject, free_mark, source_price, individual_price,
         sellable, review, synced_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?)
+       VALUES ${placeholders}
        ON CONFLICT(content_type, content_id) DO UPDATE SET
          name=excluded.name, category=excluded.category, subject=excluded.subject,
          free_mark=excluded.free_mark, source_price=excluded.source_price,
          review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
-      row.type, row.id, row.name, row.category, row.subject, row.freeMark, row.price,
-      row.review, now, now
+      ...params
     );
   }
-  return { synced: rows.length, at: now };
+  const counts = { file: 0, mock: 0, quiz: 0 };
+  for (const row of rows) counts[row.type] += 1;
+  return { synced: rows.length, counts, warnings, at: now };
 }
 
 async function resolveIndividualProduct(db, env, resourceType, resourceId) {
@@ -3257,8 +3277,9 @@ async function handleRequest(request, env) {
         if (review) { where.push('review=?'); params.push(review); }
         if (search) { where.push('(lower(name) LIKE ? OR lower(content_id) LIKE ? OR lower(category) LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
         const rows = await all(db, `SELECT * FROM sub_content_prices ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
-          ORDER BY CASE review WHEN 'invalid_price' THEN 0 WHEN 'missing_price' THEN 1 WHEN 'missing_mark' THEN 2 ELSE 3 END,
-                   content_type ASC, name ASC LIMIT 400`, ...params);
+          ORDER BY content_type DESC,
+                   CASE review WHEN 'invalid_price' THEN 0 WHEN 'missing_price' THEN 1 WHEN 'missing_mark' THEN 2 ELSE 3 END,
+                   name ASC LIMIT 1000`, ...params);
         const totals = await all(db, `SELECT content_type, review, COUNT(*) AS count FROM sub_content_prices GROUP BY content_type, review`);
         const last = await first(db, 'SELECT MAX(synced_at) AS synced_at FROM sub_content_prices');
         return json({
