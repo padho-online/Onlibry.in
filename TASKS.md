@@ -327,3 +327,10 @@ For the current stop point and remaining release conditions, see [HANDOVER.md](H
 - Validated the credential with one read-only model lookup (`models/gemini-3.5-flash-lite` returned 200 and `generateContent`) before spending generation quota.
 - Redeployed Vercel Production `dpl_5MaPSi6atXFe1moXi9P9PZJw13uZM`; `onlibry.in` is Ready and both admin draft endpoints now report `source: gemini` with no local-fallback warning.
 - Minimal live verification used one request per generator: the plan draft returned ₹199/1 month/CPGET and the package draft returned ₹149/30 days with the live `CPGET` category. No plan, package, payment, entitlement or UI code was changed; drafts remain preview-only and are not saved automatically.
+
+### ExamEngineX price-authoritative access fix - 7 December 2026 IST
+
+- Root cause: production D1 prices were correct, but the production Worker env `EXAM_FREE_ACCESS=true` forced every catalog/access result to free and bypassed paid start checks. `ICET - 2024` also had a stale `free=1` flag with price ₹3, and `ICET - 2022` had `free=0` with price ₹0.
+- Fix: made the published `metadata.price` authoritative in `examenginex/worker.js` for catalog, `/access/paper`, start enforcement, attempt/resume payloads, the admin bank and the draft loader; set `EXAM_FREE_ACCESS=false` in `examenginex/wrangler.production.toml`. Positive price = paid, zero/missing = free. Added smoke regressions.
+- Deployed production Worker version `6075f0fb-ed13-4494-a97a-fb621b9f89c5`. Live verification: ICET-2022 Free/₹0 and Start Test; ICET-2023 and ICET-2024 ₹3/Unlock/Pro; mock dashboard 26 total/24 unlocked; quizzes 64 total/64 unlocked; guest free start 200; guest and signed-in non-entitled paid starts 403; entitled version accepted in smoke. Temporary free test attempts were deleted.
+- No exam price, question, subscription, purchase, entitlement, payment gateway or unrelated module changed.

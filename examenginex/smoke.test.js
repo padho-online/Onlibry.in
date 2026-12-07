@@ -211,5 +211,37 @@ const startPaid=header=>worker.fetch(new Request('https://examenginex.test/attem
 assert.equal((await startPaid('0'.repeat(64))).status,403);
 assert.equal((await startPaid(paid)).status,200);
 
+// Price is authoritative: a stale free flag must not open a priced paper, and
+// a zero/missing price must open a paper whose legacy flag says paid.
+const staleFree=await createTrusted({...trusted,free:true,paperId:'stale-free-paid-regression',slug:'stale-free-paid-regression',
+  scheme:{...trusted.scheme,metadata:{...trusted.scheme.metadata,price:250}}});
+assert.equal((await request('/admin/publish','POST',{versionId:staleFree,approved:true})).status,200);
+const staleFreeCatalog=(await (await request('/catalog?kind=mock')).json()).items.find(item=>item.id==='stale-free-paid-regression');
+assert.equal(staleFreeCatalog.free,false);
+const staleFreePaper=await (await request('/access/paper?kind=mock&id=stale-free-paid-regression')).json();
+assert.equal(staleFreePaper.free,false);
+assert.equal(Number(staleFreePaper.price),250);
+const staleFreeStart={kind:'mock',paperId:'stale-free-paid-regression',attemptId:crypto.randomUUID()};
+assert.equal((await request('/attempts','POST',staleFreeStart)).status,403);
+const startStaleFree=header=>worker.fetch(new Request('https://examenginex.test/attempts',{
+  method:'POST',headers:{Authorization:'Bearer '+EXAM_GATEWAY_SECRET,'X-Exam-Owner':'firebase:'+'9'.repeat(64),
+    'X-Exam-Entitled-Version':header},body:JSON.stringify(staleFreeStart)
+}),env);
+assert.equal((await startStaleFree('0'.repeat(64))).status,403);
+assert.equal((await startStaleFree(staleFree)).status,200);
+
+const zeroPrice=await createTrusted({...trusted,free:false,paperId:'zero-price-regression',slug:'zero-price-regression',
+  scheme:{...trusted.scheme,metadata:{...trusted.scheme.metadata,price:0}}});
+assert.equal((await request('/admin/publish','POST',{versionId:zeroPrice,approved:true})).status,200);
+assert.equal((await (await request('/catalog?kind=mock')).json()).items.find(item=>item.id==='zero-price-regression').free,true);
+assert.equal((await (await request('/access/paper?kind=mock&id=zero-price-regression')).json()).free,true);
+assert.equal((await request('/attempts','POST',{kind:'mock',paperId:'zero-price-regression',attemptId:crypto.randomUUID()})).status,200);
+
+const legacyFree=await createTrusted({...trusted,free:false,paperId:'legacy-free-regression',slug:'legacy-free-regression',
+  scheme:{...trusted.scheme,metadata:{sourceTrust:'google-sheet'}}});
+assert.equal((await request('/admin/publish','POST',{versionId:legacyFree,approved:true})).status,200);
+assert.equal((await (await request('/catalog?kind=mock')).json()).items.find(item=>item.id==='legacy-free-regression').free,true);
+assert.equal((await request('/attempts','POST',{kind:'mock',paperId:'legacy-free-regression',attemptId:crypto.randomUUID()})).status,200);
+
 
 console.log('ExamEngineX smoke passed');

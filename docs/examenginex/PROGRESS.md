@@ -332,3 +332,58 @@ Current handover and exact continuation: [root handover](../../HANDOVER.md) and 
   answers were exposed before submission.
 - Home, `/mock-tests` and `/quizzes` produced no browser console errors and no
   network responses >= 400.
+
+## Price-authoritative student access - 7 December 2026 IST
+
+### Root cause
+
+- Production D1 already held the correct prices: `ICET - 2022` (paper `b1`)
+  price `0`, `ICET - 2023` price `3`, `ICET - 2024` price `3`.
+- The production Worker env `EXAM_FREE_ACCESS=true` forced every `/catalog`,
+  `/access/paper` and admin listing response to `free: true` and passed
+  `freeAccess=true` to `/attempts`, bypassing paid start enforcement. This was
+  the primary mismatch.
+- `ICET - 2024` also carried a stale `exam_papers.free=1` and
+  `scheme.examination.free=1`, so removing the global override alone would not
+  have made it paid.
+- `ICET - 2022` had `free=0` with price `0`; removing the override alone would
+  have shown `Paid` because the code treated the legacy flag as authoritative.
+
+### Fix
+
+- `examenginex/worker.js`: added `freePrice()` and made the published
+  `metadata.price` authoritative for catalog items, `/access/paper`, paid start
+  enforcement, attempt/resume payloads, the admin bank and the admin draft
+  loader. A missing or non-positive price is free; any positive price is paid.
+  The legacy `free` flag no longer opens a priced paper.
+- `examenginex/wrangler.production.toml`: set `EXAM_FREE_ACCESS = "false"`.
+  The emergency override remains supported when explicitly enabled.
+- `examenginex/smoke.test.js`: added price-authority regressions covering a
+  stale free flag with price 250 (paid, guest 403, entitled 200), price `0`
+  with a paid flag (free, guest 200), and a legacy paper with no price (free,
+  guest 200).
+- No exam price, question, subscription, purchase, entitlement, payment
+  gateway or unrelated module was changed.
+
+### Verification
+
+- Production Worker deployed as version `6075f0fb-ed13-4494-a97a-fb621b9f89c5`.
+- `/api/exam-engine?action=catalog&kind=mock`: 26 mocks, 24 free, 2 paid.
+  `ICET - 2022` free/₹0, `ICET - 2023` paid/₹3, `ICET - 2024` paid/₹3.
+- `/quizzes`: 64 quizzes, 64 free.
+- Live `/mock-tests` cards: ICET-2022 `Free / Start Test`; ICET-2023 and
+  ICET-2024 `₹3 / Unlock / Pro`; Free filter `24`; dashboard `26 TOTAL /
+  2 CATEGORIES / 24 UNLOCKED`. `/quizzes`: `64 TOTAL / 64 UNLOCKED`.
+- Live access: guest `ICET - 2022` start returned 200 with 200 questions;
+  guest and signed-in non-entitled starts for `ICET - 2023` and `ICET - 2024`
+  returned 403 `Paper access required`; the paid page renders that message.
+  The two temporary free test attempts were deleted from production D1.
+- No active SubscriptionX entitlements or payment grants exist in production,
+  so a real entitled production start could not be exercised without creating
+  an entitlement. The entitled branch was verified by
+  `examenginex/smoke.test.js` with a valid `X-Exam-Entitled-Version`, which
+  returned 200, while a mismatched entitlement version returned 403.
+- `node examenginex/smoke.test.js`, `parser.test.js`, `ondemand.test.js`,
+  `quality-audit.test.js`, `lib/payment-rules.test.mjs`, both AdsManagerX
+  suites and `npm run build` passed.
+

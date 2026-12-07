@@ -14,6 +14,7 @@ const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
 const uuid=/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
 const kindOk=kind=>kind==='mock'||kind==='quiz';
+const freePrice=value=>{const price=Number(value);return !Number.isFinite(price)||price<=0;};
 const idOk=id=>typeof id==='string'&&id.length>0&&id.length<=180;
 const hash=async value=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value))),x=>x.toString(16).padStart(2,'0')).join('');
 const first=(db,sql,...params)=>db.prepare(sql).bind(...params).first();
@@ -65,7 +66,7 @@ async function getAttempt(db,id,owner){
 function attemptExam(attempt){
   const scheme=JSON.parse(attempt.scheme);
   return {id:attempt.paperId,slug:attempt.slug,kind:attempt.examKind,title:attempt.title,
-    durationSeconds:attempt.durationSeconds,free:scheme.examination?.free??!!attempt.free,
+    durationSeconds:attempt.durationSeconds,free:freePrice(scheme.metadata?.price),
     metadata:scheme.metadata,markingDefault:scheme.default};
 }
 
@@ -105,10 +106,10 @@ async function start(db,body,request,freeAccess=false){
     if(prior.owner!==owner)throw new RequestError('Attempt not found',404);
     return getAttempt(db,body.attemptId,owner);
   }
-  const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
+  const paper=await first(db,`SELECT p.id,p.free,json_extract(v.scheme,'$.metadata.price') AS price,v.id AS version_id,v.duration_seconds FROM exam_papers p
     JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
-  if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
+  if(!freeAccess&&!freePrice(paper.price)&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
   const now=Date.now();
   await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
     VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
@@ -309,7 +310,7 @@ export default {
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE p.id=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?`,paperId,kind);
         if(!row)throw new RequestError('Paper not found',404);
-        return json({...row,free:env.EXAM_FREE_ACCESS==='true'||!!row.free});
+        return json({...row,free:env.EXAM_FREE_ACCESS==='true'||freePrice(row.price)});
       }
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;
@@ -320,7 +321,11 @@ export default {
           (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
-        return json({items:rows.map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
+        return json({items:rows.map(r=>{
+          const metadata=r.metadata?JSON.parse(r.metadata):null;
+          return {...r,free:env.EXAM_FREE_ACCESS==='true'||freePrice(metadata?.price),metadata,
+            markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null};
+        })});
       }
       if(method==='GET'&&pathname==='/admin/analytics'){
         const since=Date.now()-60*86400000;
@@ -405,7 +410,10 @@ export default {
           WHERE v.id>? AND (?='' OR p.kind=?) AND (?='' OR v.state=?)
             AND (?='' OR instr(lower(p.title),lower(?))>0 OR instr(lower(coalesce(json_extract(v.scheme,'$.metadata.category'),'')),lower(?))>0)
           ORDER BY v.id LIMIT 26`,after,kindFilter,kindFilter,stateFilter,stateFilter,search,search,search);
-        return json({items:rows.slice(0,25).map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null})),next:rows.length>25?rows[24].id:null});
+        return json({items:rows.slice(0,25).map(r=>{
+          const metadata=r.metadata?JSON.parse(r.metadata):null;
+          return {...r,free:env.EXAM_FREE_ACCESS==='true'||freePrice(metadata?.price),metadata};
+        }),next:rows.length>25?rows[24].id:null});
       }
       if(method==='GET'&&pathname==='/admin/audit'){
         const version=new URL(request.url).searchParams.get('version')||'';
@@ -459,7 +467,7 @@ export default {
         if(!row)return json({error:'Version not found'},404);
         const questions=await loadQuestions(db,row.id);
         return json({versionId:row.id,state:row.state,draft:{identityKind:row.kind,kind:JSON.parse(row.scheme).examination?.kind??row.kind,paperId:row.paper_id,slug:row.slug,title:JSON.parse(row.scheme).examination?.title??row.title,
-          free:JSON.parse(row.scheme).examination?.free??!!row.free,durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
+          free:freePrice(JSON.parse(row.scheme).metadata?.price),durationSeconds:row.duration_seconds,scheme:JSON.parse(row.scheme),origin:row.origin,
           sourceKey:row.source_key,expectedQuestions:questions.length,questions}});
       }
       if(method==='GET'&&pathname.startsWith('/admin/jobs/'))return await processingStatus(pathname.split('/').at(-1),env);

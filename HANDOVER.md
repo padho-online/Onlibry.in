@@ -6,6 +6,24 @@ performed after Codex stopped at its usage limit. No feature was rebuilt, no
 historical data was imported or deleted, and no payment, order, capture or
 refund was created.
 
+## ExamEngineX price-authoritative access fix - 2026-12-07
+
+Production D1 already held the correct exam prices. The production Worker env
+`EXAM_FREE_ACCESS=true` forced every catalog and `/access/paper` result to free
+and bypassed paid `/attempts` checks; `ICET - 2024` also had a stale `free=1`
+flag with price ₹3, and `ICET - 2022` had `free=0` with price ₹0. The published
+`metadata.price` is now authoritative in `examenginex/worker.js` for catalog,
+access, start enforcement, attempt/resume, the admin bank and the draft loader,
+and `EXAM_FREE_ACCESS` is `false` in the production config. Positive price means
+paid; zero or missing price means free. Deployed production Worker version
+`6075f0fb-ed13-4494-a97a-fb621b9f89c5`. Live: ICET-2022 shows Free/Start Test,
+ICET-2023 and ICET-2024 show ₹3/locked; guest free start is 200; guest and
+signed-in non-entitled paid starts are 403; mock dashboard is 26 total/24
+unlocked; quizzes are 64/64 free. No exam price, question, subscription,
+purchase, entitlement, payment gateway or unrelated module was changed. No
+active SubscriptionX entitlement exists in production, so the entitled branch
+was verified by the Worker smoke test with a valid entitlement version header.
+
 ## Continued release session - 2026-12-07
 
 Full evidence is in `docs/RELEASE-STATUS-20261207.md`. Production is now
@@ -295,7 +313,8 @@ Environment names only:
   `VITE_SECURE_FILE_DELIVERY`. Leave the frontend switch off in production.
 - ExamEngineX: `EXAM_ENGINE_URL`, `EXAM_GATEWAY_SECRET`, `GEMINI_API_KEY`,
   `GEMINI_MODEL`, `EXAM_FREE_ACCESS` and `EXAM_STUDENT_CUTOVER`.
-  Production uses the free-access override. Leave student cutover unset.
+  Production sets `EXAM_FREE_ACCESS=false` so the published `metadata.price`
+  controls free/paid; paid starts require a server-verified entitlement.
 - Gemini admin uses server-only `GEMINI_API_KEY` and `GEMINI_MODEL`.
   Catalog and SEO use `D1_API_URL`, `VITE_SHEET_API_URL`,
   `VITE_BLOG_API_URL`, `CAX_WORKER_URL` and `SEO_DEFAULT_IMAGE`.

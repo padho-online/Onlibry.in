@@ -16,7 +16,7 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-EXAM_FREE_ACCESS = "true"
+EXAM_FREE_ACCESS = "false"
 
 [[d1_databases]]
 binding = "EXAMS"
