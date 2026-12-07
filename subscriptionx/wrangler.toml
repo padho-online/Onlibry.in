@@ -9,3 +9,9 @@ binding = "DB"
 database_name = "onlibry-subscriptionx-db"
 database_id = "80f083c2-2040-4dc2-a573-da512bc51bf9"
 migrations_dir = "migrations"
+
+# The live catalog Worker is on the same Cloudflare account. A direct fetch to
+# its workers.dev hostname fails with error 1042, so bind it as a service.
+[[services]]
+binding = "CATALOG_SERVICE"
+service = "onlibry-main-api"
