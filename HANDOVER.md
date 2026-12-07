@@ -128,3 +128,5 @@
 - ExamEngineX smoke and parser, SubscriptionX unit tests, AdsManagerX config and GPT service tests, and the production build passed locally.
 - Changes are in the exam and subscription workers, their gateway handlers, and the admin subscription dashboard. No database migration is required for this change.
 - Before release, reconcile with current main and verify a signed-in paid attempt, a previously purchased exam after a type edit, and existing subscription access. Sitewide entitlement enforcement, remaining analytics coverage, and production deployment are still pending.
+
+Paid exam order pricing now reads the active published ExamEngineX version server-side and honors the production free-access override. Historical mocktest payment grants map to the ExamEngineX mock identity. Local build and exam, subscription, payment and AdsManagerX checks passed. GitHub main was fetched and had no commits missing from the candidate branch. Live checkout, student cutover and remaining system acceptance checks are pending. No migrations were applied.

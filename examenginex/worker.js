@@ -301,13 +301,15 @@ export default {
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind'),paperId=params.get('id');
         if(!kindOk(kind)||!idOk(paperId))throw new RequestError('Invalid exam identity');
-        const row=await first(db,`SELECT p.id,p.kind AS identityKind,v.id AS versionId,
+        const row=await first(db,`SELECT p.id,p.kind AS identityKind,v.id AS versionId,p.free,
+          coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,
+          json_extract(v.scheme,'$.metadata.price') AS price,
           json_extract(v.scheme,'$.metadata.category') AS category,
           json_extract(v.scheme,'$.metadata.subject') AS subject
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE p.id=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?`,paperId,kind);
         if(!row)throw new RequestError('Paper not found',404);
-        return json(row);
+        return json({...row,free:env.EXAM_FREE_ACCESS==='true'||!!row.free});
       }
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;

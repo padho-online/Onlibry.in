@@ -198,8 +198,11 @@ assert.ok(examAnalytics.kinds.some(row=>row.kind==='mock'));
 const accessPaper=await (await request('/access/paper?kind=quiz&id=trusted-demo')).json();
 assert.equal(accessPaper.versionId,updated);
 assert.equal(accessPaper.identityKind,'mock');
-const paid=await createTrusted({...trusted,free:false,paperId:'paid-regression',slug:'paid-regression'});
+const paid=await createTrusted({...trusted,free:false,scheme:{...trusted.scheme,metadata:{...trusted.scheme.metadata,price:149}},paperId:'paid-regression',slug:'paid-regression'});
 assert.equal((await request('/admin/publish','POST',{versionId:paid,approved:true})).status,200);
+const quotedPaper=await (await request('/access/paper?kind=mock&id=paid-regression')).json();
+assert.equal(quotedPaper.free,false);
+assert.equal(Number(quotedPaper.price),149);
 const paidStart={kind:'mock',paperId:'paid-regression',attemptId:'c777a863-3a4f-4eae-82c9-475022d3ad3e'};
 const startPaid=header=>worker.fetch(new Request('https://examenginex.test/attempts',{
   method:'POST',headers:{Authorization:'Bearer '+EXAM_GATEWAY_SECRET,'X-Exam-Owner':'firebase:'+'9'.repeat(64),
