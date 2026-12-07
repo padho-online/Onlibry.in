@@ -5,6 +5,7 @@ import { useCart } from '../contexts/CartContext';
 import { useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { loadRazorpayScript } from "../services/razorpay";
 import { createPaymentOrder, verifyPayment } from "../services/paymentService";
+import { createSubscriptionOrder, SUBSCRIPTION_FILE_CART_TYPE, verifySubscriptionPayment } from "../services/subscriptionService";
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import { CreditCard, ShoppingCart, Trash2, Check, Crown } from 'lucide-react';
@@ -16,6 +17,9 @@ function PricingPage() {
   const { cartItems, cartTotal, removeFromCart, clearCart, getCartCount } = useCart();
   const navigate = useNavigate();
   const location = useLocation();
+  const legacyItems = cartItems.filter(item => item.type !== SUBSCRIPTION_FILE_CART_TYPE);
+  const legacyTotal = legacyItems.reduce((total,item) => total + Number(item.price || 0),0);
+  const hasSubscriptionItems = legacyItems.length !== cartItems.length;
   const [loading, setLoading] = useState(false);
   const [processingPlan, setProcessingPlan] = useState(null);
   const [razorpayLoaded, setRazorpayLoaded] = useState(false);
@@ -229,14 +233,14 @@ function PricingPage() {
   // ============================================
   const handleCartCheckout = async () => {
     if (!user) { navigate('/login'); return; }
-    if (cartItems.length === 0) { alert('Cart is empty'); return; }
+    if (legacyItems.length === 0) return;
     
     setLoading(true);
     
     try {
       const order = await createPaymentOrder({
         kind: 'items',
-        items: cartItems.map((item) => ({ id: item.id, type: item.type || 'file' }))
+        items: legacyItems.map((item) => ({ id: item.id, type: item.type || 'file' }))
       });
 
       const options = {
@@ -293,7 +297,8 @@ function PricingPage() {
             }
 
             alert(`Successfully purchased ${order.items.length} item(s)! 🎉`);
-            clearCart();
+            if (hasSubscriptionItems) await Promise.all(order.items.map(item => removeFromCart(item.id)));
+            else clearCart();
 
             const { clearCache } = await import('../services/cacheService');
             clearCache('files');
@@ -312,7 +317,7 @@ function PricingPage() {
         modal: {
           ondismiss: () => {
             console.log('Payment modal closed');
-            logPaymentToWorker('cart_purchase_cancelled', `${cartItems.length} items`, cartTotal, 'cancelled', null, null);
+            logPaymentToWorker('cart_purchase_cancelled', `${legacyItems.length} items`, legacyTotal, 'cancelled', null, null);
             setLoading(false);
           }
         },
@@ -323,7 +328,7 @@ function PricingPage() {
       rzp.open();
     } catch (error) {
       console.error('Checkout error:', error);
-      await logPaymentToWorker('cart_purchase_failed', `${cartItems.length} items`, cartTotal, 'failed', null, null, error.message);
+      await logPaymentToWorker('cart_purchase_failed', `${legacyItems.length} items`, legacyTotal, 'failed', null, null, error.message);
       alert('Checkout failed. Please try again.');
     } finally {
       setLoading(false);
@@ -333,6 +338,49 @@ function PricingPage() {
   // ============================================
   // SINGLE ITEM CHECKOUT HANDLER
   // ============================================
+  const buySubscriptionFile = async (item) => {
+    if (!user) { navigate('/login'); return; }
+    if (loading || !razorpayLoaded) return;
+    setLoading(true);
+    try {
+      const order = await createSubscriptionOrder({itemType:'individual',resourceType:'file',itemId:item.id});
+      const finish = async () => {
+        await removeFromCart(item.id);
+        navigate('/viewer/' + encodeURIComponent(item.id));
+      };
+      if (order.free) {
+        await finish();
+        setLoading(false);
+        return;
+      }
+      const checkout = new window.Razorpay({
+        key:order.keyId, amount:order.amountPaise, currency:order.currency || 'INR',
+        name:'Onlibry', description:order.itemName, order_id:order.razorpayOrderId,
+        prefill:{name:user.displayName || '',email:user.email || ''},
+        modal:{ondismiss:() => setLoading(false)},
+        handler:async response => {
+          try {
+            await verifySubscriptionPayment({orderId:order.id,razorpayPaymentId:response.razorpay_payment_id,
+              razorpayOrderId:response.razorpay_order_id,razorpaySignature:response.razorpay_signature});
+            await finish();
+          } catch {
+            alert('Payment verification is pending. Check Payment History before trying again.');
+          } finally {
+            setLoading(false);
+          }
+        }
+      });
+      checkout.on('payment.failed', event => {
+        alert(event?.error?.description || 'Payment failed. Please try again.');
+        setLoading(false);
+      });
+      checkout.open();
+    } catch (error) {
+      alert(error.message || 'Checkout could not be opened.');
+      setLoading(false);
+    }
+  };
+
   const handleSingleCheckout = async (item) => {
     console.log('========== SINGLE CHECKOUT START ==========');
     console.log('📦 Item:', item);
@@ -497,13 +545,13 @@ function PricingPage() {
                     <div>
                       <h3 className="font-medium text-sm">{item.name}</h3>
                       <p className="text-[10px] text-gray-400">
-                        {item.type === 'file' ? '📄 File' : item.type === 'mocktest' ? '📝 Mock Test' : item.type === 'quiz' ? '❓ Quiz' : ''}
+                        {(item.type === 'file' || item.type === SUBSCRIPTION_FILE_CART_TYPE) ? '📄 File' : item.type === 'mocktest' ? '📝 Mock Test' : item.type === 'quiz' ? '❓ Quiz' : ''}
                       </p>
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-green-600 text-sm">₹{item.price}</p>
                       <div className="flex gap-2 mt-1">
-                        <button onClick={() => handleSingleCheckout(item)} className="text-[10px] px-2 py-1 bg-blue-600 text-white rounded">Buy</button>
+                        <button onClick={() => item.type === SUBSCRIPTION_FILE_CART_TYPE ? buySubscriptionFile(item) : handleSingleCheckout(item)} className="text-[10px] px-2 py-1 bg-blue-600 text-white rounded">Buy</button>
                         <button onClick={() => removeFromCart(item.id)} className="text-[10px] px-2 py-1 bg-red-500 text-white rounded">Remove</button>
                       </div>
                     </div>
@@ -515,9 +563,11 @@ function PricingPage() {
                   <span className="text-sm font-medium">Total:</span>
                   <span className="text-lg font-bold text-green-600">₹{cartTotal}</span>
                 </div>
-                <button onClick={handleCartCheckout} disabled={!razorpayLoaded} className="w-full py-2 bg-green-600 text-white rounded-lg text-sm font-medium">
-                  Checkout (₹{cartTotal})
-                </button>
+                {legacyItems.length > 0 && <button onClick={handleCartCheckout} disabled={!razorpayLoaded}
+                  className="w-full py-2 bg-green-600 text-white rounded-lg text-sm font-medium">
+                  Checkout (₹{legacyTotal})
+                </button>}
+                {hasSubscriptionItems && <p className="mt-2 text-xs text-gray-700">Use Buy next to a SubscriptionX file to check its current price and purchase it.</p>}
                 <button onClick={clearCart} className="w-full mt-2 py-2 bg-red-500 text-white rounded-lg text-sm">
                   Clear Cart
                 </button>

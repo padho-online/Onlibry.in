@@ -7,11 +7,13 @@ import FileUnlockBanner from './FileUnlockBanner';
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { useCart } from '../contexts/CartContext';
 import PdfViewer from '../viewer/PdfViewer';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 import {
   createSubscriptionOrder,
+  SUBSCRIPTION_FILE_CART_TYPE,
   getFileDelivery,
   requestFileAccess,
   verifySubscriptionPayment
@@ -23,6 +25,7 @@ function FileViewer() {
   const { fileId } = useParams();
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
+  const {addToCart, isInCart, removeFromCart, cartItems} = useCart();
   const { user, isSubscribed, loading: authLoading } = useAuth();
   const adConfig=useAdsConfig();
   const adAccess=useHomepageAdAccess({user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
@@ -40,6 +43,7 @@ function FileViewer() {
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState('');
   const [fileRequest, setFileRequest] = useState(null);
+  const [cartAction, setCartAction] = useState(null);
 
   
   // 🔥 Get preview mode from URL param
@@ -218,6 +222,8 @@ function FileViewer() {
               razorpaySignature: response.razorpay_signature
             });
             setPurchaseBusy(false);
+            if (offer?.kind === 'individual' && cartItems.some(item => item.id === file?.id && item.type === SUBSCRIPTION_FILE_CART_TYPE))
+              await removeFromCart(file.id);
             await loadFile({preserveReader:true});
           } catch (verificationError) {
             console.error('Individual purchase verification error:', verificationError);
@@ -243,6 +249,22 @@ function FileViewer() {
   const plans = sampleInfo?.options?.filter(offer => ['plan','package'].includes(offer.kind)) || [];
   const requestKey = file?.id && user?.uid ? JSON.stringify([user.uid,file.id]) : null;
   const matchingRequest = fileRequest?.key === requestKey ? fileRequest : null;
+  const cartState = cartAction?.key === requestKey ? cartAction : null;
+  const inCart = file?.id ? isInCart(file.id) : false;
+  const handleAddToCart = async () => {
+    if (!individualOffer || !file || cartState?.busy) return;
+    if (!user) {
+      navigate('/login', {state:{from:{pathname:'/viewer/' + encodeURIComponent(actualFileId)}}});
+      return;
+    }
+    if (inCart) {
+      navigate('/pricing?tab=cart');
+      return;
+    }
+    setCartAction({key:requestKey,busy:true});
+    const added = await addToCart({id:file.id,name:file.name,price:individualOffer.price,type:SUBSCRIPTION_FILE_CART_TYPE});
+    setCartAction({key:requestKey,error:added ? '' : 'Could not add this PDF to your cart. Please retry.'});
+  };
   const handleRequestAdmin = async () => {
     if (!user) {
       navigate('/login', {state:{from:{pathname:'/viewer/' + encodeURIComponent(actualFileId)}}});
@@ -391,6 +413,8 @@ function FileViewer() {
             renderLockedPage={page => (
               <FileUnlockBanner page={page} fileName={file?.name} individualOffer={individualOffer}
                 plans={plans} purchaseBusy={purchaseBusy} purchaseError={purchaseError} buy={handleBuyIndividual}
+                addToCart={handleAddToCart} inCart={inCart} cartBusy={cartState?.busy} cartError={cartState?.error}
+                openPlans={() => navigate('/subscriptionx?tab=plans')}
                 request={handleRequestAdmin} requestBusy={matchingRequest?.busy}
                 requestSent={matchingRequest?.sent} requestError={matchingRequest?.error} />
             )}

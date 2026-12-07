@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { auth } from '../config/firebase';
 
 const BASE_URL = '/api/subscriptionx';
+export const SUBSCRIPTION_FILE_CART_TYPE = 'subscriptionx-file';
 
 async function authHeaders(required = false) {
   const user = auth.currentUser;
