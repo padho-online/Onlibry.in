@@ -16,7 +16,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -731,6 +731,29 @@ async function runTests() {
   assert.equal(offered.get('file:offer-fixture')?.price,17.5);
   for (const id of ['fixture_static','fixture_dynamic','fixture_current']) assert.ok(offered.has(id),id);
   for (const id of ['fixture_excluded','fixture_ad_free','fixture_expired']) assert.ok(!offered.has(id),id);
+
+  const requestEnv = {...env, SUBSCRIPTION_GATEWAY_SECRET:'request-fixture-gateway'};
+  const gatewayHeaders = {Authorization:'Bearer request-fixture-gateway'};
+  const requestBody = {fileId:'paid-file',fileName:'Paid PDF',userId:'forged-user'};
+  const sendFileRequest = (userHeaders = {}, body = requestBody) =>
+    worker.fetch(workerRequest('request_file_access',{method:'POST',body,headers:{...gatewayHeaders,...userHeaders}}),requestEnv);
+  assert.equal((await sendFileRequest()).status, 401);
+  const readerHeaders = {'X-User-Id':'fixture-reader','X-User-Name':'Test reader','X-User-Email':'reader@example.test'};
+  assert.equal((await sendFileRequest(readerHeaders)).status, 201);
+  const duplicateFileRequest = await sendFileRequest(readerHeaders);
+  assert.equal(duplicateFileRequest.status, 200);
+  assert.equal((await duplicateFileRequest.json()).alreadyRequested,true);
+  const inbox = (headers) => worker.fetch(workerRequest('admin_file_access_requests',{headers}),requestEnv);
+  assert.equal((await inbox({})).status,401);
+  assert.equal((await inbox({...gatewayHeaders,...readerHeaders})).status,403);
+  const savedRequests = await inbox({...gatewayHeaders,'X-Admin-Id':'fixture-admin'});
+  assert.equal(savedRequests.status,200);
+  const saved = (await savedRequests.json()).requests;
+  assert.deepEqual(saved.map(row => [row.file_name,row.user_id,row.requester_email]),
+    [['Paid PDF','fixture-reader','reader@example.test']]);
+  for (let number = 1; number < 10; number++)
+    assert.equal((await sendFileRequest(readerHeaders,{...requestBody,fileId:'paid-file-'+number})).status,201);
+  assert.equal((await sendFileRequest(readerHeaders,{...requestBody,fileId:'too-many'})).status,429);
 
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }

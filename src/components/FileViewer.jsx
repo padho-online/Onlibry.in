@@ -1,5 +1,6 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 import PageSkeleton from './PageSkeleton';
+import FileUnlockBanner from './FileUnlockBanner';
 // src/components/FileViewer.jsx
 // UPDATED - Handles preview mode from URL params + Ad Gate for free files
 
@@ -12,6 +13,7 @@ import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 import {
   createSubscriptionOrder,
   getFileDelivery,
+  requestFileAccess,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
@@ -37,6 +39,7 @@ function FileViewer() {
 
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState('');
+  const [fileRequest, setFileRequest] = useState(null);
 
   
   // 🔥 Get preview mode from URL param
@@ -237,6 +240,24 @@ function FileViewer() {
     }
   };
 
+  const plans = sampleInfo?.options?.filter(offer => ['plan','package'].includes(offer.kind)) || [];
+  const requestKey = file?.id && user?.uid ? JSON.stringify([user.uid,file.id]) : null;
+  const matchingRequest = fileRequest?.key === requestKey ? fileRequest : null;
+  const handleRequestAdmin = async () => {
+    if (!user) {
+      navigate('/login', {state:{from:{pathname:'/viewer/' + encodeURIComponent(actualFileId)}}});
+      return;
+    }
+    if (!requestKey || matchingRequest?.busy || matchingRequest?.sent) return;
+    setFileRequest({key:requestKey,busy:true});
+    try {
+      await requestFileAccess(file.id);
+      setFileRequest({key:requestKey,sent:true});
+    } catch (failure) {
+      setFileRequest({key:requestKey,error:failure.message || 'Could not send your request. Please retry.'});
+    }
+  };
+
   const handleGoBack = () => {
     navigate(-1);
   };
@@ -367,31 +388,11 @@ function FileViewer() {
             canDownload={canDownload}
             isPreviewMode={Boolean(sampleInfo)}
             totalPages={sampleInfo?.totalPages}
-            renderLockedPage={number => (
-              <div className="mx-auto w-full max-w-md space-y-2 text-xs sm:text-sm">
-                <p className="font-semibold">Page {number} is locked</p>
-                {individualOffer && <div className="rounded-lg border bg-white p-3 text-left">
-                  <p className="font-semibold">{individualOffer.name} · {new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR'}).format(individualOffer.price)}</p>
-                  <p>{individualOffer.validity} · {individualOffer.unlocks}</p>
-                  <button type="button" onClick={() => handleBuyIndividual()} disabled={purchaseBusy}
-                    className="mt-2 rounded bg-green-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">
-                    {purchaseBusy ? 'Opening checkout…' : 'Buy This File'}
-                  </button>
-                </div>}
-                {sampleInfo?.options?.filter(offer => ['plan','package'].includes(offer.kind)).map(offer => (
-                  <div key={offer.kind + ':' + offer.id} className="rounded-lg border bg-white p-3 text-left">
-                    <p className="font-semibold">{offer.name} · {new Intl.NumberFormat('en-IN', {style:'currency',currency:'INR'}).format(offer.price)}</p>
-                    <p>{offer.validity} · {offer.unlocks}</p>
-                    {!!offer.permissions?.length && <p>{offer.permissions.join(' · ')}</p>}
-                    <button type="button" onClick={() => handleBuyIndividual(offer)} disabled={purchaseBusy}
-                      className="mt-2 rounded bg-green-700 px-3 py-1.5 font-semibold text-white disabled:opacity-60">
-                      Subscribe Now
-                    </button>
-                  </div>
-                ))}
-                {!sampleInfo?.options?.length && <p>{sampleInfo?.offerMessage || 'No purchase option is available for this file.'}</p>}
-                {purchaseError && <p role="alert" className="text-red-700">{purchaseError}</p>}
-              </div>
+            renderLockedPage={page => (
+              <FileUnlockBanner page={page} fileName={file?.name} individualOffer={individualOffer}
+                plans={plans} purchaseBusy={purchaseBusy} purchaseError={purchaseError} buy={handleBuyIndividual}
+                request={handleRequestAdmin} requestBusy={matchingRequest?.busy}
+                requestSent={matchingRequest?.sent} requestError={matchingRequest?.error} />
             )}
             userEmail={user?.email}
             onDownload={handleDownload}

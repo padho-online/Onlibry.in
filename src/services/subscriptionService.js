@@ -114,6 +114,10 @@ export async function evaluateAccess({ resourceType, resourceId, category, subje
   }
 }
 
+export function requestFileAccess(fileId) {
+  return request('request_file_access', {method:'POST', body:{fileId}, requireAuth:true});
+}
+
 export function getFileDelivery(id, mode) {
   return request('file_delivery', {method:'POST', body:{id,mode}});
 }
@@ -232,6 +236,8 @@ export const adminFetchPackageVersions = (id) => adminRequest('admin_package_ver
 export const adminFetchBenefits = () => adminRequest('admin_benefits').then((d) => d.benefits || []);
 export const adminSaveBenefit = (benefit) => adminRequest('admin_save_benefit', { method: 'POST', body: benefit });
 export const adminArchiveBenefit = (id, status = 'archived') => adminRequest('admin_archive_benefit', { method: 'POST', body: { id, status } });
+export const adminFetchFileAccessRequests = (before) =>
+  adminRequest('admin_file_access_requests', {params:{before}});
 export const adminFetchContentPrices = (params = {}) => adminRequest('admin_content_prices', { params });
 export const adminSyncContentPrices = () => adminRequest('admin_sync_content_prices', { method: 'POST', body: {} });
 export const adminSaveContentPrice = (payload) => adminRequest('admin_save_content_price', { method: 'POST', body: payload });

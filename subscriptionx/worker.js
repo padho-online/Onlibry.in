@@ -2471,6 +2471,8 @@ async function handleRequest(request, env) {
     return json({error:'Subscription gateway is unavailable'}, 503);
   }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
+  if (['request_file_access','admin_file_access_requests'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
+    return json({error:'File request gateway unavailable'}, 503);
 
   let body = {};
   if (['POST', 'PUT', 'PATCH'].includes(method)) {
@@ -2494,6 +2496,25 @@ async function handleRequest(request, env) {
           currency: settings.currency || 'INR'
         }
       });
+    }
+
+    if (action === 'request_file_access' && method === 'POST') {
+      const uid = requireUser(userId);
+      const fileId = typeof body.fileId === 'string' ? body.fileId : '';
+      const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 240) : '';
+      if (!fileId || fileId.length > 255 || !fileName) throw new RequestError('Invalid file request', 400);
+      const identity = trustedIdentity(request, env, null);
+      const created = nowMs();
+      const result = await run(db, `INSERT INTO sub_file_access_requests
+        (user_id, file_id, file_name, requester_name, requester_email, created_at)
+        SELECT ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM sub_file_access_requests WHERE user_id=? AND created_at>=?) < 10
+        ON CONFLICT(user_id,file_id) DO NOTHING`,
+        uid, fileId, fileName, identity.name, identity.email, created, uid, created - 86400000);
+      if (Number(result.meta.changes) > 0) return json({success:true}, 201);
+      if (await first(db, 'SELECT id FROM sub_file_access_requests WHERE user_id=? AND file_id=?', uid, fileId))
+        return json({success:true, alreadyRequested:true});
+      throw new RequestError('You can request up to 10 files per day. Please try again tomorrow.', 429);
     }
 
     const verificationPlan = userId && userId===env.VERIFICATION_USER_UID
@@ -3171,6 +3192,14 @@ async function handleRequest(request, env) {
     // ------------------------------------------------------------------
     if (action.startsWith('admin_')) {
       const admin = requireAdmin(adminId);
+
+      if (action === 'admin_file_access_requests' && method === 'GET') {
+        const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+        const rows = await all(db, `SELECT * FROM sub_file_access_requests
+          WHERE id < ? ORDER BY id DESC LIMIT 51`, before);
+        const requests = rows.slice(0, 50);
+        return json({success:true, requests, nextCursor:rows.length > 50 ? requests.at(-1).id : null});
+      }
 
       if (action === 'admin_settings' && method === 'GET') {
         return json({ success: true, settings: await loadSettings(db) });

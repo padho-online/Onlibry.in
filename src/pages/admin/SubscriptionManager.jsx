@@ -3,6 +3,7 @@
 // payments, CRM, analytics, recommendations, notifications and settings.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertTriangle, BarChart3, Bell, Brain, Check, CreditCard, Download,
   Eye, FileText, Gift, LayoutDashboard, Loader2, Package, Pencil, Plus,
@@ -18,7 +19,7 @@ import {
   adminSaveSettings, adminSendNotification, adminToggleCoupon, adminUpdateSubscription,
   adminFetchBenefits, adminSaveBenefit, adminArchiveBenefit,
   adminFetchContentPrices, adminSyncContentPrices, adminSaveContentPrice,
-  adminDownloadEventsCsv
+  adminFetchFileAccessRequests, adminDownloadEventsCsv
 } from '../../services/subscriptionService';
 
 const TABS = [
@@ -33,6 +34,7 @@ const TABS = [
   { id: 'refunds', label: 'Refunds', icon: RefreshCw },
   { id: 'coupons', label: 'Coupons', icon: Tag },
   { id: 'access', label: 'Access Control', icon: Shield },
+  { id: 'file-requests', label: 'File Requests', icon: FileText },
   { id: 'logger', label: 'LoggerX', icon: Activity },
   { id: 'crm', label: 'CRM Analytics', icon: Users },
   { id: 'revenue', label: 'Revenue Analytics', icon: TrendingUp },
@@ -2384,8 +2386,45 @@ function SettingsTab() {
 // Shell
 // ---------------------------------------------------------------------------
 
+function FileAccessRequestsTab() {
+  const [before, setBefore] = useState(null);
+  const {data, loading, error, reload} = useAdminData(() => adminFetchFileAccessRequests(before), [before]);
+  const requests = data?.requests || [];
+  return (
+    <Panel title="File Requests" description="Reader requests for a purchase option or subscription access."
+      actions={<Button icon={RefreshCw} variant="secondary" onClick={() => reload()} disabled={loading}>Refresh</Button>}>
+      {loading ? <p role="status" className="text-sm text-gray-600">Loading file requests…</p>
+        : error ? <p role="alert" className="text-sm text-red-700">{error}</p>
+        : requests.length === 0 ? <p className="text-sm text-gray-600">No file requests yet.</p>
+        : <div className="space-y-2">
+          {requests.map(row => (
+            <div key={row.id} className="flex flex-wrap items-start justify-between gap-3 rounded-lg border border-gray-200 px-3 py-2">
+              <div className="min-w-0">
+                <a href={'/viewer/' + encodeURIComponent(row.file_id)} target="_blank" rel="noreferrer"
+                  className="break-words text-sm font-semibold text-green-800 hover:underline">{row.file_name}</a>
+                <p className="mt-1 break-words text-xs text-gray-600">
+                  {row.requester_name || 'Reader'} · {row.requester_email || row.user_id}
+                </p>
+              </div>
+              <time dateTime={new Date(row.created_at).toISOString()} className="text-xs text-gray-600">
+                {istDateTimeLabel(row.created_at)}
+              </time>
+            </div>
+          ))}
+        </div>}
+      {!loading && !error && (before || data?.nextCursor) && (
+        <div className="mt-3 flex gap-2">
+          {before && <Button variant="secondary" onClick={() => setBefore(null)}>Newest requests</Button>}
+          {data?.nextCursor && <Button variant="secondary" onClick={() => setBefore(data.nextCursor)}>Older requests</Button>}
+        </div>
+      )}
+    </Panel>
+  );
+}
+
 export default function SubscriptionManager() {
-  const [tab, setTab] = useState('overview');
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(() => params.get('tab') === 'file-requests' ? 'file-requests' : 'overview');
   const active = TABS.find((entry) => entry.id === tab) || TABS[0];
 
   const content = useMemo(() => {
@@ -2401,6 +2440,7 @@ export default function SubscriptionManager() {
       case 'refunds': return <RefundsTab />;
       case 'coupons': return <CouponsTab />;
       case 'access': return <AccessTab />;
+      case 'file-requests': return <FileAccessRequestsTab />;
       case 'logger': return <LoggerTab />;
       case 'crm': return <AnalyticsTab section="crm" title="CRM analytics" description="Segments, spend and customer activity." />;
       case 'revenue': return <AnalyticsTab section="revenue" title="Revenue analytics" description="Daily revenue, plan mix, coupons and refunds." />;
