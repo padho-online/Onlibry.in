@@ -6,7 +6,6 @@ import PageSkeleton from './PageSkeleton';
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { getFileById } from '../services/fileService';
 import PdfViewer from '../viewer/PdfViewer';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
@@ -66,27 +65,24 @@ function FileViewer() {
     setFile(null);
     
     try {
-      const fileData = await getFileById(actualFileId);
-      
-      if (!fileData) {
-        setError('File not found');
-        return;
-      }
-      
-      setFile(fileData);
-      
       try {
-        const {url, decision} = await getFileDelivery(fileData.id, 'view');
+        const {url, decision, file:metadata} = await getFileDelivery(actualFileId, 'view');
+        setFile(metadata);
+        const pdf = await fetch(url, {method:'HEAD', cache:'no-store'});
+        if (pdf.status === 404) throw Error('This PDF is missing from storage. Please contact support.');
+        if (pdf.status === 403 || pdf.status === 401) throw Error('The file server rejected this access link. Please retry.');
+        if (!pdf.ok) throw Error('The PDF storage service is temporarily unavailable. Please retry.');
         setPdfUrl(url);
         setCanView(true);
         setFileAccess(decision);
         setIsPurchased(decision?.entitlementSource?.startsWith('individual:') === true);
       } catch (failure) {
         if (![401, 403].includes(failure.status)) throw failure;
+        setFile(failure.file || null);
       }
     } catch (err) {
       console.error('Error loading file:', err);
-      setError(err.message || 'The file request could not be completed. Please retry.');
+      setError(err instanceof TypeError ? 'Could not connect to PDF storage. Check your connection and retry.' : err.message || 'The file request could not be completed. Please retry.');
 
     } finally {
       setLoading(false);

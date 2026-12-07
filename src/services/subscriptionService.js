@@ -51,7 +51,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
   }
 
   if (!response.ok || data.success === false) {
-    throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status:response.status});
+    throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status:response.status, file:data.file});
   }
   return data;
 }
