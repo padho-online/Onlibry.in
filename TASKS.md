@@ -298,3 +298,10 @@ For the current stop point and remaining release conditions, see [HANDOVER.md](H
 - The live entry bundle references the new lazy chunks. Direct HTTP 200 with `application/javascript` confirmed for `TemplateStudioX-DpCrD_of.js`, `carouselTemplateService-DJQRTx2G.js`, `InstaPublishX-DRBS9QIc.js`, `SchedulerX-C9tdM9gF.js`, `BlogCarouselGenerator-CsYbYvus.js`, `CurrentAffairsCarousel-BcUcw-WO.js` and `CarouselGenerator-D_839v2Q.js`.
 - Live bundle string checks passed for per-slide regeneration in all four studios, template metadata persistence in InstaPublishX/SchedulerX, and the editable draft preview plus local instruction fallback in SubscriptionManager.
 - Still not browser-verified end to end because admin authentication is required. No payment, order, capture, refund or entitlement was created by the agent. No Instagram post was published. Live Gemini remains blocked until the founder adds Production `GEMINI_API_KEY` and `GEMINI_MODEL`.
+
+### Final code deployment after memory-bounded PDF slides - 7 December 2026 IST
+
+- Commit `1a1215e` is pushed and Vercel Production deployment `dpl_5k5uBsjVx33GhK6wzpgmyJbjW4gw` is READY on `https://onlibry.in`.
+- Exam carousels now keep only the JPEG blob for each rendered PDF page, not the full 1080x1350 canvas, so a 60-page PDF does not hold roughly 350 MB of canvas memory. Single-slide regeneration still applies to template cover/closing slides; PDF pages remain reproducible by regenerating the carousel.
+- Live checks again returned 200 for `/`, `/mock-tests`, `/quizzes`, `/files`, `/subscriptionx` and `/sitemap.xml`. The live entry bundle references and serves `TemplateStudioX-CoZoWKr0.js`, `carouselTemplateService-Dq0SYEaw.js`, `InstaPublishX-JAEwh_6i.js`, `SchedulerX-Bj6Q9ZZW.js`, `BlogCarouselGenerator-M2vQrzl3.js`, `CurrentAffairsCarousel-D5zpKDDG.js` and `CarouselGenerator-z8R_ymmC.js`; string checks passed for regeneration, template metadata and the editable Gemini draft preview.
+- Remaining unverified items are unchanged: authorized-admin browser walkthrough, live Production Gemini credentials, and a real Instagram publish. No payment or entitlement action was taken.
