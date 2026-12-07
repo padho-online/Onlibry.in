@@ -112,3 +112,9 @@
 - Before release, reconcile with current main and verify a signed-in paid attempt, a previously purchased exam after a type edit, and existing subscription access. Sitewide entitlement enforcement, remaining analytics coverage, and production deployment are still pending.
 
 SubscriptionX grants now surface in the file viewer and AdsManagerX. Folder-scoped Worker decisions are covered by a regression check. The browser still uses the existing external PDF delivery Worker, so signed media delivery and verified catalog-side folder membership remain release requirements. Current Affairs recognizes published categories in rendering and XML discovery and supplies published PIB article images in server-rendered metadata. ExamEngineX, SubscriptionX, AdsManagerX and the production build passed locally. No production migration or rollout was performed.
+
+## File Worker release candidate
+
+Recovered source and settings for the Cloudflare Worker onlibry. The candidate checks the active D1 file record before serving any bytes and requires operation-bound, expiring grants for protected views and downloads. Its Firebase-authenticated issuer uses SubscriptionX and server-written Razorpay grants. Static catalog metadata and XML sitemaps use only active, explicitly free items. PDF delivery tests, live catalog rendering checks, the production build and Wrangler dry run passed.
+
+The live D1 catalog has no file-to-folder table. The SQL migration is prepared. Production release requires an audited import from the folder sheet (its current IDs are positional), reconciliation of existing legacy purchase and subscription records, verification of private R2 access, and signed-in browser checks including long reading sessions and mobile ranges. Set FILE_DELIVERY_SECRET on both the File Worker and Vercel and enable VITE_SECURE_FILE_DELIVERY only during the coordinated rollout. Production migrations and deploys have not been applied.

@@ -1,8 +1,9 @@
+import { catalogCategories, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
 import { categories } from '../lib/currentaffairs-categories.js';
 const DOMAIN='https://onlibry.in';
 const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
 const pages=['/','/pricing','/files','/folders','/mock-tests','/quizzes','/blog','/exam-updates','/notifications','/info','/current-affairs'];
-const sections=['pages','blogs','current-affairs','images'];
+const sections=['pages','blogs','current-affairs','images','exams','files','categories'];
 const reserved=new Set(['dashboard','create','edit','admin','login']);
 const escape=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'}[c]));
 
@@ -81,6 +82,13 @@ export default async function handler(req,res){
     else if(section==='blogs')xml=urlset(await blog(),false);
     else if(section==='current-affairs')xml=urlset(await currentAffairs(),false);
     else if(section==='images')xml=urlset((await Promise.all([blog(),currentAffairs()])).flat().filter(row=>row.images.length),true);
+    else if(section==='exams'||section==='files'){
+      const rows=await (section==='exams'?publicExams():publicFiles());
+      xml=urlset(rows.map(row=>({path:row.path,modified:date(row.updated)})),false);
+    }else if(section==='categories'){
+      const rows=(await Promise.all([publicExams(),publicFiles()])).flat();
+      xml=urlset(catalogCategories(rows),false);
+    }
     else return res.status(404).end();
     if(Buffer.byteLength(xml)>50*1024*1024)throw Error('Sitemap size limit exceeded');
     res.setHeader('Content-Type','application/xml; charset=utf-8');

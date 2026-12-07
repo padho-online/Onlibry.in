@@ -12,9 +12,10 @@ import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
-import { evaluateAccess } from '../services/subscriptionService';
+import { evaluateAccess, getFileDeliveryUrl } from '../services/subscriptionService';
 import { logFileDownload } from '../services/loggerService';
 
+const SECURE_FILE_DELIVERY = import.meta.env.VITE_SECURE_FILE_DELIVERY === 'true';
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
 function FileViewer() {
@@ -115,6 +116,24 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
       
       let hasAccess = false;
       
+      if (SECURE_FILE_DELIVERY) {
+        try {
+          const url = await getFileDeliveryUrl(fileData.id, 'view');
+          setPdfUrl(url);
+          setCanView(true);
+        } catch (failure) {
+          if (!fileData.isPremium) throw failure;
+        }
+        if (user) {
+          setFileAccess(await evaluateAccess({
+            resourceType:'file',resourceId:fileData.originalId || fileData.id,
+            category:fileData.category,folderId:fileData.folderId ?? fileData.folder_id
+          }));
+        }
+        setCheckingAccess(false);
+        return;
+      }
+
       // 🔥 PREVIEW MODE: Always accessible (but limited pages)
       if (isPreviewMode) {
         hasAccess = true;
@@ -163,7 +182,7 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
 
 
   const canDownload = !isPreviewMode && (isSubscribed || fileAccess?.downloadAllowed === true);
-  const handleDownload = () => {
+  const handleDownload = async () => {
     if (!canDownload) {
       alert('📥 Download only for premium subscribers');
       navigate('/pricing', { state: { activeTab: 'subscription' } });
@@ -173,7 +192,15 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
     if (!file) return;
     
     const fileKey = file.cloudflareKey || file.id;
-    const downloadUrl = `${WORKER_URL}/download/${encodeURIComponent(fileKey)}?subscribed=true`;
+    let downloadUrl;
+    try {
+      downloadUrl = SECURE_FILE_DELIVERY
+        ? await getFileDeliveryUrl(file.id, 'download')
+        : `${WORKER_URL}/download/${encodeURIComponent(fileKey)}?subscribed=true`;
+    } catch (failure) {
+      alert(failure.message);
+      return;
+    }
     
     const link = document.createElement('a');
     link.href = downloadUrl;

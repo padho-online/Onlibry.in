@@ -90,6 +90,11 @@ export async function evaluateAccess({ resourceType, resourceId, category, subje
   }
 }
 
+export async function getFileDeliveryUrl(id, mode) {
+  const data = await request('file_delivery', {method:'POST', body:{id,mode}});
+  return data.url;
+}
+
 export async function fetchRecommendations() {
   const data = await request('recommendations', { requireAuth: false });
   return data.recommendations || { recommendedPlans: [], recommendedPackages: [], reason: '' };

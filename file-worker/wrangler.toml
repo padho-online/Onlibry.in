@@ -1,0 +1,13 @@
+name = "onlibry"
+main = "worker.js"
+compatibility_date = "2026-05-01"
+keep_vars = true
+
+[[r2_buckets]]
+binding = "MY_BUCKET"
+bucket_name = "buck"
+
+[[d1_databases]]
+binding = "CATALOG"
+database_name = "onlibry_main_db"
+database_id = "3ad9c93b-fbaf-4d28-a427-81034b673e9b"
