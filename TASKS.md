@@ -139,3 +139,11 @@
 - Verified trusted import/bulk structural approval, PDF review, exam smoke/parser/on-demand, both AdsManagerX suites, SubscriptionX, sitemap output and image rendering smoke, and production build. No production migration or deployment was made for this partial upgrade.
 - Continue with end-to-end ExamEngineX pricing and versioned entitlement integration. Production has an explicit free-access override, student catalog mapping hardcodes Free, and the existing payment price lookup is still wired to the legacy catalog. Preserve existing purchases before switching price authority or removing old plans. Then complete the PDF admin workflow, remaining account and commerce interfaces, visual plan/package AI, carousel upload/single-slide regeneration and production persistence checks, category/file/exam SEO pages, and corroborate exact legacy logger sheet IDs so backup and removal cannot touch unrelated records.
 - Before release, confirm the previous Worker/Vercel deployments and D1 bookmarks, verify paid purchase and access in a controlled test, verify signed-in admin and student UI, and confirm all pending scope is complete.
+
+## Exam analytics and paid access verification
+
+- ExamEngineX now supplies the admin dashboard with starts, completions, unique students and normalized scores from stored attempts by exam type.
+- Paid exam starts consult verified SubscriptionX entitlements and existing Razorpay grants. SubscriptionX combines valid access flags across grants and checks the authenticated user ID.
+- ExamEngineX smoke and parser, SubscriptionX unit tests, AdsManagerX config and GPT service tests, and the production build passed locally.
+- Changes are in the exam and subscription workers, their gateway handlers, and the admin subscription dashboard. No database migration is required for this change.
+- Before release, reconcile with current main and verify a signed-in paid attempt, a previously purchased exam after a type edit, and existing subscription access. Sitewide entitlement enforcement, remaining analytics coverage, and production deployment are still pending.

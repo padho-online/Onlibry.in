@@ -73,6 +73,22 @@ async function runTests() {
 
   // 3. Direct entitlement grant
   const now = Date.now();
+  const scoped=sql.prepare(`INSERT INTO sub_entitlements
+    (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,status,created_at,updated_at,download_allowed,ad_free)
+    VALUES (?,?, 'admin_grant', ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`);
+  scoped.run('overlap-read','overlap-user','reading','file','overlap-file',now-1000,now+20000,now,now,0,0);
+  scoped.run('overlap-download','overlap-user','download','file','overlap-file',now-1000,now+10000,now,now,1,0);
+  scoped.run('overlap-ads','overlap-user','no-ads','ad_free','*',now-1000,now+15000,now,now,0,1);
+  const combined=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'overlap-file'});
+  assert.equal(combined.allowed,true);
+  assert.equal(combined.downloadAllowed,true);
+  assert.equal(combined.adFree,true);
+  const other=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'different-file'});
+  assert.equal(other.allowed,false);
+  assert.equal(other.adFree,true);
+  const forged=await callWorker('evaluate_access',{method:'POST',body:{userId:'overlap-user',resourceType:'file',resourceId:'overlap-file'}});
+  assert.equal(forged.data.decision.allowed,false);
+
   sql.prepare(
     `INSERT INTO sub_entitlements (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at, status, created_at, updated_at)
      VALUES (?, ?, 'admin_grant', 'manual', 'file', 'f1', ?, ?, 'active', ?, ?)`

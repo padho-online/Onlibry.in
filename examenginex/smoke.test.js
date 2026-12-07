@@ -190,4 +190,23 @@ assert.equal((await request('/admin/archive','POST',{kind:'mock',paperId:trusted
 assert.equal((await request('/admin/publish','POST',{versionId:updated,approved:true})).status,200);
 assert.equal(sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(trustedAttempt).version_id,trustedId);
 
+const examAnalytics=await (await request('/admin/analytics')).json();
+assert.equal(examAnalytics.source,'examenginex');
+assert.ok(examAnalytics.starts>=2);
+assert.ok(examAnalytics.completions>=1);
+assert.ok(examAnalytics.kinds.some(row=>row.kind==='mock'));
+const accessPaper=await (await request('/access/paper?kind=quiz&id=trusted-demo')).json();
+assert.equal(accessPaper.versionId,updated);
+assert.equal(accessPaper.identityKind,'mock');
+const paid=await createTrusted({...trusted,free:false,paperId:'paid-regression',slug:'paid-regression'});
+assert.equal((await request('/admin/publish','POST',{versionId:paid,approved:true})).status,200);
+const paidStart={kind:'mock',paperId:'paid-regression',attemptId:'c777a863-3a4f-4eae-82c9-475022d3ad3e'};
+const startPaid=header=>worker.fetch(new Request('https://examenginex.test/attempts',{
+  method:'POST',headers:{Authorization:'Bearer '+EXAM_GATEWAY_SECRET,'X-Exam-Owner':'firebase:'+'9'.repeat(64),
+    'X-Exam-Entitled-Version':header},body:JSON.stringify(paidStart)
+}),env);
+assert.equal((await startPaid('0'.repeat(64))).status,403);
+assert.equal((await startPaid(paid)).status,200);
+
+
 console.log('ExamEngineX smoke passed');

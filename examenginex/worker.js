@@ -108,7 +108,7 @@ async function start(db,body,request,freeAccess=false){
   const paper=await first(db,`SELECT p.id,p.free,v.id AS version_id,v.duration_seconds FROM exam_papers p
     JOIN exam_versions v ON v.id=p.active_version AND v.state='published' WHERE coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=? AND p.id=?`,body.kind,body.paperId);
   if(!paper)throw new RequestError('Paper not found',404);
-  if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||request.headers.get('X-Exam-Entitled')!=='yes'))throw new RequestError('Paper access required',403);
+  if(!freeAccess&&!paper.free&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
   const now=Date.now();
   await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
     VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
@@ -297,6 +297,18 @@ export default {
         return json(await adminExplanationList(db,version));
       }
       if(method==='POST'&&pathname==='/admin/explanations')return json(await adminExplanationAction(db,env,await readBody(request)));
+      if(method==='GET'&&pathname==='/access/paper'){
+        const params=new URL(request.url).searchParams;
+        const kind=params.get('kind'),paperId=params.get('id');
+        if(!kindOk(kind)||!idOk(paperId))throw new RequestError('Invalid exam identity');
+        const row=await first(db,`SELECT p.id,p.kind AS identityKind,v.id AS versionId,
+          json_extract(v.scheme,'$.metadata.category') AS category,
+          json_extract(v.scheme,'$.metadata.subject') AS subject
+          FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
+          WHERE p.id=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?`,paperId,kind);
+        if(!row)throw new RequestError('Paper not found',404);
+        return json(row);
+      }
       if(method==='GET'&&pathname==='/catalog'){
         const params=new URL(request.url).searchParams;
         const kind=params.get('kind')||'';
@@ -307,6 +319,25 @@ export default {
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
         return json({items:rows.map(r=>({...r,free:env.EXAM_FREE_ACCESS==='true'||!!r.free,metadata:r.metadata?JSON.parse(r.metadata):null,markingDefault:r.markingDefault?JSON.parse(r.markingDefault):null}))});
+      }
+      if(method==='GET'&&pathname==='/admin/analytics'){
+        const since=Date.now()-60*86400000;
+        const cohort=`WITH cohort AS (
+          SELECT a.owner,a.submitted_at,coalesce(json_extract(v.scheme,'$.examination.kind'),v.kind) AS kind,
+            coalesce(nullif(json_extract(v.scheme,'$.metadata.category'),''),'Uncategorized') AS category,
+            CASE WHEN json_extract(a.score,'$.maxMarks')>0
+              THEN 100.0*json_extract(a.score,'$.score')/json_extract(a.score,'$.maxMarks') END AS scorePercent
+          FROM exam_attempts a JOIN exam_versions v ON v.id=a.version_id WHERE a.started_at>=?
+        )`;
+        const [kinds,byCategory,summary]=await Promise.all([
+          all(db,cohort+` SELECT kind,count(*) AS starts,count(submitted_at) AS completions,
+            count(DISTINCT owner) AS users FROM cohort GROUP BY kind`,since),
+          all(db,cohort+` SELECT category,count(*) AS attempts,round(avg(scorePercent),2) AS averageScore
+            FROM cohort WHERE submitted_at IS NOT NULL GROUP BY category ORDER BY attempts DESC,category`,since),
+          first(db,cohort+` SELECT count(*) AS starts,count(submitted_at) AS completions,
+            round(avg(scorePercent),2) AS averageScore FROM cohort`,since)
+        ]);
+        return json({source:'examenginex',days:60,kinds,byCategory,...summary});
       }
       if(method==='GET'&&pathname==='/admin/exams'){
         const rows=await all(db,`WITH versions AS (

@@ -301,60 +301,32 @@ export async function evaluateAccess(db, {
   resourceId,
   category,
   subject,
+  identityResourceType,
   isFreeResource = false
 }) {
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId ?? '');
 
-  if (isFreeResource) {
-    return {
-      allowed: true,
-      reason: 'free_content',
-      entitlementSource: 'free',
-      expiresAt: null,
-      downloadAllowed: true,
-      adFree: false
-    };
-  }
+  const now=nowMs();
+  const globalAds=userId&&await first(db,`SELECT 1 AS enabled FROM sub_entitlements WHERE user_id=?
+    AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+    AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' LIMIT 1`,userId,now,now);
+  if(isFreeResource)return {allowed:true,reason:'free_content',entitlementSource:'free',
+    expiresAt:null,downloadAllowed:true,adFree:!!globalAds};
+  if(!userId)return {allowed:false,reason:'login_required',entitlementSource:null,
+    expiresAt:null,downloadAllowed:false,adFree:false};
 
-  if (!userId) {
-    return {
-      allowed: false,
-      reason: 'login_required',
-      entitlementSource: null,
-      expiresAt: null,
-      downloadAllowed: false,
-      adFree: false
-    };
-  }
-
-  const now = nowMs();
-
-  // 1. Direct individual, package or scope entitlement.
-  const direct = await first(
-    db,
-    `SELECT * FROM sub_entitlements
-     WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-       AND (
-         resource_type='all_website' OR
-         (resource_type=? AND (resource_id=? OR resource_id='*')) OR
-         (resource_type='category' AND lower(resource_id)=lower(?)) OR
-         (resource_type='subject' AND lower(resource_id)=lower(?))
-       )
-     ORDER BY (expires_at IS NULL) DESC, expires_at DESC LIMIT 1`,
-    userId, now, now, type, id, category || '', subject || ''
-  );
-
-  if (direct) {
-    return {
-      allowed: true,
-      reason: direct.source_type === 'subscription' ? 'active_subscription' : 'active_entitlement',
-      entitlementSource: direct.source_type + ':' + direct.source_id,
-      expiresAt: direct.expires_at,
-      downloadAllowed: Boolean(direct.download_allowed),
-      adFree: Boolean(direct.ad_free)
-    };
-  }
+  const direct=await all(db,`SELECT * FROM sub_entitlements
+    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+      AND (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
+        OR (resource_type='category' AND lower(resource_id)=lower(?))
+        OR (resource_type='subject' AND lower(resource_id)=lower(?))
+        OR (source_type='individual' AND resource_type=? AND resource_id=?))
+    ORDER BY (expires_at IS NULL) DESC, expires_at DESC`,
+    userId,now,now,type,id,category||'',subject||'',identityResourceType||'',id);
+  const matches=direct.map(grant=>({reason:grant.source_type==='subscription'?'active_subscription':'active_entitlement',
+    entitlementSource:grant.source_type+':'+grant.source_id,expiresAt:grant.expires_at,
+    downloadAllowed:!!grant.download_allowed,adFree:!!grant.ad_free}));
 
   // 2. Live subscription rules (also covers dynamic packages and plans whose
   //    entitlements were created before a catalog edit).
@@ -370,24 +342,23 @@ export async function evaluateAccess(db, {
 
   for (const sub of activeSubs) {
     if (sub.plan_type === 'complete' || sub.plan_type === 'all_website') {
-      return {
-        allowed: true,
+      matches.push({
         reason: 'active_subscription',
         entitlementSource: 'plan:' + sub.plan_id,
         expiresAt: sub.expires_at,
         downloadAllowed: true,
         adFree: true
-      };
+      });
+      continue;
     }
     if (sub.plan_type === 'category' && String(sub.plan_category || '').toLowerCase() === String(category || '').toLowerCase()) {
-      return {
-        allowed: true,
+      matches.push({
         reason: 'active_subscription',
         entitlementSource: 'plan:' + sub.plan_id,
         expiresAt: sub.expires_at,
         downloadAllowed: true,
         adFree: false
-      };
+      });
     }
 
     const packages = await all(
@@ -400,34 +371,34 @@ export async function evaluateAccess(db, {
 
     for (const pkg of packages) {
       const included = normalizeContentItems(parseJson(pkg.included_content, []));
-      const matches = included.some((item) => {
+      const includedMatch = included.some((item) => {
         if (item.type === 'all_website') return true;
         if (item.type === type && (item.id === id || item.id === '*')) return true;
         if (item.type === 'category' && String(item.id).toLowerCase() === String(category || '').toLowerCase()) return true;
         if (item.type === 'subject' && String(item.id).toLowerCase() === String(subject || '').toLowerCase()) return true;
         return false;
       });
-      if (matches) {
-        return {
-          allowed: true,
+      if (includedMatch) {
+        matches.push({
           reason: 'subscription_package',
           entitlementSource: 'plan:' + sub.plan_id,
           expiresAt: sub.expires_at,
           downloadAllowed: Boolean(pkg.download_permissions),
           adFree: Boolean(pkg.ad_free_benefits)
-        };
+        });
       }
     }
   }
 
-  return {
-    allowed: false,
-    reason: 'subscription_required',
-    entitlementSource: null,
-    expiresAt: null,
-    downloadAllowed: false,
-    adFree: false
-  };
+  matches.sort((a,b)=>{
+    if(a.expiresAt===null)return b.expiresAt===null?0:-1;
+    if(b.expiresAt===null)return 1;
+    return b.expiresAt-a.expiresAt;
+  });
+  const best=matches[0];
+  return {allowed:!!best,reason:best?.reason||'subscription_required',
+    entitlementSource:best?.entitlementSource??null,expiresAt:best?.expiresAt??null,
+    downloadAllowed:matches.some(grant=>grant.downloadAllowed),adFree:!!globalAds||matches.some(grant=>grant.adFree)};
 }
 
 async function grantEntitlements(db, {
@@ -459,7 +430,7 @@ async function grantEntitlements(db, {
       await run(
         db,
         `UPDATE sub_entitlements
-         SET expires_at=?, status='active', download_allowed=?, ad_free=?,
+         SET expires_at=?, status='active', download_allowed=MAX(download_allowed,?), ad_free=MAX(ad_free,?),
              order_id=COALESCE(order_id, ?), updated_at=?
          WHERE id=?`,
         nextExpiry, downloadAllowed ? 1 : 0, adFree ? 1 : 0, orderId, nowMs(), existing.id
@@ -634,26 +605,17 @@ async function grantForOrder(db, order, now, settings) {
       plan.id
     );
 
-    for (const pkg of packages) {
-      const items = normalizeContentItems(parseJson(pkg.included_content, []));
-      if (items.length) {
-        content.push(...items);
-      } else if (pkg.inclusion_mode === 'dynamic' && plan.category) {
-        content.push({ type: 'category', id: plan.category });
-      }
+    const granted=await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
+      orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:true,
+      adFree:plan.plan_type==='complete'||bool(plan.is_lifetime)});
+    for(const pkg of packages){
+      const items=normalizeContentItems(parseJson(pkg.included_content,[]));
+      const content=items.length?items:pkg.inclusion_mode==='dynamic'&&plan.category?
+        [{type:'category',id:plan.category}]:[];
+      granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
+        orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:bool(pkg.download_permissions),
+        adFree:bool(pkg.ad_free_benefits)}));
     }
-
-    const granted = await grantEntitlements(db, {
-      userId,
-      sourceType: 'subscription',
-      sourceId: subscriptionId,
-      orderId: order.id,
-      content,
-      startsAt: now,
-      expiresAt,
-      downloadAllowed: true,
-      adFree: plan.plan_type === 'complete' || bool(plan.is_lifetime)
-    });
 
     return { subscriptionId, expiresAt, granted, plan, snapshot, settings, renewal: Number(activeCurrent?.expires_at || 0) > now };
   }
@@ -1284,11 +1246,11 @@ async function analyticsContent(db) {
      ORDER BY timestamp DESC LIMIT 8000`,
     since
   );
-  const files = {};
-  const categories = {};
-  const subjects = {};
-  const searches = {};
-  const noResultSearches = {};
+  const files = Object.create(null);
+  const categories = Object.create(null);
+  const subjects = Object.create(null);
+  const searches = Object.create(null);
+  const noResultSearches = Object.create(null);
   let saved = 0;
   let unsaved = 0;
   let views = 0;
@@ -1300,7 +1262,7 @@ async function analyticsContent(db) {
       const query = String(ev.resource_id || meta.search_query || '').trim().toLowerCase();
       if (!query) continue;
       searches[query] = (searches[query] || 0) + 1;
-      if (ev.status === 'no_results' || Number(meta.result_count) === 0) {
+      if (ev.status === 'no_results' || (meta.result_count!=null&&meta.result_count!==''&&Number(meta.result_count)===0)) {
         noResultSearches[query] = (noResultSearches[query] || 0) + 1;
       }
       continue;
@@ -1432,11 +1394,8 @@ async function analyticsFunnel(db) {
   result.push({ step: 'orders_created', users: Number(orders?.count || 0) });
   result.push({ step: 'orders_paid', users: Number(paid?.count || 0) });
 
-  for (let i = 1; i < result.length; i += 1) {
-    const previous = result[i - 1].users;
-    result[i].conversion = previous ? round2((result[i].users / previous) * 100) : 0;
-  }
-  if (result[0]) result[0].conversion = 100;
+  const created=Number(orders?.count||0);
+  result.at(-1).conversion=created?round2((Number(paid?.count||0)/created)*100):null;
   return { steps: result };
 }
 
@@ -1896,7 +1855,7 @@ async function handleRequest(request, env) {
     }
 
     if (method === 'POST' && action === 'evaluate_access') {
-      const decision = await evaluateAccess(db, { ...body, userId: userId || body.userId });
+      const decision = await evaluateAccess(db, { ...body, userId:request.headers.get('X-User-Id') });
       return json({ success: true, decision });
     }
 

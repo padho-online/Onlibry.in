@@ -1681,18 +1681,21 @@ function AnalyticsTab({ section, title, description }) {
       return (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Stat label="Average score" value={content.averageScore || 0} />
-            <Stat label="Attempts" value={number((content.events || []).reduce((sum, row) => sum + Number(row.count || 0), 0))} tone="blue" />
+            <Stat label="Average score" value={content.averageScore==null?'—':content.averageScore+'%'} />
+            <Stat label="Attempts started" value={number(content.starts)} tone="blue" />
+            <Stat label="Attempts completed" value={number(content.completions)} />
           </div>
-          <Table rows={content.events || []} empty="No exam events." columns={[
-            { key: 'event', label: 'Event', render: (row) => row.event_type },
-            { key: 'count', label: 'Count', render: (row) => row.count },
+          <p className="text-sm text-gray-600">ExamEngineX attempts started in the last {content.days||60} days.</p>
+          <Table rows={content.kinds || []} empty="No exam attempts." columns={[
+            { key: 'kind', label: 'Type', render: (row) => row.kind==='quiz'?'Quiz':'Mock test' },
+            { key: 'starts', label: 'Started', render: (row) => row.starts },
+            { key: 'completions', label: 'Completed', render: (row) => row.completions },
             { key: 'users', label: 'Users', render: (row) => row.users }
           ]} />
           <Table rows={content.byCategory || []} empty="No scored attempts." columns={[
             { key: 'category', label: 'Category', render: (row) => row.category },
             { key: 'attempts', label: 'Attempts', render: (row) => row.attempts },
-            { key: 'avg', label: 'Average score', render: (row) => row.averageScore }
+            { key: 'avg', label: 'Average score', render: (row) => row.averageScore==null?'—':row.averageScore+'%' }
           ]} />
         </div>
       );
@@ -1702,7 +1705,7 @@ function AnalyticsTab({ section, title, description }) {
         <Table rows={content.steps || []} empty="No funnel events yet." columns={[
           { key: 'step', label: 'Step', render: (row) => row.step.replace('_', ' ') },
           { key: 'users', label: 'Users / orders', render: (row) => row.users },
-          { key: 'conversion', label: 'Conversion', render: (row) => `${row.conversion || 0}%` }
+          { key: 'conversion', label: 'Conversion', render: (row) => row.conversion==null?'—':`${row.conversion}%` }
         ]} />
       );
     }
@@ -1941,7 +1944,7 @@ export default function SubscriptionManager() {
       case 'content': return <AnalyticsTab section="content" title="Content analytics" description="Most viewed files, categories and searches." />;
       case 'search': return <AnalyticsTab section="search" title="Search analytics" description="What customers search for." />;
       case 'exams': return <AnalyticsTab section="exams" title="Exam analytics" description="Mock test and quiz usage and scores." />;
-      case 'funnel': return <AnalyticsTab section="funnel" title="Conversion funnel" description="Visitor → content → checkout → purchase." />;
+      case 'funnel': return <AnalyticsTab section="funnel" title="Conversion funnel" description="Activity reach and conversion from orders created to paid orders." />;
       case 'retention': return <AnalyticsTab section="retention" title="Retention cohorts" description="Repeat purchase behaviour by cohort." />;
       case 'recommendations': return <AnalyticsTab section="recommendations" title="Recommendation insights" description="Interest scores and recommended catalog." />;
       case 'notifications': return <NotificationsTab />;

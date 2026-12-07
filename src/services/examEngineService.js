@@ -72,6 +72,7 @@ export function mapCatalogItem(item) {
   const kind = item.kind === 'quiz' ? 'quiz' : 'mock';
   const duration = Math.max(1, Math.round((Number(item.durationSeconds) || (kind === 'quiz' ? 1800 : 5400)) / 60));
   const isFree = Boolean(item.free);
+  const price=isFree?0:Math.max(0,markingNumber(metadata.price,0));
   return {
     id: item.id,
     originalName: item.slug,
@@ -82,10 +83,10 @@ export function mapCatalogItem(item) {
     positiveMark: markingNumber(item.markingDefault?.correct, 1),
     negativeMark: markingNumber(item.markingDefault?.incorrect, 0),
     isFree,
-    price: 0,
+    price,
     totalQuestions: Number(item.questionCount) || 0,
     instructions: metadata.instructions || '',
-    displayPrice: 'Free'
+    displayPrice: isFree?'Free':price>0?'₹'+price:'Paid'
   };
 }
 
