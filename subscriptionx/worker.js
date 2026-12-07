@@ -1551,6 +1551,20 @@ async function savePlan(db, adminId, body) {
   return { planId: id, versionId, versionNumber };
 }
 
+function containsFolderBenefit(content) {
+  return normalizeContentItems(arrayFrom(content)).some(item => item.type === 'folder');
+}
+
+async function enforceFolderSales(db, env, itemType, item) {
+  if (env.FOLDER_SALES_ENABLED === 'true') return;
+  const packages = itemType === 'package' ? [item] : await all(db,
+    "SELECT pkg.included_content FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'",
+    item.id);
+  if (packages.some(pkg => containsFolderBenefit(pkg.included_content))) {
+    throw new RequestError('Folder access sales are paused until the file catalog is verified', 409);
+  }
+}
+
 async function savePackage(db, adminId, body) {
   const id = body.id || newId('pkg_', 12);
   const name = String(body.name || '').trim();
@@ -2034,6 +2048,7 @@ async function handleRequest(request, env) {
       if (item.visibility === 'hidden') throw new RequestError('Item is not available', 404);
       if (!isActiveWindow(item)) throw new RequestError('Item is not available', 404);
 
+      await enforceFolderSales(db, env, itemType, item);
       const price = round2(item.selling_price);
       if (price < 0) throw new RequestError('Invalid price', 400);
 

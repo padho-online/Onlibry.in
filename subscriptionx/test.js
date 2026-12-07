@@ -229,6 +229,23 @@ async function runTests() {
   assert.equal(plans.status, 200);
   assert.equal(plans.data.plans.length, 1);
 
+  const folderPackage=await callWorker('admin_save_package',{
+    method:'POST',headers:adminHeaders,body:{
+      name:'Unverified folder package',selling_price:0,included_content:[{type:'folder',id:'folder_pending'}]
+    }
+  });
+  const folderPlan=await callWorker('admin_save_plan',{
+    method:'POST',headers:adminHeaders,body:{
+      name:'Unverified folder plan',selling_price:0,packageIds:[folderPackage.data.packageId]
+    }
+  });
+  for (const [itemType,itemId] of [['plan',folderPlan.data.planId],['package',folderPackage.data.packageId]]) {
+    const blocked=await callWorker('create_order',{
+      method:'POST',headers:{'X-User-Id':'buyer_1'},body:{itemType,itemId}
+    });
+    assert.equal(blocked.status,409);
+  }
+
   // 9. Free plan checkout -> subscription + entitlement grant
   const freePlan = await callWorker('admin_save_plan', {
     method: 'POST',
