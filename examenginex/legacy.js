@@ -31,7 +31,13 @@ export function normalizeLegacyPaper(kind,item,payload,{allowCountMismatch=false
     expectedQuestions:payload.questions.length,sourceConfiguredQuestions:expected,origin:'legacy',
     scheme:{scoreFloor:'zero',default:{correct:numberIn(config,'PositiveMark',numberIn(item,'positive_mark',1)),
       incorrect:Math.abs(numberIn(config,'NegativeMark',numberIn(item,'negative_mark',0))),unanswered:0},
-      sections:[{id:LEGACY_SECTION,title:'Whole paper'}]},
+      sections:[{id:LEGACY_SECTION,title:'Whole paper'}],
+      metadata:{category:typeof item.category==='string'?item.category:'',
+        subCategory:typeof item.sub_category==='string'?item.sub_category:'',
+        price:Number.isFinite(Number(item.price))?Number(item.price):null,
+        instructions:typeof item.instructions==='string'?item.instructions:'',
+        legacyLink:typeof item.Link==='string'?item.Link:'',
+        sourceId:String(item.id)}},
     questions
   };
 }

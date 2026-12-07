@@ -109,16 +109,6 @@ export async function saveFile(fileId) {
     const d1Result = await saveFileToD1(user.uid, fileId, fileName);
     console.log('📦 D1 save result:', d1Result);
     
-    // 4. Log to Google Sheet (NEW - using loggerService)
-    const { logSavedFile } = await import('./loggerService');
-    await logSavedFile({
-      userId: user.uid,
-      fileId: fileId,
-      fileName: fileName,
-      action: 'save'
-    });
-    console.log(`✅ File saved and logged to Sheet: ${fileName}`);
-    
     return { success: true };
   } catch (error) {
     console.error('Error saving:', error);
@@ -143,16 +133,6 @@ export async function unsaveFile(fileId) {
     const { removeSavedFileFromD1 } = await import('./d1Service');
     const d1Result = await removeSavedFileFromD1(user.uid, fileId, fileName);
     console.log('📦 D1 unsave result:', d1Result);
-    
-    // 4. Log to Google Sheet (NEW - using loggerService)
-    const { logSavedFile } = await import('./loggerService');
-    await logSavedFile({
-      userId: user.uid,
-      fileId: fileId,
-      fileName: fileName,
-      action: 'unsave'
-    });
-    console.log(`✅ File unsaved and logged to Sheet: ${fileName}`);
     
     return { success: true };
   } catch (error) {

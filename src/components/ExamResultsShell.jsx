@@ -1,20 +1,37 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AlertCircle, CheckCircle, Info, Printer, RotateCcw, Search, XCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle, Info, Loader2, Printer, RotateCcw, Search, Sparkles, XCircle } from 'lucide-react';
 import ExamContent from './ExamContent';
+import { fetchExplanation, requestExplanation } from '../services/examEngineService';
+
+const POLL_MS = 2500;
+const MAX_POLLS = 80;
 
 export default function ExamResultsShell({
   kind = 'mock',
   paperName,
   results,
   questions,
-  config
+  config,
+  attemptId = null
 }) {
   const navigate = useNavigate();
   const [reviewTab, setReviewTab] = useState('incorrect');
   const [searchFilter, setSearchFilter] = useState('');
   const [expandedExplanations, setExpandedExplanations] = useState({});
   const [showAllExplanations, setShowAllExplanations] = useState(false);
+  const [explanations, setExplanations] = useState(() => {
+    // Seed from explanations already returned with the result (valid legacy
+    // explanations). Nothing is generated here.
+    const seeded = {};
+    (questions || []).forEach((question) => {
+      const text = question?.explanation || question?.notes || '';
+      if (text) seeded[question.id || String(question.text)] = { status: 'ready', text };
+    });
+    return seeded;
+  });
+  const timers = useRef({});
+  const polls = useRef({});
 
   const isQuiz = kind === 'quiz';
   const backPath = isQuiz ? '/quizzes' : '/mock-tests';
@@ -37,6 +54,90 @@ export default function ExamResultsShell({
   const green = percent(counts.correct);
   const red = green + percent(counts.incorrect);
 
+  // Seed explanation state from any explanation already returned with the result
+  // (valid legacy explanations). Nothing is generated here.
+  useEffect(() => () => {
+    Object.values(timers.current).forEach(clearTimeout);
+    Object.values(polls.current).forEach(clearTimeout);
+  }, []);
+
+  const keyOf = useCallback((question, idx) => question?.id || `idx-${idx}`, []);
+
+  const updateExplanation = useCallback((key, patch) => {
+    setExplanations((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), ...patch } }));
+  }, []);
+
+  const stopPolling = useCallback((key) => {
+    if (polls.current[key]) {
+      clearTimeout(polls.current[key]);
+      delete polls.current[key];
+    }
+  }, []);
+
+  const pollExplanation = useCallback((key, question) => {
+    if (!attemptId) return;
+    stopPolling(key);
+    const poll = async (count = 0) => {
+      if (count >= MAX_POLLS) {
+        updateExplanation(key, { status: 'failed', failure: 'Generation is taking longer than expected. Please retry.' });
+        return;
+      }
+      try {
+        const data = await fetchExplanation(attemptId, question.id, 'en');
+        if (data.status === 'ready') {
+          updateExplanation(key, { status: 'ready', text: data.explanation, failure: null });
+          return;
+        }
+        if (data.status === 'generating') {
+          updateExplanation(key, { status: 'generating' });
+          polls.current[key] = setTimeout(() => poll(count + 1), Math.max(1200, Math.min(POLL_MS, Number(data.retryAfterMs) || POLL_MS)));
+          return;
+        }
+        updateExplanation(key, { status: data.status || 'failed', failure: data.error || null });
+      } catch (error) {
+        updateExplanation(key, { status: 'failed', failure: error?.message || 'Unable to load explanation' });
+      }
+    };
+    polls.current[key] = setTimeout(() => poll(0), POLL_MS);
+  }, [attemptId, stopPolling, updateExplanation]);
+
+  const generateExplanation = useCallback(async (key, question) => {
+    if (!attemptId) {
+      updateExplanation(key, { status: 'unavailable', failure: 'Explanations are available for attempts taken after the update.' });
+      return;
+    }
+    if (!question?.id || typeof question.id !== 'string') {
+      updateExplanation(key, { status: 'unavailable', failure: 'This question cannot be identified for explanation.' });
+      return;
+    }
+    stopPolling(key);
+    updateExplanation(key, { status: 'generating', failure: null });
+    try {
+      const data = await requestExplanation(attemptId, question.id, 'en');
+      if (data.status === 'ready' && data.explanation) {
+        updateExplanation(key, { status: 'ready', text: data.explanation, failure: null });
+      } else if (data.status === 'needs_review') {
+        updateExplanation(key, { status: 'needs_review', failure: data.error || null });
+      } else if (data.status === 'outdated') {
+        updateExplanation(key, { status: 'outdated', failure: null });
+      } else if (data.status === 'failed') {
+        updateExplanation(key, { status: 'failed', failure: data.error || null });
+      } else {
+        updateExplanation(key, { status: 'generating' });
+        pollExplanation(key, question);
+      }
+    } catch (error) {
+      const status = error?.status;
+      if (status === 401 || status === 403) {
+        updateExplanation(key, { status: 'unauthorized', failure: 'Please sign in again to view explanations.' });
+      } else if (status === 409) {
+        updateExplanation(key, { status: 'unauthorized', failure: error.message || 'Submit the paper before requesting explanations.' });
+      } else {
+        updateExplanation(key, { status: 'failed', failure: error?.message || 'Unable to generate explanation' });
+      }
+    }
+  }, [attemptId, pollExplanation, stopPolling, updateExplanation]);
+
   const reviewQuestions = useMemo(() => {
     const qLower = searchFilter.trim().toLowerCase();
     return questions
@@ -53,6 +154,12 @@ export default function ExamResultsShell({
   }, [questions, results.answers, reviewTab, searchFilter]);
 
   const toggleExplanation = (idx) => {
+    const question = questions[idx];
+    const key = keyOf(question, idx);
+    if (!expandedExplanations[idx] && attemptId && question?.id &&
+        !question.explanation && !question.notes && !explanations[key]?.status) {
+      void generateExplanation(key, question);
+    }
     setExpandedExplanations((prev) => ({ ...prev, [idx]: !prev[idx] }));
   };
 
@@ -60,7 +167,10 @@ export default function ExamResultsShell({
     const next = !showAllExplanations;
     setShowAllExplanations(next);
     const map = {};
-    if (next) questions.forEach((_, idx) => { map[idx] = true; });
+    if (next) {
+      // Expansion only. No explanation is generated by "Show All".
+      questions.forEach((_, idx) => { map[idx] = true; });
+    }
     setExpandedExplanations(map);
   };
 
@@ -73,6 +183,95 @@ export default function ExamResultsShell({
   const timeFormatted = isQuiz
     ? `${Math.floor((results.timeTaken || 0) / 60)}m ${(results.timeTaken || 0) % 60}s`
     : `${results.timeTaken || 0} min`;
+
+  const renderExplanation = (question, idx) => {
+    const key = keyOf(question, idx);
+    const state = explanations[key] || {};
+    const status = state.status || (question.explanation || question.notes ? 'ready' : 'not_generated');
+    const text = state.text || question.explanation || question.notes || '';
+
+    if (status === 'ready' && text) {
+      return (
+        <div className="space-y-2">
+          <ExamContent text={text} />
+          {attemptId && (
+            <button
+              type="button"
+              onClick={() => generateExplanation(key, question)}
+              className="text-[11px] text-slate-500 underline hover:text-slate-700"
+            >
+              Regenerate
+            </button>
+          )}
+        </div>
+      );
+    }
+
+    if (status === 'generating') {
+      return (
+        <p className="flex items-center gap-2 text-slate-500">
+          <Loader2 size={14} className="animate-spin" /> Preparing explanation for the first time. This may take a few seconds.
+        </p>
+      );
+    }
+
+    if (status === 'needs_review') {
+      return (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-amber-900">
+          <p className="font-semibold flex items-center gap-1"><AlertCircle size={14} /> Needs review</p>
+          <p className="mt-1">This question has a content or answer-key flag, so no explanation will be generated. An admin must review it.</p>
+        </div>
+      );
+    }
+
+    if (status === 'outdated') {
+      return (
+        <div className="space-y-2">
+          <p className="text-slate-500">The question was edited after its explanation was created.</p>
+          <button
+            type="button"
+            onClick={() => generateExplanation(key, question)}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <Sparkles size={13} /> Regenerate explanation
+          </button>
+        </div>
+      );
+    }
+
+    if (status === 'failed') {
+      return (
+        <div className="space-y-2">
+          <p className="text-rose-700">{state.failure || 'Explanation generation failed.'}</p>
+          <button
+            type="button"
+            onClick={() => generateExplanation(key, question)}
+            className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white hover:bg-slate-800"
+          >
+            <RotateCcw size={13} /> Retry
+          </button>
+        </div>
+      );
+    }
+
+    if (status === 'unauthorized' || status === 'unavailable') {
+      return <p className="text-slate-500">{state.failure || 'Explanation is not available for this attempt.'}</p>;
+    }
+
+    return (
+      <div className="space-y-2">
+        <p className="text-slate-500 italic">No explanation has been generated for this question yet.</p>
+        <button
+          type="button"
+          disabled={!attemptId}
+          onClick={() => generateExplanation(key, question)}
+          className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
+        >
+          <Sparkles size={13} /> {attemptId ? 'Generate explanation' : 'Not available for this attempt'}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <div className="py-4 md:py-6 max-w-6xl mx-auto px-3 space-y-5">
@@ -162,6 +361,7 @@ export default function ExamResultsShell({
           <button
             type="button"
             onClick={toggleAllExplanations}
+            title="Expands cached explanations only. It never generates explanations."
             className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
           >
             <Info size={14} /> {showAllExplanations ? 'Hide All Explanations' : 'Show All Explanations'}
@@ -210,12 +410,11 @@ export default function ExamResultsShell({
           const userAnswer = results.answers[idx];
           const isCorrect = userAnswer === question.correct;
           const isAnswered = userAnswer != null;
-          const explanationText = question.explanation || question.notes || '';
           const isExpOpen = !!expandedExplanations[idx];
 
-          let statusClass = '';
-          let statusIcon = null;
-          let statusText = '';
+          let statusClass;
+          let statusIcon;
+          let statusText;
           if (!isAnswered) {
             statusClass = 'border-amber-400 bg-amber-50/40';
             statusIcon = <AlertCircle size={14} className="text-amber-600" />;
@@ -283,11 +482,7 @@ export default function ExamResultsShell({
               {isExpOpen && (
                 <div className="mt-2.5 p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs md:text-sm text-slate-700">
                   <p className="font-bold text-slate-900 mb-1">Explanation</p>
-                  {explanationText ? (
-                    <ExamContent text={explanationText} />
-                  ) : (
-                    <p className="text-slate-500 italic">Explanation for this question is not yet available in this legacy paper.</p>
-                  )}
+                  {renderExplanation(question, idx)}
                 </div>
               )}
             </article>

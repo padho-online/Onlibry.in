@@ -3,11 +3,19 @@ import ExamTransition from '../adsmanagerx/components/ExamTransition';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import PageSkeleton from '../components/PageSkeleton';
 import ExamPlayerShell from '../components/ExamPlayerShell';
-// src/pages/QuizExamPage.jsx - Upgraded ExamPlayerShell integration
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
-import { getQuizData, getAllPapers } from '../services/quizService';
-import { elapsedSeconds, examDeadline, remainingSeconds } from '../utils/examTimer';
-import { logQuizResult as logQuizResultToLogger } from '../services/loggerService';
+import { getAllPapers } from '../services/quizService';
+import {
+  answerMapByIndex,
+  answersById,
+  getAttempt,
+  playerQuestions,
+  resultConfig,
+  saveAttemptAnswers,
+  startAttempt,
+  submitAttempt
+} from '../services/examEngineService';
+import { remainingSeconds } from '../utils/examTimer';
 import { useAuth } from '../contexts/AuthContext';
 import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
@@ -17,22 +25,23 @@ function QuizExamPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, isSubscribed } = useAuth();
-  
+
   const adsConfig=useAdsConfig();
   const submitting=useRef(false);
+  const revisionRef=useRef(0);
   const [resultHref,setResultHref]=useState(null);
   const [startGate,setStartGate]=useState(false);
+  const [attemptId,setAttemptId]=useState(null);
   const [quizData, setQuizData] = useState({ questions: [], config: {} });
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
   const [markedQuestions, setMarkedQuestions] = useState({});
   const [timeLeft, setTimeLeft] = useState(0);
   const [endsAt, setEndsAt] = useState(null);
-  const [examDuration, setExamDuration] = useState(0);
+  const [quizStartTime, setQuizStartTime] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
-  const [quizStartTime, setQuizStartTime] = useState(null);
   const paperRef=useRef(null);
   const [paperInfo, setPaperInfo] = useState(null);
   const [accessDenied, setAccessDenied] = useState(false);
@@ -49,32 +58,15 @@ function QuizExamPage() {
 
   const checkPurchasedQuiz = async (userId, quizId) => {
     if (!userId) return false;
-    console.log('🔍 Checking purchase for quiz:', { userId, quizId });
-    
     try {
-      // ✅ FIRST check D1
       const { checkPurchasedInD1 } = await import('../services/d1Service');
       const d1Result = await checkPurchasedInD1(userId, quizId);
-      console.log('📦 D1 purchase check result:', d1Result);
-      
-      if (d1Result.success && d1Result.purchased) {
-        console.log('✅ Quiz found in D1 purchases');
-        return true;
-      }
-      
-      // ✅ FALLBACK to Firestore (for old purchases)
+      if (d1Result.success && d1Result.purchased) return true;
+
       const userDoc = await getDoc(doc(db, 'users', userId));
       const purchasedQuizzes = userDoc.data()?.purchasedQuizzes || [];
-      console.log('📦 Firestore purchasedQuizzes:', purchasedQuizzes);
-      
-      const isPurchased = purchasedQuizzes === 'all' || 
-                          (Array.isArray(purchasedQuizzes) && purchasedQuizzes.includes(quizId));
-      
-      if (isPurchased) {
-        console.log('✅ Quiz found in Firestore purchases');
-      }
-      
-      return isPurchased;
+      return purchasedQuizzes === 'all' ||
+        (Array.isArray(purchasedQuizzes) && purchasedQuizzes.includes(quizId));
     } catch (error) {
       console.error('Error checking purchased quiz:', error);
       return false;
@@ -88,15 +80,15 @@ function QuizExamPage() {
       const paper = papers.find(p => p.originalName === decodedName);
       paperRef.current=paper;
       setPaperInfo(paper);
-      
+
       if (!paper) { setError('Quiz not found'); setCheckingAccess(false); return false; }
       if (paper.isFree) { setCheckingAccess(false); return true; }
       if (isSubscribed) { setCheckingAccess(false); return true; }
       if (!user) { setAccessDenied(true); setCheckingAccess(false); return false; }
-      
+
       const purchased = await checkPurchasedQuiz(user.uid, paper.id);
       if (purchased) { setCheckingAccess(false); return true; }
-      
+
       setAccessDenied(true);
       setCheckingAccess(false);
       return false;
@@ -120,39 +112,45 @@ function QuizExamPage() {
     };
   }, [endsAt]);
 
-  const loadQuiz = async () => {
+  const loadQuiz = async (paper, decodedName) => {
     setLoading(true);
     setError(null);
-    const decodedName = getDecodedQuizName();
-    if (!decodedName) { setError('No quiz specified'); setLoading(false); return; }
-    
     try {
-      const data = await getQuizData(decodedName);
-      if (!data.questions || data.questions.length === 0) { setError('No questions found.'); setLoading(false); return; }
-      
-      setQuizData(data);
-      const duration = Number(data.config?.Duration) || 30;
-      const durationSeconds = duration * 60;
-      setExamDuration(durationSeconds);
+      const savedAttempt = localStorage.getItem(`quiz_attempt_id_${decodedName}`);
+      const id = savedAttempt || crypto.randomUUID();
+      const attempt = await startAttempt('quiz', paper.id, id);
+      localStorage.setItem(`quiz_attempt_id_${decodedName}`, id);
+      setAttemptId(id);
+      revisionRef.current = Number(attempt.revision) || 0;
+
+      if (attempt.submittedAt) {
+        localStorage.removeItem(`quiz_attempt_id_${decodedName}`);
+        navigate(`/quiz-results?quiz=${encodeURIComponent(decodedName)}&attempt=${encodeURIComponent(id)}`, { replace: true });
+        return;
+      }
+
+      const questions = playerQuestions(attempt);
+      if (!questions.length) { setError('No questions found.'); setLoading(false); return; }
+      const config = resultConfig(paper);
+      const restoredAnswers = answerMapByIndex(attempt.answers, attempt.questions);
 
       const saved = localStorage.getItem(`quiz_progress_${decodedName}`);
-      let startTime = Date.now();
       if (saved) {
         try {
           const progress = JSON.parse(saved);
-          setAnswers(progress.answers || {});
           setMarkedQuestions(progress.markedQuestions || {});
           setCurrentQuestion(progress.currentQuestion || 0);
-          if (Number.isFinite(progress.startTime)) startTime = progress.startTime;
         } catch (e) { console.error('Error parsing saved progress:', e); }
       }
-      setQuizStartTime(startTime);
-      const deadline = examDeadline(startTime, durationSeconds);
+      setAnswers(restoredAnswers);
+      setQuizData({ questions, config, serverQuestions: attempt.questions });
+      setQuizStartTime(Number(attempt.startedAt) || Date.now());
+      const deadline = Number(attempt.expiresAt) || Date.now();
       setEndsAt(deadline);
       setTimeLeft(remainingSeconds(deadline));
     } catch (err) {
-      console.error('Error loading quiz:', err);
-      setError(err.message || 'Failed to load quiz');
+      if (err.status === 403) setAccessDenied(true);
+      else setError(err.message || 'Failed to load quiz');
     } finally { setLoading(false); }
   };
 
@@ -164,7 +162,7 @@ function QuizExamPage() {
       const hasAccess = await checkAccess(decodedName);
       if (hasAccess) {
         if(adsConfig.enabled && adsConfig.placements?.['quiz_test_start'] && paperRef.current?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in' && !searchParams.has('amxStart') && !localStorage.getItem(`quiz_progress_${decodedName}`)) {setStartGate(true);setLoading(false);}
-        else await loadQuiz();
+        else await loadQuiz(paperRef.current, decodedName);
       }
       else setLoading(false);
     };
@@ -179,6 +177,22 @@ function QuizExamPage() {
       }));
     }
   }, [answers, markedQuestions, currentQuestion, quizStartTime]);
+
+  useEffect(() => {
+    if (!attemptId || submitting.current) return;
+    const timer = setTimeout(async () => {
+      try {
+        const serverAnswers = answersById(answers, quizData.serverQuestions);
+        const result = await saveAttemptAnswers(attemptId, revisionRef.current, serverAnswers);
+        if (result?.revision) revisionRef.current = result.revision;
+      } catch (err) {
+        if (err.status === 409) {
+          try { revisionRef.current = Number((await getAttempt(attemptId)).revision) || 0; } catch { /* keep local answers */ }
+        }
+      }
+    }, 700);
+    return () => clearTimeout(timer);
+  }, [answers, attemptId, quizData.serverQuestions]);
 
   const selectOption = (option) => {
     setAnswers(prev => ({ ...prev, [currentQuestion]: option }));
@@ -207,61 +221,39 @@ function QuizExamPage() {
 
   const gotoQuestion = (index) => setCurrentQuestion(index);
 
-  const calculateResults = () => {
-    let correct = 0, incorrect = 0, unanswered = 0;
-    quizData.questions.forEach((q, i) => {
-      const userAns = answers[i];
-      if (!userAns) unanswered++;
-      else if (userAns === q.correct) correct++;
-      else incorrect++;
-    });
-    const timeTaken = elapsedSeconds(examDuration, timeLeft);
-    return { correct, incorrect, unanswered, totalQuestions: quizData.questions.length, timeTaken };
-  };
-
-  // ✅ FIXED: Only log once - removed duplicate logQuizResult call
   const submitQuiz = async () => {
     if(submitting.current)return;
-    const results = calculateResults();
     const decodedName = getDecodedQuizName();
-    if (!decodedName) return;
+    if (!decodedName || !attemptId) return;
     submitting.current=true;
+    setShowSubmitModal(false);
     setEndsAt(null);
     setTimeLeft(0);
-    
-    // ✅ Only log to Google Sheet once
 
-    
-    // ❌ REMOVED: await logQuizResult({ ... }) - this was causing duplicates
-    
-    const quizResultPayload = {
-      score: results.correct,
-      answeredCount: results.correct + results.incorrect,
-      unansweredCount: results.unanswered,
-      totalQuestions: results.totalQuestions,
-      timeTaken: results.timeTaken,
-      answers: answers,
-      config: quizData.config
-    };
-    
-    localStorage.setItem(`quiz_result_${decodedName}`, JSON.stringify(quizResultPayload));
-    localStorage.setItem('activeQuizResultKey', `quiz_result_${decodedName}`);
-    localStorage.removeItem(`quiz_progress_${decodedName}`);
+    const serverAnswers = answersById(answers, quizData.serverQuestions);
     try {
-    await logQuizResultToLogger({
-      quizName: decodedName,
-      totalQuestions: results.totalQuestions,
-      correct: results.correct,
-      incorrect: results.incorrect,
-      unanswered: results.unanswered,
-      score: results.correct,
-      timeTaken: Math.floor(results.timeTaken / 60),
-      percentage: ((results.correct / results.totalQuestions) * 100).toFixed(2)
-    });
-    } catch(e) {console.error('Result logging failed',e);}
-    const href=`/quiz-results?quiz=${encodeURIComponent(decodedName)}`;
-    if(adsConfig.enabled && adsConfig.placements?.['quiz_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
-    else navigate(href);
+      try {
+        await submitAttempt(attemptId, revisionRef.current, serverAnswers);
+      } catch (err) {
+        if (err.status !== 409) throw err;
+        revisionRef.current = Number((await getAttempt(attemptId)).revision) || 0;
+        await submitAttempt(attemptId, revisionRef.current, serverAnswers);
+      }
+      localStorage.removeItem(`quiz_progress_${decodedName}`);
+      localStorage.removeItem(`quiz_attempt_id_${decodedName}`);
+      const href=`/quiz-results?quiz=${encodeURIComponent(decodedName)}&attempt=${encodeURIComponent(attemptId)}`;
+      if(adsConfig.enabled && adsConfig.placements?.['quiz_test_result'] && paperInfo?.isFree===true && user && !isSubscribed && location.hostname==='onlibry.in')setResultHref(href);
+      else navigate(href);
+    } catch (err) {
+      console.error('Submit failed:', err);
+      submitting.current=false;
+      alert(err.message || 'Unable to submit right now. Your answers are saved; please try again.');
+      if (quizStartTime) {
+        const { examDeadline } = await import('../utils/examTimer');
+        const deadline = examDeadline(quizStartTime, (paperInfo?.duration || 30) * 60);
+        if (deadline > Date.now()) setEndsAt(deadline);
+      }
+    }
   };
 
   const autoSubmit = () => { alert('Time is up! Submitting your quiz...'); submitQuiz(); };
@@ -272,7 +264,6 @@ function QuizExamPage() {
 
   const displayName = getDecodedQuizName() || 'Quiz';
 
-  // Access Denied State
   if (accessDenied && paperInfo && !paperInfo.isFree && !checkingAccess) {
     if (!user) {
       return (

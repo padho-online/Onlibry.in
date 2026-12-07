@@ -1,112 +1,60 @@
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/FoldersPage.jsx - Mobile optimized with subpage navigation
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getAllFolders, buildFolderTree, searchFolders } from '../services/folderService';
+
 import { Folder, File, Search, X, ChevronRight, ChevronDown } from 'lucide-react';
 
 function FoldersPage() {
   const navigate = useNavigate();
-  const [folders, setFolders] = useState([]);
-  const [tree, setTree] = useState({});
-  const [stats, setStats] = useState({ folderCount: 0, fileCount: 0 });
-  const [loading, setLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [viewMode, setViewMode] = useState('filemanager');
-  const [currentPath, setCurrentPath] = useState([]);
-  const [currentItems, setCurrentItems] = useState([]);
-  const [expandedPaths, setExpandedPaths] = useState(new Set());
-
-  useEffect(() => {
-    loadFolders();
-  }, []);
-
-  const loadFolders = async () => {
-    setLoading(true);
-    const folderData = await getAllFolders();
-    setFolders(folderData);
-    
-    const { tree: folderTree, folderCount, fileCount } = buildFolderTree(folderData);
-    setTree(folderTree);
-    setStats({ folderCount, fileCount });
-    initializeFileManager(folderTree);
-    setLoading(false);
+  const [stats,setStats]=useState({folderCount:0,fileCount:0});
+  const [loading,setLoading]=useState(true),[error,setError]=useState('');
+  const [searchQuery,setSearchQuery]=useState(''),[search,setSearch]=useState('');
+  const [viewMode,setViewMode]=useState('filemanager');
+  const [currentPath,setCurrentPath]=useState([]);
+  const [branches,setBranches]=useState({});
+  const [expandedPaths,setExpandedPaths]=useState(new Set());
+  const inflight=useRef(new Map());
+  const branchKey=(path)=>JSON.stringify([search,...path]);
+  const key=branchKey(currentPath);
+  const tree=branches[branchKey([])]||{};
+  const current=branches[key]||{};
+  const currentItems=Object.entries(current).map(([name,data])=>({name,data,type:data.isLeaf?'file':'folder',link:data.link}));
+  function loadBranch(path){
+    const key=branchKey(path);
+    if(branches[key])return Promise.resolve();
+    if(inflight.current.has(key))return inflight.current.get(key);
+    const params=new URLSearchParams({engine:'catalog',kind:'folders',search,path:JSON.stringify(path)});
+    const task=fetch('/api/render?'+params).then(async response=>{
+      if(!response.ok)throw Error('Could not load this folder');
+      const result=await response.json();
+      const children=Object.fromEntries(result.items.map(node=>[node.name,node]));
+      setBranches(old=>({...old,[key]:children}));return result.stats;
+    }).finally(()=>inflight.current.delete(key));
+    inflight.current.set(key,task);return task;
+  }
+  useEffect(()=>{
+    let active=true;
+    setError('');
+    loadBranch([]).then(result=>{if(active&&result)setStats(result);})
+      .catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setLoading(false);});
+    return ()=>{active=false;};
+  },[search]);
+  const openFolder=async(name,node,parent=currentPath)=>{
+    if(node.isLeaf){handleFileClick(name,node,parent);return;}
+    const path=[...parent,name];
+    try{await loadBranch(path);setCurrentPath(path);setError('');}catch(e){setError(e.message);}
   };
-
-  const initializeFileManager = (treeData) => {
-    const items = Object.keys(treeData).map(name => ({
-      name: name,
-      type: treeData[name].isLeaf ? 'file' : 'folder',
-      data: treeData[name],
-      link: treeData[name].link || ''
-    }));
-    setCurrentItems(items);
-    setCurrentPath([]);
-  };
-
-  const openFolder = (folderName, folderData) => {
-    if (folderData.isLeaf) {
-      // For files - navigate to FilesPage with subpage search using full path
-      if (folderData.link) {
-        window.open(folderData.link, '_self');
-      } else {
-        // Build search query from full path + file name
-        const searchTerms = [...currentPath, folderName].join(' ');
-        const encodedQuery = encodeURIComponent(searchTerms).replace(/%20/g, '+');
-        navigate(`/files/search/subpage/${encodedQuery}`);
-      }
-      return;
-    }
-    
-    const newPath = [...currentPath, folderName];
-    const children = folderData.children || {};
-    const items = Object.keys(children).map(name => ({
-      name: name,
-      type: children[name].isLeaf ? 'file' : 'folder',
-      data: children[name],
-      link: children[name].link || ''
-    }));
-    setCurrentItems(items);
-    setCurrentPath(newPath);
-  };
-
-  const goBack = () => {
-    if (currentPath.length === 0) return;
-    const newPath = [...currentPath];
-    newPath.pop();
-    let current = tree;
-    for (const segment of newPath) {
-      if (current[segment]) current = current[segment].children;
-      else { current = tree; break; }
-    }
-    const items = Object.keys(current).map(name => ({
-      name: name,
-      type: current[name].isLeaf ? 'file' : 'folder',
-      data: current[name],
-      link: current[name].link || ''
-    }));
-    setCurrentItems(items);
-    setCurrentPath(newPath);
-  };
-
-  const goToRoot = () => {
-    const items = Object.keys(tree).map(name => ({
-      name: name,
-      type: tree[name].isLeaf ? 'file' : 'folder',
-      data: tree[name],
-      link: tree[name].link || ''
-    }));
-    setCurrentItems(items);
-    setCurrentPath([]);
-  };
-
-  const toggleExpand = (pathKey, e) => {
+  const goBack=()=>setCurrentPath(path=>path.slice(0,-1));
+  const goToRoot=()=>setCurrentPath([]);
+  async function toggleExpand(path,e){
     e.stopPropagation();
-    const newExpanded = new Set(expandedPaths);
-    if (newExpanded.has(pathKey)) newExpanded.delete(pathKey);
-    else newExpanded.add(pathKey);
-    setExpandedPaths(newExpanded);
-  };
+    const id=JSON.stringify(path);
+    if(!expandedPaths.has(id)){
+      try{await loadBranch(path);}catch(err){setError(err.message);return;}
+    }
+    setExpandedPaths(old=>{const next=new Set(old);if(next.has(id))next.delete(id);else next.add(id);return next;});
+  }
 
   const handleFileClick = (fileName, fileData, currentPathArr) => {
     if (fileData.link) {
@@ -122,9 +70,10 @@ function FoldersPage() {
     const sortedNames = Object.keys(nodes).sort();
     return sortedNames.map(name => {
       const node = nodes[name];
-      const pathKey = [...currentPathArr, name].join('/');
+      const path=[...currentPathArr,name];
+      const pathKey=JSON.stringify(path);
       const isExpanded = expandedPaths.has(pathKey);
-      const hasChildren = Object.keys(node.children).length > 0;
+      const hasChildren = !node.isLeaf;
       
       return (
         <div key={pathKey} className="mb-1">
@@ -134,12 +83,12 @@ function FoldersPage() {
               if (node.isLeaf) {
                 handleFileClick(name, node, currentPathArr);
               } else {
-                openFolder(name, node);
+                toggleExpand(path,{stopPropagation(){}});
               }
             }}
           >
             {hasChildren && (
-              <button onClick={(e) => toggleExpand(pathKey, e)} className="w-6 h-6 flex items-center justify-center text-gray-500">
+              <button onClick={(e) => toggleExpand(path, e)} className="w-6 h-6 flex items-center justify-center text-gray-500">
                 {isExpanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
               </button>
             )}
@@ -149,7 +98,7 @@ function FoldersPage() {
           </div>
           {hasChildren && isExpanded && (
             <div className="ml-6 pl-2 border-l-2 border-gray-200">
-              {renderTree(node.children, [...currentPathArr, name])}
+              {renderTree(branches[branchKey(path)]||{},path)}
             </div>
           )}
         </div>
@@ -157,23 +106,9 @@ function FoldersPage() {
     });
   };
 
-  const handleSearch = async (e) => {
-    e.preventDefault();
-    if (!searchQuery.trim()) { 
-      await loadFolders(); 
-      return; 
-    }
-    const results = searchFolders(folders, searchQuery);
-    const { tree: folderTree, folderCount, fileCount } = buildFolderTree(results);
-    setTree(folderTree);
-    setStats({ folderCount, fileCount });
-    initializeFileManager(folderTree);
-  };
-
-  const handleClearSearch = () => {
-    setSearchQuery('');
-    loadFolders();
-  };
+  const applySearch=value=>{setSearch(value.trim());setCurrentPath([]);setExpandedPaths(new Set());};
+  const handleSearch=e=>{e.preventDefault();applySearch(searchQuery);};
+  const handleClearSearch=()=>{setSearchQuery('');applySearch('');};
 
   if (loading) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
@@ -182,7 +117,7 @@ function FoldersPage() {
   return (
     <div className="py-3 md:py-6">
       <div className="flex justify-between items-center mb-4">
-        <h1 className="text-xl md:text-2xl font-bold text-gray-800">Folder Hub</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-gray-800">Folder Hub</h1>{error&&<p role="alert">{error}</p>}
         <button 
           onClick={() => setViewMode(viewMode === 'filemanager' ? 'tree' : 'filemanager')} 
           className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-xs font-medium flex items-center gap-1"
