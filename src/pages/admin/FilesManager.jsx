@@ -1,3 +1,4 @@
+import { contentPrice } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
 // FULLY FIXED - Only update fields that have values in Editor sheet
@@ -28,7 +29,7 @@ function FilesManager() {
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [editForm, setEditForm] = useState({
     name: '',
-    price: 29,
+    price: '',
     isPremium: true,
     showOnWebsite: true,
     tags: ''
@@ -354,6 +355,7 @@ function FilesManager() {
       formData.append('file', selectedFile);
       formData.append('fileName', editForm.name || selectedFile.name);
 
+      if (contentPrice(editForm.price) === null) throw new Error('Enter a valid file price');
       const uploadRes = await fetch(`${WORKER_URL}/upload`, {
         method: 'POST',
         headers: { 'X-Admin-Key': ADMIN_SECRET_KEY },
@@ -388,7 +390,7 @@ function FilesManager() {
       setMessage({ type: 'success', text: '✅ File uploaded successfully!' });
       
       setSelectedFile(null);
-      setEditForm({ name: '', price: 29, isPremium: true, showOnWebsite: true, tags: '' });
+      setEditForm({ name: '', price: '', isPremium: true, showOnWebsite: true, tags: '' });
       setShowUploadModal(false);
       loadFiles();
       
@@ -402,6 +404,10 @@ function FilesManager() {
 
   // Update file metadata
   const handleUpdateFile = async (file) => {
+    if (contentPrice(editForm.price) === null) {
+      setMessage({ type: 'error', text: 'Enter a valid file price' });
+      return;
+    }
     setMessage({ type: 'info', text: 'Updating file metadata...' });
 
     try {
@@ -485,7 +491,7 @@ function FilesManager() {
   const startEdit = file => {
     setDetailsId(null);
     setEditingFile(file.id);
-    setEditForm({ name: file.name || '', price: file.price ?? 29,
+    setEditForm({ name: file.name || '', price: file.price ?? '',
       isPremium: !!file.isPremium, showOnWebsite: file.showOnWebsite !== false,
       tags: tagsToString(file.tags, file.tagsString) });
   };
@@ -614,7 +620,7 @@ function FilesManager() {
                         <input
                           type="number"
                           value={editForm.price}
-                          onChange={(e) => setEditForm({ ...editForm, price: parseInt(e.target.value) || 0 })}
+                          onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
                           className="w-20 px-2 py-1 border rounded"
                         />
                        </td>
@@ -663,7 +669,7 @@ function FilesManager() {
                       <td className="fm-mobile-card" colSpan={7}>
                         <div className="fm-compact-text">
                           <div className="fm-name">{file.name}</div>
-                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>₹{file.price ?? 29}</span><span>{file.isPremium ? 'Premium' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
+                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>₹{file.price ?? '—'}</span><span>{file.isPremium ? 'Premium' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
                           <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || '—'}</div>
                         </div>
                         {fileActions(file)}
@@ -687,7 +693,7 @@ function FilesManager() {
                       <td data-label="Size" className="p-2 text-gray-500 text-xs">
                         {(file.size / 1024).toFixed(2)} KB
                        </td>
-                      <td data-label="Price" className="p-2 font-medium">₹{file.price || 29}</td>
+                      <td data-label="Price" className="p-2 font-medium">₹{file.price ?? '—'}</td>
                       <td data-label="Premium" className="p-2">
                         {file.isPremium ? (
                           <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs">Premium</span>
@@ -737,7 +743,7 @@ function FilesManager() {
           <div className="fm-detail-inner">
             <header><h3 id="fm-detail-title">File details</h3><button type="button" onClick={() => setDetailsId(null)} aria-label="Close details">✕</button></header>
             <dl>
-              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", `₹${detailFile.price ?? 29}`], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></React.Fragment>)}
+              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", `₹${detailFile.price ?? '—'}`], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></React.Fragment>)}
             </dl>
             {fileActions(detailFile, true)}
           </div>
@@ -778,7 +784,7 @@ function FilesManager() {
                 <input
                   type="number"
                   value={editForm.price}
-                  onChange={(e) => setEditForm({ ...editForm, price: parseInt(e.target.value) || 0 })}
+                  onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
                   className="w-full p-2 border rounded"
                 />
               </div>

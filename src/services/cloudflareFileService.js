@@ -1,3 +1,4 @@
+import { contentPrice } from '../../lib/content-price.js';
 // src/services/cloudflareFileService.js
 // UPDATED for single file storage (no /books/ folder)
 
@@ -66,6 +67,8 @@ export async function getAllFilesFromSheet(forceRefresh = false) {
             ...file,
             id: fileId,
             originalId: file.id,
+            price: contentPrice(file.price),
+            isPremium: contentPrice(file.price) !== 0,
             tags: finalTags,
             tagsList: tagsArray,
             tagsString: file.tagsString || '',
@@ -144,6 +147,8 @@ async function getClientIP() {
 
 export async function addFileToSheet(fileData, user) {
   try {
+    const price = contentPrice(fileData.price);
+    if (price === null) throw new Error('Enter a valid file price');
     await fetch(SHEET_API_URL, {
       method: 'POST',
       mode: 'no-cors',
@@ -153,8 +158,8 @@ export async function addFileToSheet(fileData, user) {
         fileName: fileData.fileName,
         fileSize: fileData.size,
         mimeType: fileData.mimeType,
-        price: fileData.price || 29,
-        isPremium: fileData.isPremium !== false,
+        price,
+        isPremium: price > 0,
         showOnWebsite: fileData.showOnWebsite !== false,
         tags: fileData.tags || '',
         cloudflareKey: fileData.fileId,

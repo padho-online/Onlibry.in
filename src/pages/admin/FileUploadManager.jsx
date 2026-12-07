@@ -1,3 +1,4 @@
+import { contentPrice } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FileUploadManager.jsx
 // UPDATED - Single file upload WITH watermark (using pdfUploadService)
@@ -18,7 +19,7 @@ function FileUploadManager() {
   
   // Default metadata for all files
   const [defaultMetadata, setDefaultMetadata] = useState({
-    price: 29,
+    price: '',
     isPremium: true,
     showOnWebsite: true,
     tags: ''
@@ -131,6 +132,8 @@ function FileUploadManager() {
       setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', progress: 30 } }));
       
       try {
+        const price = contentPrice(fileItem.metadata.price);
+        if (price === null) throw new Error('Enter a valid file price');
         // 🔥 Upload to Cloudflare with watermark
         const uploadResult = await uploadSingleFile(fileItem);
         
@@ -141,7 +144,7 @@ function FileUploadManager() {
         setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', progress: 70 } }));
         
         // Add to Google Sheet
-        const isPremiumValue = fileItem.metadata.isPremium === true;
+
         const showOnWebsiteValue = fileItem.metadata.showOnWebsite === true;
         
         const sheetData = {
@@ -150,8 +153,8 @@ function FileUploadManager() {
           fileName: fileItem.metadata.name || fileItem.file.name,
           fileSize: fileItem.file.size,
           mimeType: fileItem.file.type,
-          price: Number(fileItem.metadata.price) || 29,
-          isPremium: isPremiumValue,
+          price,
+          isPremium: price > 0,
           showOnWebsite: showOnWebsiteValue,
           tags: fileItem.metadata.tags || '',
           cloudflareKey: uploadResult.fileId,
@@ -274,7 +277,7 @@ function FileUploadManager() {
             <input
               type="number"
               value={defaultMetadata.price}
-              onChange={(e) => setDefaultMetadata({ ...defaultMetadata, price: parseInt(e.target.value) || 0 })}
+              onChange={(e) => setDefaultMetadata({ ...defaultMetadata, price: e.target.value })}
               className="w-full px-3 py-2 border rounded-lg"
             />
           </div>
@@ -353,7 +356,7 @@ function FileUploadManager() {
                     <input
                       type="number"
                       value={fileItem.metadata.price}
-                      onChange={(e) => updateFileMetadata(fileItem.id, 'price', parseInt(e.target.value) || 0)}
+                      onChange={(e) => updateFileMetadata(fileItem.id, 'price', e.target.value)}
                       className="w-20 px-2 py-1 border rounded text-sm"
                       disabled={uploading || fileItem.status === 'success'}
                     />

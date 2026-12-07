@@ -1,36 +1,27 @@
+import { evaluateAccess } from '../services/subscriptionService';
+import { contentPrice } from '../../lib/content-price.js';
 // src/components/FileCard.jsx - D1 Database Version
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
-import { saveFileToD1, removeSavedFileFromD1, getUserSavedFromD1, checkPurchasedInD1 } from '../services/d1Service';
+import { saveFileToD1, removeSavedFileFromD1, getUserSavedFromD1 } from '../services/d1Service';
 import { logSavedFile, syncSingleSavedFileState } from '../services/loggerService';
 import { BookOpenText, ShoppingCart, Trash2, Star, Bookmark, Lock } from 'lucide-react';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
 function FileCard({ file }) {
-  const { user, isSubscribed } = useAuth();
+  const price = contentPrice(file.price);
+  const { user } = useAuth();
   const { addToCart, isInCart, removeFromCart } = useCart();
   const navigate = useNavigate();
   
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [inCart, setInCart] = useState(false);
-  const [isPurchased, setIsPurchased] = useState(false);
+  const [hasAccess, setHasAccess] = useState(false);
   const [checkingPurchase, setCheckingPurchase] = useState(true);
-
-  // 🔥 CHECK PURCHASED FROM D1
-  const checkPurchasedFile = async (userId, fileId) => {
-    if (!userId) return false;
-    try {
-      const result = await checkPurchasedInD1(userId, fileId);
-      return result.success ? result.purchased : false;
-    } catch (error) {
-      console.error('Error checking purchased file from D1:', error);
-      return false;
-    }
-  };
 
   // 🔥 CHECK SAVED FROM D1
   const checkSavedFile = async (userId, fileId) => {
@@ -48,17 +39,20 @@ function FileCard({ file }) {
   };
 
   useEffect(() => {
+    let active = true;
+    setHasAccess(false);
     const checkStatus = async () => {
       if (user) {
         try {
           // Check if file is saved
           const saved = await checkSavedFile(user.uid, file.id);
+          if (!active) return;
           setIsSaved(saved);
           
           // Check if file is purchased (only for premium files)
-          if (file.isPremium) {
-            const purchased = await checkPurchasedFile(user.uid, file.id);
-            setIsPurchased(purchased);
+          if (price > 0) {
+            const decision = await evaluateAccess({ resourceType: 'file', resourceId: file.originalId || file.id, category: file.category, folderId: file.folderId });
+            if (active) setHasAccess(decision.allowed === true);
           }
         } catch (error) {
           console.error('Error checking status:', error);
@@ -71,10 +65,11 @@ function FileCard({ file }) {
       setInCart(isInCart(file.id));
     };
     checkStatus();
-  }, [file.id, file.isPremium, user]);
+    return () => { active = false; };
+  }, [file.id, file.originalId, file.category, file.folderId, price, user]);
 
   const handleView = () => {
-    if (!user) {
+    if (!user && price !== 0) {
       navigate('/login', { state: { from: { pathname: '/files', fileId: file.id } } });
       return;
     }
@@ -94,10 +89,11 @@ function FileCard({ file }) {
       navigate('/login', { state: { from: { pathname: '/files', fileId: file.id } } });
       return;
     }
+    if (price === null || price === 0) return;
     addToCart({
       id: file.id,
       name: file.name,
-      price: file.price || 29,
+      price,
       type: 'file',
       originalName: file.name,
       cloudflareKey: file.cloudflareKey || file.id
@@ -110,10 +106,11 @@ function FileCard({ file }) {
       navigate('/login', { state: { from: { pathname: '/files', fileId: file.id } } });
       return;
     }
+    if (price === null || price === 0) return;
     addToCart({
       id: file.id,
       name: file.name,
-      price: file.price || 29,
+      price,
       type: 'file',
       originalName: file.name,
       cloudflareKey: file.cloudflareKey || file.id
@@ -170,7 +167,7 @@ const handleSaveToggle = async (e) => {
     if (!user) {
       return { type: 'view', actions: [{ icon: BookOpenText, onClick: handleView, label: 'View' }] };
     }
-    if (isSubscribed || isPurchased || !file.isPremium) {
+    if (hasAccess || price === 0) {
       return { type: 'view', actions: [{ icon: BookOpenText, onClick: handleView, label: 'View' }] };
     }
     return {
@@ -202,7 +199,7 @@ const handleSaveToggle = async (e) => {
     );
   };
 
-  if (checkingPurchase && user && file.isPremium && !isSubscribed) {
+  if (checkingPurchase && user && price > 0) {
     return (
       <div className="bg-white rounded-xl shadow-md p-4 flex items-center justify-center h-32">
         <div className="w-5 h-5 border-2 border-green-500 border-t-transparent rounded-full animate-spin"></div>
@@ -218,7 +215,7 @@ const handleSaveToggle = async (e) => {
             {file.name}
           </h3>
           <span className={`ml-1 px-1.5 py-0.5 text-[9px] font-semibold rounded-full whitespace-nowrap ${file.isPremium ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>
-            {file.isPremium ? `₹${file.price || 29}` : 'Free'}
+            {price === null ? 'Price unavailable' : price === 0 ? 'Free' : `₹${price}`}
           </span>
         </div>
 

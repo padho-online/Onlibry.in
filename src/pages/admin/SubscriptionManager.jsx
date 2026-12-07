@@ -359,7 +359,7 @@ function CommercialProposal({kind,onApply,current,packages}) {
     if(proposal.selling_price!==undefined) rows.push(['Selling price',money(proposal.selling_price),'selling_price','number']);
     if(proposal.original_price!==undefined) rows.push(['Original price',money(proposal.original_price),'original_price','number']);
     if(proposal.validity_duration!==undefined) rows.push(['Validity duration',proposal.validity_duration,'validity_duration','number']);
-    if(proposal.validity_unit!==undefined) rows.push(['Validity unit',proposal.validity_unit,'validity_unit','select',['days','months','years','lifetime']]);
+    if(proposal.validity_unit!==undefined) rows.push(['Validity unit',proposal.validity_unit,'validity_unit','select',['days','weeks','months','years','lifetime']]);
     if(proposal.packageIds?.length) rows.push(['Packages',proposal.packageIds.map(id=>packageNames.get(id)||id).join(', ')]);
     if(proposal.included_content?.length) rows.push(['Content',proposal.included_content.map(item=>`${item.type}: ${item.id==='*'?'all':item.id}`).join(', ')]);
     if(proposal.included_benefits?.length) rows.push(['Included benefits',proposal.included_benefits.join(', ')]);
@@ -474,7 +474,7 @@ function PlanEditor({ plan, packages, onClose, onSaved }) {
           <div className="mt-1 flex gap-2">
             <input type="number" min="1" className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_duration} onChange={(e) => update('validity_duration', e.target.value)} />
             <select className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_unit} onChange={(e) => update('validity_unit', e.target.value)}>
-              <option value="days">Days</option><option value="months">Months</option><option value="years">Years</option><option value="lifetime">Lifetime</option>
+              <option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option><option value="years">Years</option><option value="lifetime">Lifetime</option>
             </select>
           </div>
         </Field>
@@ -736,7 +736,7 @@ function PackageEditor({ pkg, onClose, onSaved }) {
           <div className="mt-1 flex gap-2">
             <input type="number" min="1" className="w-24 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_duration} onChange={(e) => update('validity_duration', e.target.value)} />
             <select className="flex-1 rounded-lg border border-gray-300 px-3 py-2 text-sm" value={form.validity_unit} onChange={(e) => update('validity_unit', e.target.value)}>
-              <option value="days">Days</option><option value="months">Months</option><option value="years">Years</option><option value="lifetime">Lifetime</option>
+              <option value="days">Days</option><option value="weeks">Weeks</option><option value="months">Months</option><option value="years">Years</option><option value="lifetime">Lifetime</option>
             </select>
           </div>
         </Field>

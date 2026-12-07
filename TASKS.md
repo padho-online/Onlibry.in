@@ -334,3 +334,6 @@ For the current stop point and remaining release conditions, see [HANDOVER.md](H
 - Fix: made the published `metadata.price` authoritative in `examenginex/worker.js` for catalog, `/access/paper`, start enforcement, attempt/resume payloads, the admin bank and the draft loader; set `EXAM_FREE_ACCESS=false` in `examenginex/wrangler.production.toml`. Positive price = paid, zero/missing = free. Added smoke regressions.
 - Deployed production Worker version `6075f0fb-ed13-4494-a97a-fb621b9f89c5`. Live verification: ICET-2022 Free/₹0 and Start Test; ICET-2023 and ICET-2024 ₹3/Unlock/Pro; mock dashboard 26 total/24 unlocked; quizzes 64 total/64 unlocked; guest free start 200; guest and signed-in non-entitled paid starts 403; entitled version accepted in smoke. Temporary free test attempts were deleted.
 - No exam price, question, subscription, purchase, entitlement, payment gateway or unrelated module changed.
+
+## Phase 1 commercial reset and staging, 7 December 2026
+See docs/subscriptionx/PHASE-1-STAGING.md for exact counts, files, tests, release gates and next actions. Isolated branch codex/subscriptionx-phase1 from a214d9a. Nine revoked admin grants removed from the fresh D1 database. Provider reconciliation and file-price impact remain open. Isolated Worker staging passed read, expiry and scope checks. Production cutover pending.

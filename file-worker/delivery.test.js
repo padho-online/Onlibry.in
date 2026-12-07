@@ -5,12 +5,12 @@ import deliverPdf from './delivery.js';
 const secret = 'local-pdf-test-secret';
 const id = 'test-file';
 const bytes = new Uint8Array([1,2,3,4,5]);
-let premium = 1;
+let price = 3;
 let visible = 1;
 let reads = 0;
 const env = {
   FILE_DELIVERY_SECRET: secret,
-  CATALOG:{prepare:()=>({bind:()=>({all:async()=>({results:[{id,is_premium:premium,show_on_website:visible}]})})})},
+  CATALOG:{prepare:()=>({bind:()=>({all:async()=>({results:[{id,price,show_on_website:visible}]})})})},
   MY_BUCKET:{
     head:async()=>({size:bytes.length,etag:'file-etag',httpEtag:'"file-etag"'}),
     get:async(_key,{range})=>{
@@ -40,7 +40,12 @@ assert.equal((await request('/view/test-file?grant='+grant('view'),{method:'HEAD
 const download=await request('/download/test-file?grant='+grant('download'));
 assert.equal(download.status,200);
 assert.match(download.headers.get('Content-Disposition'),/^attachment/);
-premium=0;
+price=null;
+assert.equal((await request('/view/test-file')).status,403);
+price=2;
+assert.equal((await request('/view/test-file')).status,403);
+price=0;
+assert.equal((await request('/download/test-file')).status,403);
 assert.equal((await request('/view/test-file')).status,200);
 assert.equal((await request('/view/test-file',{headers:{Range:'bytes=42-'}})).status,416);
 visible=0;

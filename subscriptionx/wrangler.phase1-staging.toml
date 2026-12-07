@@ -1,0 +1,20 @@
+name = "onlibry-subscriptionx-phase1-staging"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[vars]
+COMMERCIAL_CHECKOUT_PAUSED = "true"
+REQUIRE_VERIFIED_BENEFITS = "true"
+REQUIRE_GATEWAY = "true"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry-subscriptionx-phase1-staging"
+database_id = "00ecbd5e-49c4-4cc6-abcd-347421638095"
+migrations_dir = "migrations"
+
+[[services]]
+binding = "CATALOG_SERVICE"
+service = "onlibry-main-api"

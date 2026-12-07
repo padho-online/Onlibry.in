@@ -1,3 +1,4 @@
+import { contentPrice } from '../../lib/content-price.js';
 // src/services/fileService.js
 // UPDATED for single file storage - WITH GOOGLE SHEET LOGS
 
@@ -194,11 +195,9 @@ export async function canAccessFile(fileId) {
 export async function getFilePrice(fileId) {
   try {
     const file = await getFileByIdFromSheet(fileId);
-    if (!file) return 29;
-    if (!file.isPremium) return 0;
-    return file.price || 29;
+    return contentPrice(file?.price);
   } catch (error) {
-    return 29;
+    return null;
   }
 }
 

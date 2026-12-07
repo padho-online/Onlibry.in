@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import worker, {
+  expiryFrom,
   evaluateAccess,
   generateRecommendations,
   computeCouponDiscount,
@@ -14,7 +15,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -48,6 +49,13 @@ async function callWorker(action, options) {
 
 async function runTests() {
   console.log('Testing SubscriptionX Engine...');
+
+  assert.equal(expiryFrom(1, 'months', Date.UTC(2024,0,31)), Date.UTC(2024,1,29));
+  assert.equal(expiryFrom(1, 'years', Date.UTC(2024,1,29)), Date.UTC(2025,1,28));
+  assert.equal(expiryFrom(2, 'weeks', 0), 14 * 86400000);
+  assert.equal(expiryFrom(null, 'lifetime'), null);
+  assert.throws(() => expiryFrom(0, 'days'));
+  assert.throws(() => expiryFrom(1, 'unknown'));
 
   // 1. Free content access
   const freeAccess = await evaluateAccess(db, {
@@ -231,12 +239,12 @@ async function runTests() {
 
   const folderPackage=await callWorker('admin_save_package',{
     method:'POST',headers:adminHeaders,body:{
-      name:'Unverified folder package',selling_price:0,included_content:[{type:'folder',id:'folder_pending'}]
+      name:'Unverified folder package',validity_duration:1,validity_unit:'weeks',selling_price:0,included_content:[{type:'folder',id:'folder_pending'}]
     }
   });
   const folderPlan=await callWorker('admin_save_plan',{
     method:'POST',headers:adminHeaders,body:{
-      name:'Unverified folder plan',selling_price:0,packageIds:[folderPackage.data.packageId]
+      name:'Unverified folder plan',validity_duration:1,validity_unit:'weeks',selling_price:0,packageIds:[folderPackage.data.packageId]
     }
   });
   for (const [itemType,itemId] of [['plan',folderPlan.data.planId],['package',folderPackage.data.packageId]]) {
@@ -249,7 +257,7 @@ async function runTests() {
   const verifiedEnv={...env,REQUIRE_VERIFIED_BENEFITS:'true'};
   const typedPackage=await callWorker('admin_save_package',{
     method:'POST',headers:adminHeaders,body:{
-      name:'File access without advertisements',selling_price:0,
+      name:'File access without advertisements',validity_duration:1,validity_unit:'weeks',selling_price:0,
       included_content:[{type:'file',id:'*'}],ad_free_benefits:true,download_permissions:false
     }
   });
@@ -269,14 +277,16 @@ async function runTests() {
   assert.equal(expired.adFree,false);
   const unsupported=await callWorker('admin_save_package',{
     method:'POST',headers:adminHeaders,body:{
-      name:'Unsupported exclusion',selling_price:0,included_content:[{type:'file',id:'*'}],
+      name:'Unsupported exclusion',validity_duration:1,validity_unit:'weeks',selling_price:0,included_content:[{type:'file',id:'*'}],
       excluded_content:[{type:'file',id:'file_1'}]
     }
   });
   const blockedUnsupported=await worker.fetch(workerRequest('create_order',{
-    method:'POST',headers:{'X-User-Id':'buyer_typed'},body:{itemType:'package',itemId:unsupported.data.packageId}
+    method:'POST',headers:{'X-User-Id':'excluded_buyer'},body:{itemType:'package',itemId:unsupported.data.packageId}
   }),verifiedEnv);
-  assert.equal(blockedUnsupported.status,409);
+  assert.equal(blockedUnsupported.status,200);
+  assert.equal((await evaluateAccess(db,{userId:'excluded_buyer',resourceType:'file',resourceId:'file_1'})).allowed,false);
+  assert.equal((await evaluateAccess(db,{userId:'excluded_buyer',resourceType:'file',resourceId:'file_2'})).allowed,true);
 
   // 9. Free plan checkout -> subscription + entitlement grant
   const freePlan = await callWorker('admin_save_plan', {
@@ -320,7 +330,7 @@ async function runTests() {
     amount: 299,
     discount_amount: 0,
     coupon_code: null,
-    snapshot: JSON.stringify({ name: 'CPGET Complete Package' }),
+    snapshot: JSON.stringify({ name: 'CPGET Complete Package', product: sql.prepare('SELECT * FROM sub_packages WHERE id=?').get(packageResult.data.packageId) }),
     status: 'created'
   };
   sql.prepare(
@@ -403,7 +413,7 @@ async function runTests() {
     resourceId: 'website_file',
     category: 'WEBSITE'
   });
-  assert.equal(dynamicAllowed.allowed, true);
+  assert.equal(dynamicAllowed.allowed, false);
 
   // 12. Scheduled plans cannot be purchased before their start date
   const futurePlan = await callWorker('admin_save_plan', {
@@ -451,8 +461,8 @@ async function runTests() {
   const recoveryId='subord_capture_guard';
   sql.prepare(`INSERT INTO sub_orders
     (id,user_id,razorpay_order_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
-    VALUES (?, 'capture_buyer', 'order_expected', 'plan', ?, 99, 'INR', 'created', '{}', ?, ?)`)
-    .run(recoveryId,planId,now,now);
+    VALUES (?, 'capture_buyer', 'order_expected', 'plan', ?, 99, 'INR', 'created', ?, ?, ?)`)
+    .run(recoveryId,planId,JSON.stringify({ product: sql.prepare('SELECT * FROM sub_plans WHERE id=?').get(planId), packages: [] }),now,now);
   const paymentEnv={...secureEnv,RAZORPAY_KEY_ID:'test_key',RAZORPAY_KEY_SECRET:'test_secret'};
   const recoveryRequest=()=>workerRequest('reconcile_payment',{
     method:'POST',headers:{Authorization:'Bearer gateway_secret_test','X-User-Id':'capture_buyer'},
@@ -480,7 +490,7 @@ async function runTests() {
   }
 
   const liveCheckPlan=await callWorker('admin_save_plan',{method:'POST',headers:adminHeaders,body:{
-    name:'Controlled verification',selling_price:1,status:'active',visibility:'hidden',plan_type:'complete'
+    name:'Controlled verification',validity_duration:1,validity_unit:'weeks',selling_price:1,status:'active',visibility:'hidden',plan_type:'complete'
   }});
   const liveCheckEnv={...secureEnv,VERIFICATION_PLAN_ID:liveCheckPlan.data.planId,
     VERIFICATION_USER_UID:'verification_buyer',COMMERCIAL_CHECKOUT_PAUSED:'true',
