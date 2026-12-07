@@ -110,3 +110,5 @@
 - ExamEngineX smoke and parser, SubscriptionX unit tests, AdsManagerX config and GPT service tests, and the production build passed locally.
 - Changes are in the exam and subscription workers, their gateway handlers, and the admin subscription dashboard. No database migration is required for this change.
 - Before release, reconcile with current main and verify a signed-in paid attempt, a previously purchased exam after a type edit, and existing subscription access. Sitewide entitlement enforcement, remaining analytics coverage, and production deployment are still pending.
+
+SubscriptionX grants now surface in the file viewer and AdsManagerX. Folder-scoped Worker decisions are covered by a regression check. The browser still uses the existing external PDF delivery Worker, so signed media delivery and verified catalog-side folder membership remain release requirements. Current Affairs recognizes published categories in rendering and XML discovery and supplies published PIB article images in server-rendered metadata. ExamEngineX, SubscriptionX, AdsManagerX and the production build passed locally. No production migration or rollout was performed.

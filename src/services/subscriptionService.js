@@ -78,11 +78,11 @@ export async function validateSubscriptionCoupon({ code, itemType, itemId }) {
   return data.coupon;
 }
 
-export async function evaluateAccess({ resourceType, resourceId, category, subject, isFreeResource = false }) {
+export async function evaluateAccess({ resourceType, resourceId, category, subject, folderId, isFreeResource = false }) {
   try {
     const data = await request('evaluate_access', {
       method: 'POST',
-      body: { resourceType, resourceId, category, subject, isFreeResource }
+      body: { resourceType, resourceId, category, subject, folderId, isFreeResource }
     });
     return data.decision || { allowed: false, reason: 'error' };
   } catch {

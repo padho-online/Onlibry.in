@@ -1,3 +1,4 @@
+import { categories } from '../lib/currentaffairs-categories.js';
 const DOMAIN='https://onlibry.in';
 const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
 const pages=['/','/pricing','/files','/folders','/mock-tests','/quizzes','/blog','/exam-updates','/notifications','/info','/current-affairs'];
@@ -55,7 +56,10 @@ async function blog(){
   return posts(data.posts,'/blog/');
 }
 async function currentAffairs(){
-  return posts(await feed(process.env.CAX_WORKER_URL,'/public'),'/current-affairs/article/');
+  const rows=await feed(process.env.CAX_WORKER_URL,'/public');
+  return [...posts(rows,'/current-affairs/article/'), ...categories(rows).map(category=>({
+    path:'/current-affairs/category/'+encodeURIComponent(category),images:[]
+  }))];
 }
 
 function urlset(entries,includeImages){

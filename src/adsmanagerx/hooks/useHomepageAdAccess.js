@@ -1,11 +1,21 @@
 import {useEffect,useState} from 'react';
 import {doc,onSnapshot} from 'firebase/firestore';
 import {db} from '../../config/firebase';
+import {evaluateAccess} from '../../services/subscriptionService';
 
 // Fail closed for signed-in users until a server-confirmed subscription status arrives.
 export function useHomepageAdAccess({user,loading,isSubscribed,enabled}) {
   const uid=user?.uid ?? null;
   const [verified,setVerified]=useState(null);
+  const [adFreeGrant,setAdFreeGrant]=useState(null);
+  useEffect(()=>{
+    if(!enabled || loading || !uid || isSubscribed) return;
+    let live=true;
+    evaluateAccess({resourceType:'ad_free',resourceId:'*',isFreeResource:true}).then(decision=>{
+      if(live) setAdFreeGrant({uid,adFree:decision.adFree===true});
+    });
+    return ()=>{live=false;};
+  },[uid,loading,isSubscribed,enabled]);
   useEffect(()=>{
     setVerified(null);
     if(!enabled || loading || !uid || isSubscribed) return;
@@ -23,5 +33,10 @@ export function useHomepageAdAccess({user,loading,isSubscribed,enabled}) {
     },()=>{if(live)setVerified(null);});
     return ()=>{live=false;unsubscribe();};
   },[uid,loading,isSubscribed,enabled]);
-  return {loading:loading || !enabled || (!!uid && !isSubscribed && !(verified?.uid===uid && verified.free)),isSubscribed:!!isSubscribed};
+  const adFree=!!isSubscribed || (!!uid && adFreeGrant?.uid===uid && adFreeGrant.adFree);
+  const subscriptionChecked=adFreeGrant?.uid===uid;
+  return {
+    loading:loading || !enabled || (!!uid && !adFree && (!subscriptionChecked || !(verified?.uid===uid && verified.free))),
+    isSubscribed:adFree
+  };
 }

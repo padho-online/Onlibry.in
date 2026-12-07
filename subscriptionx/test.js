@@ -79,6 +79,12 @@ async function runTests() {
   scoped.run('overlap-read','overlap-user','reading','file','overlap-file',now-1000,now+20000,now,now,0,0);
   scoped.run('overlap-download','overlap-user','download','file','overlap-file',now-1000,now+10000,now,now,1,0);
   scoped.run('overlap-ads','overlap-user','no-ads','ad_free','*',now-1000,now+15000,now,now,0,1);
+  scoped.run('folder-read','overlap-user','folder-benefit','folder','selected-folder',now-1000,now+10000,now,now,1,0);
+  const inFolder=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'another-file',folderId:'selected-folder'});
+  assert.equal(inFolder.allowed,true);
+  assert.equal(inFolder.downloadAllowed,true);
+  const outsideFolder=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'another-file',folderId:'different-folder'});
+  assert.equal(outsideFolder.allowed,false);
   const combined=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'overlap-file'});
   assert.equal(combined.allowed,true);
   assert.equal(combined.downloadAllowed,true);

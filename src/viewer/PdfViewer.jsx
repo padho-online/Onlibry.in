@@ -42,7 +42,7 @@ function Page({ doc, number, width, zoom, rotation, locked, onSubscribe, onBuyFi
     </div>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, isPreviewMode=false, onDownload, onPageChange, onSubscribe, onBuyFile, onClose}) {
+export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, onDownload, onPageChange, onSubscribe, onBuyFile, onClose}) {
   const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);
@@ -80,7 +80,7 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document'
       <span ref={titleProbe} className="absolute invisible pointer-events-none whitespace-nowrap text-sm font-bold" aria-hidden="true">{fileName}</span>
       <div ref={toolsProbe} className="absolute invisible pointer-events-none w-[390px] sm:w-[700px]" aria-hidden="true" />
       {compact&&<button className={btn} aria-label="Reader menu" aria-expanded={menuOpen} onClick={()=>setMenuOpen(v=>!v)}>☰</button>}
-      <div className={compact?(menuOpen?'absolute right-2 top-full z-50 bg-white border rounded shadow-lg p-2 flex flex-wrap gap-1 max-w-[calc(100vw-16px)]':'hidden'):'flex items-center gap-1 whitespace-nowrap'}> {tools} {!preview&&isSubscribed&&onDownload&&<button className={btn} onClick={onDownload} aria-label="Download" title="Download"><ToolIcon name="download"/><span className="hidden sm:inline">Download</span></button>}</div>
+      <div className={compact?(menuOpen?'absolute right-2 top-full z-50 bg-white border rounded shadow-lg p-2 flex flex-wrap gap-1 max-w-[calc(100vw-16px)]':'hidden'):'flex items-center gap-1 whitespace-nowrap'}> {tools} {!preview&&canDownload&&onDownload&&<button className={btn} onClick={onDownload} aria-label="Download" title="Download"><ToolIcon name="download"/><span className="hidden sm:inline">Download</span></button>}</div>
       {onClose&&<button className={btn} onClick={onClose} aria-label="Close viewer" title="Close viewer">✕</button>}
     </div>
     <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:doc.numPages},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i%3!==0} onSubscribe={onSubscribe} preview={preview} retryKey={pageRetry} onBuyFile={onBuyFile}/>{pdfAdAfter(i+1,doc.numPages,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>

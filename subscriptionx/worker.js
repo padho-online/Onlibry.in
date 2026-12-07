@@ -301,6 +301,7 @@ export async function evaluateAccess(db, {
   resourceId,
   category,
   subject,
+  folderId,
   identityResourceType,
   isFreeResource = false
 }) {
@@ -321,9 +322,10 @@ export async function evaluateAccess(db, {
       AND (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
         OR (resource_type='category' AND lower(resource_id)=lower(?))
         OR (resource_type='subject' AND lower(resource_id)=lower(?))
+        OR (? <> '' AND resource_type='folder' AND resource_id=?)
         OR (source_type='individual' AND resource_type=? AND resource_id=?))
     ORDER BY (expires_at IS NULL) DESC, expires_at DESC`,
-    userId,now,now,type,id,category||'',subject||'',identityResourceType||'',id);
+    userId,now,now,type,id,category||'',subject||'',type==='file'?String(folderId||''):'',String(folderId||''),identityResourceType||'',id);
   const matches=direct.map(grant=>({reason:grant.source_type==='subscription'?'active_subscription':'active_entitlement',
     entitlementSource:grant.source_type+':'+grant.source_id,expiresAt:grant.expires_at,
     downloadAllowed:!!grant.download_allowed,adFree:!!grant.ad_free}));
@@ -374,6 +376,7 @@ export async function evaluateAccess(db, {
       const includedMatch = included.some((item) => {
         if (item.type === 'all_website') return true;
         if (item.type === type && (item.id === id || item.id === '*')) return true;
+        if (type === 'file' && folderId && item.type === 'folder' && item.id === String(folderId)) return true;
         if (item.type === 'category' && String(item.id).toLowerCase() === String(category || '').toLowerCase()) return true;
         if (item.type === 'subject' && String(item.id).toLowerCase() === String(subject || '').toLowerCase()) return true;
         return false;

@@ -12,6 +12,7 @@ import { db } from '../config/firebase';
 import { doc, getDoc } from 'firebase/firestore';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
+import { evaluateAccess } from '../services/subscriptionService';
 import { logFileDownload } from '../services/loggerService';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
@@ -31,6 +32,7 @@ function FileViewer() {
   const [pdfUrl, setPdfUrl] = useState('');
   const [canView, setCanView] = useState(false);
   const [isPurchased, setIsPurchased] = useState(false);
+  const [fileAccess, setFileAccess] = useState(null);
   const [checkingAccess, setCheckingAccess] = useState(true);
 
   
@@ -96,6 +98,7 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
     setPdfUrl('');
     setCanView(false);
     setIsPurchased(false);
+    setFileAccess(null);
     setFile(null);
     
     try {
@@ -125,23 +128,22 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
         return;
       }
       
-     // 🔥 FULL ACCESS MODE: Check permissions
-// Case 1: Free file
-if (!fileData.isPremium) {
-  hasAccess = true;
-}
-// Case 2: Premium user (subscribed)
-else if (isSubscribed) {
-  hasAccess = true;
-}
-// Case 3: Check if user purchased this item (file, mocktest, or quiz)
-else if (user) {
-  const purchased = await checkPurchasedFile(user.uid, actualFileId);
-  setIsPurchased(purchased);
-  hasAccess = purchased;
-}
+      const decision = user && await evaluateAccess({
+        resourceType: 'file',
+        resourceId: fileData.id,
+        category: fileData.category,
+        subject: fileData.subject,
+        folderId: fileData.folderId ?? fileData.folder_id
+      });
+      setFileAccess(decision);
+      hasAccess = !fileData.isPremium || isSubscribed || decision?.allowed === true;
+      if (fileData.isPremium && user && !hasAccess) {
+        const purchased = await checkPurchasedFile(user.uid, actualFileId);
+        setIsPurchased(purchased);
+        hasAccess = purchased;
+      }
 
-setCanView(hasAccess);
+      setCanView(hasAccess);
       setCheckingAccess(false);
       
       if (hasAccess) {
@@ -160,9 +162,9 @@ setCanView(hasAccess);
   };
 
 
-  // 🔥 Handle download (only for premium users, not for preview mode)
+  const canDownload = !isPreviewMode && (isSubscribed || fileAccess?.downloadAllowed === true);
   const handleDownload = () => {
-    if (!isSubscribed) {
+    if (!canDownload) {
       alert('📥 Download only for premium subscribers');
       navigate('/pricing', { state: { activeTab: 'subscription' } });
       return;
@@ -329,9 +331,6 @@ setCanView(hasAccess);
   }
 
   if (pdfUrl) {
-    // 🔥 Determine if download button should be shown (only for premium subscribers, NOT in preview mode)
-    const showDownloadButton = isSubscribed === true && !isPreviewMode;
-    
     return (
       <div className="fixed inset-0 bg-white text-slate-900 z-50 flex flex-col">
 
@@ -341,9 +340,10 @@ setCanView(hasAccess);
             key={pdfUrl}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
-            adAccess={{...adAccess,isPaid:file?.isPremium!==false,isPurchased,isPreview:isPreviewMode}}
+            adAccess={{...adAccess,isSubscribed:adAccess.isSubscribed || fileAccess?.adFree === true,isPaid:file?.isPremium!==false,isPurchased,isPreview:isPreviewMode}}
             fileName={file?.name || previewFileName}
             isSubscribed={isSubscribed}
+            canDownload={canDownload}
             isPreviewMode={isPreviewMode}
             previewLimit={3}
             userEmail={user?.email}
