@@ -97,7 +97,7 @@ export default {
       }
 
       try {
-        const objects = await env.MY_BUCKET.list({ prefix: '' });
+        const objects = await env.MY_BUCKET.list({ prefix: '', cursor: url.searchParams.get('cursor') || undefined });
         const files = objects.objects
           .filter(obj => obj.key.endsWith('.pdf'))
           .map(obj => ({
@@ -107,7 +107,7 @@ export default {
             uploaded: obj.uploaded
           }));
 
-        return new Response(JSON.stringify({ success: true, files }), {
+        return new Response(JSON.stringify({ success: true, files, cursor: objects.truncated ? objects.cursor : null }), {
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
         });
       } catch (error) {
