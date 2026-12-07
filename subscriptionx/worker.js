@@ -2471,7 +2471,7 @@ async function handleRequest(request, env) {
     return json({error:'Subscription gateway is unavailable'}, 503);
   }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
-  if (['request_file_access','admin_file_access_requests'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
+  if (['request_file_access','request_exam_access','submit_feedback','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
     return json({error:'File request gateway unavailable'}, 503);
 
   let body = {};
@@ -2498,23 +2498,64 @@ async function handleRequest(request, env) {
       });
     }
 
-    if (action === 'request_file_access' && method === 'POST') {
+    if ((action === 'request_file_access' || action === 'request_exam_access') && method === 'POST') {
       const uid = requireUser(userId);
-      const fileId = typeof body.fileId === 'string' ? body.fileId : '';
-      const fileName = typeof body.fileName === 'string' ? body.fileName.trim().slice(0, 240) : '';
-      if (!fileId || fileId.length > 255 || !fileName) throw new RequestError('Invalid file request', 400);
+      const kind = action === 'request_file_access' ? 'file' : body.resourceType;
+      const resourceId = action === 'request_file_access' ? body.fileId : body.resourceId;
+      if (!['file','mock','quiz'].includes(kind) || typeof resourceId !== 'string' || !resourceId || resourceId.length > 255)
+        throw new RequestError('Invalid access request', 400);
+      let title = body.fileName;
+      if (kind !== 'file') {
+        const row = await first(db, 'SELECT name,free_mark FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, resourceId);
+        if (row?.free_mark === 0) title = row.name;
+        else if (row?.free_mark === 1) throw new RequestError('This test is already free to access', 409);
+        else {
+          const exam = (await examCatalogItems(env, kind)).find(item => item.id === resourceId && item.free === false);
+          if (!exam) throw new RequestError('Paid test not found', 404);
+          title = exam.title || exam.slug;
+        }
+      }
+      if (typeof title !== 'string' || !title.trim()) throw new RequestError('Content title is unavailable', 400);
       const identity = trustedIdentity(request, env, null);
       const created = nowMs();
-      const result = await run(db, `INSERT INTO sub_file_access_requests
-        (user_id, file_id, file_name, requester_name, requester_email, created_at)
-        SELECT ?, ?, ?, ?, ?, ?
-        WHERE (SELECT COUNT(*) FROM sub_file_access_requests WHERE user_id=? AND created_at>=?) < 10
-        ON CONFLICT(user_id,file_id) DO NOTHING`,
-        uid, fileId, fileName, identity.name, identity.email, created, uid, created - 86400000);
+      const result = await run(db, `INSERT INTO sub_admin_inbox
+        (kind, actor_key, user_id, resource_id, title, requester_name, requester_email, created_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM sub_admin_inbox WHERE actor_key=? AND kind!='feedback' AND created_at>=?) < 10
+        ON CONFLICT(actor_key,kind,resource_id) DO NOTHING`,
+        kind, uid, uid, resourceId, title.trim().slice(0,240), identity.name, identity.email, created, uid, created - 86400000);
       if (Number(result.meta.changes) > 0) return json({success:true}, 201);
-      if (await first(db, 'SELECT id FROM sub_file_access_requests WHERE user_id=? AND file_id=?', uid, fileId))
+      if (await first(db, 'SELECT id FROM sub_admin_inbox WHERE actor_key=? AND kind=? AND resource_id=?', uid, kind, resourceId))
         return json({success:true, alreadyRequested:true});
-      throw new RequestError('You can request up to 10 files per day. Please try again tomorrow.', 429);
+      throw new RequestError('You can send up to 10 access requests per day. Please try again tomorrow.', 429);
+    }
+
+    if (action === 'submit_feedback' && method === 'POST') {
+      const name = typeof body.name === 'string' ? body.name.trim() : '';
+      const email = typeof body.email === 'string' ? body.email.trim() : '';
+      const feedback = typeof body.feedback === 'string' ? body.feedback.trim() : '';
+      const { rating, userType, feedbackType, submissionId, guestKey } = body;
+      if (!name || name.length > 120 || email.length > 200 || (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) ||
+          !feedback || feedback.length > 4000 || !Number.isInteger(rating) || rating < 1 || rating > 5 ||
+          !['student','teacher','visitor'].includes(userType) || !['suggestion','issue','praise','general'].includes(feedbackType) ||
+          typeof submissionId !== 'string' || !/^[a-f0-9-]{36}$/i.test(submissionId))
+        throw new RequestError('Please check the feedback form and try again.', 400);
+      if (!userId && (typeof guestKey !== 'string' || !/^[a-f0-9]{64}$/.test(guestKey)))
+        throw new RequestError('Feedback gateway is unavailable', 503);
+      const actor = userId || 'guest:' + guestKey;
+      const submissionKey = actor + ':' + submissionId;
+      const created = nowMs();
+      const result = await run(db, `INSERT INTO sub_admin_inbox
+        (kind, actor_key, user_id, title, requester_name, requester_email, message, rating, user_type, feedback_type, submission_key, created_at)
+        SELECT 'feedback', ?, ?, 'Website feedback', ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE (SELECT COUNT(*) FROM sub_admin_inbox WHERE actor_key=? AND kind='feedback' AND created_at>=?) < 5
+        ON CONFLICT(submission_key) DO NOTHING`,
+        actor, userId, name, email || null, feedback, rating, userType, feedbackType,
+        submissionKey, created, actor, created - 3600000);
+      if (Number(result.meta.changes) > 0) return json({success:true}, 201);
+      if (await first(db, 'SELECT id FROM sub_admin_inbox WHERE submission_key=?', submissionKey))
+        return json({success:true, alreadySubmitted:true});
+      throw new RequestError('Too many feedback submissions. Please try again later.', 429);
     }
 
     const verificationPlan = userId && userId===env.VERIFICATION_USER_UID
@@ -3195,10 +3236,36 @@ async function handleRequest(request, env) {
 
       if (action === 'admin_file_access_requests' && method === 'GET') {
         const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
-        const rows = await all(db, `SELECT * FROM sub_file_access_requests
-          WHERE id < ? ORDER BY id DESC LIMIT 51`, before);
+        const rows = await all(db, `SELECT id, user_id, resource_id AS file_id, title AS file_name,
+          requester_name, requester_email, created_at FROM sub_admin_inbox
+          WHERE kind='file' AND id < ? ORDER BY id DESC LIMIT 51`, before);
         const requests = rows.slice(0, 50);
         return json({success:true, requests, nextCursor:rows.length > 50 ? requests.at(-1).id : null});
+      }
+
+      if (action === 'admin_inbox_count' && method === 'GET') {
+        const row = await first(db, 'SELECT COUNT(*) AS unread FROM sub_admin_inbox WHERE read_at IS NULL');
+        return json({success:true, unread:Number(row.unread)});
+      }
+
+      if (action === 'admin_inbox' && method === 'GET') {
+        const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
+        const kind = url.searchParams.get('kind') || 'all';
+        const unread = url.searchParams.get('unread') === '1' ? 1 : 0;
+        if (!['all','requests','feedback'].includes(kind)) throw new RequestError('Invalid inbox filter', 400);
+        const rows = await all(db, `SELECT id, kind, resource_id, title, requester_name, requester_email,
+          message, rating, user_type, feedback_type, created_at, read_at FROM sub_admin_inbox
+          WHERE id < ? AND (?=0 OR read_at IS NULL)
+            AND (?='all' OR (?='feedback' AND kind='feedback') OR (?='requests' AND kind!='feedback'))
+          ORDER BY id DESC LIMIT 51`, before, unread, kind, kind, kind);
+        const items = rows.slice(0, 50);
+        return json({success:true, items, nextCursor:rows.length > 50 ? items.at(-1).id : null});
+      }
+
+      if (action === 'admin_inbox_read' && method === 'POST') {
+        if (!Number.isSafeInteger(body.id) || body.id < 1) throw new RequestError('Invalid notice', 400);
+        await run(db, 'UPDATE sub_admin_inbox SET read_at=COALESCE(read_at,?) WHERE id=?', nowMs(), body.id);
+        return json({success:true});
       }
 
       if (action === 'admin_settings' && method === 'GET') {

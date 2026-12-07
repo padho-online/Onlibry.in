@@ -16,7 +16,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -754,6 +754,35 @@ async function runTests() {
   for (let number = 1; number < 10; number++)
     assert.equal((await sendFileRequest(readerHeaders,{...requestBody,fileId:'paid-file-'+number})).status,201);
   assert.equal((await sendFileRequest(readerHeaders,{...requestBody,fileId:'too-many'})).status,429);
+
+  const noticeHeaders = {...gatewayHeaders,'X-Admin-Id':'fixture-admin'};
+  const newRequester = {...gatewayHeaders,'X-User-Id':'fixture-exam-reader'};
+  const post = (action, body, headers) => worker.fetch(workerRequest(action,{method:'POST',body,headers}),requestEnv);
+  for (const kind of ['mock','quiz']) {
+    sql.prepare(`INSERT INTO sub_content_prices (content_type,content_id,name,free_mark,synced_at,updated_at)
+      VALUES (?,?,?,0,?,?)`).run(kind,kind+'-inbox-fixture',kind+' title',now,now);
+    assert.equal((await post('request_exam_access',{resourceType:kind,resourceId:kind+'-inbox-fixture'},newRequester)).status,201);
+  }
+
+  const feedback = { name:'Guest reader', email:'guest@example.test', feedback:'The sample was easy to read.',
+    userType:'student', feedbackType:'suggestion', rating:5,
+    submissionId:'cb13e373-7f91-4ce9-a291-aa5ad0603925',guestKey:'a'.repeat(64) };
+  assert.equal((await post('submit_feedback',{...feedback,rating:6},gatewayHeaders)).status,400);
+  assert.equal((await post('submit_feedback',feedback,gatewayHeaders)).status,201);
+  assert.equal((await post('submit_feedback',feedback,gatewayHeaders)).status,200);
+  const getNotice = (action,headers = noticeHeaders,query = '') =>
+    worker.fetch(workerRequest(action,{headers,query}),requestEnv);
+  const unreadCount = async () => (await (await getNotice('admin_inbox_count')).json()).unread;
+  assert.equal(await unreadCount(),13);
+  assert.equal((await getNotice('admin_inbox',newRequester)).status,403);
+  const feedbackOnly = await (await getNotice('admin_inbox',noticeHeaders,'&kind=feedback&unread=1')).json();
+  assert.equal(feedbackOnly.items.length,1);
+  assert.equal(feedbackOnly.items[0].message,feedback.feedback);
+  assert.equal((await post('admin_inbox_read',{id:feedbackOnly.items[0].id},newRequester)).status,403);
+  assert.equal((await post('admin_inbox_read',{id:feedbackOnly.items[0].id},noticeHeaders)).status,200);
+  assert.equal(await unreadCount(),12);
+  assert.equal((await (await getNotice('admin_inbox',noticeHeaders,'&kind=feedback&unread=1')).json()).items.length,0);
+
 
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }

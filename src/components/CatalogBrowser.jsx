@@ -5,6 +5,7 @@ import {
   createSubscriptionOrder,
   evaluateAccess,
   fetchUnlockOptions,
+  requestExamAccess,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
@@ -220,6 +221,19 @@ export default function CatalogBrowser({
       });
     } catch (failure) {
       setUnlockState({ paper, loading: false, error: failure.message || 'Unlock options are unavailable', options: [], message: '' });
+    }
+  };
+
+  const sendUnlockRequest = async () => {
+    if (!unlockState || unlockState.requestBusy || unlockState.requestSent) return;
+    const id = unlockState.paper.id;
+    const update = state => setUnlockState(current => current?.paper.id === id ? {...current,...state} : current);
+    update({requestBusy:true,requestError:''});
+    try {
+      await requestExamAccess(kind, id);
+      update({requestBusy:false,requestSent:true});
+    } catch (failure) {
+      update({requestBusy:false,requestError:failure.message || 'Could not send your request. Please retry.'});
     }
   };
 
@@ -684,9 +698,16 @@ export default function CatalogBrowser({
             )}
 
             {!unlockState.loading && !unlockState.error && unlockState.options.length === 0 && (
-              <p className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                {unlockState.message || 'No individual unlock is configured for this item yet. Full-access plans may still include it.'}
-              </p>
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950 dark:text-emerald-100">
+                <h3 className="font-semibold">Want to unlock this {kind === 'mock' ? 'mock test' : 'quiz'}?</h3>
+                <p className="mt-1 text-xs">Ask the admin to make it available for purchase or include it in a plan.</p>
+                {unlockState.requestSent ? <p role="status" className="mt-3 text-sm font-semibold">Request sent to admin.</p>
+                  : <button type="button" onClick={sendUnlockRequest} disabled={unlockState.requestBusy}
+                    className="mt-3 rounded-lg bg-emerald-700 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-800 disabled:opacity-60">
+                    {unlockState.requestBusy ? 'Sending request…' : 'Request Admin'}
+                  </button>}
+                {unlockState.requestError && <p role="alert" className="mt-2 text-xs text-red-700">{unlockState.requestError}</p>}
+              </div>
             )}
 
             {!unlockState.loading && unlockState.options.length > 0 && (

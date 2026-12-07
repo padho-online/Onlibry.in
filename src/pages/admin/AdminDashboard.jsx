@@ -2,16 +2,44 @@
 import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Users, Camera as Instagram, CreditCard } from 'lucide-react';
+import { adminFetchInboxCount } from '../../services/subscriptionService';
+import { Bell, LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Users, Camera as Instagram, CreditCard } from 'lucide-react';
 
 function AdminDashboard() {
   const { user } = useAuth();
   const location = useLocation();
   const [activeTab, setActiveTab] = useState('upload');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [unread, setUnread] = useState(0);
+
+  useEffect(() => {
+    if (!user?.uid) return;
+    let active = true;
+    const refresh = () => adminFetchInboxCount().then(data => {
+      if (active) setUnread(data.unread);
+    }).catch(() => {});
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('onlibry-admin-inbox-changed', refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('onlibry-admin-inbox-changed', refresh);
+    };
+  }, [user?.uid]);
+
+  const inboxBadge = unread > 0 && (
+    <span aria-label={unread + ' unread notices'}
+      className="absolute -right-2 -top-2 rounded-full bg-red-600 px-1 text-[9px] font-bold leading-4 text-white">
+      {unread > 99 ? '99+' : unread}
+    </span>
+  );
 
   const tabs = [
     { id: 'upload', name: 'Upload', icon: Upload, path: '/admin/upload' },
+    { id: 'notice-feedback', name: 'Notice & Feedback', icon: Bell, path: '/admin/notice-feedback' },
     { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
     { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
     { id: 'plans', name: 'Plans', icon: Tag, path: '/admin/plans' },
@@ -37,8 +65,9 @@ function AdminDashboard() {
       {/* Mobile Header */}
       <div className="lg:hidden flex items-center justify-between mb-4">
         <h1 className="text-lg font-bold text-gray-800">Admin Panel</h1>
-        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} className="p-2 rounded-lg bg-gray-100">
+        <button onClick={() => setMobileMenuOpen(!mobileMenuOpen)} aria-label="Admin menu" className="relative rounded-lg bg-gray-100 p-2">
           {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          {inboxBadge}
         </button>
       </div>
 
@@ -62,7 +91,7 @@ function AdminDashboard() {
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
-                  <tab.icon size={16} />
+                  <span className="relative shrink-0"><tab.icon size={16} />{tab.id === 'notice-feedback' && inboxBadge}</span>
                   <span>{tab.name}</span>
                 </Link>
               ))}
@@ -88,7 +117,7 @@ function AdminDashboard() {
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
-                  <tab.icon size={16} />
+                  <span className="relative shrink-0"><tab.icon size={16} />{tab.id === 'notice-feedback' && inboxBadge}</span>
                   <span>{tab.name}</span>
                 </Link>
               ))}

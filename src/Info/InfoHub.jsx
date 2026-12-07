@@ -1,7 +1,8 @@
 // src/Info/InfoHub.jsx
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Link, useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { submitFooterFeedback } from '../services/subscriptionService';
 import { 
   FaShieldAlt, FaFileAlt, FaEnvelope, FaCommentDots, FaStar, 
   FaArrowLeft, FaPhone, FaMapMarkerAlt, FaClock, FaGlobe, FaCheckCircle,
@@ -27,6 +28,7 @@ function InfoHub() {
   const [feedbackSubmitted, setFeedbackSubmitted] = useState(false);
   const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState('');
+  const feedbackSubmission = useRef(null);
 
   const GOOGLE_FORM_ACTION = "https://docs.google.com/forms/u/0/d/e/1FAIpQLSdqFiGJ1I4gaZbGxjyAYZhSKMMfI7PzU7QuxNpYonz0L555vw/formResponse";
 
@@ -62,6 +64,7 @@ function InfoHub() {
 
   const handleFeedbackSubmit = async (e) => {
     e.preventDefault();
+    if (feedbackLoading) return;
     
     if (feedbackRating === 0) {
       setFeedbackError('Please select a rating');
@@ -82,6 +85,12 @@ function InfoHub() {
     setFeedbackError('');
     
     try {
+      feedbackSubmission.current ||= crypto.randomUUID();
+      await submitFooterFeedback({name,email,userType,feedbackType,rating:feedbackRating,
+        feedback:feedbackText,submissionId:feedbackSubmission.current});
+      feedbackSubmission.current = null;
+      // Keep the existing collection copies best effort after the inbox saves the feedback.
+      const copies = [];
       // Create form data for Google Forms
       const formData = new FormData();
       formData.append(FORM_ENTRIES.name, name);
@@ -91,16 +100,16 @@ function InfoHub() {
       formData.append(FORM_ENTRIES.message, `${feedbackText}\n\n--- Rating: ${feedbackRating} stars ---`);
       
       // Submit to Google Forms
-      await fetch(GOOGLE_FORM_ACTION, {
+      copies.push(fetch(GOOGLE_FORM_ACTION, {
         method: 'POST',
         mode: 'no-cors',
         body: formData
-      });
+      }));
       
       // Also send to sheet API
       const sheetApiUrl = import.meta.env.VITE_SHEET_API_URL;
       if (sheetApiUrl) {
-        await fetch(sheetApiUrl, {
+        copies.push(fetch(sheetApiUrl, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'application/json' },
@@ -115,9 +124,10 @@ function InfoHub() {
             userId: user?.uid || 'guest',
             timestamp: new Date().toISOString()
           })
-        });
+        }));
       }
       
+      void Promise.allSettled(copies);
       setFeedbackSubmitted(true);
       setFeedbackRating(0);
       setFeedbackText('');
@@ -681,6 +691,7 @@ function InfoHub() {
                 </label>
                 <textarea
                   rows="5"
+                  maxLength={4000}
                   value={feedbackText}
                   onChange={(e) => setFeedbackText(e.target.value)}
                   placeholder="Tell us what you like, what we can improve, or report any issues..."
