@@ -72,8 +72,8 @@ if(mode==='snapshot'){
   if(mode==='import-drafts'){
     destination=new URL(process.argv[4]);
     if(destination.protocol!=='https:'||destination.username||destination.password||destination.port||
-      !destination.hostname.endsWith('.workers.dev')||!destination.hostname.startsWith('examenginex-staging.'))throw Error('An ExamEngineX staging Worker URL is required');
-    if(!process.env.EXAM_GATEWAY_SECRET||process.env.EXAM_GATEWAY_SECRET.length<32)throw Error('Missing staging gateway secret');
+      !/^examenginex(?:-staging)?\.[a-z0-9-]+\.workers\.dev$/.test(destination.hostname))throw Error('An ExamEngineX Worker URL is required');
+    if(!process.env.EXAM_GATEWAY_SECRET||process.env.EXAM_GATEWAY_SECRET.length<32)throw Error('Missing gateway secret');
   }
   for(const entry of manifest.items){
     try{

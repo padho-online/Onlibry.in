@@ -14,8 +14,9 @@ function checked(grant){
   return uploadOrigin(grant.origin)&&SOURCE_TYPES.has(grant.mime)&&Number.isSafeInteger(grant.size)&&grant.size>0&&grant.size<=MAX_SOURCE_BYTES&&hexPattern.test(grant.hash);
 }
 
-export async function issueUploadGrant(secret,{origin,mime,size,hash}){
+export async function issueUploadGrant(secret,{origin,mime,size,hash,examHint}){
   const grant={origin,mime,size,hash,expires:Date.now()+10*60_000};
+  if(mime==='application/pdf'&&examHint==='cuet-ug-2025')grant.examHint=examHint;
   if(typeof secret!=='string'||secret.length<32||!checked(grant))throw Error('Invalid source metadata');
   const payload=btoa(JSON.stringify(grant)).replace(/=+$/,'').replace(/\+/g,'-').replace(/\//g,'_');
   const signature=await crypto.subtle.sign('HMAC',await hmac(secret),encoder.encode('exam-upload-v1:'+payload));

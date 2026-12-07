@@ -12,6 +12,14 @@ import {
 const DOMAIN = 'https://onlibry.in';
 
 export default async function handler(req, res) {
+  if (req.query?.engine === 'activity') {
+    const { default: activityIngest } = await import('../lib/activity-ingest.js');
+    return activityIngest(req, res);
+  }
+  if (req.query?.engine === 'users-admin') {
+    const { default: usersAdmin } = await import('../lib/users-admin.js');
+    return usersAdmin(req, res);
+  }
   if (req.query?.engine === 'examenginex') {
     const {default: examEngineHandler} = await import('../lib/examenginex-admin.js');
     return examEngineHandler(req, res);

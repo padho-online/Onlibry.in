@@ -15,3 +15,8 @@ database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"
 binding = "CURRENT_AFFAIRS"
 database_name = "onlibry-currentaffairs-db"
 database_id = "01676332-81c6-4a58-a3c8-277dbf0ffa94"
+
+[[d1_databases]]
+binding = "LIBRARY"
+database_name = "onlibry_main_db"
+database_id = "3ad9c93b-fbaf-4d28-a427-81034b673e9b"

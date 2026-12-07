@@ -1,12 +1,19 @@
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import PageSkeleton from '../components/PageSkeleton';
 import ExamResultsShell from '../components/ExamResultsShell';
-import { getExamData } from '../services/mockTestService';
+import {
+  getAttempt,
+  getPaperBySlug,
+  resultConfig,
+  shellQuestions,
+  shellResult
+} from '../services/examEngineService';
 
 function ExamResultsPage() {
   const [searchParams] = useSearchParams();
   const examName = searchParams.get('exam');
+  const attemptId = searchParams.get('attempt');
   const [results, setResults] = useState(null);
   const [questions, setQuestions] = useState([]);
   const [config, setConfig] = useState({});
@@ -16,18 +23,30 @@ function ExamResultsPage() {
     const loadResults = async () => {
       if (!examName) { setLoading(false); return; }
       const decodedName = decodeURIComponent(examName);
-      const savedResult = localStorage.getItem(`exam_result_${decodedName}`);
-      if (!savedResult) { setLoading(false); return; }
 
-      const resultData = JSON.parse(savedResult);
-      const examData = await getExamData(decodedName);
-      setQuestions(examData.questions);
-      setConfig(examData.config);
-      setResults(resultData);
+      // New flow: the result is a stored server attempt. Correct answers and
+      // explanations are only returned after submission.
+      if (attemptId) {
+        try {
+          const attempt = await getAttempt(attemptId);
+          if (!attempt.submittedAt) { setLoading(false); return; }
+          const paper = await getPaperBySlug('mock', decodedName).catch(() => null);
+          const cfg = paper ? resultConfig(paper) : {};
+          const sq = shellQuestions(attempt.questions || []);
+          setQuestions(sq);
+          setConfig(cfg);
+          setResults(shellResult(attempt, attempt.questions || [], cfg, 'mock'));
+          setLoading(false);
+          return;
+        } catch (error) {
+          console.error('Unable to load server result:', error);
+        }
+      }
+
       setLoading(false);
     };
     loadResults();
-  }, [examName]);
+  }, [examName, attemptId]);
 
   if (loading) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
@@ -49,6 +68,7 @@ function ExamResultsPage() {
       results={results}
       questions={questions}
       config={config}
+      attemptId={attemptId || null}
     />
   );
 }

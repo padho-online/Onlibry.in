@@ -1,3 +1,4 @@
+import {publicFilePage} from './public-library.js';
 import {cleanupSlide} from './instagram-cleanup.js';
 // blog-api/src/index.js
 // Onlibry Blog API with Cloudflare D1 + Cloudinary
@@ -42,6 +43,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     const method = request.method;
+    if(url.pathname==='/api/library')return publicFilePage(request,env.LIBRARY);
     if(url.pathname==='/internal/instagram-slide')return cleanupSlide(request,env);
     
     if (method === 'OPTIONS') {

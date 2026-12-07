@@ -52,7 +52,7 @@ function sanitizeTranslations(translations) {
   return Object.keys(out).length ? out : undefined;
 }
 
-export function paperMarking(scheme, questions) {
+export function paperMarking(scheme, questions, {allowUnresolvedAnswers=false}={}) {
   if (!plain(scheme)||!Array.isArray(questions)||!questions.length||questions.length>500) throw Error('Paper must have 1–500 questions');
   if (!['none','zero'].includes(scheme.scoreFloor)) throw Error('Explicit paper score floor required');
   const base=resolveRule(scheme.default);
@@ -87,7 +87,9 @@ export function paperMarking(scheme, questions) {
     sectionCounts.set(section.id,(sectionCounts.get(section.id)||0)+1);
     if(!Array.isArray(question.options)||question.options.length<2||question.options.length>10)throw Error('Invalid option list');
     const ids=question.options.map(option=>option?.id);
-    if(ids.some(id=>typeof id!=='string'||!idPattern.test(id))||new Set(ids).size!==ids.length||!ids.includes(question.correctOptionId))throw Error('Invalid answer mapping');
+    const unresolved=allowUnresolvedAnswers&&question.reviewStatus==='pending'&&question.correctOptionId==='';
+    if(ids.some(id=>typeof id!=='string'||!idPattern.test(id))||new Set(ids).size!==ids.length||
+      (!unresolved&&!ids.includes(question.correctOptionId)))throw Error('Invalid answer mapping');
     return {question,section,rule:resolveRule(question.marking??{},section.rule),optionIds:new Set(ids)};
   });
   if(usedSections.size!==sections.size)throw Error('Every section must contain a question');

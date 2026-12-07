@@ -35,39 +35,31 @@ function FilesManager() {
   });
   const [message, setMessage] = useState({ type: '', text: '' });
 
-  // Load ALL files from Google Sheet
-  const loadFiles = async () => {
-    // Preserve the existing list during refresh; initial loading is already true.
-    try {
-      console.log('📡 Loading ALL files from sheet...');
-      const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`);
-      const data = await response.json();
-      
-      console.log('✅ Raw data received:', data);
-      
-      if (data.success && data.files) {
-        const allFiles = data.files.map(file => ({
-          ...file,
-          id: file.cloudflareKey || file.id,
-          downloadUrl: `${WORKER_URL}/${encodeURIComponent(file.cloudflareKey || file.id)}`,
-          viewerUrl: `${WORKER_URL}/view/${encodeURIComponent(file.cloudflareKey || file.id)}`
+  const [page,setPage]=useState(1),[pages,setPages]=useState(1);
+  const [stats,setStats]=useState(null),[refresh,setRefresh]=useState(0);
+  const dirty=useRef(false);
+  const loadFiles=()=>{dirty.current=true;setRefresh(n=>n+1);};
+  useEffect(()=>{
+    if(!user)return;
+    const controller=new AbortController();
+    const timer=setTimeout(async()=>{
+      try{
+        const params=new URLSearchParams({engine:'catalog',kind:'files',page:String(page),search:searchTerm});
+        if(dirty.current){params.set('fresh','1');dirty.current=false;}
+        const response=await fetch('/api/render?'+params,{signal:controller.signal,headers:{Authorization:'Bearer '+await user.getIdToken()}});
+        if(!response.ok)throw Error('Could not load file catalog');
+        const data=await response.json();
+        if(controller.signal.aborted)return;
+        setStats(data.stats);setPages(data.pages);setPage(data.page);
+        setFiles(data.items.map(file=>{
+          const id=file.cloudflareKey||file.id;
+          return {...file,id,downloadUrl:WORKER_URL+'/'+encodeURIComponent(id),viewerUrl:WORKER_URL+'/view/'+encodeURIComponent(id)};
         }));
-        console.log(`📊 Loaded ${allFiles.length} files`);
-        setFiles(allFiles);
-      } else {
-        console.log('⚠️ No files found or API issue');
-        setFiles([]);
-      }
-    } catch (error) {
-      console.error('❌ Error loading files:', error);
-      setMessage({ type: 'error', text: 'Failed to load files: ' + error.message });
-    }
-    setLoading(false);
-  };
-
-  useEffect(() => {
-    loadFiles();
-  }, []);
+      }catch(error){if(!controller.signal.aborted)setMessage({type:'error',text:error.message});}
+      finally{if(!controller.signal.aborted)setLoading(false);}
+    },150);
+    return ()=>{clearTimeout(timer);controller.abort();};
+  },[user,searchTerm,page,refresh]);
 
   // Convert tags to string
   const tagsToString = (tags, tagsString) => {
@@ -473,10 +465,7 @@ function FilesManager() {
     return `${WORKER_URL}/${encodeURIComponent(key)}`;
   };
 
-  const filteredFiles = files.filter(file =>
-    file.name?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
-
+  const filteredFiles=files;
   const detailFile = files.find(f => f.id === detailsId);
   useEffect(() => {
     const dialog = detailsRef.current;
@@ -547,19 +536,19 @@ function FilesManager() {
       {/* Stats */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-6">
         <div className="bg-purple-100 dark:bg-purple-900/30 rounded-lg p-3 text-center">
-          <div className="text-xl font-bold text-purple-600">{files.length}</div>
+          <div className="text-xl font-bold text-purple-600">{stats?.total??'…'}</div>
           <div className="text-xs text-gray-500">Total Files</div>
         </div>
         <div className="bg-green-100 dark:bg-green-900/30 rounded-lg p-3 text-center">
-          <div className="text-xl font-bold text-green-600">{files.filter(f => f.showOnWebsite).length}</div>
+          <div className="text-xl font-bold text-green-600">{stats?.visible??'…'}</div>
           <div className="text-xs text-gray-500">Visible</div>
         </div>
         <div className="bg-yellow-100 dark:bg-yellow-900/30 rounded-lg p-3 text-center">
-          <div className="text-xl font-bold text-yellow-600">{files.filter(f => f.isPremium).length}</div>
+          <div className="text-xl font-bold text-yellow-600">{stats?.premium??'…'}</div>
           <div className="text-xs text-gray-500">Premium</div>
         </div>
         <div className="bg-red-100 dark:bg-red-900/30 rounded-lg p-3 text-center">
-          <div className="text-xl font-bold text-red-600">{files.filter(f => !f.showOnWebsite).length}</div>
+          <div className="text-xl font-bold text-red-600">{stats?stats.total-stats.visible:'…'}</div>
           <div className="text-xs text-gray-500">Hidden</div>
         </div>
       </div>
@@ -570,7 +559,7 @@ function FilesManager() {
           type="text"
           placeholder="Search files by name..."
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {setSearchTerm(e.target.value);setPage(1);}}
           className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800"
         />
       </div>
@@ -724,6 +713,11 @@ function FilesManager() {
             </tbody>
           </table>
           
+          <nav className="flex items-center justify-between p-3" aria-label="File pages">
+            <button disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</button>
+            <span>{page} / {pages}</span>
+            <button disabled={page>=pages} onClick={()=>setPage(page+1)}>Next</button>
+          </nav>
           {filteredFiles.length === 0 && (
             <div className="text-center py-12 text-gray-500">
               No files found. Click "Upload New File" to add files.

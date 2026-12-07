@@ -15,7 +15,7 @@ import {
 
 // Context Providers
 import { ThemeProvider } from './contexts/ThemeContext';
-import { AuthProvider } from './contexts/AuthContext';
+import { AuthProvider, useAuth } from './contexts/AuthContext';
 import { CartProvider } from './contexts/CartContext';
 
 // SEO Engine
@@ -24,10 +24,7 @@ import MetaX from './seo/MetaX';
 import SchemaX from './seo/SchemaX';
 
 // Analytics and Logging
-import {
-  initPageViewLogger,
-  logCurrentPageView
-} from './services/loggerService';
+import { logCurrentPageView, logSearch } from './services/loggerService';
 
 // Layout and Route Protection
 import MainLayout from './layouts/MainLayout';
@@ -68,6 +65,8 @@ const InfoHub = lazy(() => import('./Info/InfoHub'));
 // Admin Pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
 const PlansEditor = lazy(() => import('./pages/admin/PlansEditor'));
+const UsersManager = lazy(() => import('./pages/admin/UsersManager'));
+const UserActivity = lazy(() => import('./pages/admin/UserActivity'));
 const IndexXDashboard = lazy(() => import('./pages/admin/IndexXDashboard'));
 const RecruitFetchX = lazy(() => import('./pages/admin/RecruitFetchX'));
 const CurrentAffairsPage = lazy(() => import('./pages/CurrentAffairsPage'));
@@ -87,10 +86,30 @@ const HomeEditor = lazy(() => import('./pages/admin/HomeEditor'));
 
 function RouteChangeTracker() {
   const location = useLocation();
+  const { user } = useAuth();
 
   useEffect(() => {
-    logCurrentPageView();
-  }, [location.pathname]);
+    if (user) void logCurrentPageView(location.pathname);
+  }, [location.pathname, user]);
+
+  useEffect(() => {
+    const path = location.pathname;
+    if (!user || /^\/(?:admin|files|mock-tests|quizzes)(?:\/|$)/.test(path)) return;
+    let timer;
+    function onSearch(event) {
+      const field = event.target;
+      if (!(field instanceof HTMLInputElement) ||
+          !field.matches('input[type="search"], input[role="searchbox"], input[type="text"][placeholder^="Search" i], input:not([type])[placeholder^="Search" i]')) return;
+      clearTimeout(timer);
+      const value = field.value.trim();
+      if (value) timer = setTimeout(() => void logSearch(value, null, path), 800);
+    }
+    document.addEventListener('input', onSearch);
+    return () => {
+      document.removeEventListener('input', onSearch);
+      clearTimeout(timer);
+    };
+  }, [location.pathname, user]);
 
   return null;
 }
@@ -101,10 +120,6 @@ function RouteChangeTracker() {
 // ========================================
 
 function App() {
-
-  useEffect(() => {
-    initPageViewLogger();
-  }, []);
 
   return (
     <ThemeProvider>
@@ -353,6 +368,8 @@ function App() {
                     path="plans"
                     element={<PlansEditor />}
                   />
+                  <Route path="users" element={<UsersManager />} />
+                  <Route path="user-activity" element={<UserActivity />} />
                   <Route path="seo" element={<IndexXDashboard />} />
                   <Route path="currentaffairsx" element={<CurrentAffairsX />} />
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />

@@ -3,7 +3,6 @@ import PageSkeleton from '../components/PageSkeleton';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import FileCard from '../components/FileCard';
-import { getFilesFromD1 } from '../services/d1Service';
 import { logSearch } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
@@ -28,9 +27,7 @@ function FilesPage() {
     limit: 20,
     totalPages: 1
   });
-  const [allFiles, setAllFiles] = useState([]);
-  const [subpageFilteredFiles, setSubpageFilteredFiles] = useState([]); // For subpage nested search
-  
+  const [nestedQuery,setNestedQuery]=useState('');
   const debounceTimerRef = useRef(null);
   const lastLoggedQueryRef = useRef('');
 
@@ -69,132 +66,35 @@ function FilesPage() {
       setSearchInputValue('');
     }
     
-    // Reset subpage filtered files when mode changes
-    if (mode !== 'subpage') {
-      setSubpageFilteredFiles([]);
-    }
-    
-    setPagination(prev => ({ ...prev, page: 1 }));
-  }, [urlMode, urlQuery]);
+    const stored=new URLSearchParams(location.search);
+    setNestedQuery(mode==='subpage'?stored.get('within')||'':'');
+    if(mode==='subpage')setSearchInputValue(stored.get('within')||'');
+    const savedPage=Number(stored.get('page')||1);
+    setPagination(prev=>({...prev,page:Number.isSafeInteger(savedPage)&&savedPage>0?savedPage:1}));
+  },[urlMode,urlQuery,location.search]);
 
-  // AND condition filter
-  const filterExactMatch = useCallback((filesList, query) => {
-    if (!query.trim()) return filesList;
-    const searchWords = query.toLowerCase().trim().split(/\s+/);
-    return filesList.filter(file => {
-      const searchableText = `${file.name || ''} ${file.tags || ''}`.toLowerCase();
-      return searchWords.every(word => searchableText.includes(word));
-    });
-  }, []);
-
-  // OR condition filter
-  const filterBasicMatch = useCallback((filesList, query) => {
-    if (!query.trim()) return filesList;
-    const searchWords = query.toLowerCase().trim().split(/\s+/);
-    return filesList.filter(file => {
-      const searchableText = `${file.name || ''} ${file.tags || ''}`.toLowerCase();
-      return searchWords.some(word => searchableText.includes(word));
-    });
-  }, []);
-
-  // Load all files
-  const loadAllFiles = useCallback(async () => {
-    try {
-      const result = await getFilesFromD1(1, 9999, '');
-      if (result.success) {
-        setAllFiles(result.files || []);
-      } else {
-        setError(result.error || 'Failed to load files');
-      }
-    } catch (error) {
-      console.error('Error loading all files:', error);
-      setError('Failed to load files');
-    }
-  }, []);
-
-  // Apply filters and pagination
-  const applyFiltersAndPaginate = useCallback(() => {
-    let filteredFiles = [];
-    
-    // For subpage mode: first apply the subpage query filter, then apply nested search if any
-    if (searchMode === 'subpage') {
-      if (subpageFilteredFiles.length > 0) {
-        // We already have subpage filtered files, now apply nested search
-        if (activeSearchQuery.trim()) {
-          // Nested search uses BASIC (OR) mode on the subpage results
-          filteredFiles = filterBasicMatch(subpageFilteredFiles, activeSearchQuery);
-        } else {
-          filteredFiles = [...subpageFilteredFiles];
-        }
-      } else if (activeSearchQuery.trim()) {
-        // Initial subpage search - apply AND filter to all files
-        filteredFiles = filterExactMatch(allFiles, activeSearchQuery);
-        setSubpageFilteredFiles(filteredFiles);
-      } else {
-        filteredFiles = [...allFiles];
-      }
-    } else {
-      // Basic or Exact mode
-      filteredFiles = [...allFiles];
-      if (activeSearchQuery.trim()) {
-        if (searchMode === 'basic') {
-          filteredFiles = filterBasicMatch(filteredFiles, activeSearchQuery);
-        } else { // exact mode
-          filteredFiles = filterExactMatch(filteredFiles, activeSearchQuery);
-        }
+  useEffect(()=>{
+    const controller=new AbortController();
+    let active=true;
+    const params=new URLSearchParams({mode:searchMode,q:activeSearchQuery,nested:nestedQuery,page:String(pagination.page)});
+    async function load(){
+      const response=await fetch((import.meta.env.VITE_BLOG_API_URL||'https://onlibry-blog-api.mdhabibul12212141.workers.dev').replace(/\/$/,'')+'/api/library?'+params,{signal:controller.signal});
+      if(!response.ok)throw Error('File library unavailable');
+      const {files:rows,total}=await response.json();
+      if(!active)return;
+      const pages=Math.max(1,Math.ceil(total/20));
+      if(pagination.page>pages){const q=new URLSearchParams(location.search);q.set('page',String(pages));navigate({search:q.toString()},{replace:true});return;}
+      setFiles(rows);setTotalCount(total);setError(null);setLoading(false);
+      setPagination(prev=>({...prev,totalPages:pages}));
+      const logged=nestedQuery||activeSearchQuery;
+      if(user&&logged&&lastLoggedQueryRef.current!==logged){
+        debounceTimerRef.current=setTimeout(()=>{lastLoggedQueryRef.current=logged;logSearch(logged,total,location.pathname,searchMode);},800);
       }
     }
-    
-    // Sort: premium files at bottom
-    filteredFiles.sort((a, b) => {
-      if (a.is_premium === b.is_premium) return 0;
-      return a.is_premium ? 1 : -1;
-    });
-    
-    const total = filteredFiles.length;
-    const start = (pagination.page - 1) * pagination.limit;
-    const end = start + pagination.limit;
-    const paginatedFiles = filteredFiles.slice(start, end);
-    
-    setFiles(paginatedFiles);
-    setTotalCount(total);
-    setPagination(prev => ({
-      ...prev,
-      totalPages: Math.ceil(total / prev.limit) || 1
-    }));
-    
-    // Log search
-    if (activeSearchQuery.trim() && user) {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      
-      debounceTimerRef.current = setTimeout(async () => {
-        const currentQuery = activeSearchQuery.trim();
-        if (lastLoggedQueryRef.current !== currentQuery) {
-          lastLoggedQueryRef.current = currentQuery;
-          await logSearch(currentQuery, total, location.pathname, searchMode);
-        }
-      }, 800);
-    }
-    
-    setLoading(false);
-  }, [allFiles, activeSearchQuery, searchMode, pagination.page, pagination.limit, filterBasicMatch, filterExactMatch, subpageFilteredFiles, user, location.pathname]);
+    load().catch(error=>{if(active){setError(error.message);setLoading(false);}});
+    return ()=>{active=false;controller.abort();clearTimeout(debounceTimerRef.current);};
+  },[pagination.page,activeSearchQuery,nestedQuery,searchMode,user,location.pathname,location.search,navigate]);
 
-  // Load all files on mount
-  useEffect(() => {
-    loadAllFiles();
-  }, [loadAllFiles]);
-
-  // Apply filters when dependencies change
-  useEffect(() => {
-    if (allFiles.length) {
-      setLoading(true);
-      applyFiltersAndPaginate();
-    }
-  }, [applyFiltersAndPaginate, allFiles.length]);
-
-  // Detect mode from input
   const detectModeFromInput = (inputText) => {
     const trimmed = inputText.trim();
     if (trimmed.startsWith('exact:')) {
@@ -216,7 +116,7 @@ function FilesPage() {
       navigate('/files');
       setActiveSearchQuery('');
       setSearchInputValue('');
-      setSubpageFilteredFiles([]);
+      setNestedQuery('');
       setPagination(prev => ({ ...prev, page: 1 }));
       return;
     }
@@ -226,7 +126,7 @@ function FilesPage() {
     if (!query) {
       navigate('/files');
       setActiveSearchQuery('');
-      setSubpageFilteredFiles([]);
+      setNestedQuery('');
       setPagination(prev => ({ ...prev, page: 1 }));
       return;
     }
@@ -236,7 +136,7 @@ function FilesPage() {
     
     if (mode === 'subpage') {
       setSearchInputValue('');
-      setSubpageFilteredFiles([]); // Clear so it refilters
+      setNestedQuery(''); // Clear so it refilters
     }
     
     const encodedQuery = encodeURIComponent(query).replace(/%20/g, '+');
@@ -248,23 +148,16 @@ function FilesPage() {
   const handleSubpageNestedSearch = (e) => {
     e.preventDefault();
     
-    if (!searchInputValue.trim()) {
-      // If empty, just show the subpage results without additional filter
-      setActiveSearchQuery('');
-      setPagination(prev => ({ ...prev, page: 1 }));
-      return;
-    }
-    
-    // Nested search uses basic mode on existing subpage results
-    setActiveSearchQuery(searchInputValue);
-    setPagination(prev => ({ ...prev, page: 1 }));
+    const params=new URLSearchParams();
+    if(searchInputValue.trim())params.set('within',searchInputValue.trim());
+    navigate({search:params.toString()});
   };
 
   const handleClearSearch = () => {
     setSearchInputValue('');
     setActiveSearchQuery('');
     setSearchMode('basic');
-    setSubpageFilteredFiles([]);
+    setNestedQuery('');
     navigate('/files');
     setPagination(prev => ({ ...prev, page: 1 }));
     lastLoggedQueryRef.current = '';
@@ -272,7 +165,8 @@ function FilesPage() {
 
   const handlePageChange = (newPage) => {
     if (newPage < 1 || newPage > pagination.totalPages) return;
-    setPagination(prev => ({ ...prev, page: newPage }));
+    const params=new URLSearchParams(location.search);
+    params.set('page',String(newPage));navigate({search:params.toString()});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 

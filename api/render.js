@@ -157,6 +157,7 @@ function createMetadata({
 }
 
 export default async function handler(req, res) {
+  if(req.query?.engine==='catalog')return (await import('../lib/sheet-catalog.js')).catalog(req,res);
   if (req.query?.engine === 'currentaffairsx') {
     const {default: handler} = await import('../lib/currentaffairs-public.js');
     return handler(req, res);
