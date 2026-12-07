@@ -1,4 +1,4 @@
-# SubscriptionX - Progress Tracking
+﻿# SubscriptionX - Progress Tracking
 
 ## Verification-order reconciliation - 7 December 2026 IST (read-only)
 
@@ -169,7 +169,7 @@ The mandatory per-requirement production checks and evidence are recorded in doc
 
 Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory acceptance](RELEASE_ACCEPTANCE.md). The owner must initiate the restricted Live Mode payment personally. Fresh checkout remains isolated.
 
-### 7 December 2026 IST — Restricted Live checkout preparation
+### 7 December 2026 IST â€” Restricted Live checkout preparation
 
 - Application checkpoint `41e4ea0`, continuation checkpoint `dda3534`; no application source changed. Rollback tag resolves to `878709d`.
 - Razorpay accepted the new Live API pair (read-only webhook list, HTTP 200). The exact fresh endpoint is active with all five required events. No other webhook was listed by that query.
@@ -177,13 +177,13 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Remote fresh D1 showed zero orders, payments and entitlements. No order, charge, capture, or refund was initiated.
 - Vercel reported protected preview `dpl_8BM7kzwUM9X1BbNH6XKcjwpJnEQH` Ready and production alias on newer deployment `dpl_3o6TbNJmjq21aj75x2qd3MEdArb9` Ready. Public sitemap returned 200 in 3.62 s on one request.
 - SubscriptionX, ExamEngineX smoke/parser, AdsManagerX config/GPT and production build passed locally. Legacy Vercel and legacy Worker credentials were left as configured pending retirement or a server-side checkout pause.
-- Next: use the protected preview and designated Firebase account for the owner-led ₹1 payment. Then reconcile Razorpay capture, authenticated webhook receipt, D1 records, account and admin views, idempotency and actual entitlement enforcement before cutover.
+- Next: use the protected preview and designated Firebase account for the owner-led â‚¹1 payment. Then reconcile Razorpay capture, authenticated webhook receipt, D1 records, account and admin views, idempotency and actual entitlement enforcement before cutover.
 
-### 7 December 2026 IST — Gemini walkthrough checkpoint
+### 7 December 2026 IST â€” Gemini walkthrough checkpoint
 
-- The owner clarified that the ₹1 payment has not been made. Both commerce databases had zero orders, payments, subscriptions and entitlements. Razorpay had no recent charge matching this run. An older captured ₹1 payment from April 2025 was unrelated.
+- The owner clarified that the â‚¹1 payment has not been made. Both commerce databases had zero orders, payments, subscriptions and entitlements. Razorpay had no recent charge matching this run. An older captured â‚¹1 payment from April 2025 was unrelated.
 - Preview changes trim the Firebase client API key and use a structured Gemini response. The PlansX draft can link one exact package for requested benefit scopes without sending catalog data to Gemini. Package Maker exposes typed file, mock and quiz scopes. New plans and packages default to hidden.
-- Google Models API returned 200 with the authorized credential. Real Gemini generation through the application code returned the requested ₹1, one-day plan with PDF read, paid mocks, paid quizzes and ad-free access, with PDF downloads excluded. It also returned a separate package draft. Both passed local validation against fixtures. Browser generation, persistence and entitlement checks remain open.
+- Google Models API returned 200 with the authorized credential. Real Gemini generation through the application code returned the requested â‚¹1, one-day plan with PDF read, paid mocks, paid quizzes and ad-free access, with PDF downloads excluded. It also returned a separate package draft. Both passed local validation against fixtures. Browser generation, persistence and entitlement checks remain open.
 - Scoped Gemini and fresh Worker settings to the upgrade Preview branch. Candidate preview deployment `dpl_CkdMigC9VP6ghEHQWYHBMPkecyDZ`. Production was not promoted. Never invite a payment until the new hidden plan, signed-in preview and actual benefit delivery are ready.
 - Public HTTP checks used three requests per route. Median wall times in seconds: homepage 0.230, sitemap 0.262, mocks 0.271, quizzes 0.238, pricing 0.298, SubscriptionX 0.241. Each returned HTTP 200. Retired create-order endpoint returned HTTP 410. These timings exclude browser rendering and authentication.
 
@@ -193,24 +193,24 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Git-triggered protected preview `dpl_FXsXMAJ2MgQuLXiP5imhNsWvAbKR` from `db3d708` is Ready. Added its exact hostname to Firebase Authorized Domains with owner approval and verified all existing entries remained present. Preview-only Firebase Admin settings now initialize, the signed-out storefront returns an empty plan list, and signed-out admin requests are denied.
 - Opened both live admin editors. The browser session display name did not match the configured, existing verified Firebase administrator. The exact PlansX instruction was submitted, and the API rejected it at admin authorization, before contacting Gemini. No catalog writes or orders were made. Continue with the approved admin sign-in, then generate and save the hidden plan in the visible browser.
 
-### Visible Gemini walkthrough and restricted storefront — 7 December 2026 IST
+### Visible Gemini walkthrough and restricted storefront â€” 7 December 2026 IST
 
 - In protected preview `dpl_FXsXMAJ2MgQuLXiP5imhNsWvAbKR` on `db3d708`, the authorized admin saved hidden package `pkg_25da7ccd05fa`, sent the owner's exact instruction from PlansX to live Gemini, applied the returned proposal, saved hidden `24-Hour Premium Plan` (`plan_6bb749b1094d)), and verified price, one-day validity, package, included benefits and PDF download exclusion after browser reload.
-- Package Maker also used live Gemini to resolve A Course of Pure Mathematics to an actual catalog resource. Edited the resulting hidden package `pkg_34d79d7bbee2` to ₹6 and three days, saved it and verified it after reload. Saved and reloaded a separate hidden hand-created plan `plan_06bdc1c65e38` using that package.
-- Active isolated Worker `f785f95a-6fc7-4f82-9dfc-310f07ea4bd9` points the restricted checkout at `plan_6bb749b1094d`; the designated account saw the ₹1 customer card. Signed-out and unrelated-account catalog checks did not show it or the previous test plan. Public checkout remained paused. D1 confirmed both new plans were hidden, the verification package had ad-free enabled and downloads disabled, and order count was zero.
+- Package Maker also used live Gemini to resolve A Course of Pure Mathematics to an actual catalog resource. Edited the resulting hidden package `pkg_34d79d7bbee2` to â‚¹6 and three days, saved it and verified it after reload. Saved and reloaded a separate hidden hand-created plan `plan_06bdc1c65e38` using that package.
+- Active isolated Worker `f785f95a-6fc7-4f82-9dfc-310f07ea4bd9` points the restricted checkout at `plan_6bb749b1094d`; the designated account saw the â‚¹1 customer card. Signed-out and unrelated-account catalog checks did not show it or the previous test plan. Public checkout remained paused. D1 confirmed both new plans were hidden, the verification package had ad-free enabled and downloads disabled, and order count was zero.
 - Payment handoff is pending benefit readiness. The same preview returns ExamEngineX student cutover disabled. The signed-file Worker is not deployed and the preview still uses legacy file URLs. The storefront card displays included benefits; the exclusion was verified in the saved admin record. Finish the isolated paid exam and signed-file validation before asking the owner to pay, then collect evidence for capture, webhook delivery, automatic activation and all benefits. Preserve existing production routes and historical obligations.
 - Local storefront follow-up in src/pages/SubscriptionXPage.jsx renders saved excluded benefits on plan cards. Production build passed. This UI follow-up is not on the currently open protected preview.
 
-### Protected paid-content delivery — 7 December 2026 IST
+### Protected paid-content delivery â€” 7 December 2026 IST
 
 - Upgrade commit `94899c6` is pushed to `codex/onlibry-system-upgrade`. Protected preview `dpl_AU4aVBBoxjqD7sWka1YZiKGX1GHj` at `onlibry-react-5s8822j15-onlibrys-projects.vercel.app` is Ready. Firebase authorized this exact hostname after owner approval and retained every existing domain.
 - Separate verification ExamEngineX and PDF Workers are deployed. ExamEngineX uses staging D1/R2 and has an original paid mock and paid quiz fixture. The PDF Worker uses the existing catalog and bucket, disables file-admin routes and folder scopes, and rejects raw, unsigned read and unsigned download requests for a known premium PDF with HTTP 403. Production exam and file Worker deployments were not changed.
 - The deployed Vercel preview catalog listed both fixtures as paid. Signed-out starts returned Paper access required and zero questions. Signed-out premium PDF view and download requests returned Sign in required and no delivery URL.
 - Fresh commerce Worker `5fed8b8a-f31d-42df-87e3-07a0470f6848` still restricts `plan_6bb749b1094d` to the designated account, pauses public checkout and records matched captured webhooks. In live controlled checks with a generated identifier that has no Firebase account, scoped grants allowed only the selected mock, quiz and read-only PDF, denied unrelated content and downloads, respected expiry, and returned a timed ad-free decision. All fixture entitlements were revoked and access removal was rechecked.
 - Local PDF, SubscriptionX, ExamEngineX and AdsManagerX suites and the build passed. The new preview build includes the storefront exclusion display.
-- Next: sign into the new protected preview and test positive authenticated delivery with scoped temporary access, then remove that access before the owner purchases the exact hidden ₹1 plan. Verify PDF byte ranges and download denial, both paid players, and AdsManagerX behavior. Then reconcile real Razorpay capture and webhook evidence with D1 activation. No payment or refund was initiated.
+- Next: sign into the new protected preview and test positive authenticated delivery with scoped temporary access, then remove that access before the owner purchases the exact hidden â‚¹1 plan. Verify PDF byte ranges and download denial, both paid players, and AdsManagerX behavior. Then reconcile real Razorpay capture and webhook evidence with D1 activation. No payment or refund was initiated.
 
-### Signed-in temporary-grant acceptance — 7 December 2026 IST
+### Signed-in temporary-grant acceptance â€” 7 December 2026 IST
 
 - In protected preview `dpl_AU4aVBBoxjqD7sWka1YZiKGX1GHj`, the designated account opened and submitted the paid verification mock and quiz with short-lived, individually scoped grants. Each results screen reported one correct answer. The granted premium PDF rendered in the page reader with no download control. Its unsigned direct Worker download returned 403. An unrelated premium PDF remained locked.
 - Revoked all four temporary grants. The same signed-in browser then saw Paper access required for both new exam starts and Premium Content for the previously readable PDF. Isolated D1 reported zero active admin grants and zero payment orders. The ad-free server decision returned false after revocation.
@@ -218,18 +218,18 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Found a catalog presentation issue: the player accepted the server grant but the catalog card showed Unlock / Pro. RenderX also used the production HTML template for protected preview catalog routes. Upgrade commit `f2f6299` corrects both issues and was pushed to the protected preview branch only. ExamEngineX smoke, AdsManagerX configuration test and production build passed.
 - Next: verify the newer preview asset routing. Use the original signed-in protected storefront for the owner-led payment if the newer preview is still waiting for Firebase sign-in. After the owner pays, confirm real Razorpay capture, signed webhook audit, D1 fulfillment and purchased benefits independently of any admin grant. Public checkout remains paused.
 
-### Restricted checkout opening failure — 7 December 2026 IST
+### Restricted checkout opening failure â€” 7 December 2026 IST
 
-- The owner attempted to open Razorpay Live Checkout from the protected benefit preview and saw a merchant-side checkout error. Fresh D1 retained one created ₹1 order for `plan_6bb749b1094d`. Razorpay independently reported 100 paise due, 0 paid, 0 attempts and 0 payment records. No capture, fulfillment, webhook or refund occurred.
+- The owner attempted to open Razorpay Live Checkout from the protected benefit preview and saw a merchant-side checkout error. Fresh D1 retained one created â‚¹1 order for `plan_6bb749b1094d`. Razorpay independently reported 100 paise due, 0 paid, 0 attempts and 0 payment records. No capture, fulfillment, webhook or refund occurred.
 - Preserve the one existing order. Verify the merchant website registration for the exact checkout origin in Razorpay before the owner retries; the reported approved domain was onlibry.in. Origin mismatch is a leading hypothesis until the dashboard or provider confirms it. No new order was initiated.
 - The independent catalog/asset fix from `f2f6299` is Ready in `dpl_3qgiy9tcA9FhpL9TyDgZfCE3ewCd`; /mock-tests, /quizzes and /subscriptionx all serve its own identical Vite entry asset. Production was not promoted.
 
-### Approved-domain restricted checkout — 7 December 2026 IST
+### Approved-domain restricted checkout â€” 7 December 2026 IST
 
 - GitHub main is `4f2034f`, Vercel Production `dpl_2NH9KFHKzrN5wNB4Cn7yBnBJEXdq` is Ready and serves onlibry.in. Previous deployment `dpl_3o6TbNJmjq21aj75x2qd3MEdArb9` is the Vercel rollback checkpoint. Fresh Worker `67cd58a2-7ca6-4cbc-baf3-057da551393c` retains existing-order-only protection when requested by the approved-domain route.
 - The onlibry.in verification entry uses the fresh verification Worker only for the exact hidden plan and previously designated Firebase account. Public checkout creation is paused. The normal student routing, production file Worker and Firebase rules were not switched.
 - Read-only production checks returned HTTP 200 for home, mock and quiz catalogs, files, sitemap and the verification storefront. The signed-out verification catalog API returned HTTP 401. The local production build and SubscriptionX, payment rules, PDF, ExamEngineX and AdsManagerX checks passed.
-- Next: the designated account opens https://onlibry.in/subscriptionx?verification=1 and personally retries the existing ₹1 order. Verify actual capture and fresh ledger/entitlement activation in the protected verification environment before public commercial rollout. No payment, replacement order or refund was initiated by the agent.
+- Next: the designated account opens https://onlibry.in/subscriptionx?verification=1 and personally retries the existing â‚¹1 order. Verify actual capture and fresh ledger/entitlement activation in the protected verification environment before public commercial rollout. No payment, replacement order or refund was initiated by the agent.
 - Preservation checkpoint: see the top of HANDOVER.md for the verified production deployment, unfinished backup, rollback tag and exact continuation. Payment verification is paused by owner request.
 
 ### Template-driven carousels and Gemini plan drafts - 7 December 2026 IST
@@ -272,7 +272,7 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 
 - Root cause: the production SubscriptionX Worker (`onlibry-subscriptionx`) loaded the content catalog with `fetch()` to `https://onlibry-main-api.mdhabibul12212141.workers.dev`. A Worker subrequest to another Worker on the same Cloudflare account returns HTTP 404 `error code: 1042`, so `admin_catalog` threw `Content catalog is unavailable` (502). The Vercel proxy maps any non-200 to `Could not load the live catalog and packages`, which broke both "Describe a plan/package with Gemini" buttons. Authentication, an empty package list, and frontend parsing were verified as not involved.
 - Fix: added the `CATALOG_SERVICE -> onlibry-main-api` service binding to `subscriptionx/wrangler.toml`, matching the fresh Worker config; `admin_catalog` already prefers `env.CATALOG_SERVICE` when present. Deployed Worker version `2444c02e-10db-40ff-9b09-187c5ebe340c`. No frontend, pricing, payment, entitlement, or plan/package data changed.
-- Read-only production verification: `admin_catalog` now returns 200 with 4 categories, 833 files, 23 mock tests and 64 quizzes; `admin_packages` still returns 200 with an empty list (not treated as an error); both `admin_commercial_proposal` kinds return 200 with editable drafts built from the live catalog (plan: ₹199, 1 month, CPGET, category scope; package: ₹149, 30 days, category content `CPGET`).
+- Read-only production verification: `admin_catalog` now returns 200 with 4 categories, 833 files, 23 mock tests and 64 quizzes; `admin_packages` still returns 200 with an empty list (not treated as an error); both `admin_commercial_proposal` kinds return 200 with editable drafts built from the live catalog (plan: â‚¹199, 1 month, CPGET, category scope; package: â‚¹149, 30 days, category content `CPGET`).
 - Remaining configuration gap: Production has no `GEMINI_API_KEY`/`GEMINI_MODEL`, so proposals currently use the deterministic local instruction parser and show the parser warning. Add the Gemini credentials to enable AI translation; no key was fabricated or committed.
 
 ### Enable Production Gemini drafting - 7 December 2026 IST
@@ -280,7 +280,7 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Added Production environment variables through the Vercel project API: `GEMINI_API_KEY` as a sensitive secret and `GEMINI_MODEL=gemini-3.5-flash-lite`. The key was read from the owner's local credentials sheet in-process and was not committed, added to the repository or written to any workspace file; the temporary sheet extraction was deleted afterwards.
 - Validated the credential with one read-only model lookup (`models/gemini-3.5-flash-lite` returned 200 and `generateContent`) before spending generation quota.
 - Redeployed Vercel Production `dpl_5MaPSi6atXFe1moXi9P9PZJw13uZM`; `onlibry.in` is Ready and both admin draft endpoints now report `source: gemini` with no local-fallback warning.
-- Minimal live verification used one request per generator: the plan draft returned ₹199/1 month/CPGET and the package draft returned ₹149/30 days with the live `CPGET` category. No plan, package, payment, entitlement or UI code was changed; drafts remain preview-only and are not saved automatically.
+- Minimal live verification used one request per generator: the plan draft returned â‚¹199/1 month/CPGET and the package draft returned â‚¹149/30 days with the live `CPGET` category. No plan, package, payment, entitlement or UI code was changed; drafts remain preview-only and are not saved automatically.
 
 ## Phase 1 commercial reset and staging, 7 December 2026
 See docs/subscriptionx/PHASE-1-STAGING.md for exact counts, files, tests, release gates and next actions. Isolated branch codex/subscriptionx-phase1 from a214d9a. Nine revoked admin grants removed from the fresh D1 database. Provider reconciliation and file-price impact remain open. Isolated Worker staging passed read, expiry and scope checks. Production cutover pending.
@@ -337,6 +337,7 @@ A read-only live catalog query grouped active published files by is_premium: 504
 ### Individual catalog sync fix (mock/quiz) - 8 December 2026 IST
 
 - Root cause: `syncContentPrices` wrote every catalog row with a separate awaited D1 statement. With 833 files the Worker request budget was exhausted before the mock/quiz catalogs were upserted (D1 showed only 87 file rows and no mock/quiz rows). Exam catalog errors were also swallowed silently.
-- Fix: exam catalogs are collected first, each source failure is reported as a warning, and rows are upserted in 25-row multi-value chunks (37 statements for ~923 items). The admin sync response now returns per-type counts and warnings; the Individual Pricing notice shows mock/quiz/file counts.
+- Fix: exam catalogs are collected first, each source failure is reported as a warning, and rows are upserted in bounded JSON batches (about 12 statements for ~923 items), avoiding D1 bound-parameter limits. The admin sync response now returns per-type counts and warnings; the Individual Pricing notice shows mock/quiz/file counts.
 - Individual Pricing list now orders quizzes/mocks before files and allows up to 1000 rows so synced exam content is visible without changing filters.
 - Deployed `onlibry-subscriptionx` version `16077df8-50dc-438d-94e5-24020aefe456`. No prices, markings, plans, packages, benefits or customer records were changed; sync still only refreshes catalog metadata and leaves sellable prices admin-controlled.
+

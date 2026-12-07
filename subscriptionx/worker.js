@@ -690,28 +690,26 @@ async function syncContentPrices(db, env) {
     warnings.push(`file catalog: ${error?.message || 'unavailable'}`);
   }
 
-  // Upsert in multi-row chunks. Row-by-row writes exceed the Worker request
-  // budget for a catalog this size and previously stopped mid-sync.
-  const CHUNK = 25;
+  // Upsert in bounded JSON batches. Sending one statement per row exhausted the
+  // Worker request budget before the mock/quiz catalogs were reached, and large
+  // multi-value inserts run into D1's bound-parameter limit.
+  const CHUNK = 80;
   for (let offset = 0; offset < rows.length; offset += CHUNK) {
     const chunk = rows.slice(offset, offset + CHUNK);
-    const placeholders = chunk.map(() => '(?, ?, ?, ?, ?, ?, ?, NULL, 0, ?, ?, ?)').join(', ');
-    const params = [];
-    for (const row of chunk) {
-      params.push(row.type, row.id, row.name, row.category, row.subject, row.freeMark,
-        row.price, row.review, now, now);
-    }
     await run(
       db,
       `INSERT INTO sub_content_prices
        (content_type, content_id, name, category, subject, free_mark, source_price, individual_price,
         sellable, review, synced_at, updated_at)
-       VALUES ${placeholders}
+       SELECT json_extract(value,'$.type'), json_extract(value,'$.id'), json_extract(value,'$.name'),
+         json_extract(value,'$.category'), json_extract(value,'$.subject'), json_extract(value,'$.freeMark'),
+         json_extract(value,'$.price'), NULL, 0, json_extract(value,'$.review'), ?, ?
+       FROM json_each(?) WHERE true
        ON CONFLICT(content_type, content_id) DO UPDATE SET
          name=excluded.name, category=excluded.category, subject=excluded.subject,
          free_mark=excluded.free_mark, source_price=excluded.source_price,
          review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
-      ...params
+      now, now, JSON.stringify(chunk)
     );
   }
   const counts = { file: 0, mock: 0, quiz: 0 };
