@@ -4,17 +4,19 @@ import FileUnlockBanner from './FileUnlockBanner';
 // src/components/FileViewer.jsx
 // UPDATED - Handles preview mode from URL params + Ad Gate for free files
 
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useCart } from '../contexts/CartContext';
 import PdfViewer from '../viewer/PdfViewer';
+import PatternPdfPreview from '../viewer/PatternPdfPreview';
 import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 import {
   createSubscriptionOrder,
   SUBSCRIPTION_FILE_CART_TYPE,
   getFileDelivery,
+  getFilePreviewImage,
   requestFileAccess,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
@@ -53,6 +55,7 @@ function FileViewer() {
   const price = sampleInfo ? individualOffer?.price ?? null : filePurchasePrice(file);
 
   const actualFileId = fileId || searchParams.get('fileId');
+  const loadPreviewImage = useCallback(page => getFilePreviewImage(actualFileId, page), [actualFileId]);
 
   useEffect(() => {
     if (authLoading) return;
@@ -92,12 +95,12 @@ function FileViewer() {
           throw failure;
         });
         if (sequence !== loadSequence.current) return;
-        const {url, sample, totalPages, options, offerMessage, decision, expiresAt, file:metadata} = delivery;
+        const {url, sample, totalPages, previewPattern, options, offerMessage, decision, expiresAt, file:metadata} = delivery;
         setFile(metadata);
         if (sample) {
           const bytes = Uint8Array.from(atob(sample), char => char.charCodeAt(0));
           setPdfUrl(URL.createObjectURL(new Blob([bytes], {type:'application/pdf'})));
-          setSampleInfo({totalPages, options, offerMessage});
+          setSampleInfo({totalPages, previewPattern, options, offerMessage});
           setSignedExpiry(null);
           setFileAccess(null);
           setIsPurchased(false);
@@ -396,12 +399,13 @@ function FileViewer() {
   }
 
   if (pdfUrl) {
+    const Reader = sampleInfo?.previewPattern === '3-open-2-locked' ? PatternPdfPreview : PdfViewer;
     return (
       <div className="fixed inset-0 bg-white text-slate-900 z-50 flex flex-col">
 
         {/* PDF Viewer */}
         <div className="flex-1 min-h-0">
-          <PdfViewer
+          <Reader
             key={actualFileId}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
@@ -410,6 +414,7 @@ function FileViewer() {
             canDownload={canDownload}
             isPreviewMode={Boolean(sampleInfo)}
             totalPages={sampleInfo?.totalPages}
+            loadPreviewImage={sampleInfo ? loadPreviewImage : undefined}
             renderLockedPage={page => (
               <FileUnlockBanner page={page} fileName={file?.name} individualOffer={individualOffer}
                 plans={plans} purchaseBusy={purchaseBusy} purchaseError={purchaseError} buy={handleBuyIndividual}

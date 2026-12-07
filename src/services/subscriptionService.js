@@ -127,6 +127,12 @@ export function requestFileAccess(fileId) {
   return request('request_file_access', {method:'POST', body:{fileId}, requireAuth:true});
 }
 
+export async function getFilePreviewImage(id, previewPage) {
+  const result = await request('file_delivery', {method:'POST', body:{id,mode:'preview',previewPage}});
+  if (!result.image || result.previewPage !== previewPage) throw Error('Preview page is unavailable.');
+  return 'data:image/jpeg;base64,' + result.image;
+}
+
 export function getFileDelivery(id, mode) {
   return request('file_delivery', {method:'POST', body:{id,mode}});
 }
