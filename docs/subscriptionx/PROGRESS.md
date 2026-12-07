@@ -318,3 +318,11 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - No real paid checkout, capture, refund or entitlement was created. Checkout remains paused by design.
 - Authenticated admin browser walkthrough of the new tabs and a real individual purchase need the founder's manual test.
 - Live catalog sync must be run once by an admin (Individual Pricing -> Sync live catalog) before individual prices can be configured.
+
+### Individual checkout + unlock recommendations wired - 8 December 2026 IST
+
+- `src/components/FileViewer.jsx`: the locked-file "Buy Now" button now creates a server-priced `individual` order for the file (server resolves the admin Paid marking and configured content price), opens Razorpay, verifies the signature, then re-checks delivery access. If the file is Free, unreviewed or checkout is paused, the button shows the server message instead of charging. The cart path is no longer used for this button.
+- `src/components/CatalogBrowser.jsx`: locked mock/quiz cards open a server-backed unlock sheet (`unlock_options`) showing only applicable items (individual, package, plan). Selecting an option starts the same verified checkout, and the card unlocks locally after verification. When no option exists, the sheet links to `/subscriptionx`.
+- Commits pushed: `35d91ab` (backend, admin, storefront, migration 0006) and `70220bb` (individual checkout + unlock sheet).
+- Vercel production deployment `https://onlibry-react-kavm8phpq-onlibrys-projects.vercel.app` is Ready and aliased to `https://onlibry.in` / `https://www.onlibry.in`; live bundle exposes `unlock_options`.
+- Production API spot check: `/api/subscriptionx?action=public_settings`, `benefits`, and `plans` all return HTTP 200.

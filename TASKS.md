@@ -355,3 +355,9 @@ See docs/subscriptionx/PHASE-1-STAGING.md for exact counts, files, tests, releas
 Administrator markings determine Free or Paid for files, mock tests and quizzes. Free permits reading or starting an exam regardless of stored price. Paid requires an applicable entitlement. Individual checkout requires a valid positive configured price. Missing or conflicting markings and invalid Paid prices require administrator review. Preserve configured prices when switching markings. Evaluate downloads, eligible advertising and explanations independently. An entitlement personalizes access while preserving the Paid classification.
 
 A read-only live catalog query grouped active published files by is_premium: 504 Free and 329 Paid. All 833 had positive numeric prices. Zero rows were written. Production release remains blocked pending settlement, action-specific explanations, staged browser verification, recovery and rollback, and financial reconciliation. Keep the student cutover pending founder approval.
+
+## Completed (Individual checkout wiring, 2026-12-08)
+
+- [x] File "Buy Now" uses the verified individual order flow; exam cards use server `unlock_options` with the same checkout.
+- [x] Pushed `70220bb`; Vercel production deployment `kavm8phpq` is aliased to `onlibry.in`.
+- [ ] Founder: run "Sync live catalog" in Admin -> SubscriptionX -> Individual Pricing, then mark reviewed Paid items sellable before enabling checkout.
