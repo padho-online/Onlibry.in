@@ -1,0 +1,16 @@
+name = "onlibry-subscriptionx-fresh"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[vars]
+REQUIRE_SUBSCRIPTION_GATEWAY = "true"
+COMMERCIAL_CHECKOUT_PAUSED = "true"
+FOLDER_SALES_ENABLED = "false"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry-commerce-fresh"
+database_id = "696b11d5-4238-4d2e-b73c-f64bccb5d0bf"
+migrations_dir = "migrations"

@@ -416,6 +416,37 @@ async function runTests() {
   assert.equal(protectedResponse.status, 401);
   assert.equal((await protectedResponse.json()).error, 'Unauthorized gateway');
 
+  const recoveryId='subord_capture_guard';
+  sql.prepare(`INSERT INTO sub_orders
+    (id,user_id,razorpay_order_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
+    VALUES (?, 'capture_buyer', 'order_expected', 'plan', ?, 99, 'INR', 'created', '{}', ?, ?)`)
+    .run(recoveryId,planId,now,now);
+  const paymentEnv={...secureEnv,RAZORPAY_KEY_ID:'test_key',RAZORPAY_KEY_SECRET:'test_secret'};
+  const recoveryRequest=()=>workerRequest('reconcile_payment',{
+    method:'POST',headers:{Authorization:'Bearer gateway_secret_test','X-User-Id':'capture_buyer'},
+    body:{orderId:recoveryId,paymentId:'pay_probe'}
+  });
+  const originalFetch=globalThis.fetch;
+  try {
+    for (const [orderId,currency,expectedCapture] of [['order_other','INR',false],['order_expected','USD',false],['order_expected','INR',true]]) {
+      let captureCalled=false;
+      globalThis.fetch=async url=>{
+        if(String(url).endsWith('/capture')) captureCalled=true;
+        return Response.json({id:'pay_probe',order_id:orderId,amount:9900,currency,status:'authorized'});
+      };
+      assert.equal((await worker.fetch(recoveryRequest(),paymentEnv)).status,409);
+      assert.equal(captureCalled,expectedCapture);
+    }
+    globalThis.fetch=async()=>Response.json({
+      id:'pay_probe',order_id:'order_expected',amount:9900,currency:'INR',status:'captured'
+    });
+    assert.equal((await worker.fetch(recoveryRequest(),paymentEnv)).status,200);
+    assert.equal((await worker.fetch(recoveryRequest(),paymentEnv)).status,200);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS count FROM sub_subscriptions WHERE order_id=?').get(recoveryId).count,1);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
+
   // 14. Admin analytics
   const analytics = await callWorker('admin_analytics', { headers: adminHeaders, query: '&section=overview' });
   assert.equal(analytics.status, 200);

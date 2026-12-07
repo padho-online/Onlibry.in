@@ -554,6 +554,23 @@ async function captureIfAuthorized(env, payment) {
   }
 }
 
+function assertPaymentMatchesOrder(payment, order) {
+  if (!payment || payment.order_id !== order.razorpay_order_id) {
+    throw new RequestError('Payment is for a different order', 409);
+  }
+  if (Number(payment.amount) !== toPaise(order.amount) || payment.currency !== order.currency) {
+    throw new RequestError('Payment amount or currency mismatch', 409);
+  }
+}
+
+async function requireCapturedPayment(env, order, payment) {
+  assertPaymentMatchesOrder(payment, order);
+  const captured = await captureIfAuthorized(env, payment);
+  assertPaymentMatchesOrder(captured, order);
+  if (captured.status !== 'captured') throw new RequestError('Payment is not captured', 409);
+  return captured;
+}
+
 // ---------------------------------------------------------------------------
 // Fulfillment
 // ---------------------------------------------------------------------------
@@ -1694,7 +1711,7 @@ async function handleWebhook(request, env, db) {
     if (['payment.captured', 'payment.authorized'].includes(event)) {
       const order = await first(db, 'SELECT * FROM sub_orders WHERE razorpay_order_id=?', entity.order_id);
       if (!order) return json({ success: true, ignored: 'unknown_order' });
-      if (Number(entity.amount) !== toPaise(order.amount)) {
+      if (Number(entity.amount) !== toPaise(order.amount) || entity.currency !== order.currency) {
         await logAudit(db, 'razorpay', 'webhook_amount_mismatch', 'order', order.id, {
           expected: toPaise(order.amount), received: entity.amount
         });
@@ -1713,6 +1730,7 @@ async function handleWebhook(request, env, db) {
         });
         return json({ success: true, pending: 'capture' });
       }
+      assertPaymentMatchesOrder(payment, order);
       await fulfillOrder(db, env, order, {
         paymentId: entity.id,
         signature: null,
@@ -1770,6 +1788,9 @@ async function handleRequest(request, env) {
   // the internal gateway secret (Razorpay cannot send our Bearer token).
   if (action === 'razorpay_webhook') return handleWebhook(request, env, db);
 
+  if (env.REQUIRE_SUBSCRIPTION_GATEWAY === 'true' && !env.SUBSCRIPTION_GATEWAY_SECRET) {
+    return json({error:'Subscription gateway is unavailable'}, 503);
+  }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
 
   let body = {};
@@ -2039,6 +2060,9 @@ async function handleRequest(request, env) {
     // Customer endpoints
     // ------------------------------------------------------------------
     if (action === 'create_order' && method === 'POST') {
+      if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true') {
+        throw new RequestError('Checkout is temporarily unavailable', 503);
+      }
       const uid = requireUser(userId);
       const itemType = body.itemType === 'package' ? 'package' : 'plan';
       const itemTable = itemType === 'package' ? 'sub_packages' : 'sub_plans';
@@ -2184,11 +2208,7 @@ async function handleRequest(request, env) {
       });
       if (!valid) throw new RequestError('Invalid payment signature', 400);
 
-      let payment = await fetchRazorpayPayment(env, paymentId);
-      payment = await captureIfAuthorized(env, payment);
-      if (payment?.order_id !== razorpayOrderId) throw new RequestError('Payment is for a different order', 409);
-      if (Number(payment?.amount) !== toPaise(order.amount)) throw new RequestError('Payment amount mismatch', 409);
-      if (!['captured', 'authorized'].includes(payment?.status)) throw new RequestError('Payment is not captured', 409);
+      const payment = await requireCapturedPayment(env, order, await fetchRazorpayPayment(env, paymentId));
 
       const result = await fulfillOrder(db, env, order, {
         paymentId,
@@ -2210,11 +2230,7 @@ async function handleRequest(request, env) {
       }
       if (!order.razorpay_order_id) throw new RequestError('Order has no gateway order', 409);
 
-      let payment = await fetchRazorpayPayment(env, String(body.paymentId || ''));
-      payment = await captureIfAuthorized(env, payment);
-      if (payment?.order_id !== order.razorpay_order_id) throw new RequestError('Payment is for a different order', 409);
-      if (Number(payment?.amount) !== toPaise(order.amount)) throw new RequestError('Payment amount mismatch', 409);
-      if (!['captured', 'authorized'].includes(payment?.status)) throw new RequestError('Payment is not captured', 409);
+      const payment = await requireCapturedPayment(env, order, await fetchRazorpayPayment(env, String(body.paymentId || '')));
 
       const result = await fulfillOrder(db, env, order, {
         paymentId: payment.id,
