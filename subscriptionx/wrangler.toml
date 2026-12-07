@@ -5,8 +5,8 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-# Checkout stays disabled until the founder enables it explicitly.
-COMMERCIAL_CHECKOUT_PAUSED = "true"
+# Public commercial checkout is enabled for production.
+COMMERCIAL_CHECKOUT_PAUSED = "false"
 
 [[d1_databases]]
 binding = "DB"

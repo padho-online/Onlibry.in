@@ -361,3 +361,9 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - [x] File "Buy Now" uses the verified individual order flow; exam cards use server `unlock_options` with the same checkout.
 - [x] Pushed `70220bb`; Vercel production deployment `kavm8phpq` is aliased to `onlibry.in`.
 - [ ] Founder: run "Sync live catalog" in Admin -> SubscriptionX -> Individual Pricing, then mark reviewed Paid items sellable before enabling checkout.
+
+## Completed (Public checkout enabled, 2026-12-08)
+
+- [x] Set production `COMMERCIAL_CHECKOUT_PAUSED=false` and `ONLIBRY_PUBLIC_CHECKOUT_PAUSED=false`; deployed the SubscriptionX Worker and Vercel production.
+- [x] Checkout is enabled for individual files, mocks, quizzes, benefits and packages with server-side pricing and verified Razorpay signatures unchanged.
+- [ ] Founder: configure catalog sync, individual prices, plans/packages and benefit settings, then run real payment tests.

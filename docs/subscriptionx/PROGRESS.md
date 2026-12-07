@@ -326,3 +326,10 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - Commits pushed: `35d91ab` (backend, admin, storefront, migration 0006) and `70220bb` (individual checkout + unlock sheet).
 - Vercel production deployment `https://onlibry-react-kavm8phpq-onlibrys-projects.vercel.app` is Ready and aliased to `https://onlibry.in` / `https://www.onlibry.in`; live bundle exposes `unlock_options`.
 - Production API spot check: `/api/subscriptionx?action=public_settings`, `benefits`, and `plans` all return HTTP 200.
+
+### Public commercial checkout enabled - 8 December 2026 IST
+
+- Set the production SubscriptionX Worker variable `COMMERCIAL_CHECKOUT_PAUSED=false` in `subscriptionx/wrangler.toml` and deployed `onlibry-subscriptionx` version `2afb2bdd-5027-48e8-bc37-4054cc988098`.
+- Set the Vercel production variable `ONLIBRY_PUBLIC_CHECKOUT_PAUSED=false`, removing the Vercel proxy pause gate in `lib/subscriptionx-core.js` and the legacy `lib/payment-core.js` create-order gate for production.
+- Customer-facing checkout now reaches the real create-order path for individual files, mock tests, quizzes, independent benefits and packages. No static pause banner or client-side price logic was introduced.
+- Unchanged: Razorpay keys/webhook, signature verification, server-side price resolution, Free/Paid marking authority, entitlement grants, existing prices/classifications and customer records. No orders or payments were created during activation.
