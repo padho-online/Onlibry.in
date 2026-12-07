@@ -78,6 +78,7 @@ export function mapCatalogItem(item) {
     originalName: item.slug,
     displayName: item.title,
     category: metadata.category || '',
+    subject: metadata.subject || '',
     subCategory: metadata.subCategory || '',
     duration,
     positiveMark: markingNumber(item.markingDefault?.correct, 1),

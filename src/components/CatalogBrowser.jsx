@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { fetchMySubscriptions } from '../services/subscriptionService';
 import {
   Award,
   BookOpen,
@@ -20,6 +21,9 @@ import {
   X
 } from 'lucide-react';
 import { buildCategorySummary, groupPapersByCategory, readLocalAttemptMeta } from '../utils/examCatalog';
+
+const freshEntitlements = import.meta.env.VITE_ONLIBRY_FRESH_COMMERCIAL === 'true';
+const normalize = (value) => String(value || '').trim().toLowerCase();
 
 const THEMES = {
   mock: {
@@ -54,8 +58,9 @@ export default function CatalogBrowser({
   selectedSubCategory,
   onSubCategoryChange,
   onClearFilters,
-  isSubscribed,
-  purchasedStatus = {},
+  user,
+  isSubscribed: legacySubscription,
+  purchasedStatus: legacyPurchases,
   cartStatus = {},
   onStartPaper,
   onAddToCart,
@@ -67,6 +72,46 @@ export default function CatalogBrowser({
   const [sortBy, setSortBy] = useState('smart'); // smart | name | duration | questions | price
   const [viewMode, setViewMode] = useState('grouped'); // grouped | grid
   const [collapsedCategories, setCollapsedCategories] = useState({});
+
+  const uid = user?.uid;
+  const [freshAccess, setFreshAccess] = useState(null);
+  useEffect(() => {
+    if (!freshEntitlements || !uid) return;
+    let live = true;
+    async function refresh() {
+      try {
+        const { entitlements } = await fetchMySubscriptions();
+        if (live) setFreshAccess({ uid, entitlements });
+      } catch {
+        if (live) setFreshAccess(null);
+      }
+    }
+    refresh();
+    const interval = setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    return () => {
+      live = false;
+      clearInterval(interval);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [uid]);
+
+  const isSubscribed = !freshEntitlements && legacySubscription;
+  const purchasedStatus = useMemo(() => {
+    if (!freshEntitlements) return legacyPurchases || {};
+    if (!uid || freshAccess?.uid !== uid) return {};
+    const now = Date.now();
+    const active = freshAccess.entitlements.filter(grant =>
+      Number(grant.starts_at) <= now && (grant.expires_at == null || Number(grant.expires_at) > now)
+    );
+    return Object.fromEntries(papers.filter(paper => active.some(grant => {
+      const { resource_type: type, resource_id: id } = grant;
+      return type === 'all_website' ||
+        (type === kind && (id === '*' || id === String(paper.id))) ||
+        (type === 'category' && normalize(id) !== '' && normalize(id) === normalize(paper.category)) ||
+        (type === 'subject' && normalize(id) !== '' && normalize(id) === normalize(paper.subject));
+    })).map(paper => [paper.id, true]));
+  }, [freshAccess, kind, legacyPurchases, papers, uid]);
 
   const categorySummaries = useMemo(() => buildCategorySummary(papers), [papers]);
 

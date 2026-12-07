@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { effectiveOgUrl } from '../src/blogger/utils/blogPresentation.js';
 // api/render.js
 // RenderX V1.0 - Onlibry SEO Engine
@@ -293,19 +295,18 @@ export default async function handler(req, res) {
     // Load compiled Vite HTML template.
     // /index.html must remain outside RenderX routing.
 
-    const templateResponse = await fetch(
-      `${DOMAIN}/renderx-template.html`,
-      {
-        signal: AbortSignal.timeout(8000)
-      }
-    );
-
-    if (!templateResponse.ok) {
-      throw new Error("HTML template unavailable");
+    let template;
+    if (process.env.VERCEL_ENV === 'preview' &&
+        process.env.ONLIBRY_FRESH_COMMERCIAL === 'true') {
+      template = await readFile(join(process.cwd(), 'dist', 'renderx-template.html'), 'utf8');
+    } else {
+      const templateResponse = await fetch(
+        `${DOMAIN}/renderx-template.html`,
+        { signal: AbortSignal.timeout(8000) }
+      );
+      if (!templateResponse.ok) throw new Error("HTML template unavailable");
+      template = await templateResponse.text();
     }
-
-    const template = await templateResponse.text();
-
     const marker = "<!-- RENDERX_HEAD -->";
 
     if (!template.includes(marker)) {
