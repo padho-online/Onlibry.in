@@ -259,3 +259,11 @@ Current status is recorded in [root handover](../../HANDOVER.md) and [mandatory 
 - Exam carousels now keep only the JPEG blob for each rendered PDF page, not the full 1080x1350 canvas, so a 60-page PDF does not hold roughly 350 MB of canvas memory. Single-slide regeneration still applies to template cover/closing slides; PDF pages remain reproducible by regenerating the carousel.
 - Live checks again returned 200 for `/`, `/mock-tests`, `/quizzes`, `/files`, `/subscriptionx` and `/sitemap.xml`. The live entry bundle references and serves `TemplateStudioX-CoZoWKr0.js`, `carouselTemplateService-Dq0SYEaw.js`, `InstaPublishX-JAEwh_6i.js`, `SchedulerX-Bj6Q9ZZW.js`, `BlogCarouselGenerator-M2vQrzl3.js`, `CurrentAffairsCarousel-D5zpKDDG.js` and `CarouselGenerator-z8R_ymmC.js`; string checks passed for regeneration, template metadata and the editable Gemini draft preview.
 - Remaining unverified items are unchanged: authorized-admin browser walkthrough, live Production Gemini credentials, and a real Instagram publish. No payment or entitlement action was taken.
+
+### Manual studio slide invalidation and final deployment - 7 December 2026 IST
+
+- `ManualTemplate` in `src/pages/admin/TemplateStudioX.jsx` now revokes rendered previews whenever a section is edited, reordered, added, removed or the template selection changes, so the editor never shows stale slides that no longer match the fields.
+- Pushed commit `2f24855`; Vercel Production deployment `dpl_k1buvwfrx` (via `onlibry-react-k1buvwfrx`) is READY on `https://onlibry.in`.
+- Live HTTP 200 confirmed for `/`, `/mock-tests`, `/quizzes`, `/files` and `/subscriptionx`. The live entry bundle references `TemplateStudioX-D8Z9Itc2.js`, `carouselTemplateService-4_t4DBwz.js`, `InstaPublishX-C9cQxGzm.js`, `SchedulerX-B0z1ZoUo.js`, `BlogCarouselGenerator-BcSs-KBJ.js`, `CurrentAffairsCarousel-B1irRkjF.js`, `CarouselGenerator-BbHgZsK3.js` and `SubscriptionManager-B4tsmaT-.js`.
+- Live bundle string checks passed for per-slide regeneration and section removal in all studios, template metadata persistence in InstaPublishX/SchedulerX, the editable Gemini draft preview, and Cloudinary upload handling.
+- Local verification re-run: commercial-proposal, payment rules, ExamEngineX smoke/parser, AdsManagerX config/GPT and `npm run build` all passed.
