@@ -93,11 +93,7 @@ function normalizeContentItems(content) {
     if (!raw || typeof raw !== 'object') continue;
     const type = raw.type || raw.resource_type || raw.resourceType;
     const id = raw.id ?? raw.resource_id ?? raw.resourceId ?? raw.value;
-    if (type === 'all' || id === '*') {
-      push('all', '*');
-    } else {
-      push(type, id);
-    }
+    push(type, id);
   }
   return list;
 }
@@ -627,11 +623,12 @@ async function grantForOrder(db, order, now, settings) {
 
     const granted=await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
       orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:true,
-      adFree:plan.plan_type==='complete'||bool(plan.is_lifetime)});
+      adFree:['complete','all_website'].includes(plan.plan_type)});
     for(const pkg of packages){
       const items=normalizeContentItems(parseJson(pkg.included_content,[]));
       const content=items.length?items:pkg.inclusion_mode==='dynamic'&&plan.category?
         [{type:'category',id:plan.category}]:[];
+      if (bool(pkg.ad_free_benefits)) content.push({type:'ad_free',id:'*'});
       granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
         orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:bool(pkg.download_permissions),
         adFree:bool(pkg.ad_free_benefits)}));
@@ -654,6 +651,7 @@ async function grantForOrder(db, order, now, settings) {
     const expiresAt = bool(pkg.is_lifetime) ? null : expiryFrom(pkg.validity_duration, pkg.validity_unit, base);
 
     const content = normalizeContentItems(parseJson(pkg.included_content, []));
+    if (bool(pkg.ad_free_benefits)) content.push({type:'ad_free',id:'*'});
     const granted = await grantEntitlements(db, {
       userId,
       sourceType: 'package',
@@ -1572,13 +1570,28 @@ function containsFolderBenefit(content) {
   return normalizeContentItems(arrayFrom(content)).some(item => item.type === 'folder');
 }
 
-async function enforceFolderSales(db, env, itemType, item) {
-  if (env.FOLDER_SALES_ENABLED === 'true') return;
+async function enforceProductBenefits(db, env, itemType, item) {
+  if (env.FOLDER_SALES_ENABLED === 'true' && env.REQUIRE_VERIFIED_BENEFITS !== 'true') return;
   const packages = itemType === 'package' ? [item] : await all(db,
-    "SELECT pkg.included_content FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'",
+    "SELECT pkg.* FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'",
     item.id);
-  if (packages.some(pkg => containsFolderBenefit(pkg.included_content))) {
+  if (env.FOLDER_SALES_ENABLED !== 'true' && packages.some(pkg => containsFolderBenefit(pkg.included_content))) {
     throw new RequestError('Folder access sales are paused until the file catalog is verified', 409);
+  }
+  if (env.REQUIRE_VERIFIED_BENEFITS !== 'true') return;
+  const supported = new Set(['file','mock','quiz','category','subject','folder','all_website','ad_free']);
+  const hasUnimplementedRules = packages.some(pkg=>{
+    const included = normalizeContentItems(arrayFrom(pkg.included_content));
+    return arrayFrom(pkg.excluded_content).length > 0 ||
+      included.some(entry=>!supported.has(entry.type)) ||
+      (!included.length && (!bool(pkg.ad_free_benefits) || pkg.inclusion_mode==='dynamic'));
+  });
+  if (hasUnimplementedRules) {
+    throw new RequestError('This product includes benefits that are unavailable for checkout', 409);
+  }
+  if (itemType==='plan' && (item.plan_type==='category' && !item.category ||
+       item.plan_type==='custom' && packages.length===0)) {
+    throw new RequestError('This plan has no configured customer access', 409);
   }
 }
 
@@ -2072,7 +2085,7 @@ async function handleRequest(request, env) {
       if (item.visibility === 'hidden') throw new RequestError('Item is not available', 404);
       if (!isActiveWindow(item)) throw new RequestError('Item is not available', 404);
 
-      await enforceFolderSales(db, env, itemType, item);
+      await enforceProductBenefits(db, env, itemType, item);
       const price = round2(item.selling_price);
       if (price < 0) throw new RequestError('Invalid price', 400);
 

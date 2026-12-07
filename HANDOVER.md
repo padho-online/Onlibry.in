@@ -160,3 +160,5 @@ The fresh SubscriptionX Worker is deployed on Cloudflare, bound only to onlibry-
 - [ ] LoggerX, Analytics and User Management: verify fresh operational events, purchase/revenue counts, permission enforcement and customer profiles. Verify exact remote legacy logger source before deletion.
 - [ ] TemplateStudioX and InstaPublishX: verify saved template render and approved slide order through scheduling and Instagram publication.
 - [ ] Verify Firebase rule enforcement and complete coordinated production cutover after the above checks. Preserve live SEOX.
+
+The mandatory per-requirement production checks and evidence are recorded in docs/subscriptionx/RELEASE_ACCEPTANCE.md.

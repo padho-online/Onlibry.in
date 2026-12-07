@@ -8,6 +8,7 @@ preview_urls = false
 REQUIRE_SUBSCRIPTION_GATEWAY = "true"
 COMMERCIAL_CHECKOUT_PAUSED = "true"
 FOLDER_SALES_ENABLED = "false"
+REQUIRE_VERIFIED_BENEFITS = "true"
 
 [[d1_databases]]
 binding = "DB"

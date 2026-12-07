@@ -246,6 +246,38 @@ async function runTests() {
     assert.equal(blocked.status,409);
   }
 
+  const verifiedEnv={...env,REQUIRE_VERIFIED_BENEFITS:'true'};
+  const typedPackage=await callWorker('admin_save_package',{
+    method:'POST',headers:adminHeaders,body:{
+      name:'File access without advertisements',selling_price:0,
+      included_content:[{type:'file',id:'*'}],ad_free_benefits:true,download_permissions:false
+    }
+  });
+  const typedCheckout=await worker.fetch(workerRequest('create_order',{
+    method:'POST',headers:{'X-User-Id':'buyer_typed'},body:{itemType:'package',itemId:typedPackage.data.packageId}
+  }),verifiedEnv);
+  assert.equal(typedCheckout.status,200);
+  const typedAccess=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'file',resourceId:'file_1'});
+  assert.equal(typedAccess.allowed,true);
+  assert.equal(typedAccess.downloadAllowed,false);
+  const unrelated=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'quiz',resourceId:'quiz_1'});
+  assert.equal(unrelated.allowed,false);
+  assert.equal(unrelated.adFree,true);
+  sql.prepare('UPDATE sub_entitlements SET expires_at=? WHERE user_id=?').run(now-1,'buyer_typed');
+  const expired=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'file',resourceId:'file_1'});
+  assert.equal(expired.allowed,false);
+  assert.equal(expired.adFree,false);
+  const unsupported=await callWorker('admin_save_package',{
+    method:'POST',headers:adminHeaders,body:{
+      name:'Unsupported exclusion',selling_price:0,included_content:[{type:'file',id:'*'}],
+      excluded_content:[{type:'file',id:'file_1'}]
+    }
+  });
+  const blockedUnsupported=await worker.fetch(workerRequest('create_order',{
+    method:'POST',headers:{'X-User-Id':'buyer_typed'},body:{itemType:'package',itemId:unsupported.data.packageId}
+  }),verifiedEnv);
+  assert.equal(blockedUnsupported.status,409);
+
   // 9. Free plan checkout -> subscription + entitlement grant
   const freePlan = await callWorker('admin_save_plan', {
     method: 'POST',
