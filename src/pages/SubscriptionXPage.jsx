@@ -69,6 +69,12 @@ function PlanCard({ plan, onBuy, busy }) {
             <span>{benefit}</span>
           </li>
         ))}
+        {(plan.excluded_benefits || []).map((benefit, index) => (
+          <li key={'excluded-' + index} className="flex items-start gap-2 text-gray-600">
+            <X size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
+            <span>{benefit} excluded</span>
+          </li>
+        ))}
         {(plan.packages || []).length > 0 && (
           <li className="flex items-start gap-2 text-gray-500">
             <Package size={15} className="mt-0.5 shrink-0" />

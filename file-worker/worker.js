@@ -15,13 +15,15 @@ export default {
       ).bind(id,id).all()).results;
       if (rows.length !== 1) return new Response(null, {status:404});
       const file = rows[0];
-      const folders = await env.CATALOG.prepare('SELECT folder_id FROM file_folder_membership WHERE file_id=?')
-        .bind(file.id).all();
-      return Response.json({...file, folders:folders.results.map(row=>row.folder_id)}, {
+      const folders = env.FILE_FOLDER_SCOPES === 'false' ? [] : (await env.CATALOG.prepare(
+        'SELECT folder_id FROM file_folder_membership WHERE file_id=?'
+      ).bind(file.id).all()).results.map(row => row.folder_id);
+      return Response.json({...file, folders}, {
         headers:{'Cache-Control':'private, no-store'}
       });
     }
     if (['/upload','/list'].includes(url.pathname) || url.pathname.startsWith('/delete/')) {
+      if (env.FILE_ADMIN_DISABLED === 'true') return new Response(null, {status:404});
       return admin.fetch(request, env);
     }
     return deliverPdf(request, env);

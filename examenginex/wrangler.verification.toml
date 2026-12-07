@@ -1,0 +1,15 @@
+name = "examenginex-verification"
+main = "worker.js"
+compatibility_date = "2026-12-06"
+workers_dev = true
+preview_urls = false
+
+[[d1_databases]]
+binding = "EXAMS"
+database_name = "examenginex-staging"
+database_id = "b79ca7b4-a03b-41f2-aebb-2ba419ba43ec"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "EXAM_ASSETS"
+bucket_name = "examenginex-staging"

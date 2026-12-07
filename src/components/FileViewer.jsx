@@ -122,7 +122,7 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
           setPdfUrl(url);
           setCanView(true);
         } catch (failure) {
-          if (!fileData.isPremium) throw failure;
+          if (!fileData.isPremium || ![401,403].includes(failure.status)) throw failure;
         }
         if (user) {
           setFileAccess(await evaluateAccess({
@@ -181,7 +181,8 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
   };
 
 
-  const canDownload = !isPreviewMode && (isSubscribed || fileAccess?.downloadAllowed === true);
+  const canDownload = !isPreviewMode && (fileAccess?.downloadAllowed === true ||
+    (!SECURE_FILE_DELIVERY && isSubscribed));
   const handleDownload = async () => {
     if (!canDownload) {
       alert('📥 Download only for premium subscribers');
@@ -293,7 +294,8 @@ const checkPurchasedFile = async (userId, fileIdentifier) => {
   }
 
   // 🔥 Full Access Denied (not subscribed, not purchased)
-  if (!canView && !isPreviewMode && file?.isPremium && !isSubscribed && !isPurchased) {
+  if (!canView && file?.isPremium && (SECURE_FILE_DELIVERY ||
+    (!isPreviewMode && !isSubscribed && !isPurchased))) {
     if (!user) {
       return (
         <div className="text-center py-20 max-w-md mx-auto">

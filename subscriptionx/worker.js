@@ -305,11 +305,11 @@ export async function evaluateAccess(db, {
   const id = String(resourceId ?? '');
 
   const now=nowMs();
-  const globalAds=userId&&await first(db,`SELECT 1 AS enabled FROM sub_entitlements WHERE user_id=?
+  const globalAds=userId&&await first(db,`SELECT expires_at AS expiresAt FROM sub_entitlements WHERE user_id=?
     AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' LIMIT 1`,userId,now,now);
+    AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,now,now);
   if(isFreeResource)return {allowed:true,reason:'free_content',entitlementSource:'free',
-    expiresAt:null,downloadAllowed:true,adFree:!!globalAds};
+    expiresAt:globalAds?.expiresAt ?? null,downloadAllowed:true,adFree:!!globalAds};
   if(!userId)return {allowed:false,reason:'login_required',entitlementSource:null,
     expiresAt:null,downloadAllowed:false,adFree:false};
 
@@ -395,9 +395,10 @@ export async function evaluateAccess(db, {
     return b.expiresAt-a.expiresAt;
   });
   const best=matches[0];
+  const download=matches.find(grant=>grant.downloadAllowed);
   return {allowed:!!best,reason:best?.reason||'subscription_required',
     entitlementSource:best?.entitlementSource??null,expiresAt:best?.expiresAt??null,
-    downloadAllowed:matches.some(grant=>grant.downloadAllowed),adFree:!!globalAds||matches.some(grant=>grant.adFree)};
+    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??null,adFree:!!globalAds||matches.some(grant=>grant.adFree)};
 }
 
 async function grantEntitlements(db, {
@@ -1753,6 +1754,11 @@ async function handleWebhook(request, env, db) {
         method: payment.method || entity.method || 'razorpay',
         paymentStatus: 'captured'
       });
+      await run(db, `INSERT INTO sub_audit_logs
+        (id, admin_id, action, target_type, target_id, details, timestamp)
+        VALUES (?, 'razorpay', 'webhook_captured', 'order', ?, ?, ?)
+        ON CONFLICT(id) DO NOTHING`,
+        'webhook:' + event + ':' + entity.id, order.id, JSON.stringify({event}), now);
       return json({ success: true, handled: event });
     }
 
