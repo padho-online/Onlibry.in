@@ -673,3 +673,9 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - Local checks passed: `node subscriptionx/test.js`, ExamEngineX smoke/parser, AdsManagerX config/GPT and `npm run build`.
 - Not verified: live paid checkout/capture/refund, authenticated browser walkthrough of the new admin tabs, and a real individual purchase. Before selling individually, sign in as admin, sync the live catalog in Individual Pricing and mark only reviewed Paid items sellable.
 - Rollback: revert this commit and redeploy the previous Worker/Vercel versions. Migration 0006 is additive; do not drop the new tables while entitlements may reference them.
+
+## Production Files incident - 8 December 2026 IST
+
+The Vercel gateway and File Worker were missing their shared signing secret, and the viewer never cleared its secondary loading flag after a successful request. The public catalog had 833 published records (504 free, 329 paid) and 833 distinct delivery keys. The delivery Worker and additive folder tables were deployed. Historical Razorpay settlement for TS ICET 2019 Shift 2 was captured and unrefunded and already had a matching Firestore intent, purchase and grant. The gateway now checks those records against Razorpay and recognizes the verified purchase as read access with no automatic download grant. No replacement payment or grant is created. Commercial links and the portal use shared destinations.
+
+Continue with live PDF range, owner/non-owner and catalog checks. The folder association data import, complete storage inventory and full authenticated browser matrix require verification. The release was prepared from main at dcf8153.

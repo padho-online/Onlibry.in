@@ -252,7 +252,7 @@ export default function MySubscriptionsPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-bold text-gray-900">Content access</h2>
+        <h2 className="mb-3 text-lg font-bold text-gray-900" id="purchases">My purchases and content access</h2>
         {data.entitlements.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No active content access grants.</p>
         ) : (
@@ -263,7 +263,7 @@ export default function MySubscriptionsPage() {
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="rounded-lg bg-green-50 p-1.5 text-green-700"><FileText size={14} /></span>
                     <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-800">{entry.resource_type} · {entry.resource_id}</p>
+                      <p className="truncate font-medium text-gray-800">{entry.resource_type === 'file' ? <Link className="text-green-700 underline" to={'/viewer/' + encodeURIComponent(entry.resource_id)}>Open {entry.resource_id}</Link> : entry.resource_type + ' / ' + entry.resource_id}</p>
                       <p className="text-[11px] text-gray-500">{entry.source_type} access{entry.download_allowed ? ' · downloads' : ''}{entry.ad_free ? ' · ad-free' : ''}</p>
                     </div>
                   </div>
@@ -277,7 +277,7 @@ export default function MySubscriptionsPage() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div>
-          <h2 className="mb-3 text-lg font-bold text-gray-900">Payment history</h2>
+          <h2 className="mb-3 text-lg font-bold text-gray-900" id="payments">Payment history</h2>
           {data.orders.length === 0 ? (
             <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No payments yet.</p>
           ) : (

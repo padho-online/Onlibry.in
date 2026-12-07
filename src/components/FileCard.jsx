@@ -1,4 +1,4 @@
-import { evaluateAccess } from '../services/subscriptionService';
+import { getFileDelivery } from '../services/subscriptionService';
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 // src/components/FileCard.jsx - D1 Database Version
 import React, { useState, useEffect } from 'react';
@@ -51,8 +51,8 @@ function FileCard({ file }) {
           
           // Check if file is purchased (only for premium files)
           if (filePremiumMark(file) === true) {
-            const decision = await evaluateAccess({ resourceType: 'file', resourceId: file.originalId || file.id, category: file.category, folderId: file.folderId });
-            if (active) setHasAccess(decision.allowed === true);
+            const {url} = await getFileDelivery(file.originalId || file.id, 'view');
+            if (active) setHasAccess(Boolean(url));
           }
         } catch (error) {
           console.error('Error checking status:', error);

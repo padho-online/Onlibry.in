@@ -12,8 +12,7 @@ import {useAdsConfig} from '../adsmanagerx/context/AdsContext';
 import {useHomepageAdAccess} from '../adsmanagerx/hooks/useHomepageAdAccess';
 import {
   createSubscriptionOrder,
-  evaluateAccess,
-  getFileDeliveryUrl,
+  getFileDelivery,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
@@ -33,7 +32,7 @@ function FileViewer() {
   const [canView, setCanView] = useState(false);
   const [isPurchased, setIsPurchased] = useState(false);
   const [fileAccess, setFileAccess] = useState(null);
-  const [checkingAccess, setCheckingAccess] = useState(true);
+
   const [purchaseBusy, setPurchaseBusy] = useState(false);
   const [purchaseError, setPurchaseError] = useState('');
 
@@ -46,19 +45,20 @@ function FileViewer() {
   const actualFileId = fileId || searchParams.get('fileId');
 
   useEffect(() => {
+    if (authLoading) return;
     if (actualFileId) {
       loadFile();
     } else {
       setError('No file specified');
       setLoading(false);
     }
-  }, [actualFileId, isSubscribed, user?.uid, isPreviewMode]);
+  }, [actualFileId, authLoading, isSubscribed, user?.uid, isPreviewMode]);
 
 
   const loadFile = async () => {
     setLoading(true);
     setError(null);
-    setCheckingAccess(true);
+
     setPdfUrl('');
     setCanView(false);
     setIsPurchased(false);
@@ -70,32 +70,24 @@ function FileViewer() {
       
       if (!fileData) {
         setError('File not found');
-        setLoading(false);
-        setCheckingAccess(false);
         return;
       }
       
       setFile(fileData);
       
       try {
-        const url = await getFileDeliveryUrl(fileData.id, 'view');
+        const {url, decision} = await getFileDelivery(fileData.id, 'view');
         setPdfUrl(url);
         setCanView(true);
-      } catch (failure) {
-        if (![401,403].includes(failure.status)) throw failure;
-      }
-      if (user) {
-        const decision = await evaluateAccess({
-          resourceType:'file', resourceId:fileData.originalId || fileData.id,
-          category:fileData.category, folderId:fileData.folderId ?? fileData.folder_id
-        });
         setFileAccess(decision);
         setIsPurchased(decision?.entitlementSource?.startsWith('individual:') === true);
+      } catch (failure) {
+        if (![401, 403].includes(failure.status)) throw failure;
       }
     } catch (err) {
       console.error('Error loading file:', err);
-      setError('Failed to load file');
-      setCheckingAccess(false);
+      setError(err.message || 'The file request could not be completed. Please retry.');
+
     } finally {
       setLoading(false);
     }
@@ -114,7 +106,7 @@ function FileViewer() {
     
     let downloadUrl;
     try {
-      downloadUrl = await getFileDeliveryUrl(file.id, 'download');
+      ({url:downloadUrl} = await getFileDelivery(file.id, 'download'));
     } catch (failure) {
       alert(failure.message);
       return;
@@ -214,7 +206,7 @@ function FileViewer() {
     loadFile();
   };
 
-  if (loading || checkingAccess) {
+  if (authLoading || loading) {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
         <PageSkeleton/>

@@ -367,3 +367,9 @@ A read-only live catalog query grouped active published files by is_premium: 504
 - [x] Set production `COMMERCIAL_CHECKOUT_PAUSED=false` and `ONLIBRY_PUBLIC_CHECKOUT_PAUSED=false`; deployed the SubscriptionX Worker and Vercel production.
 - [x] Checkout is enabled for individual files, mocks, quizzes, benefits and packages with server-side pricing and verified Razorpay signatures unchanged.
 - [ ] Founder: configure catalog sync, individual prices, plans/packages and benefit settings, then run real payment tests.
+
+## Production Files incident - 8 December 2026 IST
+
+The Vercel gateway and File Worker were missing their shared signing secret, and the viewer never cleared its secondary loading flag after a successful request. The public catalog had 833 published records (504 free, 329 paid) and 833 distinct delivery keys. The delivery Worker and additive folder tables were deployed. Historical Razorpay settlement for TS ICET 2019 Shift 2 was captured and unrefunded and already had a matching Firestore intent, purchase and grant. The gateway now checks those records against Razorpay and recognizes the verified purchase as read access with no automatic download grant. No replacement payment or grant is created. Commercial links and the portal use shared destinations.
+
+Continue with live PDF range, owner/non-owner and catalog checks. The folder association data import, complete storage inventory and full authenticated browser matrix require verification. The release was prepared from main at dcf8153.

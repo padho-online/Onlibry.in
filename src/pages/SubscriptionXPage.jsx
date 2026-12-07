@@ -4,7 +4,7 @@
 // purchases) is intentionally left untouched while this route is validated.
 
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   BadgeCheck, Check, ChevronRight, Crown, Gift, Loader2, Package,
   ShieldCheck, Sparkles, Tag, X
@@ -187,7 +187,9 @@ export default function SubscriptionXPage() {
   const [benefits, setBenefits] = useState([]);
   const [settings, setSettings] = useState({ storefront_enabled: true });
   const [recommendations, setRecommendations] = useState(null);
+  const { search } = useLocation();
   const [tab, setTab] = useState('plans');
+  useEffect(() => { setTab(new URLSearchParams(search).get('tab') === 'benefits' ? 'benefits' : 'plans'); }, [search]);
   const [checkout, setCheckout] = useState(null);
   const [couponCode, setCouponCode] = useState('');
   const [coupon, setCoupon] = useState(null);

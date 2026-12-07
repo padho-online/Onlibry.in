@@ -33,7 +33,7 @@ function PricingPage() {
 
   useEffect(() => {
     loadRazorpayScript().then(setRazorpayLoaded);
-    if (location.state?.activeTab === 'cart') setActiveTab('cart');
+    if (location.state?.activeTab === 'cart' || new URLSearchParams(location.search).get('tab') === 'cart') setActiveTab('cart');
     loadPlans();
   }, []);
 

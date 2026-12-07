@@ -113,9 +113,8 @@ export async function evaluateAccess({ resourceType, resourceId, category, subje
   }
 }
 
-export async function getFileDeliveryUrl(id, mode) {
-  const data = await request('file_delivery', {method:'POST', body:{id,mode}});
-  return data.url;
+export function getFileDelivery(id, mode) {
+  return request('file_delivery', {method:'POST', body:{id,mode}});
 }
 
 export async function fetchRecommendations() {
@@ -162,6 +161,7 @@ export async function fetchMySubscriptions() {
 
   const data = await request('my_subscriptions', { requireAuth: true });
   return {
+    benefits: data.benefits, explanationAllowance: data.explanationAllowance,
     subscriptions: data.subscriptions || [],
     entitlements: data.entitlements || [],
     purchases: data.purchases || [],

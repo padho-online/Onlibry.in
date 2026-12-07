@@ -235,9 +235,7 @@ function Header() {
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />
               )}
-              <NavLink to="/pricing" icon={CreditCard} label="Pricing" onClick={() => setMobileMenuOpen(false)} />
-              <NavLink to="/subscriptionx" icon={Crown} label="Plans" onClick={() => setMobileMenuOpen(false)} />
-              {user && <NavLink to="/my-subscriptions" icon={Crown} label="My Subscription" onClick={() => setMobileMenuOpen(false)} />}
+              {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setMobileMenuOpen(false)} />)}
 
               {/* Mobile Auth Section */}
               <div className="pt-3 mt-2 border-t border-gray-200">
