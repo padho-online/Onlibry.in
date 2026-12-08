@@ -14,7 +14,7 @@ function signed(given,expected) {
   return diff===0;
 }
 
-export async function facebookRequest(request,env,send=(url,options)=>fetch(url,options)) {
+export async function facebookRequest(request,env,send=(url,options)=>globalThis.fetch(url,options)) {
   const bridgeSecret=env.FACEBOOK_BRIDGE_SECRET||env.SCHEDULERX_SECRET;
   if(request.method!=='POST'||!signed(request.headers.get('x-scheduler-secret'),bridgeSecret))
     return json({error:'Unauthorized scheduler'},401);
@@ -23,10 +23,24 @@ export async function facebookRequest(request,env,send=(url,options)=>fetch(url,
   if(!pageId.test(id||'')||!token)return json({error:'Facebook credentials are unavailable',blocked:true},503);
   let verificationStep='';
   async function graph(path,body) {
-    const response=await send(new URL(path,'https://graph.facebook.com/v27.0/'),{
-      headers:{Authorization:'Bearer '+token},...(body?{method:'POST',body:new URLSearchParams(body)}:{}),
-      signal:AbortSignal.timeout(12000),redirect:'error'
-    });
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),12000);
+    let response;
+    try {
+      response=await send(new URL(path,'https://graph.facebook.com/v27.0/').href,{
+        headers:{Authorization:'Bearer '+token},...(body?{method:'POST',body:new URLSearchParams(body)}:{}),
+        signal:controller.signal,redirect:'manual'
+      });
+    } catch(error) {
+      const message=String(error?.message||'');
+      const cause=message.includes('Illegal invocation')?'invalid fetch binding':
+        /network|internal|connect|DNS/i.test(message)?'upstream network failure':
+        controller.signal.aborted?'upstream timeout':'request initialization failed';
+      console.warn('Facebook Graph transport error',verificationStep||'publishing',cause);
+      throw error;
+    } finally {
+      clearTimeout(timeout);
+    }
     const result=await response.json().catch(()=>({}));
     if(!response.ok||result.error){
       const code=Number(result.error?.code||response.status);
