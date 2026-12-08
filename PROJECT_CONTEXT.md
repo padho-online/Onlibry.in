@@ -19,3 +19,9 @@
   - Catalog (`src/pages/MockTestsPage.jsx`, `src/pages/QuizzesPage.jsx`, `src/components/CatalogBrowser.jsx`, `src/utils/examCatalog.js`): automated category-wise grouping, topic sub-filters, access filters, sorting, resume & last-score indicators.
   - Player & Results (`src/pages/ExamPage.jsx`, `src/pages/QuizExamPage.jsx`, `src/components/ExamPlayerShell.jsx`, `src/pages/ExamResultsPage.jsx`, `src/pages/QuizResultsPage.jsx`, `src/components/ExamResultsShell.jsx`): KaTeX + safe superscript/subscript rendering, bilingual switch, palette filters, keyboard shortcuts, and per-question `ⓘ Explanation` toggles while preserving `AdsManagerX` (`ExamTransition`) and `loggerService`.
 - **Other Active Modules:** `AdsManagerX` (`src/adsmanagerx/`), `InstaPublishX` (`src/pages/admin/InstaPublishX.jsx`), `CurrentAffairsX`, `RecruitFetchX` / `AutoBlogX`, `IndexX` SEO, `RenderX` (`api/render.js`).
+
+## SubscriptionX Production Status (8 December 2026)
+- Release commit `836cd2d` on `origin/main`; Vercel production `dpl_DQpLfy2p5QdrmvJAzDx8cxXHRJ9m`; worker `onlibry-subscriptionx` version `0dffa692-0af0-47d2-b15c-094ef6199a1f`; D1 migrations `0001`-`0010`.
+- `sub_content_prices` holds 924 synced rows with non-NULL `scope_metadata` (833 file, 27 mock, 64 quiz). ExamEngineX stores `subCategory`, so both `subscriptionx/worker.js#scopeMetadata` and `lib/subscriptionx-core.js#verifyExamEntitlement` normalize `subcategory || subCategory`.
+- Folder scoping is dormant: production `onlibry_main_db` has no `content_folders` / `file_folder_membership` rows and CATALOG `/api/files` does not expose folder membership. File scoping currently works through tags.
+- Verified end to end against `https://onlibry.in` with temporary accounts: individual, package, subscription, download, ad-free, explanation, expiry, revocation, cancellation and refund-replay isolation (18/18), plus authenticated desktop/mobile portal renders.

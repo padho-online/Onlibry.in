@@ -13,7 +13,8 @@ import worker, {
   computeCouponDiscount,
   validateCoupon,
   hmacSha256Hex,
-  verifyRazorpaySignature
+  verifyRazorpaySignature,
+  scopeMetadata
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
@@ -77,6 +78,16 @@ async function runTests() {
   assert.equal(expiryFrom(null, 'lifetime'), null);
   assert.throws(() => expiryFrom(0, 'days'));
   assert.throws(() => expiryFrom(1, 'unknown'));
+
+  // ExamEngineX metadata uses subCategory; the catalog snapshot must keep it.
+  assert.deepEqual(
+    scopeMetadata({metadata:{subCategory:'Mathematics',year:2026}}),
+    {tags:[],subcategory:'Mathematics',year:2026,folders:[]}
+  );
+  assert.deepEqual(
+    scopeMetadata({metadata:{subcategory:'Physics',tags:['Mechanics'],folders:['folder-1']}}),
+    {tags:['Mechanics'],subcategory:'Physics',year:null,folders:['folder-1']}
+  );
 
   // 1. Free content access
   const freeAccess = await evaluateAccess(db, {

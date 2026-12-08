@@ -440,3 +440,29 @@ Continuation:
 2. As an admin, run the `admin_sync_content_prices` action, then confirm `scope_metadata` coverage and re-run `node subscriptionx/test.js`.
 3. With a temporary signed-in account grant one folder-scoped file entitlement, verify allowed view/download, denied second-folder file, expiry and revocation on desktop and mobile, then revoke the grant and confirm `subscription_required`.
 4. Ship the `lib/legacy-commercial-access.js` change in the next Vercel release. No SubscriptionX Worker change is outstanding.
+
+
+## SubscriptionX production verification completion - 8 December 2026
+
+Release and deployment:
+- `origin/main` and `origin/codex/subscriptionx-isolation` are at `836cd2d` (fast-forward from `7afe253`); backup tag `backup/subscriptionx-isolation-preopencode-20261208` unchanged.
+- Vercel production `dpl_DQpLfy2p5QdrmvJAzDx8cxXHRJ9m` READY, aliased to `onlibry.in` and `www.onlibry.in`.
+- SubscriptionX Worker `17ee29de-51ec-431b-94ab-4c06db55273f`, then `0dffa692-0af0-47d2-b15c-094ef6199a1f` after the metadata fix. D1 migrations `0001`-`0010`.
+
+Metadata:
+- `admin_sync_content_prices` returned `synced:924` (`file:833`, `mock:27`, `quiz:64`), no warnings; `scope_metadata` NULL count 0.
+- Coverage after sync: files 833/833 tags; mocks 6/27 category, 2/27 subcategory; quizzes 0 category/tags/subcategory/year.
+- Prices preserved: 4 sellable, 920 unsellable, 5 custom `individual_price`, 574 free.
+- Fixed `subCategory` vs `subcategory` normalization in `subscriptionx/worker.js` (`scopeMetadata`) and `lib/subscriptionx-core.js` (`verifyExamEntitlement`); regression assertion added to `subscriptionx/test.js`. Worker redeployed and re-synced.
+
+Reconciliation: `{"historicalGrants":1,"verified":1,"unresolved":0,"unavailableOwners":0}`.
+
+Live isolation suite (18/18 PASS, temporary accounts, fixtures fully removed): explanation type separation, individual file/mock/quiz scoping, free-quiz behaviour, static ICET package allow/deny, dynamic tag condition, folder-scoped package, general CPGET subscription allow/deny, download-only, ad-free-only, expiry, revocation, per-owner idempotent cancellation, refund webhook replay, guest/identity-spoof rejection.
+
+Portal: authenticated render check passed at 1366px and 390px.
+
+Post-test D1 restored: 1 active entitlement, 2 captured payments, 1 active mock explanation permission, 0 rules, 0 download permissions, 924 prices.
+
+Regression: `subscriptionx/test.js`, `lib/legacy-commercial-access.test.mjs`, `lib/payment-rules.test.mjs`, `lib/commercial-proposal.test.mjs`, `subscriptionx/individual-fixture.test.mjs`, `subscriptionx/individual-gateway.test.mjs`, `lib/adsmanagerx-config.test.mjs`, `examenginex/smoke.test.js`, `examenginex/parser.test.js`, `src/adsmanagerx/config.test.mjs`, `src/adsmanagerx/services/gptService.test.mjs`, `npm run build` all exit 0.
+
+PENDING: folders cannot be synced (0 `content_folders`/`file_folder_membership` rows in `onlibry_main_db`; `/api/files` does not expose folder membership); mock/quiz category/subcategory/year coverage is limited by author-entered ExamEngineX metadata. Both cause under-grant only. No real payment was created; refund/cancel verified with fixtures and a signed webhook replay.

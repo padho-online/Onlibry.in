@@ -679,10 +679,12 @@ async function examCatalogItems(env, kind) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
-function scopeMetadata(item) {
+export function scopeMetadata(item) {
   const metadata = item.metadata || item;
   const tags = Array.isArray(metadata.tags) ? metadata.tags : String(metadata.tags || '').split(',').map(tag=>tag.trim()).filter(Boolean);
-  return {tags, subcategory:metadata.subcategory || null, year:metadata.year || null,
+  // ExamEngineX stores the field as `subCategory`; catalog conditions use
+  // `subcategory`. Normalize both so exam metadata is not silently dropped.
+  return {tags, subcategory:metadata.subcategory || metadata.subCategory || null, year:metadata.year || null,
     folders:Array.isArray(metadata.folders) ? metadata.folders : []};
 }
 

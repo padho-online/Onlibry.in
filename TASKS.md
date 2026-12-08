@@ -512,3 +512,22 @@ Continuation:
 2. As an admin, run the `admin_sync_content_prices` action, then confirm `scope_metadata` coverage and re-run `node subscriptionx/test.js`.
 3. With a temporary signed-in account grant one folder-scoped file entitlement, verify allowed view/download, denied second-folder file, expiry and revocation on desktop and mobile, then revoke the grant and confirm `subscription_required`.
 4. Ship the `lib/legacy-commercial-access.js` change in the next Vercel release. No SubscriptionX Worker change is outstanding.
+
+
+## SubscriptionX production verification completion - 8 December 2026
+
+Release commit `836cd2d` was pushed fast-forward to `origin/main` and `origin/codex/subscriptionx-isolation`; Vercel production deployment `dpl_DQpLfy2p5QdrmvJAzDx8cxXHRJ9m` is READY and aliased to `onlibry.in`/`www.onlibry.in`. Production SubscriptionX Worker `17ee29de-51ec-431b-94ab-4c06db55273f`; after the metadata fix it redeployed as `0dffa692-0af0-47d2-b15c-094ef6199a1f`.
+
+Metadata reconciliation: `admin_sync_content_prices` (minted token for an existing Firestore admin) returned `synced:924` (`file:833`, `mock:27`, `quiz:64`) with no warnings. `scope_metadata` NULL count is now 0. Coverage after sync: files 833/833 tags, mocks 2/27 subcategory (fixed below), 6/27 category; quizzes 0. Prices and flags preserved: 920 unsellable + 4 sellable rows, 5 custom `individual_price` rows, 574 free rows.
+
+Fixed a real sync defect found during verification: ExamEngineX metadata stores `subCategory`, but `scopeMetadata()`/`verifyExamEntitlement()` read `subcategory`, so two live mock papers silently lost their subcategory. Both now normalize `subcategory || subCategory`; `subscriptionx/test.js` has a regression assertion. Worker redeployed and re-synced, so both papers now carry `subcategory`.
+
+Historical reconciliation (`subscriptionx/reconcile-historical.mjs` with production Firebase and Razorpay credentials): `{"historicalGrants":1,"verified":1,"unresolved":0,"unavailableOwners":0}`. No record was deleted or re-charged.
+
+Live isolation suite against `https://onlibry.in` with short-lived fixture accounts and fixture rows: 18/18 passed - explanation mock/quiz separation, individual file/mock/quiz scoping, free-quiz non-purchasability, static category package, dynamic tag condition, folder-scoped package, general category subscription, download-only, ad-free-only, expiry, revocation, per-owner idempotent cancellation, signed refund-webhook replay revoking its entitlement, and guest/identity-spoofing rejection. All fixtures and fixture Firebase users were deleted (`remainingFixtureRows=0`); the stray fixture order/plan left by cleanup ordering were also removed manually. Remote D1 is back to its pre-test state: 1 active entitlement, 2 captured payments, 1 active mock explanation permission, 0 dynamic rules, 0 standalone download permissions, 924 price rows.
+
+Authenticated production portal render/SSR check passed at 1366px and 390px with a temporary account; no checkout was opened.
+
+PENDING:
+- Folder metadata cannot be synced yet: production `onlibry_main_db` has 0 rows in `content_folders` and `file_folder_membership`, and the CATALOG `/api/files` payload exposes only tags/category/created_at. Folder-scoped products therefore cannot exist today; adding folders later requires exposing folder membership in the CATALOG payload (or a dedicated sync source) before `scope_metadata.folders` can be populated. No data was fabricated.
+- Subcategory/year/category coverage for mocks and quizzes is limited by the source catalog itself (5/27 mock papers carry metadata, 0/64 quizzes). Dynamic conditions on those fields will under-grant until authors fill metadata in ExamEngineX; this is source-data debt, not an isolation defect.

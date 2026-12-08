@@ -818,3 +818,26 @@ Continuation:
 2. As an admin, run the `admin_sync_content_prices` action, then confirm `scope_metadata` coverage and re-run `node subscriptionx/test.js`.
 3. With a temporary signed-in account grant one folder-scoped file entitlement, verify allowed view/download, denied second-folder file, expiry and revocation on desktop and mobile, then revoke the grant and confirm `subscription_required`.
 4. Ship the `lib/legacy-commercial-access.js` change in the next Vercel release. No SubscriptionX Worker change is outstanding.
+
+
+## SubscriptionX production verification completion - 8 December 2026
+
+Release commit `836cd2d` is `origin/main` (`origin/main` and `origin/codex/subscriptionx-isolation` fast-forwarded from `7afe253`); backup tag `backup/subscriptionx-isolation-preopencode-20261208` is untouched. Vercel production deployment `dpl_DQpLfy2p5QdrmvJAzDx8cxXHRJ9m` is READY and aliased to `onlibry.in`/`www.onlibry.in`. SubscriptionX Worker was `17ee29de-51ec-431b-94ab-4c06db55273f` and is now `0dffa692-0af0-47d2-b15c-094ef6199a1f` after the metadata normalization fix. D1 `onlibry-subscriptionx-db` has migrations `0001`-`0010`.
+
+Metadata sync: `admin_sync_content_prices` returned `{"success":true,"synced":924,"counts":{"file":833,"mock":27,"quiz":64},"warnings":[]}`. `scope_metadata` is non-NULL on all 924 rows. Coverage: files 833/833 tags; mocks 6/27 category, 2/27 subcategory; quizzes 0. Folder memberships are empty because production `onlibry_main_db` has 0 `content_folders` and 0 `file_folder_membership` rows, and CATALOG `/api/files` does not expose folders. Prices unchanged: 4 sellable rows, 920 unsellable, 5 custom `individual_price`, 574 free.
+
+Bug fixed during verification: ExamEngineX metadata uses `subCategory`; `scopeMetadata()` in `subscriptionx/worker.js` and `verifyExamEntitlement()` in `lib/subscriptionx-core.js` only read `subcategory`, dropping live metadata for two mock papers. Both now accept either casing; `subscriptionx/test.js` asserts it. Worker redeployed (`0dffa692-...`) and re-synced, so the two papers now carry subcategory.
+
+Historical reconciliation: `{"historicalGrants":1,"verified":1,"unresolved":0,"unavailableOwners":0}` using the original project's Firebase service account and live Razorpay key pair. Nothing deleted, nothing re-charged.
+
+Live entitlement isolation suite against `https://onlibry.in`, 18/18 PASS using temporary Firebase accounts and fixture rows, then full cleanup (`remainingFixtureRows=0`, stray fixture order/plan removed manually):
+mock-only and quiz-only explanations stay separate; both and none; individual file view allowed but download and other files denied; individual mock and individual quiz scoped; free quiz readable by guests and not purchasable; static ICET package allows ICET and denies CPGET; dynamic tag condition matches only the tagged file; folder-scoped entitlement matches its folder and denies another file; general CPGET subscription allows CPGET and denies ICET; download-only benefit; ad-free-only benefit grants no content; expiry/revocation take effect without cache; cancellation is per-owner and idempotent; signed `refund.processed` replay flips the fixture order to refunded and revokes its entitlement; guest and browser-supplied `userId` fail closed.
+
+Authenticated production portal render check passed at 1366px and 390px with a temporary account; no checkout was opened.
+
+Post-test production D1 state restored: 1 active entitlement, 2 captured payments, 1 active mock explanation permission, 0 dynamic rules, 0 standalone download permissions, 924 price rows.
+
+PENDING (source-data/platform limits, not isolation defects):
+- Folder scoping: no folders exist in production and `/api/files` does not expose folder membership. When folders are added, extend the CATALOG payload or add a dedicated sync source so `scope_metadata.folders` is populated; until then folder-scoped products cannot be created or verified.
+- Mock/quiz category, subcategory and year coverage is limited by author-entered ExamEngineX metadata (5/27 mocks carry any metadata, 0/64 quizzes). Dynamic conditions on those fields under-grant until the source data is filled in.
+- No real checkout/refund/cancel was executed; the refund path was verified with a signed webhook replay against controlled fixtures, per the no-real-transactions rule.
