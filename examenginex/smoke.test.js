@@ -248,4 +248,23 @@ assert.equal((await (await request('/catalog?kind=mock')).json()).items.find(ite
 assert.equal((await request('/attempts','POST',{kind:'mock',paperId:'legacy-free-regression',attemptId:crypto.randomUUID()})).status,403);
 
 
+const diagram='crop/'+'1'.repeat(64)+'/'+'2'.repeat(64);
+const optionDiagram='crop/'+'1'.repeat(64)+'/'+'3'.repeat(64);
+const foreignDiagram='crop/'+'1'.repeat(64)+'/'+'4'.repeat(64);
+env.EXAM_ASSETS={get:async key=>[diagram,optionDiagram,foreignDiagram].includes(key)
+  ?{arrayBuffer:async()=>new Uint8Array([1,2,3]).buffer,customMetadata:{}}:null};
+const visualVersion=await createTrusted({...trusted,paperId:'visual-review',slug:'visual-review',
+  questions:[{...trusted.questions[0],sourceAsset:diagram,options:[{id:'A',text:'',sourceAsset:optionDiagram},{id:'B',text:'Other option'}]},
+    trusted.questions[1]]});
+assert.equal((await request('/admin/publish','POST',{approved:true,versionId:visualVersion})).status,200);
+const visualAttempt=crypto.randomUUID();
+assert.equal((await request('/attempts','POST',{kind:'mock',paperId:'visual-review',attemptId:visualAttempt})).status,200);
+const visualPath='/attempts/'+visualAttempt+'/assets/';
+assert.equal((await request(visualPath+diagram)).status,409);
+assert.equal((await request('/attempts/'+visualAttempt+'/submit','POST',{revision:0,answers:{}})).status,200);
+assert.equal((await request(visualPath+diagram,'GET',undefined,'guest:'+'2'.repeat(64))).status,404);
+assert.equal((await request(visualPath+foreignDiagram)).status,404);
+assert.equal((await (await request(visualPath+diagram)).json()).base64,'AQID');
+assert.equal((await (await request(visualPath+optionDiagram)).json()).base64,'AQID');
+
 console.log('ExamEngineX smoke passed');

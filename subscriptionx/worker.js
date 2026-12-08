@@ -806,11 +806,18 @@ async function consumeExplanationAllowance(db, userId, kind, paperId, questionId
   const state = await explanationState(db, userId, kind, paperId, questionId);
   if (state.purchased || state.alreadyUnlocked) return { ...state, consumed: false };
   if (state.remaining <= 0) return { ...state, consumed: false };
-  const id = 'expu_' + hashKey(`${userId}|${kind}|${paperId}|${questionId}`);
+  const questionKey = String(questionId || '').slice(0, 240);
+  if (!questionKey) throw new RequestError('Invalid explanation question', 400);
+  const now = nowMs();
+  const resourceType = normalizeResourceType(kind);
+  const id = 'expu_' + hashKey(JSON.stringify([userId, resourceType, paperId, questionKey]));
   const result = await run(db, `INSERT INTO sub_explanation_usage
     (id, user_id, resource_type, resource_id, question_id, consumed_at)
-    VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING`,
-    id, userId, normalizeResourceType(kind), paperId, String(questionId).slice(0, 240), nowMs());
+    SELECT ?, ?, ?, ?, ?, ?
+    WHERE (SELECT COUNT(*) FROM sub_explanation_usage WHERE user_id=? AND consumed_at>=?) < ?
+    ON CONFLICT DO NOTHING`,
+    id, userId, resourceType, paperId, questionKey, now,
+    userId, explanationPeriodStart(state.resetPolicy, now), state.freeAllowance);
   return { ...(await explanationState(db, userId, kind, paperId, questionId)), consumed: Number(result?.meta?.changes || 0) > 0 };
 }
 
@@ -860,11 +867,34 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
       unlocks: 'Removes applicable advertisements'
     });
   } else if (action === 'explanation') {
-    for (const benefit of benefits.filter((b) => b.benefit_type === 'explanation')) push({
-      kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
-      validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
-      unlocks: 'Unlimited explanations for the configured scope'
-    });
+    if (!['mock','quiz'].includes(type) || !id) return { options:[], message:'No explanation offers are available.' };
+    if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true' || String(settings.storefront_enabled) === 'false')
+      return { options:[], message:'Checkout is temporarily unavailable.' };
+
+    const capablePackages = await all(db, "SELECT id FROM sub_packages WHERE status='active' AND explanation_benefits=1");
+    const capableIds = new Set(capablePackages.map(pkg => pkg.id));
+    const offer = async (kind, item) => {
+      const rawPrice = kind === 'benefit' ? item.price : item.selling_price;
+      if (rawPrice == null || !Number.isFinite(Number(rawPrice)) || !isActiveWindow(item, now) ||
+          (kind === 'plan' && item.id === env.VERIFICATION_PLAN_ID)) return;
+      try {
+        if (!bool(item.is_lifetime)) expiryFrom(item.validity_duration, item.validity_unit, now);
+        if (kind !== 'benefit') await enforceProductBenefits(db, env, kind, item);
+      } catch (error) {
+        if (error instanceof RequestError) return;
+        throw error;
+      }
+      push({ kind, id:item.id, name:item.name, price:Number(rawPrice),
+        validity:bool(item.is_lifetime) ? 'lifetime' : item.validity_duration + ' ' + item.validity_unit,
+        unlocks:'Unlimited mock test and quiz explanations' });
+    };
+    if (String(settings.benefits_enabled) !== 'false') {
+      for (const benefit of benefits.filter(item => item.benefit_type === 'explanation')) await offer('benefit', benefit);
+    }
+    for (const pkg of packages.filter(item => capableIds.has(item.id))) await offer('package', pkg);
+    for (const plan of plans) {
+      if ([...(packagesByPlan.get(plan.id)||[])].some(packageId => capableIds.has(packageId))) await offer('plan', plan);
+    }
   } else {
     const individual = (userId || type === 'file') && String(settings.individual_sales_enabled || 'true') !== 'false'
       ? await first(db, `SELECT * FROM sub_content_prices
@@ -2457,6 +2487,21 @@ async function handleWebhook(request, env, db) {
   }
 }
 
+function orderValidity(order,snapshot,purchaseGrant,activityExpiry) {
+  const terms=snapshot.product||{};
+  const purchasedAt=Number(order.paid_at||order.updated_at||order.created_at)||null;
+  const duration=Number(terms.validity_duration)||null;
+  const unit=terms.validity_unit||null;
+  const lifetime=order.item_type==='individual'&&snapshot.productType!=='benefit'||
+    (order.item_type==='plan'&&purchaseGrant?bool(purchaseGrant.is_lifetime):bool(terms.is_lifetime));
+  if(lifetime)return {lifetime:true};
+  let expiresAt=Number(activityExpiry||purchaseGrant?.expires_at)||null;
+  if(!expiresAt&&purchasedAt&&duration&&unit){
+    try{expiresAt=expiryFrom(duration,unit,purchasedAt);}catch{/* Older purchases may lack term data. */}
+  }
+  return {lifetime:false,purchasedAt,duration,unit,expiresAt};
+}
+
 async function handleRequest(request, env) {
   const db = env.DB;
   const url = new URL(request.url);
@@ -2471,7 +2516,7 @@ async function handleRequest(request, env) {
     return json({error:'Subscription gateway is unavailable'}, 503);
   }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
-  if (['request_file_access','request_exam_access','submit_feedback','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
+  if (['request_file_access','request_exam_access','submit_feedback','record_explanation_review','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
     return json({error:'File request gateway unavailable'}, 503);
 
   let body = {};
@@ -2528,6 +2573,30 @@ async function handleRequest(request, env) {
       if (await first(db, 'SELECT id FROM sub_admin_inbox WHERE actor_key=? AND kind=? AND resource_id=?', uid, kind, resourceId))
         return json({success:true, alreadyRequested:true});
       throw new RequestError('You can send up to 10 access requests per day. Please try again tomorrow.', 429);
+    }
+
+    if (action === 'record_explanation_review' && method === 'POST') {
+      const uid = requireUser(userId);
+      const {examKind, examId, examName, questionId, questionNumber} = body;
+      if (!['mock','quiz'].includes(examKind) || typeof examId!=='string' || !examId.trim() || examId.length>240 ||
+          typeof questionId!=='string' || !questionId.trim() || questionId.length>180 ||
+          typeof examName!=='string' || !examName.trim() ||
+          !Number.isSafeInteger(questionNumber) || questionNumber<1)
+        throw new RequestError('Invalid explanation review',400);
+      const identity = trustedIdentity(request,env,null);
+      let name=identity.name;
+      try{
+        const encodedName=request.headers.get('X-User-Name-Encoded');
+        if(encodedName)name=decodeURIComponent(encodedName).slice(0,120);
+      }catch{/* Ignore an invalid identity header. */}
+      const title = examName.trim().slice(0,240);
+      const submissionKey = 'explanation:' + hashKey(JSON.stringify([uid,examKind,examId,questionId,questionNumber]));
+      await run(db, `INSERT INTO sub_admin_inbox
+        (kind,actor_key,user_id,resource_id,title,requester_name,message,feedback_type,submission_key,created_at)
+        VALUES ('feedback',?,?,NULL,?,?,?,'explanation_review',?,?)
+        ON CONFLICT(submission_key) DO NOTHING`,
+        uid,uid,title,name,JSON.stringify({examKind,examId,questionNumber}),submissionKey,nowMs());
+      return json({success:true});
     }
 
     if (action === 'submit_feedback' && method === 'POST') {
@@ -3118,11 +3187,36 @@ async function handleRequest(request, env) {
          ORDER BY (expires_at IS NULL) DESC, expires_at ASC`,
         uid, nowMs()
       );
-      const orders = await all(
-        db,
-        `SELECT * FROM sub_orders WHERE user_id=? AND status='paid' ORDER BY created_at DESC LIMIT 50`,
-        uid
-      );
+      const [orders,orderGrants,orderDownloads,orderRules,orderExplanations,packageEvents] = await Promise.all([
+        all(db, `SELECT o.*,
+          (SELECT MIN(p.created_at) FROM sub_payments p WHERE p.order_id=o.id AND p.status='captured') AS paid_at
+          FROM sub_orders o WHERE o.user_id=? AND o.status IN ('paid','refunded','partially_refunded')
+          ORDER BY o.created_at DESC`,uid),
+        all(db,'SELECT order_id,expires_at FROM sub_entitlements WHERE user_id=? AND order_id IS NOT NULL',uid),
+        all(db,'SELECT order_id,expires_at FROM sub_download_permissions WHERE user_id=? AND order_id IS NOT NULL',uid),
+        all(db,'SELECT order_id,expires_at FROM sub_entitlement_rules WHERE user_id=? AND order_id IS NOT NULL',uid),
+        all(db,'SELECT id,expires_at FROM sub_explanation_permissions WHERE user_id=?',uid),
+        all(db,"SELECT metadata FROM sub_activity_events WHERE user_id=? AND event_type='package_purchased' ORDER BY timestamp DESC",uid)
+      ]);
+      const grantByOrder=new Map();
+      for(const grant of [...orderGrants,...orderDownloads,...orderRules]){
+        const previous=grantByOrder.get(grant.order_id);
+        if(!previous||Number(grant.expires_at)>Number(previous.expires_at))grantByOrder.set(grant.order_id,grant);
+      }
+      const subByOrder=new Map(subs.map(sub=>[sub.order_id,sub]));
+      const explanationById=new Map(orderExplanations.map(grant=>[grant.id,grant]));
+      const packageExpiry=new Map();
+      for(const event of packageEvents){
+        const {order_id,expires_at}=parseJson(event.metadata,{})||{};
+        if(order_id&&!packageExpiry.has(order_id))packageExpiry.set(order_id,expires_at);
+      }
+      const receipts=orders.map(order=>{
+        const snapshot=parseJson(order.snapshot,{});
+        const benefitId=snapshot.productType==='benefit'&&snapshot.product?.benefit_type==='explanation'&&snapshot.product.id;
+        const explanationGrant=benefitId?explanationById.get('exp_'+hashKey([uid,benefitId,order.id,'mock_explanation','*'].join('|'))):null;
+        const grant=subByOrder.get(order.id)||explanationGrant||grantByOrder.get(order.id);
+        return {...order,snapshot,validity:orderValidity(order,snapshot,grant,packageExpiry.get(order.id))};
+      });
       const unread = await first(db, 'SELECT COUNT(*) AS count FROM sub_notifications WHERE user_id=? AND is_read=0', uid);
       const purchases = await all(
         db,
@@ -3179,7 +3273,7 @@ async function handleRequest(request, env) {
           remaining: Math.max(0, allowance - usedCount),
           unlimited: explanations.length > 0
         },
-        orders: orders.map((o) => ({ ...o, snapshot: parseJson(o.snapshot, {}) })),
+        orders: receipts,
         unreadNotifications: Number(unread?.count || 0)
       });
     }
@@ -3252,13 +3346,18 @@ async function handleRequest(request, env) {
         const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
         const kind = url.searchParams.get('kind') || 'all';
         const unread = url.searchParams.get('unread') === '1' ? 1 : 0;
-        if (!['all','requests','feedback'].includes(kind)) throw new RequestError('Invalid inbox filter', 400);
-        const rows = await all(db, `SELECT id, kind, resource_id, title, requester_name, requester_email,
+        if (!['all','requests','feedback','explanation_review'].includes(kind)) throw new RequestError('Invalid inbox filter', 400);
+        const rows = await all(db, `SELECT id, kind, user_id, resource_id, title, requester_name, requester_email,
           message, rating, user_type, feedback_type, created_at, read_at FROM sub_admin_inbox
           WHERE id < ? AND (?=0 OR read_at IS NULL)
-            AND (?='all' OR (?='feedback' AND kind='feedback') OR (?='requests' AND kind!='feedback'))
-          ORDER BY id DESC LIMIT 51`, before, unread, kind, kind, kind);
-        const items = rows.slice(0, 50);
+            AND (?='all'
+              OR (?='feedback' AND kind='feedback' AND COALESCE(feedback_type,'')!='explanation_review')
+              OR (?='requests' AND kind!='feedback')
+              OR (?='explanation_review' AND feedback_type='explanation_review'))
+          ORDER BY id DESC LIMIT 51`, before, unread, kind, kind, kind, kind);
+        const items = rows.slice(0,50).map(row=>row.feedback_type==='explanation_review'
+          ? {...row,kind:'explanation_review',review:parseJson(row.message,{}),message:null}
+          : {...row,user_id:undefined});
         return json({success:true, items, nextCursor:rows.length > 50 ? items.at(-1).id : null});
       }
 

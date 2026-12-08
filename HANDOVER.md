@@ -754,3 +754,8 @@ The preview repeats three readable pages followed by two locked pages. For examp
 Tests passed for the page pattern, oversized samples, protected URL/range delivery, SubscriptionX, ExamEngineX, AdsManagerX and the production build. The mocked gateway returned 403 for locked positions, 401 for full guest delivery and JPEG only for allowed positions. Isolated FileViewer browser tests covered desktop and 390 px paid previews, old-gateway fallback and free-file canvas rendering. No Worker deployment or payment is required for this change.
 
 Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXHL. The paid ICET 2019 Urdu preview showed page 5 locked, page 6 readable and page 9 locked in the browser. Live API requests for pages 4, 5, 9 and 10 returned 403, pages 6 and 11 returned isolated images, and full guest PDF delivery returned 401. No purchase was initiated and no Worker deployment was needed.
+
+
+## Mock and quiz explanation access and purchase history
+The exam gateway verifies attempt ownership and reserves explanation access before returning saved text or starting generation. SubscriptionX atomically applies the shared lifetime allowance and records deduplicated explanation review issues in Notice & Feedback. The result shell loads questions and diagrams from the owned submission. My Subscriptions reads saved receipt validity.
+The release touches the ExamEngineX and SubscriptionX Workers, their Vercel gateways and the result, offer, subscription and admin inbox components. The deployment uses the existing schema and exam route configuration. To verify, open an owned submitted mock or quiz, check selected and correct answers, and check the Explanation Review filter and account purchase history.

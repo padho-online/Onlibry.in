@@ -2,7 +2,8 @@ import { useMemo, useState, useRef, useCallback, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AlertCircle, CheckCircle, Info, Loader2, Printer, RotateCcw, Search, Sparkles, XCircle } from 'lucide-react';
 import ExamContent from './ExamContent';
-import { fetchExplanation, requestExplanation } from '../services/examEngineService';
+import ExplanationOffersDialog from './ExplanationOffersDialog';
+import { fetchExplanation, fetchResultCrop, requestExplanation } from '../services/examEngineService';
 
 const POLL_MS = 2500;
 const MAX_POLLS = 80;
@@ -16,22 +17,22 @@ export default function ExamResultsShell({
   attemptId = null
 }) {
   const navigate = useNavigate();
-  const [reviewTab, setReviewTab] = useState('incorrect');
+  const [reviewTab, setReviewTab] = useState('all');
+  const [explanationOffer,setExplanationOffer]=useState(null);
   const [searchFilter, setSearchFilter] = useState('');
   const [expandedExplanations, setExpandedExplanations] = useState({});
   const [showAllExplanations, setShowAllExplanations] = useState(false);
-  const [explanations, setExplanations] = useState(() => {
-    // Seed from explanations already returned with the result (valid legacy
-    // explanations). Nothing is generated here.
-    const seeded = {};
-    (questions || []).forEach((question) => {
-      const text = question?.explanation || question?.notes || '';
-      if (text) seeded[question.id || String(question.text)] = { status: 'ready', text };
-    });
-    return seeded;
-  });
+  const [explanations, setExplanations] = useState({});
   const timers = useRef({});
   const polls = useRef({});
+  const crops=useMemo(()=>new Map(),[attemptId]);
+  const loadCrop=useCallback(asset=>{
+    if(!crops.has(asset))crops.set(asset,fetchResultCrop(attemptId,asset).catch(error=>{
+      crops.delete(asset);
+      throw error;
+    }));
+    return crops.get(asset);
+  },[attemptId,crops]);
 
   const isQuiz = kind === 'quiz';
   const backPath = isQuiz ? '/quizzes' : '/mock-tests';
@@ -52,8 +53,6 @@ export default function ExamResultsShell({
   const green = percent(counts.correct);
   const red = green + percent(counts.incorrect);
 
-  // Seed explanation state from any explanation already returned with the result
-  // (valid legacy explanations). Nothing is generated here.
   useEffect(() => () => {
     Object.values(timers.current).forEach(clearTimeout);
     Object.values(polls.current).forEach(clearTimeout);
@@ -64,6 +63,24 @@ export default function ExamResultsShell({
   const updateExplanation = useCallback((key, patch) => {
     setExplanations((prev) => ({ ...prev, [key]: { ...(prev[key] || {}), ...patch } }));
   }, []);
+
+  const handleExplanationError = useCallback((key,error)=>{
+    if(error?.code==='EXPLANATION_ALLOWANCE_EXHAUSTED'&&error.paperId&&['mock','quiz'].includes(error.kind)){
+      const count=Number(error.freeAllowance);
+      const allowance=Number.isSafeInteger(count)&&count>0
+        ? 'You have used your '+count+' free '+(count===1?'explanation':'explanations')+' for this account.'
+        : 'Your account has no free explanations remaining.';
+      const message='Your access does not include this explanation. '+allowance;
+      const offer={kind:error.kind,paperId:error.paperId,message};
+      updateExplanation(key,{status:'quota_exhausted',failure:message,offer});
+      setExplanationOffer(offer);
+    }else if(error?.status===401||error?.status===403||error?.status===409){
+      updateExplanation(key,{status:'unauthorized',failure:error.status===401?'Sign in to view explanations.':
+        error.status===409?'Submit the paper before requesting explanations.':'Your access does not include this explanation.'});
+    }else{
+      updateExplanation(key,{status:'failed',failure:error?.message||'Unable to load explanation'});
+    }
+  },[updateExplanation]);
 
   const stopPolling = useCallback((key) => {
     if (polls.current[key]) {
@@ -91,13 +108,13 @@ export default function ExamResultsShell({
           polls.current[key] = setTimeout(() => poll(count + 1), Math.max(1200, Math.min(POLL_MS, Number(data.retryAfterMs) || POLL_MS)));
           return;
         }
-        updateExplanation(key, { status: data.status || 'failed', failure: data.error || null });
+        updateExplanation(key, { status: data.status || 'failed', failure: data.error || null, reviewReported:data.reviewReported });
       } catch (error) {
-        updateExplanation(key, { status: 'failed', failure: error?.message || 'Unable to load explanation' });
+        handleExplanationError(key,error);
       }
     };
     polls.current[key] = setTimeout(() => poll(0), POLL_MS);
-  }, [attemptId, stopPolling, updateExplanation]);
+  }, [attemptId, stopPolling, updateExplanation,handleExplanationError]);
 
   const generateExplanation = useCallback(async (key, question) => {
     if (!attemptId) {
@@ -115,7 +132,7 @@ export default function ExamResultsShell({
       if (data.status === 'ready' && data.explanation) {
         updateExplanation(key, { status: 'ready', text: data.explanation, failure: null });
       } else if (data.status === 'needs_review') {
-        updateExplanation(key, { status: 'needs_review', failure: data.error || null });
+        updateExplanation(key, { status: 'needs_review', failure: data.error || null, reviewReported:data.reviewReported });
       } else if (data.status === 'outdated') {
         updateExplanation(key, { status: 'outdated', failure: null });
       } else if (data.status === 'failed') {
@@ -125,16 +142,9 @@ export default function ExamResultsShell({
         pollExplanation(key, question);
       }
     } catch (error) {
-      const status = error?.status;
-      if (status === 401 || status === 403) {
-        updateExplanation(key, { status: 'unauthorized', failure: status === 401 ? 'Sign in to view explanations.' : 'Your access does not include this explanation.' });
-      } else if (status === 409) {
-        updateExplanation(key, { status: 'unauthorized', failure: error.message || 'Submit the paper before requesting explanations.' });
-      } else {
-        updateExplanation(key, { status: 'failed', failure: error?.message || 'Unable to generate explanation' });
-      }
+      handleExplanationError(key,error);
     }
-  }, [attemptId, pollExplanation, stopPolling, updateExplanation]);
+  }, [attemptId, pollExplanation, stopPolling, updateExplanation,handleExplanationError]);
 
   const reviewQuestions = useMemo(() => {
     const qLower = searchFilter.trim().toLowerCase();
@@ -147,15 +157,15 @@ export default function ExamResultsShell({
       .filter(({ question, status }) => {
         if (reviewTab !== 'all' && status !== reviewTab) return false;
         if (!qLower) return true;
-        return `${question.text || ''} ${question.notes || ''} ${question.explanation || ''}`.toLowerCase().includes(qLower);
+        return [question.text,question.passage,...Object.values(question.options||{})].join(' ').toLowerCase().includes(qLower);
       });
   }, [questions, results.answers, reviewTab, searchFilter]);
 
   const toggleExplanation = (idx) => {
     const question = questions[idx];
     const key = keyOf(question, idx);
-    if (!expandedExplanations[idx] && attemptId && question?.id &&
-        !question.explanation && !question.notes && !explanations[key]?.status) {
+    if(!expandedExplanations[idx]&&explanations[key]?.offer)setExplanationOffer(explanations[key].offer);
+    if (!expandedExplanations[idx] && attemptId && question?.id && !explanations[key]?.status) {
       void generateExplanation(key, question);
     }
     setExpandedExplanations((prev) => ({ ...prev, [idx]: !prev[idx] }));
@@ -185,8 +195,8 @@ export default function ExamResultsShell({
   const renderExplanation = (question, idx) => {
     const key = keyOf(question, idx);
     const state = explanations[key] || {};
-    const status = state.status || (question.explanation || question.notes ? 'ready' : 'not_generated');
-    const text = state.text || question.explanation || question.notes || '';
+    const status = state.status || 'not_generated';
+    const text = state.text || '';
 
     if (status === 'ready' && text) {
       return (
@@ -209,6 +219,9 @@ export default function ExamResultsShell({
         <div className="rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-amber-900">
           <p className="font-semibold flex items-center gap-1"><AlertCircle size={14} /> Needs review</p>
           <p className="mt-1">This question has a content or answer-key flag, so no explanation will be generated. An admin must review it.</p>
+          {state.reviewReported && <p className="mt-1 font-medium">Sent to Notice &amp; Feedback for admin review.</p>}
+          {state.reviewReported===false && <button type="button" onClick={()=>generateExplanation(key,question)}
+            className="mt-2 font-semibold underline">Retry admin notification</button>}
         </div>
       );
     }
@@ -241,6 +254,16 @@ export default function ExamResultsShell({
           </button>
         </div>
       );
+    }
+
+    if(status==='quota_exhausted'){
+      return <div className="space-y-2">
+        <p>{state.failure}</p>
+        <button type="button" onClick={()=>setExplanationOffer(state.offer)}
+          className="rounded-lg bg-emerald-700 px-3 py-1.5 font-semibold text-white">View smart plan suggestions</button>
+        <button type="button" onClick={()=>generateExplanation(key,question)}
+          className="ml-2 font-semibold text-emerald-800 underline">Check access again</button>
+      </div>;
     }
 
     if (status === 'unauthorized' || status === 'unavailable') {
@@ -452,25 +475,29 @@ export default function ExamResultsShell({
               </div>
 
               <div className="text-slate-800 text-sm mb-3">
-                <ExamContent text={question.text} sourceAsset={question.image} />
+                {question.passage&&<div className="mb-3 rounded-lg bg-slate-100 p-3">
+                  {question.passageTitle&&<p className="mb-1 font-semibold">{question.passageTitle}</p>}
+                  <ExamContent text={question.passage} />
+                </div>}
+                <ExamContent text={question.text} sourceAsset={question.image} loadCrop={attemptId?loadCrop:undefined} />
               </div>
 
               <div className="space-y-1.5 text-sm">
-                {['A', 'B', 'C', 'D'].map((opt) => {
-                  const optText = question.options?.[opt];
-                  if (optText === undefined || optText === '') return null;
+                {Object.entries(question.options||{}).map(([opt,optText]) => {
+                  const optionImage=question.optionAssets?.[opt];
+                  if (!optText && !optionImage) return null;
                   let optClass = 'border-slate-200 bg-slate-50/60';
                   if (opt === question.correct) optClass = 'border-emerald-300 bg-emerald-100/70 text-emerald-900 font-medium';
-                  else if (isAnswered && opt === userAnswer && opt !== question.correct) optClass = 'border-rose-300 bg-rose-100/70 text-rose-900';
+                  else if (isAnswered && opt === userAnswer) optClass = 'border-rose-300 bg-rose-100/70 text-rose-900';
 
                   return (
                     <div key={opt} className={`p-2 rounded-lg border flex items-start gap-2 text-xs md:text-sm ${optClass}`}>
                       <strong className="shrink-0">{opt})</strong>
                       <div className="flex-1 min-w-0">
-                        <ExamContent text={optText} />
+                        <ExamContent text={optText} sourceAsset={optionImage} loadCrop={attemptId?loadCrop:undefined} />
                       </div>
-                      {opt === question.correct && <span className="text-emerald-700 font-bold shrink-0">✓</span>}
-                      {isAnswered && opt === userAnswer && opt !== question.correct && <span className="text-rose-700 text-xs font-semibold shrink-0">(Your answer)</span>}
+                      {opt === question.correct && <span className="text-emerald-700 font-bold shrink-0">Correct answer</span>}
+                      {isAnswered && opt === userAnswer && opt !== question.correct && <span className="text-slate-700 text-xs font-semibold shrink-0">Your answer</span>}
                     </div>
                   );
                 })}
@@ -478,7 +505,7 @@ export default function ExamResultsShell({
 
               <div className="mt-3 flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
                 <p className="text-xs text-slate-600">
-                  Your answer: <strong>{userAnswer || 'Not answered'}</strong> · Correct answer: <strong className="text-emerald-700">{question.correct}</strong>
+                  Your answer: <strong>{userAnswer ?? 'Not answered'}</strong> · Correct answer: <strong className="text-emerald-700">{question.correct || 'Unavailable'}</strong>
                 </p>
                 <button
                   type="button"
@@ -502,6 +529,8 @@ export default function ExamResultsShell({
           );
         })}
       </div>
+
+      {explanationOffer&&<ExplanationOffersDialog quota={explanationOffer} paperTitle={results.paperTitle||paperName} onClose={()=>setExplanationOffer(null)}/>}
 
       {/* Action Buttons */}
       <div className="flex flex-wrap gap-3 justify-center pt-4">

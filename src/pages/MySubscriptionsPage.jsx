@@ -5,8 +5,8 @@ import { useCommercialAccessVersion } from '../services/subscriptionService';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
-  AlertCircle, BadgeCheck, Bell, CalendarDays, CreditCard, Crown, Download,
-  FileText, Gift, Loader2, Package, RefreshCw, ShieldCheck, Sparkles
+  AlertCircle, BadgeCheck, Bell, CreditCard, Crown, Download,
+  FileText, Gift, Loader2, RefreshCw, ShieldCheck, Sparkles
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import {
@@ -17,13 +17,29 @@ import {
 } from '../services/subscriptionService';
 
 const formatDate = (value) => {
-  if (!value) return 'Lifetime';
+  if (!value) return '—';
   const date = new Date(Number(value));
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+  return date.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone:'Asia/Kolkata' });
 };
 
 const formatPrice = (value) => `₹${Number(value || 0).toLocaleString('en-IN')}`;
+
+function validityLabel(term) {
+  const units={hour:'hour',hours:'hour',day:'day',days:'day',week:'week',weeks:'week',
+    month:'month',months:'month',year:'year',years:'year'};
+  const unit=units[term?.unit];
+  return term?.duration&&unit?term.duration+' '+unit+(term.duration===1?'':'s'):'—';
+}
+
+function ValidityDetails({term={}}) {
+  if(term.lifetime)return <p className="mt-2 text-xs font-semibold text-emerald-700">Lifetime</p>;
+  const fields=[['Purchased on',formatDate(term.purchasedAt)],['Validity',validityLabel(term)],['Last date',formatDate(term.expiresAt)]];
+  return <dl className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs">
+    {fields.map(([name,value])=><div key={name}><dt className="text-gray-500">{name}</dt>
+      <dd className="font-semibold text-gray-800">{value}</dd></div>)}
+  </dl>;
+}
 
 function statusStyle(status) {
   switch (status) {
@@ -180,10 +196,8 @@ export default function MySubscriptionsPage() {
                     {subscription.status.replace('_', ' ')}
                   </span>
                 </div>
-                <div className="mt-3 space-y-2 text-xs text-gray-600">
-                  <p className="flex items-center gap-2"><CalendarDays size={14} /> Started {formatDate(subscription.starts_at)}</p>
-                  <p className="flex items-center gap-2"><CalendarDays size={14} /> {subscription.is_lifetime ? 'Lifetime access' : `Expires ${formatDate(subscription.expires_at)}`}</p>
-                </div>
+                <ValidityDetails term={data.orders.find(order=>order.id===subscription.order_id)?.validity||
+                  {lifetime:subscription.is_lifetime,purchasedAt:subscription.starts_at,expiresAt:subscription.expires_at}}/>
                 {!subscription.is_lifetime && (
                   <div className="mt-3">
                     <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-100">
@@ -254,7 +268,7 @@ export default function MySubscriptionsPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-lg font-bold text-gray-900" id="purchases">My purchases and content access</h2>
+        <h2 className="mb-3 text-lg font-bold text-gray-900" id="purchases">Content access</h2>
         {data.entitlements.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No active content access grants.</p>
         ) : (
@@ -269,7 +283,7 @@ export default function MySubscriptionsPage() {
                       <p className="text-[11px] text-gray-500">{entry.source_type} access{entry.download_allowed ? ' · downloads' : ''}{entry.ad_free ? ' · ad-free' : ''}</p>
                     </div>
                   </div>
-                  <span className="text-xs text-gray-500">{formatDate(entry.expires_at)}</span>
+                  <span className="text-xs text-gray-500">{entry.expires_at===null?'Lifetime':formatDate(entry.expires_at)}</span>
                 </div>
               ))}
             </div>
@@ -279,22 +293,26 @@ export default function MySubscriptionsPage() {
 
       <section className="grid gap-4 lg:grid-cols-2">
         <div>
-          <h2 className="mb-3 text-lg font-bold text-gray-900" id="payments">Payment history</h2>
+          <h2 className="mb-3 text-lg font-bold text-gray-900" id="payments">Purchase history</h2>
           {data.orders.length === 0 ? (
-            <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No payments yet.</p>
+            <p className="rounded-2xl border border-dashed border-gray-300 bg-white p-5 text-sm text-gray-600">No purchases yet.</p>
           ) : (
             <div className="overflow-hidden rounded-2xl border border-gray-200 bg-white">
               <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
                 {data.orders.map((order) => (
-                  <div key={order.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium text-gray-800">{order.snapshot?.name || order.item_id}</p>
-                      <p className="text-[11px] text-gray-500">{formatDate(order.created_at)} · {order.item_type}{order.coupon_code ? ` · ${order.coupon_code}` : ''}</p>
+                  <div key={order.id} className="px-4 py-3 text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="break-words font-medium text-gray-800">{order.snapshot?.name||order.snapshot?.product?.name||order.item_id}</p>
+                        <p className="text-[11px] capitalize text-gray-500">{order.snapshot?.productType==='benefit'?'Benefit':
+                          order.item_type==='individual'?'Individual item':order.item_type}{order.coupon_code?' · '+order.coupon_code:''}</p>
+                      </div>
+                      <div className="shrink-0 text-right">
+                        <p className="font-semibold text-gray-900">{formatPrice(order.amount)}</p>
+                        <p className={statusStyle(order.status)+' text-[10px] font-bold uppercase'}>{order.status.replaceAll('_',' ')}</p>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <p className="font-semibold text-gray-900">{formatPrice(order.amount)}</p>
-                      <p className={`text-[10px] font-bold uppercase ${statusStyle(order.status)}`}>{order.status.replace('_', ' ')}</p>
-                    </div>
+                    <ValidityDetails term={order.validity}/>
                   </div>
                 ))}
               </div>
@@ -332,22 +350,6 @@ export default function MySubscriptionsPage() {
         </div>
       </section>
 
-      {data.purchases.length > 0 && (
-        <section>
-          <h2 className="mb-3 text-lg font-bold text-gray-900">Package purchases</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
-            {data.purchases.map((purchase) => (
-              <div key={purchase.id} className="flex items-center gap-3 rounded-xl border border-gray-200 bg-white p-3">
-                <span className="rounded-lg bg-purple-50 p-2 text-purple-700"><Package size={16} /></span>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-gray-800">{purchase.resource_type} · {purchase.resource_id}</p>
-                  <p className="text-[11px] text-gray-500">Valid till {formatDate(purchase.expires_at)}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
     </div>
   );
 }

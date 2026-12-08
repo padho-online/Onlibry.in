@@ -395,3 +395,10 @@ The preview repeats three readable pages followed by two locked pages. For examp
 Tests passed for the page pattern, oversized samples, protected URL/range delivery, SubscriptionX, ExamEngineX, AdsManagerX and the production build. The mocked gateway returned 403 for locked positions, 401 for full guest delivery and JPEG only for allowed positions. Isolated FileViewer browser tests covered desktop and 390 px paid previews, old-gateway fallback and free-file canvas rendering. No Worker deployment or payment is required for this change.
 
 Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXHL. The paid ICET 2019 Urdu preview showed page 5 locked, page 6 readable and page 9 locked in the browser. Live API requests for pages 4, 5, 9 and 10 returned 403, pages 6 and 11 returned isolated images, and full guest PDF delivery returned 401. No purchase was initiated and no Worker deployment was needed.
+
+
+## Explanation access, admin notices and receipt validity
+- The Worker reserves one account-wide allowance for both stored and generated mock and quiz explanations. Explanation recommendations include purchasable offers with explanation access.
+- The existing admin inbox stores deduplicated explanation review notices and includes them in the unread count. The explanation review and website feedback filters distinguish those records.
+- My Subscriptions uses settled payment dates and recorded purchase terms to show validity across product types, with a Lifetime label for permanent access.
+- Run the SubscriptionX unit suite. Live purchase verification uses existing receipts and requires no new payment.

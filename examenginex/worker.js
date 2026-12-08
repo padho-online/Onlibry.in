@@ -88,7 +88,8 @@ async function result(db,attempt){
   return {
     ...summary(attempt),exam:attemptExam(attempt),title:attempt.title,score:JSON.parse(attempt.score),
     questions:questions.map(({id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId})=>({
-      id,sectionId,text,options,sourceAsset,passage,passageTitle,language,translations,correctOptionId
+      id,sectionId,text,options:options.map(({id,text,sourceAsset})=>({id,text,sourceAsset})),
+      sourceAsset,passage,passageTitle,language,translations,correctOptionId
     }))
   };
 }
@@ -493,6 +494,17 @@ export default {
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
       if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
+      const resultAsset=/^\/attempts\/([a-f0-9-]{36})\/assets\/(crop\/[a-f0-9]{64}\/[a-f0-9]{64})$/i.exec(pathname);
+      if(resultAsset&&method==='GET'){
+        const attempt=await getAttempt(db,resultAsset[1],ownerHeader(request));
+        if(attempt.submitted_at===null)return json({error:'Submit the paper first'},409);
+        const key=resultAsset[2];
+        const attached=await first(db,`SELECT 1 FROM exam_questions AS q
+          WHERE q.version_id=? AND (json_extract(q.content,'$.sourceAsset')=?
+            OR EXISTS(SELECT 1 FROM json_each(q.content,'$.options') AS opt WHERE json_extract(opt.value,'$.sourceAsset')=?))
+          LIMIT 1`,attempt.version_id,key,key);
+        return attached?readCrop(key,env):json({error:'Crop not found'},404);
+      }
       const explanationPath=/^\/attempts\/([a-f0-9-]{36})\/explanations$/.exec(pathname);
       if(explanationPath&&['GET','POST'].includes(method)){
         const owner=ownerHeader(request);

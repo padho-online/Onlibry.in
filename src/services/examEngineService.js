@@ -41,6 +41,11 @@ async function call(payload) {
   if (!response.ok) {
     const error = Error(data?.error || 'Exam service temporarily unavailable');
     error.status = response.status;
+    error.code = data.code;
+    error.freeAllowance = data.freeAllowance;
+    error.resetPolicy = data.resetPolicy;
+    error.kind = data.kind;
+    error.paperId = data.paperId;
     throw error;
   }
   return data;
@@ -56,6 +61,11 @@ async function get(query) {
   if (!response.ok) {
     const error = Error(data?.error || 'Exam service temporarily unavailable');
     error.status = response.status;
+    error.code = data.code;
+    error.freeAllowance = data.freeAllowance;
+    error.resetPolicy = data.resetPolicy;
+    error.kind = data.kind;
+    error.paperId = data.paperId;
     throw error;
   }
   return data;
@@ -152,6 +162,10 @@ export async function requestExplanation(attemptId, questionId, language = 'en')
   return call({ action: 'explanation', id: attemptId, data: { questionId, language } });
 }
 
+export function fetchResultCrop(attemptId,asset){
+  return get({action:'result_asset',id:attemptId,asset});
+}
+
 export async function fetchExplanation(attemptId, questionId, language = 'en') {
   return get({ action: 'explanation', id: attemptId, questionId, language });
 }
@@ -170,13 +184,17 @@ export function playerQuestions(attempt) {
 export function shellQuestions(questions) {
   return (questions || []).map((question) => {
     const options = {};
-    for (const option of question.options || []) options[option.id] = option.text;
+    const optionAssets = {};
+    for (const option of question.options || []) {
+      options[option.id] = option.text;
+      if(option.sourceAsset)optionAssets[option.id]=option.sourceAsset;
+    }
     return {
       id: question.id,
       text: question.text,
       options,
+      optionAssets,
       correct: question.correctOptionId ?? question.correct,
-      explanation: question.explanation || '',
       image: question.sourceAsset || question.image || null,
       passage: question.passage,
       passageTitle: question.passageTitle,

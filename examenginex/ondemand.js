@@ -234,6 +234,12 @@ export async function requestExplanation({ db, env, attempt, questionId, languag
       AND status='ready' AND validation IN ('valid','manual') ORDER BY updated_at DESC LIMIT 1`,questionId,hash,language);
     if(reusable)return publicStatus(reusable);
   }
+  const reason = questionBlockReason(question);
+  if (reason) {
+    if(method==='POST')await writeBlocked(db,attempt.version_id,questionId,hash,language,reason,question);
+    return {status:'needs_review'};
+  }
+
   if(method==='GET'){
     if(existing?.status==='generating'&&Number(existing.lease_until||0)<=Date.now())return {status:'failed',retryable:true};
     return publicStatus(existing);
@@ -248,12 +254,6 @@ export async function requestExplanation({ db, env, attempt, questionId, languag
   // the provider configuration.
   if (!env.GEMINI_API_KEY || !/^gemini-[a-z0-9.-]+$/.test(env.GEMINI_MODEL || '')) {
     return { error: 'Explanation service is not configured yet', status: 503 };
-  }
-
-  const reason = questionBlockReason(question);
-  if (reason) {
-    await writeBlocked(db, attempt.version_id, questionId, hash, language, reason, question);
-    return { status: 'needs_review' };
   }
 
   const claimed = await claim(db, attempt.version_id, questionId, hash, language);

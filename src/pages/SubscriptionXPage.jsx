@@ -191,7 +191,17 @@ export default function SubscriptionXPage() {
   const [recommendations, setRecommendations] = useState(null);
   const { search } = useLocation();
   const [tab, setTab] = useState('plans');
-  useEffect(() => { setTab(new URLSearchParams(search).get('tab') === 'benefits' ? 'benefits' : 'plans'); }, [search]);
+  const urlParams=new URLSearchParams(search);
+  const requestedTab=urlParams.get('tab');
+  const focusedOffer=urlParams.get('offer');
+  useEffect(()=>{
+    setTab(['plans','packages','benefits'].includes(requestedTab)?requestedTab:'plans');
+  },[requestedTab]);
+  useEffect(()=>{
+    if(!loading&&focusedOffer&&tab===requestedTab){
+      document.getElementById('offer-'+tab+'-'+focusedOffer)?.scrollIntoView({block:'center'});
+    }
+  },[loading,focusedOffer,tab,requestedTab]);
   const [checkout, setCheckout] = useState(null);
   const [couponCode, setCouponCode] = useState('');
   const [coupon, setCoupon] = useState(null);
@@ -218,7 +228,7 @@ export default function SubscriptionXPage() {
         setPackages(storePackages || []);
         setBenefits(storeBenefits || []);
         setRecommendations(recs);
-        if (!(storePlans || []).length && (storePackages || []).length) setTab('packages');
+        if (!requestedTab && !(storePlans || []).length && (storePackages || []).length) setTab('packages');
       } finally {
         if (mounted) setLoading(false);
       }
@@ -476,12 +486,14 @@ export default function SubscriptionXPage() {
             orderedPlans.length ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {orderedPlans.map((plan) => (
+                  <div key={plan.id} id={'offer-plans-'+ plan.id}
+                    className={focusedOffer===plan.id?'min-w-0 rounded-2xl ring-2 ring-emerald-500':'min-w-0'}>
                   <PlanCard
-                    key={plan.id}
                     plan={plan}
                     busy={processing === `plan:${plan.id}`}
                     onBuy={openCheckout}
                   />
+                  </div>
                 ))}
               </div>
             ) : (
@@ -491,12 +503,14 @@ export default function SubscriptionXPage() {
             orderedPackages.length ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {orderedPackages.map((pkg) => (
+                  <div key={pkg.id} id={'offer-packages-'+ pkg.id}
+                    className={focusedOffer===pkg.id?'min-w-0 rounded-2xl ring-2 ring-emerald-500':'min-w-0'}>
                   <PackageCard
-                    key={pkg.id}
                     pkg={pkg}
                     busy={processing === `package:${pkg.id}`}
                     onBuy={openCheckout}
                   />
+                  </div>
                 ))}
               </div>
             ) : (
@@ -506,12 +520,14 @@ export default function SubscriptionXPage() {
             benefits.length ? (
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {benefits.map((benefit) => (
+                  <div key={benefit.id} id={'offer-benefits-'+ benefit.id}
+                    className={focusedOffer===benefit.id?'min-w-0 rounded-2xl ring-2 ring-emerald-500':'min-w-0'}>
                   <BenefitCard
-                    key={benefit.id}
                     benefit={benefit}
                     busy={processing === `benefit:${benefit.id}`}
                     onBuy={openCheckout}
                   />
+                  </div>
                 ))}
               </div>
             ) : (

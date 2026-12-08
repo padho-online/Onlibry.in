@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bell, Check, MessageSquare, RefreshCw } from 'lucide-react';
 import { adminFetchInbox, adminMarkInboxRead } from '../../services/subscriptionService';
 
-const labels = {file:'PDF request', mock:'Mock test request', quiz:'Quiz request', feedback:'Feedback'};
+const labels = {file:'PDF request', mock:'Mock test request', quiz:'Quiz request', feedback:'Feedback',explanation_review:'Explanation review'};
 const dateTime = new Intl.DateTimeFormat('en-IN', {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 
 export default function NoticeFeedback() {
@@ -48,7 +48,7 @@ export default function NoticeFeedback() {
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold text-slate-950"><Bell size={20} /> Notice &amp; Feedback</h1>
-          <p className="mt-1 text-sm text-slate-600">Access requests and submissions from the website Feedback form.</p>
+          <p className="mt-1 text-sm text-slate-600">Access requests, explanation reviews and website feedback.</p>
         </div>
         <button type="button" className={control} onClick={() => setVersion(value => value + 1)}>
           <RefreshCw size={15} className="mr-1 inline" /> Refresh
@@ -62,6 +62,7 @@ export default function NoticeFeedback() {
             <option value="all">All notices</option>
             <option value="requests">Access requests</option>
             <option value="feedback">Feedback</option>
+            <option value="explanation_review">Explanation reviews</option>
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm">
@@ -94,6 +95,14 @@ export default function NoticeFeedback() {
               <Check size={15} className="mr-1 inline" /> Mark as read
             </button>}
           </div>
+          {item.kind==='explanation_review'&&<dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+            <div><dt className="text-xs text-slate-500">User name</dt><dd>{item.requester_name||'Reader'}</dd></div>
+            <div><dt className="text-xs text-slate-500">User ID</dt><dd className="break-all">{item.user_id}</dd></div>
+            <div><dt className="text-xs text-slate-500">Exam type</dt><dd>{item.review.examKind==='quiz'?'Quiz':'Mock test'}</dd></div>
+            <div><dt className="text-xs text-slate-500">Exam name</dt><dd>{item.title}</dd></div>
+            <div><dt className="text-xs text-slate-500">Exam ID</dt><dd className="break-all">{item.review.examId}</dd></div>
+            <div><dt className="text-xs text-slate-500">Question number</dt><dd>{item.review.questionNumber}</dd></div>
+          </dl>}
           {item.kind === 'feedback' && <>
             <p className="mt-3 text-xs font-medium capitalize text-slate-600">{item.feedback_type} · {item.user_type} · {item.rating}/5</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-900">{item.message}</p>

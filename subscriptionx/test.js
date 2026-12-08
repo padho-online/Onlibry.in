@@ -643,6 +643,17 @@ async function runTests() {
   assert.equal(overAllowance.data.allowed, false);
   assert.equal(overAllowance.data.remaining, 0);
 
+  const concurrent=await Promise.all(Array.from({length:12},(_,index)=>callWorker('consume_explanation',{
+    method:'POST',headers:{'X-User-Id':'allowance-race'},body:{kind:index%2?'mock':'quiz',paperId:'shared',questionId:'q'+index}
+  })));
+  assert.equal(concurrent.filter(row=>row.data.consumed).length,5);
+  assert.equal(concurrent.filter(row=>row.data.allowed).length,5);
+  const downloadReceipt=(await callWorker('my_subscriptions',{headers:{'X-User-Id':'benefit_buyer'}})).data.orders[0];
+  assert.equal(downloadReceipt.snapshot.productType,'benefit');
+  assert.equal(downloadReceipt.validity.duration,30);
+  assert.equal(downloadReceipt.validity.unit,'days');
+  assert.ok(downloadReceipt.validity.expiresAt>downloadReceipt.validity.purchasedAt);
+
   // 20. Dynamic package rules match live content conditions at request time.
   const dynamicConditionPackage = await callWorker('admin_save_package', {
     method: 'POST', headers: adminHeaders,
@@ -732,6 +743,20 @@ async function runTests() {
   for (const id of ['fixture_static','fixture_dynamic','fixture_current']) assert.ok(offered.has(id),id);
   for (const id of ['fixture_excluded','fixture_ad_free','fixture_expired']) assert.ok(!offered.has(id),id);
 
+  sql.prepare("UPDATE sub_packages SET explanation_benefits=1 WHERE id='fixture_static'").run();
+  sql.prepare("INSERT INTO sub_plan_packages (plan_id,package_id) VALUES ('fixture_current','fixture_static'),('fixture_expired','fixture_static')").run();
+  const explanationBenefit=await callWorker('admin_save_benefit',{method:'POST',headers:adminHeaders,
+    body:{name:'Explanation Pass',benefit_type:'explanation',price:11,validity_duration:1,validity_unit:'months',status:'active',visibility:'public'}});
+  assert.equal(explanationBenefit.status,200,JSON.stringify(explanationBenefit.data));
+  for(const resourceType of ['mock','quiz']){
+    const suggestions=await callWorker('unlock_options',{method:'POST',body:{action:'explanation',resourceType,resourceId:'paper_allow'}});
+    const ids=new Set(suggestions.data.options.map(option=>option.id));
+    for(const id of ['fixture_static','fixture_current',explanationBenefit.data.benefitId])assert.ok(ids.has(id),id);
+    for(const id of ['fixture_dynamic','fixture_expired','fixture_ad_free',benefit.data.benefitId])assert.ok(!ids.has(id),id);
+  }
+  const lifetime=(await callWorker('my_subscriptions',{headers:{'X-User-Id':'reading_buyer'}})).data.orders[0];
+  assert.deepEqual(lifetime.validity,{lifetime:true});
+
   const requestEnv = {...env, SUBSCRIPTION_GATEWAY_SECRET:'request-fixture-gateway'};
   const gatewayHeaders = {Authorization:'Bearer request-fixture-gateway'};
   const requestBody = {fileId:'paid-file',fileName:'Paid PDF',userId:'forged-user'};
@@ -783,6 +808,21 @@ async function runTests() {
   assert.equal(await unreadCount(),12);
   assert.equal((await (await getNotice('admin_inbox',noticeHeaders,'&kind=feedback&unread=1')).json()).items.length,0);
 
+
+  const review={examKind:'quiz',examId:'paper-review',examName:'Review quiz',questionId:'q3',questionNumber:3,
+    userId:'forged',requesterName:'forged'};
+  assert.equal((await post('record_explanation_review',review,readerHeaders)).status,401);
+  assert.equal((await post('record_explanation_review',review,gatewayHeaders)).status,401);
+  const reviewHeaders={...gatewayHeaders,'X-User-Id':'review-reader','X-User-Name-Encoded':encodeURIComponent('रीडर')};
+  for(let index=0;index<2;index++)assert.equal((await post('record_explanation_review',review,reviewHeaders)).status,200);
+  assert.equal(await unreadCount(),13);
+  const reviewList=await (await getNotice('admin_inbox',noticeHeaders,'&kind=explanation_review')).json();
+  assert.equal(reviewList.items.length,1);
+  assert.equal(reviewList.items[0].kind,'explanation_review');
+  assert.equal(reviewList.items[0].user_id,'review-reader');
+  assert.equal(reviewList.items[0].requester_name,'रीडर');
+  assert.deepEqual(reviewList.items[0].review,{examKind:'quiz',examId:'paper-review',questionNumber:3});
+  assert.equal((await (await getNotice('admin_inbox',noticeHeaders,'&kind=feedback')).json()).items.length,1);
 
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
