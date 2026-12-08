@@ -11,6 +11,7 @@ function AdminDashboard() {
   const [activeTab, setActiveTab] = useState('upload');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [attention, setAttention] = useState(0);
 
   useEffect(() => {
     if (!user?.uid) return;
@@ -30,12 +31,65 @@ function AdminDashboard() {
     };
   }, [user?.uid]);
 
+  useEffect(() => {
+    setAttention(0);
+    if (!user) return;
+    let active = true;
+    let pending = false;
+    let revision = 0;
+    const refresh = async () => {
+      if (pending || document.hidden) return;
+      pending = true;
+      const requestedRevision = revision;
+      try {
+        const token = await user.getIdToken();
+        const response = await fetch('/api/instagram-autorender?action=attention-count', {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store'
+        });
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (active && requestedRevision === revision && Number.isSafeInteger(data?.count) && data.count >= 0) {
+          setAttention(data.count);
+        }
+      } catch {
+        // Keep the last verified count if a refresh fails.
+      } finally {
+        pending = false;
+      }
+    };
+    const updateFromDashboard = ({ detail }) => {
+      if (!Number.isSafeInteger(detail) || detail < 0) return;
+      revision++;
+      setAttention(detail);
+    };
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener('focus', refresh);
+    window.addEventListener('onlibry-instapublish-attention', updateFromDashboard);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('onlibry-instapublish-attention', updateFromDashboard);
+    };
+  }, [user]);
+
+  const badgeStyle = 'absolute -right-2 -top-2 rounded-full bg-red-600 px-1 text-[9px] font-bold leading-4 text-white';
   const inboxBadge = unread > 0 && (
     <span aria-label={unread + ' unread notices'}
-      className="absolute -right-2 -top-2 rounded-full bg-red-600 px-1 text-[9px] font-bold leading-4 text-white">
+      className={badgeStyle}>
       {unread > 99 ? '99+' : unread}
     </span>
   );
+
+  const attentionBadge = attention > 0 && (
+    <>
+      <span aria-hidden="true" className={badgeStyle}>{attention}</span>
+      <span className="sr-only">{attention} posts need attention</span>
+    </>
+  );
+  const navBadges = { 'notice-feedback': inboxBadge, instagram: attentionBadge };
 
   const tabs = [
     { id: 'upload', name: 'Upload', icon: Upload, path: '/admin/upload' },
@@ -91,7 +145,7 @@ function AdminDashboard() {
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
-                  <span className="relative shrink-0"><tab.icon size={16} />{tab.id === 'notice-feedback' && inboxBadge}</span>
+                  <span className="relative shrink-0"><tab.icon size={16} />{navBadges[tab.id]}</span>
                   <span>{tab.name}</span>
                 </Link>
               ))}
@@ -117,7 +171,7 @@ function AdminDashboard() {
                       : 'text-gray-700 hover:bg-gray-100'
                   }`}
                 >
-                  <span className="relative shrink-0"><tab.icon size={16} />{tab.id === 'notice-feedback' && inboxBadge}</span>
+                  <span className="relative shrink-0"><tab.icon size={16} />{navBadges[tab.id]}</span>
                   <span>{tab.name}</span>
                 </Link>
               ))}

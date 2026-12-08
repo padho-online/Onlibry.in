@@ -1,4 +1,4 @@
-import {dashboardPage,dashboardSettings} from '../lib/instagram-dashboard.js';
+import {dashboardAttentionCount,dashboardPage,dashboardSettings} from '../lib/instagram-dashboard.js';
 import {autoApprovalSettings,configureAutoApproval,autoApproveTick} from '../lib/autoapproval-core.js';
 import {publishAction,publishOverview} from "../lib/autopublish-core.js";
 import {approvalAction,approvalOverview} from '../lib/approval-core.js';
@@ -12,6 +12,10 @@ if(req.query.action==='templates'){
   if(req.method==='GET')return res.json({data:req.query.id?await readTemplate(req.query.id,true):await templateLibrary()});
   if(req.method==='POST')return res.json({data:req.body?.action==='render-manual'?await manualTemplateRender(req.body):await writeTemplate(req.body||{},admin.uid)});
   return res.status(405).end();
+}
+if(req.query.action==='attention-count'){
+  if(req.method!=='GET')return res.status(405).end();
+  return res.json({data:await dashboardAttentionCount()});
 }
 if(req.query.action==='dashboard-settings'){
   if(req.method!=='GET')return res.status(405).end();

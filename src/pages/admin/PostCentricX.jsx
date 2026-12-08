@@ -62,6 +62,7 @@ export default function PostCentricX(){const [data,setData]=useState(null),[busy
       if(list){
         if(result.page!==page)setPage(result.page);
         setVisible({...result,posts:result.items,tab,search:query,filter});
+        window.dispatchEvent(new CustomEvent('onlibry-instapublish-attention', {detail:result.counts.attention}));
         setData(previous=>({...previous,render:{environment:result.environment},counts:result.counts}));
       }else if(tab==='Automation settings'){
         setCfg(result);

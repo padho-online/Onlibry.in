@@ -1,5 +1,9 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## InstaPublishX admin attention badge — 2026-12-08
+
+The desktop sidebar and mobile admin menu show the total Needs attention count above the InstaPublishX icon. The badge uses the same unfiltered count as the post dashboard, refreshes every 30 seconds while the tab is visible, and updates when the post dashboard reloads. The existing admin API returns only the count for this request.
+
 ## InstaPublishX and TemplateStudioX production upgrade — 2026-12-08
 
 - Added dynamic template sections, independent layer and layout visibility, compatible saved designs, and a shared 1–10 slide plan.
