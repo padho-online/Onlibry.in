@@ -8,6 +8,7 @@ import worker, {
   expiryFrom,
   evaluateAccess,
   filePackageCovers,
+  grantExplanationPermission,
   generateRecommendations,
   computeCouponDiscount,
   validateCoupon,
@@ -16,7 +17,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -49,6 +50,25 @@ async function callWorker(action, options) {
 }
 
 async function runTests() {
+  for (const [label, scope, expected] of [
+    ['mock', ['mock:all'], [true,false,false,true]],
+    ['quiz', ['quiz:*'], [false,true,true,false]],
+    ['item', ['quiz:paper'], [false,true,false,false]],
+    ['both', ['mock:*','quiz:*'], [true,true,true,true]],
+    ['absent', [], [false,false,false,false]],
+    ['unknown', ['other:*'], [false,false,false,false]]
+  ]) {
+    const userId = 'scope-fixture-' + label;
+    await grantExplanationPermission(db,{userId,sourceId:label,orderId:label,scope,startsAt:1,expiresAt:null});
+    const decisions = [];
+    for (const [kind,resourceId] of [['mock','paper'],['quiz','paper'],['quiz','another'],['mock','another']]) {
+      const query = {userId, resourceId, resourceType:kind + '_explanation'};
+      decisions.push((await evaluateAccess(db,query)).allowed);
+      assert.equal((await evaluateAccess(db,{...query,userId:'another-account'})).allowed,false);
+      assert.equal((await evaluateAccess(db,{...query,resourceType:kind})).allowed,false);
+    }
+    assert.deepEqual(decisions,expected,label);
+  }
   console.log('Testing SubscriptionX Engine...');
 
   assert.equal(expiryFrom(1, 'months', Date.UTC(2024,0,31)), Date.UTC(2024,1,29));
@@ -282,7 +302,8 @@ async function runTests() {
   assert.equal(typedAccess.downloadAllowed,false);
   const unrelated=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'quiz',resourceId:'quiz_1'});
   assert.equal(unrelated.allowed,false);
-  assert.equal(unrelated.adFree,true);
+  assert.equal(typedAccess.adFree,true);
+  assert.equal(unrelated.adFree,false);
   sql.prepare('UPDATE sub_entitlements SET expires_at=? WHERE user_id=?').run(now-1,'buyer_typed');
   const expired=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'file',resourceId:'file_1'});
   assert.equal(expired.allowed,false);
@@ -700,7 +721,7 @@ async function runTests() {
     userId: 'individual_buyer', resourceType: 'file', resourceId: 'paid-file'
   });
   assert.equal(individualAccess.allowed, true);
-  assert.equal(individualAccess.downloadAllowed, true);
+  assert.equal(individualAccess.downloadAllowed, false);
   const individualOther = await evaluateAccess(db, {
     userId: 'individual_buyer', resourceType: 'file', resourceId: 'another-paid-file'
   });
@@ -746,12 +767,13 @@ async function runTests() {
   sql.prepare("UPDATE sub_packages SET explanation_benefits=1 WHERE id='fixture_static'").run();
   sql.prepare("INSERT INTO sub_plan_packages (plan_id,package_id) VALUES ('fixture_current','fixture_static'),('fixture_expired','fixture_static')").run();
   const explanationBenefit=await callWorker('admin_save_benefit',{method:'POST',headers:adminHeaders,
-    body:{name:'Explanation Pass',benefit_type:'explanation',price:11,validity_duration:1,validity_unit:'months',status:'active',visibility:'public'}});
+    body:{name:'Explanation Pass',benefit_type:'explanation',scope:[{type:'mock',id:'*'}],price:11,validity_duration:1,validity_unit:'months',status:'active',visibility:'public'}});
   assert.equal(explanationBenefit.status,200,JSON.stringify(explanationBenefit.data));
   for(const resourceType of ['mock','quiz']){
     const suggestions=await callWorker('unlock_options',{method:'POST',body:{action:'explanation',resourceType,resourceId:'paper_allow'}});
     const ids=new Set(suggestions.data.options.map(option=>option.id));
-    for(const id of ['fixture_static','fixture_current',explanationBenefit.data.benefitId])assert.ok(ids.has(id),id);
+    assert.equal(ids.has(explanationBenefit.data.benefitId), resourceType === 'mock');
+    for(const id of ['fixture_static','fixture_current'])assert.ok(!ids.has(id),id);
     for(const id of ['fixture_dynamic','fixture_expired','fixture_ad_free',benefit.data.benefitId])assert.ok(!ids.has(id),id);
   }
   const lifetime=(await callWorker('my_subscriptions',{headers:{'X-User-Id':'reading_buyer'}})).data.orders[0];

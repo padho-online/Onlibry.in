@@ -254,7 +254,7 @@ export default function MySubscriptionsPage() {
             {data.benefits?.explanations?.length > 0 && (
               <div className="rounded-2xl border border-gray-200 bg-white p-4">
                 <p className="flex items-center gap-2 text-sm font-semibold text-gray-800"><Gift size={15} className="text-green-700" /> Explanations</p>
-                <p className="mt-1 text-xs text-gray-500">Unlimited while active</p>
+                <p className="mt-1 text-xs text-gray-500">Included exam scopes: {[...new Set(data.benefits.explanations.map(row => row.resource_type === 'mock_explanation' ? 'Mock tests' : 'Quizzes'))].join(', ')}</p>
               </div>
             )}
           </div>

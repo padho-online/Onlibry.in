@@ -74,7 +74,7 @@ function normalizeContentItems(content) {
   const push = (type, id) => {
     const resourceType = normalizeResourceType(type);
     const resourceId = String(id ?? '').trim();
-    if (!resourceType) return;
+    if (!resourceType || (['all','all_website'].includes(resourceType) && resourceId !== '*')) return;
     if (resourceType !== 'all_website' && resourceType !== 'all' && !resourceId) return;
     const finalType = resourceType === 'all' ? 'all_website' : resourceType;
     const finalId = finalType === 'all_website' ? '*' : resourceId;
@@ -137,7 +137,9 @@ function conditionValues(resource, field) {
 
 export function conditionMatches(conditions, operator, resource) {
   const list = normalizeConditions(conditions);
-  if (!list.length) return false;
+  if (!list.length || list.length !== conditions.length ||
+      !['AND', 'OR'].includes(String(operator || 'AND').toUpperCase()) ||
+      conditions.some(condition => condition.operator && !CONDITION_OPERATORS.has(condition.operator))) return false;
   const matches = list.map((condition) => {
     const available = conditionValues(resource, condition.field)
       .filter((value) => value !== undefined && value !== null)
@@ -146,7 +148,7 @@ export function conditionMatches(conditions, operator, resource) {
     const wanted = condition.values.map((value) => value.toLowerCase());
     const hit = wanted.some((value) => available.some((candidate) =>
       condition.operator === 'contains' ? candidate.includes(value) : candidate === value));
-    if (condition.operator === 'not_in') return !hit;
+    if (condition.operator === 'not_in') return available.length > 0 && !hit;
     return hit;
   });
   return String(operator || 'AND').toUpperCase() === 'OR' ? matches.some(Boolean) : matches.every(Boolean);
@@ -167,9 +169,9 @@ export function scopeMatches(resource, scope) {
 
 export function filePackageCovers(pkg, resource, folders = []) {
   const contexts = [resource, ...folders.map(folderId => ({...resource,folderId}))];
-  return contexts.some(context => !scopeMatches(context, arrayFrom(pkg.excluded_content)) &&
-    (scopeMatches(context, arrayFrom(pkg.included_content)) ||
-      (pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, context))));
+  if (contexts.some(context => scopeMatches(context, arrayFrom(pkg.excluded_content)))) return false;
+  return contexts.some(context => scopeMatches(context, arrayFrom(pkg.included_content)) ||
+      (pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, context)));
 }
 
 export function explanationPeriodStart(policy, now = nowMs()) {
@@ -414,16 +416,18 @@ export async function evaluateAccess(db, {
 
   const now=nowMs();
   if (type === 'mock_explanation' || type === 'quiz_explanation') {
-    const grant = userId && await first(db, `SELECT expires_at FROM sub_explanation_permissions
-      WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*')
-      AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-      ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,type,id,now,now);
+    const grant = userId && await matchingExplanation(db, userId, type, id, now);
     return {allowed:!!grant,reason:grant?'active_entitlement':'explanation_access_required',
       expiresAt:grant?.expires_at ?? null,downloadAllowed:false,adFree:false};
   }
-  const globalAds=userId&&await first(db,`SELECT expires_at AS expiresAt FROM sub_entitlements WHERE user_id=?
+  const adGrants=userId ? await all(db,`SELECT resource_type,resource_id,excluded_content FROM sub_entitlements WHERE user_id=?
     AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    AND ad_free=1 AND resource_type IN ('ad_free','all_website') AND resource_id='*' ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`,userId,now,now);
+    AND ad_free=1`,userId,now,now) : [];
+  const globalAds = adGrants.some(grant => {
+    if (scopeMatches(resource, arrayFrom(grant.excluded_content))) return false;
+    if (grant.resource_type !== 'ad_free') return scopeMatches(resource, [grant]);
+    return grant.resource_id === '*' || scopeMatches(resource, arrayFrom(grant.resource_id));
+  });
   const activeRules = userId ? await all(db, `SELECT * FROM sub_entitlement_rules
     WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
     userId, now, now) : [];
@@ -441,17 +445,18 @@ export async function evaluateAccess(db, {
   const ruleDownload = ruleMatches.find((rule) => bool(rule.download_allowed));
   const ruleAdFree = ruleMatches.some((rule) => bool(rule.ad_free));
 
-  if(isFreeResource){
-    let download = ruleDownload;
-    if (!download && userId) {
+  let standaloneDownload;
+  if (userId && type === 'file') {
       const permissions = await all(db, `SELECT * FROM sub_download_permissions
         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
         userId, now, now);
-      download = permissions.find((row) => {
+      standaloneDownload = permissions.find((row) => {
         const scope = arrayFrom(row.scope);
-        return !scope.length || scopeMatches(resource, scope);
+        return scopeMatches(resource, scope);
       });
     }
+  if (isFreeResource) {
+    const download = ruleDownload || standaloneDownload;
     return {allowed:true,reason:'free_content',entitlementSource:'free',
       expiresAt:download?.expires_at ?? null,downloadAllowed:!!download,adFree:!!globalAds||ruleAdFree};
   }
@@ -487,10 +492,10 @@ export async function evaluateAccess(db, {
   const best=matches[0];
   const ruleBest=ruleMatches[0]?{reason:'active_entitlement',entitlementSource:ruleMatches[0].source_type+':'+ruleMatches[0].source_id,expiresAt:ruleMatches[0].expires_at,downloadAllowed:false,adFree:bool(ruleMatches[0].ad_free)}:null;
   const winner=best||ruleBest;
-  const download=matches.find(grant=>grant.downloadAllowed)||ruleDownload;
+  const download=matches.find(grant=>grant.downloadAllowed)||ruleDownload||(winner && standaloneDownload);
   return {allowed:!!winner,reason:winner?.reason||'subscription_required',
     entitlementSource:winner?.entitlementSource??null,expiresAt:winner?.expiresAt??null,
-    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??null,
+    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??download?.expires_at??null,
     adFree:!!globalAds||ruleAdFree||matches.some(grant=>grant.adFree)};
 }
 
@@ -573,9 +578,9 @@ async function grantDynamicRule(db, {
   expiresAt
 }) {
   const normalized = normalizeConditions(conditions);
-  if (!normalized.length) return null;
+  if (!normalized.length || normalized.length !== conditions.length || conditions.some(c => c.operator && !CONDITION_OPERATORS.has(c.operator))) return null;
   const exclusions = JSON.stringify(normalizeContentItems(excludedContent));
-  const id = 'rule_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}|${exclusions}`);
+  const id = 'rule_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}|${conditionOperator}|${exclusions}`);
   await run(
     db,
     `INSERT INTO sub_entitlement_rules
@@ -615,22 +620,40 @@ async function grantDownloadPermission(db, {
   return { id };
 }
 
-async function grantExplanationPermission(db, {
-  userId, sourceType, sourceId, orderId = null, startsAt, expiresAt
+export function explanationTargets(scope) {
+  return normalizeContentItems(scope).flatMap(({ type, id }) => {
+    if (type === 'all_website') return ['mock', 'quiz'].map(kind => ({type: kind + '_explanation', id: '*'}));
+    if (!['mock', 'quiz', 'mock_explanation', 'quiz_explanation'].includes(type)) return [];
+    return [{type: type.endsWith('_explanation') ? type : type + '_explanation', id: id === 'all' ? '*' : id}];
+  });
+}
+
+export async function grantExplanationPermission(db, {
+  userId, sourceId, orderId = null, scope, pkg, startsAt, expiresAt
 }) {
   const granted = [];
-  for (const type of ['mock_explanation', 'quiz_explanation']) {
-    const id = 'exp_' + hashKey(`${userId}|${sourceId}|${orderId}|${type}|*`);
+  const terms = {
+    included_content: pkg ? arrayFrom(pkg.included_content) : scope,
+    excluded_content: arrayFrom(pkg?.excluded_content),
+    inclusion_mode: pkg?.inclusion_mode || 'static',
+    conditions: arrayFrom(pkg?.conditions),
+    condition_operator: pkg?.condition_operator || 'AND'
+  };
+  const selectors = arrayFrom(terms.included_content);
+  const contextual = selectors.some(item => ['category','subject'].includes(item?.type)) || terms.inclusion_mode === 'dynamic';
+  const targets = contextual ? explanationTargets(['all:*']) : explanationTargets(selectors);
+  for (const {type, id: resourceId} of targets) {
+    const id = 'exp_' + hashKey((pkg ? pkg.id + '|' : '') + `${userId}|${sourceId}|${orderId}|${type}|${resourceId}`);
     await run(
       db,
       `INSERT INTO sub_explanation_permissions
-       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at)
-       VALUES (?, ?, ?, '*', ?, ?, ?, 'active', ?, ?)
+       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at, scope_terms)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
-      id, userId, type, sourceId, startsAt, expiresAt, nowMs(), nowMs()
+      id, userId, type, resourceId, sourceId, startsAt, expiresAt, nowMs(), nowMs(), JSON.stringify(terms)
     );
-    granted.push({ id, resourceType: type, resourceId: '*' });
+    granted.push({ id, resourceType: type, resourceId });
   }
   return granted;
 }
@@ -768,6 +791,24 @@ async function resolveIndividualProduct(db, env, resourceType, resourceId) {
 // Explanation allowance
 // ---------------------------------------------------------------------------
 
+async function matchingExplanation(db, userId, type, id, now) {
+  const grants = await all(db, `SELECT * FROM sub_explanation_permissions
+    WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*') AND status='active'
+    AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+    ORDER BY expires_at IS NULL DESC, expires_at DESC`, userId, type, id, now, now);
+  if (!grants.length) return null;
+  const kind = type.replace('_explanation', '');
+  const catalog = await first(db, 'SELECT category,subject,name AS title FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, id);
+  const resource = {...catalog, type:kind, id};
+  return grants.find(grant => {
+    if (grant.scope_terms == null) return true;
+    const terms = parseJson(grant.scope_terms, {});
+    if (scopeMatches(resource, arrayFrom(terms.excluded_content))) return false;
+    return filePackageCovers(terms, resource) || explanationTargets(arrayFrom(terms.included_content))
+      .some(target => target.type === type && (target.id === '*' || target.id === id));
+  });
+}
+
 async function explanationState(db, userId, kind, paperId, questionId = '') {
   const type = normalizeResourceType(kind) + '_explanation';
   if (!['mock_explanation', 'quiz_explanation'].includes(type) || !paperId) {
@@ -775,10 +816,7 @@ async function explanationState(db, userId, kind, paperId, questionId = '') {
   }
   const settings = await loadSettings(db);
   const now = nowMs();
-  const purchased = await first(db, `SELECT expires_at FROM sub_explanation_permissions
-    WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*')
-      AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    ORDER BY expires_at IS NULL DESC, expires_at DESC LIMIT 1`, userId, type, paperId, now, now);
+  const purchased = await matchingExplanation(db, userId, type, paperId, now);
   const limit = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
   const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
     ? settings.explanation_reset_policy : 'lifetime';
@@ -854,14 +892,14 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
   if (action === 'download') {
     for (const benefit of benefits.filter((b) => b.benefit_type === 'download')) {
       const scope = arrayFrom(benefit.scope);
-      if (!scope.length || scopeMatches(resource, scope)) push({
+      if (scopeMatches(resource, scope)) push({
         kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
         validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
         unlocks: 'Download access for this content'
       });
     }
   } else if (action === 'ads') {
-    for (const benefit of benefits.filter((b) => b.benefit_type === 'ad_free')) push({
+    for (const benefit of benefits.filter((b) => b.benefit_type === 'ad_free' && scopeMatches(resource, arrayFrom(b.scope)))) push({
       kind: 'benefit', id: benefit.id, name: benefit.name, price: Number(benefit.price),
       validity: benefit.is_lifetime ? 'lifetime' : `${benefit.validity_duration} ${benefit.validity_unit}`,
       unlocks: 'Removes applicable advertisements'
@@ -871,8 +909,8 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
     if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true' || String(settings.storefront_enabled) === 'false')
       return { options:[], message:'Checkout is temporarily unavailable.' };
 
-    const capablePackages = await all(db, "SELECT id FROM sub_packages WHERE status='active' AND explanation_benefits=1");
-    const capableIds = new Set(capablePackages.map(pkg => pkg.id));
+    const capablePackages = await all(db, "SELECT * FROM sub_packages WHERE status='active' AND explanation_benefits=1");
+    const capableIds = new Set(capablePackages.filter(pkg => filePackageCovers(pkg, resource, folders)).map(pkg => pkg.id));
     const offer = async (kind, item) => {
       const rawPrice = kind === 'benefit' ? item.price : item.selling_price;
       if (rawPrice == null || !Number.isFinite(Number(rawPrice)) || !isActiveWindow(item, now) ||
@@ -886,10 +924,10 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
       }
       push({ kind, id:item.id, name:item.name, price:Number(rawPrice),
         validity:bool(item.is_lifetime) ? 'lifetime' : item.validity_duration + ' ' + item.validity_unit,
-        unlocks:'Unlimited mock test and quiz explanations' });
+        unlocks: type === 'mock' ? 'Mock test explanations for this paper' : 'Quiz explanations for this paper' });
     };
     if (String(settings.benefits_enabled) !== 'false') {
-      for (const benefit of benefits.filter(item => item.benefit_type === 'explanation')) await offer('benefit', benefit);
+      for (const benefit of benefits.filter(item => item.benefit_type === 'explanation' && explanationTargets(arrayFrom(item.scope)).some(target => target.type === type + '_explanation' && (target.id === '*' || target.id === id)))) await offer('benefit', benefit);
     }
     for (const pkg of packages.filter(item => capableIds.has(item.id))) await offer('package', pkg);
     for (const plan of plans) {
@@ -1157,12 +1195,12 @@ async function grantForOrder(db, order, now, settings) {
     if (!Array.isArray(packages)) throw new RequestError('Missing purchased package terms', 409);
 
     const granted=await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
-      orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:true,
-      adFree:['complete','all_website'].includes(plan.plan_type)});
+      orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:bool(plan.download_permissions),
+      adFree:bool(plan.ad_free_benefits)});
     for(const pkg of packages){
       const items=normalizeContentItems(parseJson(pkg.included_content,[]));
       const content=items;
-      if (bool(pkg.ad_free_benefits)) content.push({type:'ad_free',id:'*'});
+
       granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
         orderId:order.id,content,startsAt:now,expiresAt,excludedContent:arrayFrom(pkg.excluded_content),downloadAllowed:bool(pkg.download_permissions),
         adFree:bool(pkg.ad_free_benefits)}));
@@ -1182,7 +1220,7 @@ async function grantForOrder(db, order, now, settings) {
       }
       if (bool(pkg.explanation_benefits)) {
         granted.push(...await grantExplanationPermission(db, {
-          userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
+          pkg, userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
           startsAt: now, expiresAt
         }));
       }
@@ -1205,7 +1243,7 @@ async function grantForOrder(db, order, now, settings) {
     const expiresAt = bool(pkg.is_lifetime) ? null : expiryFrom(pkg.validity_duration, pkg.validity_unit, base);
 
     const content = normalizeContentItems(parseJson(pkg.included_content, []));
-    if (bool(pkg.ad_free_benefits)) content.push({type:'ad_free',id:'*'});
+
     const granted = await grantEntitlements(db, {
       userId,
       sourceType: 'package',
@@ -1234,7 +1272,7 @@ async function grantForOrder(db, order, now, settings) {
     }
     if (bool(pkg.explanation_benefits)) {
       granted.push(...await grantExplanationPermission(db, {
-        userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id, startsAt: now, expiresAt
+        pkg, userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id, startsAt: now, expiresAt
       }));
     }
 
@@ -1265,12 +1303,12 @@ async function grantForOrder(db, order, now, settings) {
       } else if (benefit.benefit_type === 'ad_free') {
         granted.push(...await grantEntitlements(db, {
           userId, sourceType: 'individual', sourceId: benefit.id, orderId: order.id,
-          content: [{ type: 'ad_free', id: '*' }], startsAt: now, expiresAt,
+          content: [{ type: 'ad_free', id: JSON.stringify(arrayFrom(benefit.scope)) }], startsAt: now, expiresAt,
           downloadAllowed: false, adFree: true
         }));
       } else if (benefit.benefit_type === 'explanation') {
         granted.push(...await grantExplanationPermission(db, {
-          userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, startsAt: now, expiresAt
+          scope: arrayFrom(benefit.scope), userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, startsAt: now, expiresAt
         }));
       }
       return { benefitId: benefit.id, expiresAt, granted, benefit, snapshot, settings, renewal: false };
@@ -1289,7 +1327,7 @@ async function grantForOrder(db, order, now, settings) {
       content: [{ type: resourceType, id: resourceId }],
       startsAt: now,
       expiresAt: null,
-      downloadAllowed: resourceType === 'file' && product.downloadAllowed !== false,
+      downloadAllowed: resourceType === 'file' && bool(product.downloadAllowed),
       adFree: false
     });
     return { individualId: `${resourceType}:${resourceId}`, expiresAt: null, granted, snapshot, settings, renewal: false };
@@ -2727,13 +2765,19 @@ async function handleRequest(request, env) {
       });
     }
 
+    if (body.lookupCatalog === true && ['evaluate_access','unlock_options'].includes(action)) {
+      const type = normalizeResourceType(body.resourceType);
+      const row = await first(db, 'SELECT name,category,subject,free_mark FROM sub_content_prices WHERE content_type=? AND content_id=?',
+        type, String(body.resourceId || ''));
+      Object.assign(body,{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:row?.free_mark===1});
+    }
     if (method === 'POST' && action === 'evaluate_access') {
       const decision = await evaluateAccess(db, { ...body, userId:request.headers.get('X-User-Id') });
       return json({ success: true, decision });
     }
 
     if (method === 'GET' && action === 'explanation_status') {
-      const uid = requireUser(userId || url.searchParams.get('userId'));
+      const uid = requireUser(userId);
       const state = await explanationState(db, uid,
         url.searchParams.get('kind'),
         url.searchParams.get('paperId') || url.searchParams.get('resourceId'),
@@ -3169,7 +3213,7 @@ async function handleRequest(request, env) {
     }
 
     if (action === 'my_subscriptions' && method === 'GET') {
-      const uid = requireUser(userId || url.searchParams.get('userId'));
+      const uid = requireUser(userId);
       const settings = await loadSettings(db);
       await sweepExpired(db, settings);
       const subs = await all(
@@ -3213,7 +3257,9 @@ async function handleRequest(request, env) {
       const receipts=orders.map(order=>{
         const snapshot=parseJson(order.snapshot,{});
         const benefitId=snapshot.productType==='benefit'&&snapshot.product?.benefit_type==='explanation'&&snapshot.product.id;
-        const explanationGrant=benefitId?explanationById.get('exp_'+hashKey([uid,benefitId,order.id,'mock_explanation','*'].join('|'))):null;
+        const explanationGrant=benefitId && explanationTargets(arrayFrom(snapshot.product.scope))
+          .map(target => explanationById.get('exp_'+hashKey([uid,benefitId,order.id,target.type,target.id].join('|'))))
+          .find(Boolean);
         const grant=subByOrder.get(order.id)||explanationGrant||grantByOrder.get(order.id);
         return {...order,snapshot,validity:orderValidity(order,snapshot,grant,packageExpiry.get(order.id))};
       });
@@ -3271,7 +3317,7 @@ async function handleRequest(request, env) {
           resetPolicy: policy,
           used: usedCount,
           remaining: Math.max(0, allowance - usedCount),
-          unlimited: explanations.length > 0
+          unlimited: false
         },
         orders: receipts,
         unreadNotifications: Number(unread?.count || 0)
@@ -3279,7 +3325,7 @@ async function handleRequest(request, env) {
     }
 
     if (action === 'my_purchases' && method === 'GET') {
-      const uid = requireUser(userId || url.searchParams.get('userId'));
+      const uid = requireUser(userId);
       const orders = await all(
         db,
         `SELECT * FROM sub_orders WHERE user_id=? ORDER BY created_at DESC LIMIT 100`,
@@ -3292,7 +3338,7 @@ async function handleRequest(request, env) {
     }
 
     if (action === 'my_notifications' && method === 'GET') {
-      const uid = requireUser(userId || url.searchParams.get('userId'));
+      const uid = requireUser(userId);
       const notifications = await all(
         db,
         'SELECT * FROM sub_notifications WHERE user_id=? ORDER BY created_at DESC LIMIT 100',

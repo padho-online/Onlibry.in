@@ -436,15 +436,17 @@ const emptyBenefit = {
 
 function benefitScope(benefit) {
   const scope = benefit.scope || [];
-  if (!scope.length) return { scopeMode: 'all', category: '' };
+  if (scope.length === 1 && scope[0].type === 'all_website' && scope[0].id === '*') return { scopeMode: 'all', category: '' };
   if (scope.length === 1 && scope[0].type === 'file' && scope[0].id === '*') return { scopeMode: 'files', category: '' };
   if (scope.length === 1 && scope[0].type === 'mock' && scope[0].id === '*') return { scopeMode: 'mocks', category: '' };
   if (scope.length === 1 && scope[0].type === 'quiz' && scope[0].id === '*') return { scopeMode: 'quizzes', category: '' };
   if (scope.length === 1 && scope[0].type === 'category') return { scopeMode: 'category', category: scope[0].id };
-  return { scopeMode: 'all', category: '' };
+  return { scopeMode: 'existing', category: '' };
 }
 
 function scopeFromForm(form) {
+  if (form.scopeMode === 'existing') return form.scope || [];
+  if (form.scopeMode === 'all') return [{type:'all_website',id:'*'}];
   if (form.scopeMode === 'files') return [{ type: 'file', id: '*' }];
   if (form.scopeMode === 'mocks') return [{ type: 'mock', id: '*' }];
   if (form.scopeMode === 'quizzes') return [{ type: 'quiz', id: '*' }];
@@ -514,6 +516,7 @@ function BenefitEditor({ benefit, onClose, onSaved }) {
         <Field label="Applicable content">
           <select className={inputClass} value={form.scopeMode} onChange={(e) => update('scopeMode', e.target.value)}>
             <option value="all">All applicable content</option>
+            {form.scopeMode === 'existing' && <option value="existing">Keep existing scope</option>}
             <option value="files">All free files</option>
             <option value="mocks">All mock tests</option>
             <option value="quizzes">All quizzes</option>
@@ -564,7 +567,7 @@ function BenefitsTab() {
             { key: 'type', label: 'Type', render: (row) => <Badge tone="purple">{row.benefit_type}</Badge> },
             { key: 'price', label: 'Price', render: (row) => money(row.price) },
             { key: 'validity', label: 'Validity', render: (row) => row.is_lifetime ? 'Lifetime' : `${row.validity_duration} ${row.validity_unit}` },
-            { key: 'scope', label: 'Scope', render: (row) => (row.scope || []).length ? row.scope.map((item) => `${item.type}:${item.id}`).join(', ') : 'All applicable' },
+            { key: 'scope', label: 'Scope', render: (row) => (row.scope || []).length ? row.scope.map((item) => `${item.type}:${item.id}`).join(', ') : 'Scope unspecified' },
             { key: 'status', label: 'Status', render: (row) => <Badge tone={row.status === 'active' ? 'green' : row.status === 'archived' ? 'red' : 'amber'}>{row.status}</Badge> },
             { key: 'actions', label: '', render: (row) => (
               <div className="flex gap-1">
