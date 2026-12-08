@@ -14,19 +14,20 @@ function signed(given,expected) {
   return diff===0;
 }
 
-export async function facebookRequest(request,env,send=fetch) {
+export async function facebookRequest(request,env,send=(url,options)=>fetch(url,options)) {
   const bridgeSecret=env.FACEBOOK_BRIDGE_SECRET||env.SCHEDULERX_SECRET;
   if(request.method!=='POST'||!signed(request.headers.get('x-scheduler-secret'),bridgeSecret))
     return json({error:'Unauthorized scheduler'},401);
   const input=await request.json().catch(()=>null);
   const id=env.FACEBOOK_PAGE_ID,token=env.FACEBOOK_PAGE_ACCESS_TOKEN;
   if(!pageId.test(id||'')||!token)return json({error:'Facebook credentials are unavailable',blocked:true},503);
+  let verificationStep='';
   async function graph(path,body) {
     const response=await send(new URL(path,'https://graph.facebook.com/v27.0/'),{
       headers:{Authorization:'Bearer '+token},...(body?{method:'POST',body:new URLSearchParams(body)}:{}),
       signal:AbortSignal.timeout(12000),redirect:'error'
     });
-    const result=await response.json();
+    const result=await response.json().catch(()=>({}));
     if(!response.ok||result.error){
       const code=Number(result.error?.code||response.status);
       const detail={
@@ -45,11 +46,15 @@ export async function facebookRequest(request,env,send=fetch) {
   }
   try {
     if(input?.action==='verify'){
+      verificationStep='Page identity';
       const profile=await graph('me?fields=id,name');
       if(profile.id!==id) return json({error:'Facebook token does not identify the configured Page',blocked:true},409);
+      verificationStep='Page posting permissions';
       const capability=await graph(id+'?fields=can_post');
       if(capability.can_post!==true)return json({error:'Facebook Page credential lacks permission to publish',blocked:true},403);
-      await graph(id+'/published_posts?fields=id&limit=1');
+      verificationStep='Page published posts';
+      const posts=await graph(id+'/published_posts?fields=id&limit=1');
+      if(!Array.isArray(posts.data))throw Error('Invalid Graph response');
       return json({verified:true});
     }
     if(input?.action==='upload'&&cloudImage(input.url)){
@@ -78,7 +83,7 @@ export async function facebookRequest(request,env,send=fetch) {
     }
     return json({error:'Unknown Facebook publishing action'},400);
   } catch(error) {
-    return json({error:error.graphError===true?error.message:'Facebook request failed',
+    return json({error:error.graphError===true?error.message:verificationStep?'Facebook could not verify '+verificationStep:'Facebook request failed',
       blocked:error.blocked===true, uncertain:error.uncertain===true||error.graphError!==true},502);
   }
 }
