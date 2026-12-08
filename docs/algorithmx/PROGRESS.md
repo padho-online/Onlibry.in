@@ -17,3 +17,11 @@ AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. Log
 - Browser fixture command after a build: set ALGORITHMX_TEST_BROWSER to the Chromium executable, then run node algorithmx/browser-test.js.
 - Shared staging and signed-in production end-to-end acceptance require authenticated test accounts. Public smoke and authorization checks are part of rollout. No real purchase or social publish is needed.
 - V1 limitations: bounded public catalog pools, no materialized interest profile, no authenticated admin preview of private user histories, and no new publication/purchase telemetry. Guest progress is per tab. Ranking reuses available LoggerX events and cannot infer interests for categories absent from the public candidate pools.
+
+## Production release
+
+- Implementation commit 553efa4 on main. GitHub rollback tag backup/algorithmx-prerelease-20261208 points to 209c8bd.
+- D1 production migration 0011 applied successfully. Worker version 78b949d0-07d4-47b6-92a6-0b6ee730db21 is live with hourly refresh at minute 17. The first aggregate refresh completed; production data had no qualifying trends.
+- Vercel deployment dpl_7SWcuooLEwEn99XwswMHuhgovY5A was Ready and aliased to https://onlibry.in. Enabled only after verifying the default-off fallback and gateway authorization.
+- Live browser verified Homepage and Files discovery at 390px and 1366px, including switching back to All Files and its search input. Live home/files/viewer discovery each returned six public candidates. Homepage, files, mock tests, quizzes, and SubscriptionX plans returned HTTP 200. Unauthorized Worker, admin, and checkpoint-write requests were rejected. Discovery returned Cache-Control no-store and no delivery URLs or storage keys.
+- Remaining acceptance: signed-in two-device resume, authenticated admin workflow, paid viewer and AdsManagerX visual acceptance, live scheduling compatibility and production load testing. A hosted staging environment was not deployed. Isolated migration and browser fixtures were used.

@@ -561,3 +561,4 @@ PDF editor follow-up: configurable strip dimensions, strip/text alignment, opaci
 ## AlgorithmX (8 December 2026)
 
 Implemented public-catalog discovery shelves, files discovery navigation, PDF checkpoints and related files, and a dedicated admin panel. Additive D1 migration 0011 and the existing Firebase gateway and LoggerX. The production release is guarded by a default-off setting. Local verification and exact deployment/rollback steps are recorded in docs/algorithmx/PROGRESS.md. Verified base 209c8bd.
+Production: AlgorithmX enabled on implementation commit 553efa4. Migration 0011 and Worker 78b949d0-07d4-47b6-92a6-0b6ee730db21 deployed. Vercel dpl_7SWcuooLEwEn99XwswMHuhgovY5A Ready. Live desktop/mobile guest and authorization checks passed. Signed-in acceptance and follow-ups remain in docs/algorithmx/PROGRESS.md.
