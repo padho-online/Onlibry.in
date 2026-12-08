@@ -6,7 +6,8 @@ export const defaults = {
   mode: 'automatic', category: '', limit: 6, halfLife: 14, diversity: 2, cacheSeconds: 120,
   weights: {interest:35, recent:20, popularity:15, freshness:10, quality:10, learning:5, discovery:5},
   activity: {file_view:2,file_read:5,file_saved:8,file_unsaved:-8,file_purchased:12,
-    mock_test_completed:10,quiz_completed:6,blog_view:2,current_affairs_view:2,not_interested:-10}
+    mock_test_completed:10,quiz_completed:6,mock_start:1,quiz_start:1,blog_view:2,current_affairs_view:2,article_open:2,article_read:4,
+    reading_progress:1,category_explored:2,category_search:3,recommendation_click:2,not_interested:-10}
 };
 export const decay = (age, days) => 2 ** (-Math.max(0, age) / (DAY * days));
 export const keyOf = item => item.type + ':' + item.id;
@@ -31,30 +32,37 @@ export function settings(input = {}) {
   return result;
 }
 const norm = text => String(text || '').trim().toLowerCase();
-const labels = item => [...new Set([item.category,...(item.tags || []).slice(0,8)].map(norm).filter(Boolean))];
-export function rank(items, events, trends, config, {now=Date.now(), hidden=new Set(), related}={}) {
-  const interests = new Map(), recent = new Map(), seen = new Set();
+export const labels = item => [...new Set([item.category,...(item.tags || []).slice(0,8)].map(norm).filter(Boolean))];
+export function rank(items, events, trends, config, {now=Date.now(), hidden=new Set(), related, signalCatalog=items}={}) {
+  const interests = new Map(), recent = new Map(), types = new Map(), short = new Map(), seen = new Set();
   const byKey = new Map(items.map(item=>[keyOf(item),item]));
+  const source=new Map(signalCatalog.map(item=>[keyOf(item),item]));
   for (const event of events) {
-    const item = byKey.get(keyOf(event));
+    const item = source.get(keyOf(event));
     const signal = keyOf(event) + ':' + event.event;
-    if (!item || seen.has(signal)) continue;
+    const category=event.type==='category' ? norm(event.id) : '';
+    if ((!item && !category) || seen.has(signal)) continue;
     seen.add(signal);
     const value=(config.activity[event.event] || 0)*decay(now-event.at,config.halfLife);
-    recent.set(keyOf(item),(recent.get(keyOf(item)) || 0)+value);
-    for (const label of labels(item)) interests.set(label,(interests.get(label)||0)+value);
+    if (item) recent.set(keyOf(item),(recent.get(keyOf(item)) || 0)+value);
+    const attributes=item ? labels(item) : [category];
+    for (const label of attributes) {
+      interests.set(label,(interests.get(label)||0)+value);
+      short.set(label,(short.get(label)||0)+(config.activity[event.event]||0)*decay(now-event.at,Math.min(7,config.halfLife)));
+    }
+    if (item) types.set(item.type,(types.get(item.type)||0)+value);
   }
   const relatedLabels = new Set(related ? labels(related) : []);
   const unit = value => Math.min(1,Math.max(0,value));
   const ranked = [...byKey.values()].filter(item=>!hidden.has(keyOf(item)) && keyOf(item)!==keyOf(related || {})).map(item=>{
     const tags=labels(item);
-    const interest=unit(Math.max(0,...tags.map(tag=>interests.get(tag)||0))/15);
+    const interest=unit((Math.max(0,...tags.map(tag=>interests.get(tag)||0))+Math.min(3,Math.max(0,types.get(item.type)||0)*0.15))/15);
     const popularity=unit((trends.get(keyOf(item))||0)/10);
-    const parts={interest,recent:unit(Math.max(0,...tags.map(tag=>interests.get(tag)||0))/25),
+    const parts={interest,recent:unit(Math.max(0,...tags.map(tag=>short.get(tag)||0))/25),
       popularity,freshness:item.created ? decay(now-item.created,30) : 0,
       quality:unit((Number(Boolean(item.category))+Number(item.tags?.length>0))/2),
       learning:Number(tags.some(tag=>relatedLabels.has(tag))),discovery:Number(!recent.has(keyOf(item)))};
-    const reason=parts.learning ? 'Related to this resource' : interest>0 ? 'Based on your interests' :
+    const reason=parts.learning ? 'Related to this resource' : tags.some(tag=>(interests.get(tag)||0)>0) ? 'Based on your interests' :
       popularity>0 ? 'Popular among students' : '';
     const score=Object.entries(parts).reduce((n,[k,v])=>n+v*config.weights[k],0)
       - (recent.get(keyOf(item))>0 ? 8 : 0) + parts.learning*(related ? 35 : 0);

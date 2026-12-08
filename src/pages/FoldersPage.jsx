@@ -1,3 +1,4 @@
+import { categoryActivity } from '../algorithmx/activity';
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/FoldersPage.jsx - Mobile optimized with subpage navigation
 import React, { useState, useEffect } from 'react';
@@ -45,6 +46,7 @@ function FoldersPage() {
   };
 
   const openFolder = (folderName, folderData) => {
+    if (!folderData.isLeaf) categoryActivity(folderName);
     if (folderData.isLeaf) {
       // For files - navigate to FilesPage with subpage search using full path
       if (folderData.link) {

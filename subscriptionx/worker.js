@@ -1569,6 +1569,10 @@ export async function fulfillOrder(db, env, order, {
   const orderSnapshot = parseJson(order.snapshot, {});
   const itemName = grant?.benefit?.name || grant?.plan?.name || grant?.package?.name || orderSnapshot?.name || order.item_id;
   const itemCategory = grant?.plan?.category || grant?.package?.category || orderSnapshot?.category || null;
+  if (order.item_type === 'individual' && orderSnapshot.resourceType === 'file' && orderSnapshot.resourceId) {
+    await recordEvent(db,{userId:order.user_id,eventType:'file_purchased',
+      resourceType:'file',resourceId:orderSnapshot.resourceId,category:itemCategory});
+  }
   await recordEvent(db, {
     userId: order.user_id,
     eventType: 'payment_success',
@@ -2613,6 +2617,18 @@ async function handleRequest(request, env) {
   const { userId, adminId } = actorIds(request, env, body, url);
 
   try {
+    if (action==='internal_algorithm_verified_activity') {
+      if (method!=='POST' || !env.SUBSCRIPTION_GATEWAY_SECRET || !userId) return json({error:'Forbidden'},403);
+      const ids=Array.isArray(body.ids)?[...new Set(body.ids.filter(id=>typeof id==='string'&&id.length>0&&id.length<=160))].slice(0,40):[];
+      const event={file:'file_purchased',mock:'mock_result_verified',quiz:'quiz_result_verified'}[body.type];
+      if (!['file','mock','quiz'].includes(body.type)||!/^[a-f0-9]{64}$/.test(body.receipt || '')||!ids.length) return json({error:'Invalid receipt'},400);
+      await db.batch(ids.map(id=>db.prepare(`INSERT INTO sub_activity_events
+        (id,event_type,user_id,resource_type,resource_id,module,source,status,timestamp,event_key)
+        VALUES (?,?,?,?,?,'algorithmx','server','success',?,?)
+        ON CONFLICT(event_key) DO NOTHING`).bind(newId('evt_'),event,userId,body.type,id,Date.now(),
+          'ax_verified_'+hashKey(JSON.stringify([userId,body.type,body.receipt,id])))));
+      return json({success:true});
+    }
     if (/^(admin_)?algorithm_/.test(action)) {
       return await algorithmAction({db,env,action,method,userId,adminId,query:url.searchParams,body,json,examCatalogItems});
     }
@@ -2920,9 +2936,9 @@ async function handleRequest(request, env) {
           ev.resource_id ? String(ev.resource_id).slice(0, 160) : null,
           ev.resource_name ? String(ev.resource_name).slice(0, 300) : null,
           ev.category ? String(ev.category).slice(0, 80) : null,
-          module, String(ev.source || 'web').slice(0, 40), cleanStatus(ev.status),
+          module, 'web', cleanStatus(ev.status),
           JSON.stringify(metadata).slice(0, 4000),
-          Number(ev.timestamp) || now, eventKey
+          Math.max(now-86400000,Math.min(now,Number(ev.timestamp)||now)), eventKey
         );
 
         if (Number(result?.meta?.changes || 0) > 0) {

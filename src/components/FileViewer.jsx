@@ -1,4 +1,6 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
+import { sendToLoggerX } from '../services/loggerService';
+import { useMeaningfulActivity } from '../algorithmx/activity';
 import { ViewerDiscovery } from '../algorithmx/Discovery';
 import { useReadingCheckpoint } from '../algorithmx/reading';
 import PageSkeleton from './PageSkeleton';
@@ -58,6 +60,11 @@ function FileViewer() {
 
   const actualFileId = fileId || searchParams.get('fileId');
   const reading = useReadingCheckpoint(actualFileId, Boolean(pdfUrl && !sampleInfo));
+  const openedId=pdfUrl ? actualFileId : null;
+  useMeaningfulActivity('file',sampleInfo?null:openedId,'file_read');
+  useEffect(()=>{
+    if (openedId) sendToLoggerX('file_view','files',{resource_type:'file',resource_id:openedId});
+  },[openedId]);
   const loadPreviewImage = useCallback(page => getFilePreviewImage(actualFileId, page), [actualFileId]);
 
   useEffect(() => {

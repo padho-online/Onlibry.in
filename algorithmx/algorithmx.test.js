@@ -27,7 +27,10 @@ test('ranking deduplicates candidates and activity, applies diversity, feedback,
 function fixture() {
   const db=new DatabaseSync(':memory:');
   db.exec(readFileSync('subscriptionx/migrations/0001_subscriptionx_init.sql','utf8'));
+  db.exec(readFileSync('subscriptionx/migrations/0002_subscriptionx_hardening.sql','utf8'));
+  db.exec(readFileSync('subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql','utf8'));
   db.exec(readFileSync('subscriptionx/migrations/0011_algorithmx.sql','utf8'));
+  db.exec(readFileSync('subscriptionx/migrations/0012_algorithmx_interest.sql','utf8'));
   const adapter={
     prepare(sql){return {bind(...args){return {
       run:()=>db.prepare(sql).run(...args),first:()=>db.prepare(sql).get(...args),
@@ -83,4 +86,43 @@ test('trend aggregation caps repeated events per account and excludes guests and
   await rebuildTrends(adapter,now);
   assert.deepEqual(db.prepare('SELECT window_days FROM ax_trending ORDER BY window_days').all().map(x=>x.window_days),[7,30]);
   assert.equal(db.prepare('SELECT MAX(actors) n FROM ax_trending').get().n,3);
+});
+
+test('LoggerX projects owned activity once, caps repeats, and honors opt-out and reset',async()=>{
+  const {db,invoke}=fixture();
+  await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true}});
+  const record=db.prepare(`INSERT INTO sub_activity_events
+    (id,event_type,user_id,resource_type,resource_id,module,source,timestamp,metadata)
+    VALUES (?,?,?,?,?,'algorithmx',?,?,?)`);
+  const count=()=>db.prepare('SELECT COUNT(*) n FROM ax_interest_signals').get().n;
+  let seq=0;
+  const emit=(owner,event,source='web',extra={})=>record.run(String(++seq),event,owner,'file','a',source,Date.now()+100,JSON.stringify(extra));
+  emit(null,'file_saved');
+  emit('reader','file_purchased');
+  emit('reader','file_read','web',{time_spent:1});
+  assert.equal(count(),0);
+  emit('reader','file_saved');
+  emit('reader','file_saved');
+  emit('reader','file_purchased','server');
+  assert.equal(count(),2);
+  await invoke('algorithm_preferences',{method:'POST',userId:'reader',body:{enabled:false}});
+  emit('reader','file_view');
+  assert.equal(count(),0);
+  await invoke('algorithm_preferences',{method:'POST',userId:'reader',body:{enabled:true}});
+  emit('reader','file_view');
+  assert.equal(count(),1);
+  await invoke('algorithm_preferences',{method:'POST',userId:'reader',body:{reset:true}});
+  assert.equal(count(),0);
+});
+
+test('guest signals influence recommendations without creating an account profile',async()=>{
+  const {db,invoke}=fixture();
+  await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true}});
+  const result=await invoke('algorithm_guest_discover',{method:'POST',body:{signals:[
+    {type:'category',id:'Math',event:'category_explored',at:Date.now()-100}
+  ]}});
+  assert.equal(result.status,200);
+  assert.equal(result.body.personalized,true);
+  assert.equal(result.body.recommended[0].reason,'Based on your interests');
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ax_interest_signals').get().n,0);
 });

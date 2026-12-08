@@ -1,3 +1,4 @@
+import { useMeaningfulArticle } from '../../algorithmx/activity';
 import BlogArticleAds from '../../adsmanagerx/components/BlogArticleAds.jsx';
 import {effectiveOgUrl} from '../utils/blogPresentation';
 
@@ -33,6 +34,7 @@ function BlogPage() {
 
   const [sharing, setSharing] = useState(false);
   const [post, setPost] = useState(null);
+  useMeaningfulArticle('blog',post?.slug);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [related, setRelated] = useState([]);

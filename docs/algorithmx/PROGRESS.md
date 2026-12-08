@@ -25,3 +25,7 @@ AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. Log
 - Vercel deployment dpl_7SWcuooLEwEn99XwswMHuhgovY5A was Ready and aliased to https://onlibry.in. Enabled only after verifying the default-off fallback and gateway authorization.
 - Live browser verified Homepage and Files discovery at 390px and 1366px, including switching back to All Files and its search input. Live home/files/viewer discovery each returned six public candidates. Homepage, files, mock tests, quizzes, and SubscriptionX plans returned HTTP 200. Unauthorized Worker, admin, and checkpoint-write requests were rejected. Discovery returned Cache-Control no-store and no delivery URLs or storage keys.
 - Remaining acceptance: signed-in two-device resume, authenticated admin workflow, paid viewer and AdsManagerX visual acceptance, live scheduling compatibility and production load testing. A hosted staging environment was not deployed. Isolated migration and browser fixtures were used.
+
+## AlgorithmX V1.0 acceptance follow-up
+
+Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account interest signals, guest tab personalization, verified purchase/exam activity, foreground reading and recommendation interaction coverage. See docs/algorithmx/ACCEPTANCE.md for the original requirement audit, staging evidence and rollback. Relevant suites and test commands are recorded there.

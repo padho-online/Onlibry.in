@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sendToLoggerX } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
 import { clearDiscovery, requestAlgorithm, useDiscovery } from './service';
 
@@ -23,6 +24,7 @@ export function useReadingCheckpoint(id, accessible) {
     const body=pending.current;
     pending.current=null;
     if (!body) return;
+    sendToLoggerX('reading_progress','algorithmx',{resource_type:'file',resource_id:body.id,page:body.page,total:body.total});
     if (!uid) {
       try {
         const records=JSON.parse(sessionStorage.getItem(storageKey)||'{}');

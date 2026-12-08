@@ -1,23 +1,11 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import FileViewer from '../components/FileViewer';
-import { logFileViewStart, logFileViewClose } from '../services/loggerService';
 
 function ViewerPage() {
   const { fileId } = useParams();
   const [searchParams] = useSearchParams();
   const actualFileId = fileId || searchParams.get('fileId');
-
-  useEffect(() => {
-    if (actualFileId) {
-      logFileViewStart(actualFileId, 'File Viewer', false, true);
-    }
-    return () => {
-      if (actualFileId) {
-        logFileViewClose();
-      }
-    };
-  }, [actualFileId]);
 
   if (!actualFileId) {
     return (

@@ -9,6 +9,9 @@
 // token and forwards X-User-Id / X-User-Name / X-User-Email to the Worker.
 // Guests simply send no token and are stored as anonymous sessions.
 
+import { auth } from '../config/firebase';
+import { observeGuestEvent } from '../algorithmx/guest';
+
 const LOGGERX_API_URL = '/api/loggerx';
 const MAX_QUEUE = 200;
 const MAX_BATCH = 20;
@@ -108,7 +111,7 @@ function enqueueEvent(eventType, module, data = {}) {
   delete metadata.event_type;
   delete metadata.module;
 
-  queue.push({
+  const event={
     event_id: randomId(),
     event_type: eventType,
     schema_version: 'v1',
@@ -122,7 +125,10 @@ function enqueueEvent(eventType, module, data = {}) {
     source: 'web',
     metadata: { ...metadata, page_path: path },
     timestamp: Date.now()
-  });
+  };
+  const owner=auth.currentUser?.uid || null;
+  if (!owner) observeGuestEvent(event);
+  queue.push({event,owner});
 
   if (queue.length > MAX_QUEUE) {
     queue = queue.slice(queue.length - MAX_QUEUE);
@@ -134,14 +140,20 @@ function enqueueEvent(eventType, module, data = {}) {
 async function flushQueue({ keepalive = false } = {}) {
   if (flushing || queue.length === 0) return;
   flushing = true;
+  const owner=auth.currentUser?.uid || null;
+  // Discard queued events after account changes rather than attribute them to another account.
+  queue=queue.filter(item=>item.owner===owner);
   const batch = queue.splice(0, MAX_BATCH);
+  if (!batch.length) {flushing=false;return;}
 
   try {
     const headers = await getAuthHeaders();
+    if ((auth.currentUser?.uid || null)!==owner) return;
+    if (owner&&!headers.Authorization) throw Error('LoggerX identity token unavailable');
     const response = await fetch(`${LOGGERX_API_URL}?action=log_event`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify(batch),
+      body: JSON.stringify(batch.map(item=>item.event)),
       keepalive
     });
 

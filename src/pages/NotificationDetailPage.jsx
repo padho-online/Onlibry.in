@@ -1,3 +1,5 @@
+import { sendToLoggerX } from '../services/loggerService';
+import { useMeaningfulArticle } from '../algorithmx/activity';
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/NotificationDetailPage.jsx
 import React, { useState, useEffect } from 'react';
@@ -14,6 +16,11 @@ function NotificationDetailPage() {
   const [notification, setNotification] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const resourceId=notification?.id==null?null:String(notification.id);
+  useMeaningfulArticle('notice',resourceId);
+  useEffect(()=>{
+    if (resourceId) sendToLoggerX('article_open','algorithmx',{resource_type:'notice',resource_id:resourceId});
+  },[resourceId]);
 
   useEffect(() => {
     let active = true;

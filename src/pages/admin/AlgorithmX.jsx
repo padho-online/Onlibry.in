@@ -34,7 +34,9 @@ export default function AlgorithmX() {
   if (!config) return <p role="status">{status||'Loading AlgorithmX…'}</p>;
   return <div className="max-w-5xl space-y-5 p-3">
     <h1 className="text-2xl font-bold">AlgorithmX</h1>
-    {metrics&&<p className="text-sm text-slate-600">{metrics.profiles} preference records · {metrics.checkpoints} reading checkpoints · {metrics.trending} trending resources</p>}
+    {metrics&&<p className="text-sm text-slate-600">{metrics.profiles} preference records · {metrics.checkpoints} reading checkpoints · {metrics.trending} trending resources · {metrics.clicks || 0} recommendation clicks in 7 days</p>}
+    {metrics?.processing && <p className="text-sm text-slate-600">Trend refresh {metrics.processing.status}
+      {metrics.processing.completed_at ? ' · '+new Date(metrics.processing.completed_at).toLocaleString() : ''}</p>}
     <form className="space-y-4" onSubmit={e=>{
       e.preventDefault();
       run('admin_algorithm_settings',{method:'POST',body:config},res=>{setConfig(res.config);clearDiscovery();},'Settings saved.');
