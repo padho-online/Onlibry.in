@@ -64,7 +64,7 @@ function Footer() {
           {/* Follow Us */} 
           <div>
             <h3 className="text-xs font-semibold text-gray-800 mb-2">Follow</h3>
-            <div className="flex flex-col items-start gap-3">
+            <div className="inline-grid grid-cols-2 gap-2">
               <a href="https://chat.whatsapp.com/CoSssFN5KtLEKLxCCafQAV" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaWhatsapp size={14} className="text-gray-600" />
               </a>

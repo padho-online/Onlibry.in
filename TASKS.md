@@ -546,3 +546,4 @@ Local change on base 1f9bbff in src/pages/SubscriptionXPage.jsx. The Benefits ta
 
 ## Desktop home and blog sidebar layout
 HomePage and BlogHome use SidebarLayout.css to share the main column height across sidebar sections and filled DisplayAd placements. Footer adds Current Affairs and Articles and stacks social links. Base 1f9bbff. Manual desktop checks with and without filled ads are reserved for the owner, as requested.
+Footer follow-up on a5f70c0: src/components/Footer.jsx arranges the four social links in two rows. Pending production deployment and owner visual check.
