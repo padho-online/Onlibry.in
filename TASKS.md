@@ -531,3 +531,11 @@ Authenticated production portal render/SSR check passed at 1366px and 390px with
 PENDING:
 - Folder metadata cannot be synced yet: production `onlibry_main_db` has 0 rows in `content_folders` and `file_folder_membership`, and the CATALOG `/api/files` payload exposes only tags/category/created_at. Folder-scoped products therefore cannot exist today; adding folders later requires exposing folder membership in the CATALOG payload (or a dedicated sync source) before `scope_metadata.folders` can be populated. No data was fabricated.
 - Subcategory/year/category coverage for mocks and quizzes is limited by the source catalog itself (5/27 mock papers carry metadata, 0/64 quizzes). Dynamic conditions on those fields will under-grant until authors fill metadata in ExamEngineX; this is source-data debt, not an isolation defect.
+
+## Current Affairs combined publishing mode - 2026-12-08
+
+Combined Current Affairs publishing is implemented behind a saved mode switch in InstaPublishX > Current Affairs mode. Default is Individual Post. Combined Post renders cover + one article per slide + closing, auto-calculates parts (10 slides = 8 articles), gates on a saved IST time, claims article records transactionally, and reconciles published/failed/cancelled parts through the existing queue and Worker scheduler. No new Vercel function or Worker cron was added; the tick runs in the existing compose-tick endpoint.
+
+Verification: node lib/currentaffairs-combined.test.mjs (detection, 1/8/9/16/21 plans, timing, eligibility, dedupe, retry policy, captions), local 10-slide numbered render fixture (8 articles, no overflow), examenginex smoke/parser, AdsManagerX suites, npm run build. No test post was published.
+
+Rollback: tag backup/instapublishx-ca-combined-20261208 at 882d85f. Deployment: not deployed yet. Pending: deploy Vercel, save Combined Post in admin to opt in, then verify one real batch with founder approval; confirm production CAX_WORKER_URL and VITE_BLOG_API_URL values for combined content fetching.
