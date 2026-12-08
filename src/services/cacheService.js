@@ -45,6 +45,8 @@ const CACHE_CONFIG = {
 
 // In-memory cache store (for memory-only caches)
 const memoryCache = new Map();
+const pendingFetches = new Map();
+const variantKey=(key,variant)=>variant?key+':'+variant:key;
 
 // ============================================
 // HELPER FUNCTIONS
@@ -112,7 +114,7 @@ function setToMemoryCache(key, value, ttl) {
  * @param {string} cacheName - From CACHE_CONFIG keys
  * @returns {any|null} Cached data or null
  */
-export function getFromCache(cacheName) {
+export function getFromCache(cacheName, variant) {
   const config = CACHE_CONFIG[cacheName];
   if (!config) {
     console.warn(`Unknown cache: ${cacheName}`);
@@ -122,7 +124,7 @@ export function getFromCache(cacheName) {
   if (config.storage === 'local') {
     return getFromLocalStorage(config.key);
   } else {
-    return getFromMemoryCache(config.key);
+    return getFromMemoryCache(variantKey(config.key,variant));
   }
 }
 
@@ -131,7 +133,7 @@ export function getFromCache(cacheName) {
  * @param {string} cacheName - From CACHE_CONFIG keys
  * @param {any} data - Data to cache
  */
-export function setToCache(cacheName, data) {
+export function setToCache(cacheName, data, variant) {
   const config = CACHE_CONFIG[cacheName];
   if (!config) {
     console.warn(`Unknown cache: ${cacheName}`);
@@ -141,7 +143,7 @@ export function setToCache(cacheName, data) {
   if (config.storage === 'local') {
     setToLocalStorage(config.key, data, config.ttl);
   } else {
-    setToMemoryCache(config.key, data, config.ttl);
+    setToMemoryCache(variantKey(config.key,variant), data, config.ttl);
   }
 }
 
@@ -150,6 +152,12 @@ export function setToCache(cacheName, data) {
  * @param {string|null} cacheName - Specific cache name or null for all
  */
 export function clearCache(cacheName = null) {
+  const keys=cacheName?[CACHE_CONFIG[cacheName]?.key]:Object.values(CACHE_CONFIG).map(config=>config.key);
+  for(const cache of [memoryCache,pendingFetches]){
+    for(const key of cache.keys()){
+      if(keys.some(prefix=>key===prefix||key.startsWith(prefix+':')))cache.delete(key);
+    }
+  }
   if (cacheName) {
     const config = CACHE_CONFIG[cacheName];
     if (config) {
@@ -181,27 +189,21 @@ export function clearCache(cacheName = null) {
  * @param {boolean} forceRefresh - Force refresh cache
  * @returns {Promise<any>} Data
  */
-export async function getCachedData(cacheName, fetchFunction, forceRefresh = false) {
-  // Check cache first (unless force refresh)
-  if (!forceRefresh) {
-    const cached = getFromCache(cacheName);
-    if (cached) {
-      console.log(`📦 Cache HIT: ${cacheName}`);
-      return cached;
-    }
+export async function getCachedData(cacheName, fetchFunction, forceRefresh = false, variant) {
+  const key=variantKey(CACHE_CONFIG[cacheName]?.key||cacheName,variant);
+  if(!forceRefresh){
+    const cached=getFromCache(cacheName,variant);
+    if(cached)return cached;
+    if(pendingFetches.has(key))return pendingFetches.get(key);
   }
-  
-  console.log(`🔄 Cache MISS: ${cacheName}, fetching fresh...`);
-  
-  // Fetch fresh data
-  const freshData = await fetchFunction();
-  
-  // Store in cache
-  if (freshData && !freshData.error) {
-    setToCache(cacheName, freshData);
-  }
-  
-  return freshData;
+  const request=Promise.resolve().then(fetchFunction).then(value=>{
+    if(value&&!value.error&&pendingFetches.get(key)===request)setToCache(cacheName,value,variant);
+    return value;
+  }).finally(()=>{
+    if(pendingFetches.get(key)===request)pendingFetches.delete(key);
+  });
+  pendingFetches.set(key,request);
+  return request;
 }
 
 /**

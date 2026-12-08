@@ -1,5 +1,7 @@
 # AlgorithmX
 
+The infrastructure release prepares bounded expiry for existing checkpoints, feedback and interest signals and an atomic trend refresh claim. Deployment is pending the D1 quota reset.
+
 AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. LoggerX remains the activity source. Discovery consumes only public catalog metadata. All file and exam links still enter the normal viewer and attempt routes. Recommendation responses carry private no-store headers.
 
 ## Release

@@ -105,13 +105,12 @@ export default {
     // ============================================
 
     if (method === 'GET' && url.pathname === '/api/files') {
-      const page = parseInt(url.searchParams.get('page') || '1');
-      const limit = parseInt(url.searchParams.get('limit') || '20');
+      const page = Math.max(1, Math.min(1000000, Number.parseInt(url.searchParams.get('page'),10) || 1));
+      const limit = Math.max(1, Math.min(5000, Number.parseInt(url.searchParams.get('limit'),10) || 20));
       const offset = (page - 1) * limit;
-      const search = url.searchParams.get('search') || '';
+      const search = (url.searchParams.get('search') || '').trim();
       
       const fetchFiles = async () => {
-        console.log(`🔍 Fetching files: page=${page}, limit=${limit}, search="${search}", offset=${offset}`);
         
         try {
           let whereClause = 'WHERE show_on_website = 1';
@@ -123,7 +122,8 @@ export default {
             params.push(searchPattern, searchPattern);
           }
           
-          const countQuery = `SELECT COUNT(*) as total FROM files ${whereClause}`;
+          const countQuery = search ? `SELECT COUNT(*) as total FROM files ${whereClause}` :
+            'SELECT visible AS total FROM catalog_file_totals WHERE id=1';
           const totalResult = await db.prepare(countQuery).bind(...params).first();
           const total = totalResult?.total || 0;
           const totalPages = Math.ceil(total / limit);
@@ -166,6 +166,17 @@ export default {
         }
       };
       
+      if(!search&&page<=3&&url.searchParams.get('fresh')!=='1'){
+        const key=`file-list-v2-${page}-${limit}`;
+        const cacheUrl=new URL('/'+key,url.origin).href;
+        // Only public catalog pages are cached. Errors and fresh admin reads bypass this path.
+        const cached=await caches.default.match(cacheUrl).catch(()=>null);
+        if(cached)return cached;
+        const data=await fetchFiles();
+        const response=Response.json(data,{headers:{...CORS_HEADERS,'Cache-Control':data.success?'public, max-age=45':'no-store'}});
+        if(data.success)await caches.default.put(cacheUrl,response.clone()).catch(()=>{});
+        return response;
+      }
       return new Response(JSON.stringify(await fetchFiles()), {
         headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
       });

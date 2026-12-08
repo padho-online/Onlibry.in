@@ -334,8 +334,9 @@ export default {
         if(kind&&!kindOk(kind))throw new RequestError('Invalid catalog kind');
         const rows=await all(db,`SELECT coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind) AS kind,p.id,p.slug,coalesce(json_extract(v.scheme,'$.examination.title'),p.title) AS title,p.free,json_type(v.scheme,'$.examination.free') AS versionMark,p.active_version AS versionId,v.duration_seconds AS durationSeconds,
           json_extract(v.scheme,'$.metadata') AS metadata,json_extract(v.scheme,'$.default') AS markingDefault,
-          (SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version) AS questionCount
+          COALESCE(c.total,(SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version)) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
+          LEFT JOIN exam_published_question_counts c ON c.version_id=v.id
           WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
         return json({items:rows.map(r=>{
           const metadata=r.metadata?JSON.parse(r.metadata):null;

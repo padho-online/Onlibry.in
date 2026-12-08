@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {expireCurrentAffairs,retentionCutoff} from './retention.js';
+import {publicArticles} from './public.js';
+
+const now=Date.parse('2026-12-08T23:59:59+05:30');
+assert.equal(retentionCutoff(now),Date.parse('2026-06-08T00:00:00+05:30'));
+assert.equal(retentionCutoff(Date.parse('2026-08-31T14:30:00+05:30')),Date.parse('2026-02-28T00:00:00+05:30'));
+assert.equal(retentionCutoff(now+1000),Date.parse('2026-06-09T00:00:00+05:30'));
+const sql=new DatabaseSync(':memory:');
+for(const file of ['schema.sql','migration-v5.sql','migration-daily-generation.sql','migration-retention.sql'])
+  sql.exec(readFileSync(new URL(file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
+const db={
+  prepare(query){
+    return {bind(...args){
+      return {
+        first:()=>sql.prepare(query).get(...args),
+        all:()=>({results:sql.prepare(query).all(...args)}),
+        run:()=>({meta:sql.prepare(query).run(...args)})
+      };
+    },first:()=>sql.prepare(query).get()};
+  },
+  async batch(statements){
+    sql.exec('BEGIN');
+    try{const results=statements.map(statement=>statement.run());sql.exec('COMMIT');return results;}
+    catch(error){sql.exec('ROLLBACK');throw error;}
+  }
+};
+const cutoff=retentionCutoff(now);
+const insert=sql.prepare("INSERT INTO releases(id,title,url) VALUES(?,?,'source')");
+for(const [id,time,state] of [['1',cutoff-1,'published'],['2',cutoff,'published'],['3',null,'published'],['4',cutoff+1,'draft']]){
+  insert.run(id,'Release '+id);
+  if(time!==null)sql.prepare('INSERT INTO cax_release_dates VALUES (?,?)').run(id,time);
+  sql.prepare('INSERT INTO articles(id,slug,title,description,category,body,source,status) VALUES(?,?,?,?,?,?,?,?)')
+    .run(id,'release-'+id,'Release '+id,'summary','policy','long body','source',state);
+  sql.prepare("INSERT INTO versions(article_id,snapshot) VALUES (?,'{}')").run(id);
+  sql.prepare("INSERT INTO release_images VALUES (?,'[]')").run(id);
+}
+assert.equal(await expireCurrentAffairs(db,now),1);
+assert.equal(await expireCurrentAffairs(db,now),0);
+assert.equal(sql.prepare('SELECT count(*) AS total FROM cax_expired_release_ids').get().total,1);
+for(const [table,key] of [['articles','id'],['releases','id'],['release_images','id'],['versions','article_id']]){
+  assert.equal(sql.prepare('SELECT * FROM '+table+' WHERE '+key+'=?').get('1'),undefined);
+  assert.ok(sql.prepare('SELECT * FROM '+table+' WHERE '+key+'=?').get('3'));
+}
+const endpoint=async query=>publicArticles(new URL('https://fixture.invalid/public?'+query),db);
+assert.equal((await endpoint('slug=release-1')).status,404);
+assert.equal((await endpoint('slug=release-4')).status,404);
+assert.equal((await endpoint('slug=release-2')).status,200);
+const listing=await (await endpoint('view=listing')).json();
+assert.deepEqual(listing.map(row=>row.id),['2','3']);
+assert.ok(listing.every(row=>row.body===undefined));
+assert.equal((await (await endpoint('ids=1,2,3')).json()).length,2);
+assert.equal(await expireCurrentAffairs(db,now+1000),2);
+assert.ok(sql.prepare('SELECT id FROM releases WHERE id=?').get('3'));
+console.log('Current Affairs retention, six-month calendar cutoff, publication reads, and unknown-date safety passed');

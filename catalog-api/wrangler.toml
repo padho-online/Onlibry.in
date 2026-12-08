@@ -1,0 +1,9 @@
+name = "onlibry-main-api"
+main = "worker.js"
+compatibility_date = "2026-05-16"
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry_main_db"
+database_id = "3ad9c93b-fbaf-4d28-a427-81034b673e9b"

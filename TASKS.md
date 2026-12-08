@@ -606,3 +606,8 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - CurrentAffairsX adds the daily D1 quota and official PIB timestamp ordering. The migration is additive. The admin can set zero to pause automatic generation separately from scheduled article publication.
 - PDF Branding Template Studio saves reusable styles and applies an active template to the reader and preview. Existing files and download branding stay in their current delivery pipeline.
 - PDF Branding Studio now saves Frame or Overlay Mode per template. Overlay uses an explicit catalog PDF approval list and preserves the page footprint.
+
+## Infrastructure optimization, 9 December 2026
+
+- Implemented catalog read indexes and counts, published exam counts, bounded AlgorithmX maintenance, and Current Affairs query and retention changes. The Vercel application accepts both CurrentAffairsX Worker response formats.
+- Production D1 rejected queries with error 7500. Apply migrations, deploy Workers, and measure a comparable 24-hour window after the quota reset. See HANDOVER.md for inventory, rollout, and rollback. Database consolidation and permanent cross-provider deletion still require dependency and ownership verification.

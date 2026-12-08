@@ -14,6 +14,7 @@ assert.throws(()=>parseGeminiJson('{"unfinished":'),SyntaxError);
 const sql=new DatabaseSync(':memory:');
 for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql','0005_ondemand_explanations.sql','0006_explanation_run_claim.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
 sql.exec(readFileSync(new URL('./migrations/0008_exam_archives.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0009_published_question_counts.sql',import.meta.url),'utf8'));
 const prepare=query=>({bind:(...params)=>({
   first:async()=>sql.prepare(query).get(...params)||null,
   all:async()=>({results:sql.prepare(query).all(...params)}),

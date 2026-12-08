@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+
+const db=new DatabaseSync(':memory:');
+db.exec(`CREATE TABLE files (id TEXT PRIMARY KEY,name TEXT,is_premium INTEGER,show_on_website INTEGER,cloudflare_key TEXT,status TEXT);
+  CREATE TABLE user_saved(user_id TEXT,saved_at INTEGER,action TEXT);
+  INSERT INTO files VALUES ('a','First',0,1,'file-a','active'),('b','Second',1,0,'file-b','active');`);
+const migration=readFileSync(new URL('./migration-query-cost.sql',import.meta.url),'utf8');
+db.exec(migration);
+const count=()=>db.prepare('SELECT visible FROM catalog_file_totals WHERE id=1').get().visible;
+assert.equal(count(),1);
+db.exec("UPDATE files SET show_on_website=1 WHERE id='b'; UPDATE files SET name='Changed' WHERE id='a'");
+assert.equal(count(),2);
+db.exec("INSERT INTO files VALUES('c','Third',0,1,'c','active'); DELETE FROM files WHERE id='a'; UPDATE files SET show_on_website=NULL WHERE id='b'");
+assert.equal(count(),1);
+db.exec(migration);
+assert.equal(count(),1);
+const plan=query=>db.prepare('EXPLAIN QUERY PLAN '+query).all().map(row=>row.detail).join(' ');
+const files=plan('SELECT * FROM files WHERE show_on_website=1 ORDER BY is_premium,name,id LIMIT 20');
+const asset=plan("SELECT id FROM files WHERE COALESCE(NULLIF(cloudflare_key,''),id)='c' AND status='active'");
+assert.match(files,/files_visible_order/);
+assert.doesNotMatch(files,/TEMP B-TREE/);
+assert.match(asset,/files_active_object_key/);
+console.log('Catalog index plans and visible count triggers passed');

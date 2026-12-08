@@ -1,5 +1,7 @@
 # ExamEngineX progress
 
+Migration 0009 prepares question counts for immutable published versions. It reduces catalog reads without changing student routes or scoring. Production apply and Worker release are pending the D1 quota reset.
+
 ## Completed
 
 - Phase 0 audit of routes, data shape, Apps Script dependencies, existing purchases/subscriptions, ads, logging, and scoring. Production reads verified 39 mocks and 80 quizzes with question samples of 100 and 60.

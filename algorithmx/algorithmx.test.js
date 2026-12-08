@@ -108,6 +108,8 @@ test('trend aggregation caps repeated events per account and excludes guests and
   assert.equal(db.prepare('SELECT COUNT(*) n FROM ax_trending').get().n,0);
   read('u3','a',40,now-2*DAY);
   await rebuildTrends(adapter,now);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ax_trending').get().n,0);
+  await rebuildTrends(adapter,now+60*60000);
   assert.deepEqual(db.prepare('SELECT window_days FROM ax_trending ORDER BY window_days').all().map(x=>x.window_days),[7,30]);
   assert.equal(db.prepare('SELECT MAX(actors) n FROM ax_trending').get().n,3);
 });

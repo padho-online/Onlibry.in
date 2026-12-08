@@ -895,7 +895,7 @@ Footer follow-up on a5f70c0: src/components/Footer.jsx arranges the four social 
 
 Local changes on verified base 17dd6d3. Apps Script records confirmed file versions in _D1FileVersions. The first run establishes the baseline. Later runs read the Sheet and send changed or pending files only. The catalog Worker returns successful IDs on partial writes. PDF branding settings apply to future uploads. SubscriptionX price sync marks visible premium files with positive prices individually sellable and clears sale eligibility for unchecked files returned by the catalog.
 
-Files: src/pages/admin/Others/{filesappscript,Worker}.txt, src/App.jsx, src/pages/admin/{FilesManager,FileUploadManager,PdfBrandingPage,SubscriptionManager}.jsx, src/services/{pdfBranding,pdfUploadService}.js and subscriptionx/worker.js.
+Files: src/pages/admin/Others/filesappscript.txt, catalog-api/worker.js, src/App.jsx, src/pages/admin/{FilesManager,FileUploadManager,PdfBrandingPage,SubscriptionManager}.jsx, src/services/{pdfBranding,pdfUploadService}.js and subscriptionx/worker.js.
 
 Verified locally: mocked partial batch retry, no-change sync and single edit; both script syntax checks; SubscriptionX, ExamEngineX smoke/parser, both AdsManagerX suites and production build. Release pending. Publish catalog Worker, update the existing bound Apps Script deployment, run incremental sync and confirm a second run has no changes. Deploy SubscriptionX and frontend, sync individual prices, verify a premium-to-free edit and check one PDF with custom branding. No live deployment or purchase performed.
 PDF editor follow-up: configurable strip dimensions, strip/text alignment, opacity and first-page preview from local or catalog PDFs. Two-page upload and one-page preview fixtures passed. Configure Cloudflare ADMIN_SECRET_KEY and matching Apps Script ADMIN_KEY property before publishing catalog sync. No linked clasp project or main catalog Worker deployment manifest in this checkout.
@@ -918,3 +918,26 @@ If rollback is required, roll Vercel back to the prior deployment, roll the Curr
 ## PDF Branding Studio rendering modes
 
 Existing templates default to Frame Mode. In Overlay Mode, choose a catalog PDF in the preview, review placement, approve the file for overlay, and save and apply. Preview and both readers share the rendering component. The upload and download paths use the existing stored branding. No migration or Worker deployment is needed. The verified release before this update is ccd2d92, Vercel deployment dpl_J2ykLZ7hgqVQyBMhwS9m7oa7ipoH.
+
+## Infrastructure audit and D1 quota recovery, 9 December 2026
+
+Cloudflare inventory found 10 D1 databases and 15 Worker scripts, three R2 buckets (`buck`, `examenginex`, `examenginex-staging`), and zero KV namespaces. The six production databases and their bindings are catalog (main and PDF Workers), exams, SubscriptionX and AlgorithmX, Current Affairs (CurrentAffairsX and Blog asset cleanup), Blog (Blog and RecruitFetchX), and RecruitFetchX. The remaining four databases have deployed staging or verification bindings. AlgorithmX staging recorded 119 requests and Commerce Fresh recorded one in the sampled 24 hours. Commerce Fresh also has an unresolved Razorpay order documented above. Retain all these services until replacement and recovery are verified. MasterCronX and SchedulerX both reference the scheduler endpoint, but SchedulerX also owns the Facebook bridge. Review endpoint responsibilities and the 874 SchedulerX errors in 1,082 sampled invocations before retiring any trigger.
+
+| Database | Deployed D1 ID | Dependent Workers |
+|---|---|---|
+| onlibry_main_db | 3ad9c93b-fbaf-4d28-a427-81034b673e9b | onlibry-main-api, onlibry, onlibry-file-verification |
+| examenginex | 6ad738e3-cccb-4634-94db-805b6f3ded20 | examenginex |
+| onlibry-subscriptionx-db | 80f083c2-2040-4dc2-a573-da512bc51bf9 | onlibry-subscriptionx |
+| onlibry-currentaffairs-db | 01676332-81c6-4a58-a3c8-277dbf0ffa94 | onlibry-currentaffairsx, onlibry-blog-api |
+| onlibry-blog-db | 78d44019-0c84-4a3b-ab94-f5ba355f1c95 | onlibry-blog-api, onlibry-recruitfetchx-ai |
+| onlibry-recruitfetchx-db | 0928e2d9-ccdd-44a6-894d-93b9d65e1db1 | onlibry-recruitfetchx-ai |
+| examenginex-staging | b79ca7b4-a03b-41f2-aebb-2ba419ba43ec | examenginex-staging, examenginex-verification |
+| onlibry-algorithmx-staging | f60a32dd-1e64-42c6-9224-5546f730bd6f | onlibry-algorithmx-staging |
+| onlibry-commerce-fresh | 696b11d5-4238-4d2e-b73c-f64bccb5d0bf | onlibry-subscriptionx-fresh |
+| onlibry-subscriptionx-phase1-staging | 00ecbd5e-49c4-4cc6-abcd-347421638095 | onlibry-subscriptionx-phase1-staging |
+
+The 24-hour D1 Insights baseline attributed 2,429,028 reads to file list sorting, 1,096,228 to visible-file counts, 650,703 to full Current Affairs feeds, 447,687 to exam catalog question counts, and 414,898 to Current Affairs slide-ownership checks. These are sampled query totals. No production savings have been measured. The first Current Affairs inventory found 336 releases, 308 published articles, 49 authoritative source dates, zero confirmed expired releases, and zero Cloudinary references in release images. Undated releases are queued for bounded authoritative PIB date checks after rollout. Retention removes owned D1 rows atomically and keeps only source IDs for suppression. It preserves external publication evidence.
+
+**Continue after D1 resets at 05:30 IST.** Apply `catalog-api/migration-query-cost.sql` and `currentaffairsx/migration-retention.sql` with remote Wrangler D1 execute and apply verified pending ExamEngineX migrations with `examenginex/wrangler.production.toml`. Compare query plans and exact catalog counts before deploying. Configure and verify the managed catalog admin credential with its Apps Script and admin clients before deploying `catalog-api/wrangler.toml`. The legacy production script contains a hard-coded credential and it must be rotated. Deploy CurrentAffairsX before Blog API so the protected-ownership query can use its index. Deploy ExamEngineX, then SubscriptionX with the bounded AlgorithmX job. Verify published/404, quota and settled access flows, and compare 24-hour Insights at comparable traffic. Keep the production student exam cutover unset.
+
+Rollback versions: Vercel `dpl_8437Gb4vnkVxPiErwEHbdGwDFURW`, catalog `1e46f336-6029-4e9c-b8e9-6bfaad078442`, CurrentAffairsX `b344bdd1-ffc4-44eb-bc9f-2c7c4a5f395b`, Blog `7c105a61-b1d1-4ccf-8b8e-3c623c5b18d9`, and Exams `8b631464-b3b6-4a23-888f-4e7f6d705e37`. Record the active SubscriptionX Worker immediately before deploying it. Use provider rollback and Git revert. Keep additive tables and indexes in place during rollback.

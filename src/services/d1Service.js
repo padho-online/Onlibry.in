@@ -58,6 +58,7 @@ export async function getFilesFromD1(page = 1, limit = 20, search = '', forceRef
   params.append('page', page);
   params.append('limit', limit);
   if (search) params.append('search', search);
+  if (forceRefresh) params.set('fresh','1');
   
   console.log(`📡 Fetching files: page=${page}, limit=${limit}, search="${search}"`);
   
@@ -67,7 +68,7 @@ export async function getFilesFromD1(page = 1, limit = 20, search = '', forceRef
   if (shouldCache) {
     const result = await getCachedData('files', async () => {
       return await callAPI(`/api/files?${params.toString()}`);
-    }, forceRefresh);
+    }, forceRefresh, String(limit));
     return result;
   }
   

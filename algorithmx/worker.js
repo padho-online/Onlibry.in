@@ -95,11 +95,15 @@ export async function rebuildTrends(db, now=Date.now()) {
         GROUP BY resource_type,resource_id,user_id
       ) GROUP BY resource_type,resource_id HAVING COUNT(*)>=3`,days,now,days*DAY,now-days*DAY,now));
   }
-  commands.push(statement(db,'DELETE FROM ax_reading WHERE updated_at<?',now-180*DAY),
-    statement(db,'DELETE FROM ax_feedback WHERE updated_at<?',now-180*DAY),
-    statement(db,'DELETE FROM ax_interest_signals WHERE seen_at<?',now-90*DAY));
-  await statement(db,`INSERT INTO ax_processing VALUES ('trending',?,NULL,'running') ON CONFLICT(task)
-    DO UPDATE SET started_at=excluded.started_at, completed_at=NULL,status='running'`,now).run();
+  for(const [table,field,cutoff] of [['ax_reading','updated_at',now-180*DAY],
+    ['ax_feedback','updated_at',now-180*DAY],['ax_interest_signals','seen_at',now-90*DAY]]){
+    commands.push(statement(db,`DELETE FROM ${table}
+      WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${field}<? ORDER BY ${field} LIMIT 250)`,cutoff));
+  }
+  const claim=await first(db,`INSERT INTO ax_processing VALUES ('trending',?,NULL,'running') ON CONFLICT(task)
+    DO UPDATE SET started_at=excluded.started_at, completed_at=NULL,status='running'
+    WHERE ax_processing.started_at <= ? RETURNING started_at`,now,now-40*60000);
+  if(!claim)return;
   try {
     await db.batch(commands);
     await statement(db,"UPDATE ax_processing SET completed_at=?,status='ok' WHERE task='trending'",Date.now()).run();
