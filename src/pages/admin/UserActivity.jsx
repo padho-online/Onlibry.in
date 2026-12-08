@@ -59,14 +59,15 @@ export default function UserActivity() {
       {!busy && !error && !items.length && <p className="text-sm text-slate-600">No activity found.</p>}
       {items.length > 0 && <div className="overflow-x-auto rounded-lg border border-slate-200">
         <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50"><tr>{['Time','Type','Page','Details','Account ID'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
+          <thead className="bg-slate-50"><tr>{['Time','Type','Page','Details','User ID','Name'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-slate-200">{items.map(item => (
             <tr key={item.id}>
               <td className="whitespace-nowrap p-3">{new Date(item.createdAt).toLocaleString()}</td>
               <td className="p-3">{item.kind.replace('_',' ')}</td>
               <td className="p-3">{item.path}</td>
               <td className="p-3">{item.detail}{item.score && <p>{item.score.score} / {item.score.maxMarks} marks</p>}{item.value != null && <p>{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}</td>
-              <td className="max-w-48 break-all p-3 text-xs text-slate-600">{item.owner}</td>
+              <td className="max-w-48 break-all p-3 text-xs text-slate-600">{item.userId || '—'}</td>
+              <td className="min-w-32 break-words p-3">{item.guest ? 'Guest' : item.name || 'Unavailable'}</td>
             </tr>
           ))}</tbody>
         </table>

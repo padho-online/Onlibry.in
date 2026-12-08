@@ -394,3 +394,8 @@ Current handover and exact continuation: [root handover](../../HANDOVER.md) and 
 - Needs-review responses send verified exam and question metadata to the existing admin inbox. Submitted results include protected question and option diagrams.
 - Run the smoke, on-demand and parser suites. Live acceptance uses an existing owned submission and preserves the current student route configuration.
 - Release `4ac34ad` passed the smoke, on-demand, parser and mixed cached/generated gateway checks. The existing production quiz rendered the detailed question review and answer labels.
+
+
+## Admin User Activity identity columns
+The existing admin-only ExamEngineX gateway resolves hashed owners against Firebase Auth for all activity filters and falls back to the Firestore profile display name. Historical records resolve if the Firebase account still exists. Guests are labeled Guest. The admin table shows separate User ID and Name columns.
+Changes are limited to the admin gateway and UserActivity table. No migration or Worker deployment is required. Verify on /admin/user-activity using the Page visits, Searches, Saved files, Unsaved files, File reads and Exam results filters and an existing Firebase UID filter.

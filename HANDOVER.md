@@ -770,3 +770,8 @@ The production Worker had no Facebook credential or bridge secret. The supplied 
 The Facebook bridge uses a dedicated shared secret. InstaPublishX can verify the connection from Automation settings without publishing or enabling automation, and runs a preflight before saving settings that enable Facebook. Refresh or replace the Page credential in Worker secrets if Meta reports invalid or expired access, then run the connection check before enabling or retrying Facebook.
 
 After explicit owner approval, configured the Onlibry Page credential in production SchedulerX and a dedicated bridge secret on Cloudflare and Vercel. Vercel release f421c23 (dpl_CQoUA1qFwKs1Q94Kmjs2gpgSZ4S6) is live alongside SchedulerX version 672bbf85-cf90-48f8-9241-be6fa8a4ca81. The Worker uses the platform fetch with a string URL and AbortController. Live InstaPublishX displayed Facebook Page connection verified. The verification did not create a post or enable automatic Facebook publishing. To enable future Facebook publishing, use the Facebook checkbox in Automation settings. Review existing queued jobs separately before retry.
+
+
+## Admin User Activity identity columns
+The existing admin-only ExamEngineX gateway resolves hashed owners against Firebase Auth for all activity filters and falls back to the Firestore profile display name. Historical records resolve if the Firebase account still exists. Guests are labeled Guest. The admin table shows separate User ID and Name columns.
+Changes are limited to the admin gateway and UserActivity table. No migration or Worker deployment is required. Verify on /admin/user-activity using the Page visits, Searches, Saved files, Unsaved files, File reads and Exam results filters and an existing Firebase UID filter.
