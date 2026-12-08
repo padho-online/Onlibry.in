@@ -25,6 +25,8 @@ This release touches the shared section planner and template store, the browser 
 
 ## Rich article carousels and unscheduled draft deletion — 2026-12-08
 
+The Archived list and post detail expose Delete Post. Archived jobs linked to the post can be removed from the queue when publishing has never been attempted, including discarded jobs whose approval is invalid. Published and uncertain results remain protected.
+
 Blog and Current Affairs slides use a shared renderer for HTML and Markdown headings, inline styles, ordered and nested lists, tables, captions, and inline images. It uses the saved template body area and the existing 10-slide ceiling. Long articles can require excerpts. Preview and automatic rendering use the same plan.
 
 Generated previews support deleting individual slides and renumbering the rest. The admin can permanently delete an unscheduled post or a standalone queue draft, after confirmation. Pending post deletion removes its database document, recipes, source override chunks, approvals and linked drafts in one transaction. A minimal marker with no source content prevents background detection from recreating the post. Scheduled, publishing and published records are protected.
