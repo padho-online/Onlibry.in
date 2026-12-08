@@ -29,3 +29,12 @@ AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. Log
 ## AlgorithmX V1.0 acceptance follow-up
 
 Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account interest signals, guest tab personalization, verified purchase/exam activity, foreground reading and recommendation interaction coverage. See docs/algorithmx/ACCEPTANCE.md for the original requirement audit, staging evidence and rollback. Relevant suites and test commands are recorded there.
+
+## AlgorithmX Card Design, Deduplication and Folder Integration — 2026-12-08
+
+- **Recommendation Cards:** Redesigned shelves in `src/algorithmx/Discovery.jsx` using Onlibry green card styling, thumbnails, type badges, price/entitlement, reading progress, recommendation explanation (`item.reason`), and three-dot (`MoreVertical`) dropdown for "Not Interested", "Save to Library", and "Copy Link".
+- **Deduplication:** Added `deduplicateRecommendations` to `algorithmx/rank.js`: canonical content-ID deduplication, source deduplication (`cloudflareKey`/`slug`), title similarity within same category/university, and topic diversity limits. Preserves genuinely different same-title files in different categories without modifying catalogue records.
+- **Preferences Relocation:** Removed inline Preferences from Homepage and Files Page. Built `RecommendationPreferencesModal` with personalization toggle, reset interests confirmation, and direct feedback. Placed in mobile hamburger menu and desktop profile/account dropdown in `src/components/Header.jsx` without interfering with cart.
+- **Folder Integration:** Built `CategoryFolderBrowser` integrated into `FilesPage` Categories tab with breadcrumbs, grid/tree view, search, and AlgorithmX recommended categories & recent folders. Preserved backwards-compatible `/folders` route; removed redundant separate `/folders` nav link from desktop and mobile headers.
+- **Worker Deployment:** Deployed updated `onlibry-subscriptionx` worker to Cloudflare (version `78a9d6da-899c-4b37-a6e9-6a93abe19e4c`). All 6 unit tests in `algorithmx/algorithmx.test.js` passed.
+

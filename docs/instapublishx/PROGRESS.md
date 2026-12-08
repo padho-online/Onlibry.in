@@ -1,6 +1,11 @@
-# InstaPublishX and TemplateStudioX
+## Current Affairs Combined Mode Guard, Reconciliation and Admin Redesign — 2026-12-08
 
-The local backup checkpoint is codex/backup-insta-upgrade-20261208 at 040aba7. Changes use the existing admin interface, publishing queue, Firestore collections, Vercel API routes, and SchedulerX Worker.
+- **Server-Side Publishing Guard:** Fixed live individual publishing bug in Combined Mode. In `lib/currentaffairs-guard.js`, `lib/currentaffairs-plan.js`, `lib/scheduler-core.js`, and `lib/autopublish-core.js`, an authoritative transactional check at the publishing lock cancels automatic individual Current Affairs jobs and releases article claims to future combined batches. Manual publishing remains available unless claimed by a combined part.
+- **Production Database Reconciliation:** Ran `reconcileIndividualCurrentAffairs()` against production Firestore: stopped 1 legacy queue job, released 40 article claims for combined aggregation, safely held 61 previously published jobs.
+- **Permanent Post Deletion:** Added secure deletion for Cancelled, Needs Attention, and failed unpublished posts in `lib/instagram-post-deletion.js` and `src/pages/admin/PostCentricX.jsx` with `Trash2` icon, permanence confirmation dialog, exclusive Cloudinary cleanup, and minimal suppression marker.
+- **Current Affairs Mode Redesign:** Redesigned `src/pages/admin/CurrentAffairsModeX.jsx` using Onlibry's admin design system: active mode selection cards (Combined Post Recommended vs Individual Post), IST time picker, detailed scheduler & pipeline status block, pending article counter, and responsive recent parts cards.
+- **Verification:** `node lib/currentaffairs-combined.test.mjs` passed (including 1, 8, 9, 16, 21 fixtures, guard decisions, publication evidence).
+
 
 - Template changes are in the template store, shared section planner, browser and server renderers, and TemplateStudioX. The original dynamic registry was superseded by the fixed list below. Existing JSON, defaults and versions remain readable.
 - Detection changes are in the detection core and existing settings panel. Turning a source on saves a fresh activation time and source baseline. Automatic queue writes validate source settings and the scan lease in the same transaction.

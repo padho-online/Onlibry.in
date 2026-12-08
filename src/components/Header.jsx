@@ -20,9 +20,13 @@ import {
   LogIn,
   Menu,
   X,
+  SlidersHorizontal,
+  User,
+  ChevronDown
 } from 'lucide-react';
 
 import logo from '../assets/logo.png';
+import RecommendationPreferencesModal from '../algorithmx/RecommendationPreferencesModal';
 
 const commercialLinks = [
   ['My Cart', '/pricing?tab=cart'], ['Pricing', '/subscriptionx'], ['Subscription Plans', '/subscriptionx?tab=plans'],
@@ -38,7 +42,14 @@ function Header() {
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
-  React.useEffect(() => { setCartOpen(false); setMobileMenuOpen(false); }, [location.key]);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [prefModalOpen, setPrefModalOpen] = useState(false);
+
+  React.useEffect(() => {
+    setCartOpen(false);
+    setMobileMenuOpen(false);
+    setAccountOpen(false);
+  }, [location.key]);
 
   const handleLogout = async () => {
     await logout();
@@ -105,7 +116,6 @@ function Header() {
             <NavLink to="/current-affairs" icon={Newspaper} label="Current Affairs" />
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
             <NavLink to="/files" icon={SquareLibrary} label="Files" />
-            <NavLink to="/folders" icon={Folder} label="Folders" />
             <NavLink to="/mock-tests" icon={SquarePen} label="Mock Tests" />
             <NavLink to="/quizzes" icon={NotebookPen} label="Quiz" />
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
@@ -143,15 +153,6 @@ function Header() {
               </Link>
 
               <Link
-                to="/folders"
-                className={`p-1 sm:p-2 rounded-lg transition ${
-                  isActive('/folders') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
-                }`}
-              >
-                <Folder size={20} className={isActive('/folders') ? 'text-green-600' : 'text-gray-700'} />
-              </Link>
-
-              <Link
                 to="/mock-tests"
                 className={`p-1 sm:p-2 rounded-lg transition ${
                   isActive('/mock-tests') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
@@ -181,7 +182,7 @@ function Header() {
 
             {/* CART ICON */}
             <div className="relative">
-            <button type="button" aria-label="Commercial menu" aria-expanded={cartOpen} onClick={() => setCartOpen(!cartOpen)}
+            <button type="button" aria-label="Commercial menu" aria-expanded={cartOpen} onClick={() => { setCartOpen(!cartOpen); setAccountOpen(false); }}
               className={`relative shrink-0 p-1 sm:p-2 rounded-lg transition ${
                 isActive('/pricing') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
               }`}
@@ -193,7 +194,7 @@ function Header() {
                 </span>
               )}
             </button>
-            {cartOpen && <nav aria-label="Commercial" className="absolute right-0 w-52 rounded-lg border bg-white p-2 shadow-lg">
+            {cartOpen && <nav aria-label="Commercial" className="absolute right-0 w-52 rounded-lg border bg-white p-2 shadow-lg z-50">
               {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setCartOpen(false)} />)}
             </nav>}
             </div>
@@ -205,27 +206,72 @@ function Header() {
               </span>
             )}
 
-            {/* DESKTOP AUTH BUTTONS */}
-            <div className="hidden md:flex items-center gap-2">
+            {/* DESKTOP AUTH & ACCOUNT MENU */}
+            <div className="hidden md:flex items-center gap-2 relative">
               {user ? (
-                <>
-                  <span className="text-sm text-gray-600">
-                    Hi, {user.displayName?.split(' ')[0] || 'User'}
-                  </span>
+                <div className="relative">
                   <button
-                    onClick={handleLogout}
-                    className="p-2 rounded-lg hover:bg-gray-100 transition"
+                    type="button"
+                    onClick={() => { setAccountOpen(!accountOpen); setCartOpen(false); }}
+                    className="flex items-center gap-1.5 py-1.5 px-2.5 rounded-lg border border-slate-200 hover:border-slate-300 bg-white hover:bg-slate-50 transition text-sm text-slate-700 font-medium"
+                    aria-label="Account menu"
+                    aria-expanded={accountOpen}
                   >
-                    <LogOut size={20} className="text-red-500" />
+                    <User size={16} className="text-green-600" />
+                    <span className="max-w-[120px] truncate">{user.displayName?.split(' ')[0] || 'Account'}</span>
+                    <ChevronDown size={14} className="text-slate-400" />
                   </button>
-                </>
+
+                  {accountOpen && (
+                    <div className="absolute right-0 mt-1.5 w-60 rounded-xl border border-slate-200 bg-white p-2 shadow-xl z-50 space-y-1">
+                      <div className="px-3 py-2 border-b border-slate-100">
+                        <p className="text-xs font-semibold text-slate-900 truncate">{user.displayName || 'Learner'}</p>
+                        <p className="text-[11px] text-slate-500 truncate">{user.email}</p>
+                      </div>
+
+                      <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setAccountOpen(false)} />
+                      <NavLink to="/my-subscriptions" icon={Crown} label="My Subscription" onClick={() => setAccountOpen(false)} />
+
+                      <button
+                        type="button"
+                        onClick={() => { setAccountOpen(false); setPrefModalOpen(true); }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-slate-700 hover:text-green-700 hover:bg-slate-50 rounded-lg transition text-left"
+                      >
+                        <SlidersHorizontal size={16} className="text-slate-500" />
+                        <span>Recommendation Preferences</span>
+                      </button>
+
+                      <div className="pt-1 border-t border-slate-100">
+                        <button
+                          type="button"
+                          onClick={() => { setAccountOpen(false); handleLogout(); }}
+                          className="w-full flex items-center gap-2 px-3 py-2 text-xs font-medium text-red-600 hover:bg-red-50 rounded-lg transition text-left"
+                        >
+                          <LogOut size={16} />
+                          <span>Logout</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
               ) : (
-                <button
-                  onClick={handleLogin}
-                  className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 transition text-white font-medium"
-                >
-                  Login
-                </button>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setPrefModalOpen(true)}
+                    className="p-2 rounded-lg text-slate-600 hover:text-green-600 hover:bg-slate-100 transition"
+                    title="Recommendation Preferences"
+                    aria-label="Recommendation Preferences"
+                  >
+                    <SlidersHorizontal size={18} />
+                  </button>
+                  <button
+                    onClick={handleLogin}
+                    className="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 transition text-white font-medium text-sm"
+                  >
+                    Login
+                  </button>
+                </div>
               )}
             </div>
 
@@ -233,7 +279,7 @@ function Header() {
             <button
               aria-label="Main menu"
               aria-expanded={mobileMenuOpen}
-              onClick={() => { setMobileMenuOpen(!mobileMenuOpen); setCartOpen(false); }}
+              onClick={() => { setMobileMenuOpen(!mobileMenuOpen); setCartOpen(false); setAccountOpen(false); }}
               className="md:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
@@ -250,6 +296,15 @@ function Header() {
               )}
               {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setMobileMenuOpen(false)} />)}
 
+              <button
+                type="button"
+                onClick={() => { setMobileMenuOpen(false); setPrefModalOpen(true); }}
+                className="w-full flex items-center gap-2 px-3 py-2 text-gray-700 hover:text-green-600 hover:bg-gray-100 rounded-lg transition text-sm font-medium text-left"
+              >
+                <SlidersHorizontal size={20} className="text-gray-600" />
+                <span>Recommendation Preferences</span>
+              </button>
+
               {/* Mobile Auth Section */}
               <div className="pt-3 mt-2 border-t border-gray-200">
                 {user ? (
@@ -259,7 +314,7 @@ function Header() {
                     </span>
                     <button
                       onClick={handleLogout}
-                      className="w-full flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition"
+                      className="w-full flex items-center gap-2 px-3 py-2 text-red-600 hover:bg-red-50 rounded-lg transition text-left"
                     >
                       <LogOut size={20} />
                       <span>Logout</span>
@@ -279,6 +334,12 @@ function Header() {
           </div>
         )}
       </div>
+
+      {/* Global Recommendation Preferences Modal */}
+      <RecommendationPreferencesModal
+        isOpen={prefModalOpen}
+        onClose={() => setPrefModalOpen(false)}
+      />
     </header>
   );
 }

@@ -1,5 +1,35 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## Current Affairs Combined Mode Guard, Permanent Post Deletion, AlgorithmX Cards & Categories Integration — 2026-12-08
+
+- **Current Affairs Combined Publishing Bug & Final Server-Side Guard:**
+  - Implemented authoritative final publishing eligibility guard in `lib/currentaffairs-guard.js`, `lib/currentaffairs-plan.js`, `lib/scheduler-core.js`, and `lib/autopublish-core.js`.
+  - Staged transaction checks at the publishing lock prevent already-queued individual CA jobs from publishing when Combined Mode is active, cancelling individual jobs and releasing article claims for combined batches.
+  - Reconciled production database: stopped 1 legacy queue job, released 40 article claims, safely held 61 published records.
+- **Permanent Post Deletion:**
+  - Added secure deletion for Cancelled, Needs Attention, and failed unpublished posts in `lib/instagram-post-deletion.js` and `src/pages/admin/PostCentricX.jsx`.
+  - Added `Trash2` icon button and confirmation dialog explaining permanence; deletes exclusively owned Cloudinary slides while preserving shared media and published history; writes minimal suppression marker to prevent re-discovery.
+- **Current Affairs Mode Redesign:**
+  - Redesigned `src/pages/admin/CurrentAffairsModeX.jsx` using Onlibry's green/slate admin design system: active cards for Combined/Individual mode, daily IST publishing time picker, pending article counter, and rich batch status distinguishing waiting, planned, rendering, publishing, completed, and empty batches.
+- **AlgorithmX Cards & Dedupe:**
+  - Redesigned recommendation shelves in `src/algorithmx/Discovery.jsx` with Onlibry green card styling, thumbnails, type badges, price/entitlement, reading progress, recommendation explanation (`item.reason`), and three-dot (`MoreVertical`) dropdown for "Not Interested".
+  - Implemented canonical content-ID deduplication, source deduplication (`cloudflareKey`/`slug`), title similarity within category/university, and topic diversity limits in `algorithmx/rank.js`.
+- **Recommendation Preferences Relocation:**
+  - Removed inline Preferences from Homepage and Files Page.
+  - Created `RecommendationPreferencesModal` with personalization toggle, reset interests confirmation, and direct feedback.
+  - Placed in mobile hamburger menu and desktop profile/account dropdown in `src/components/Header.jsx` without interfering with cart.
+- **Folder Browsing inside Files Categories:**
+  - Created `CategoryFolderBrowser` integrated into `FilesPage` Categories tab with breadcrumbs, grid/tree view, search, and AlgorithmX recommended categories & recent folders.
+  - Preserved backwards-compatible `/folders` route wrapped around the browser; removed redundant separate `/folders` nav link from desktop and mobile headers.
+- **Verification:**
+  - Unit tests: `node lib/currentaffairs-combined.test.mjs` passed.
+  - AlgorithmX tests: `node --test algorithmx/algorithmx.test.js` passed (all 6 tests).
+  - ExamEngineX smoke and parser tests passed.
+  - AdsManagerX config and GPT service tests passed.
+  - `npm run build` passed (1.72s).
+  - `npm audit` 0 vulnerabilities.
+  - Cloudflare Worker `onlibry-subscriptionx` deployed successfully (`78a9d6da-899c-4b37-a6e9-6a93abe19e4c`).
+
 ## Rich article carousels and unscheduled draft deletion — 2026-12-08
 
 The Archived list and post detail expose Delete Post. Archived jobs linked to the post can be removed from the queue when publishing has never been attempted, including discarded jobs whose approval is invalid. Published and uncertain results remain protected.

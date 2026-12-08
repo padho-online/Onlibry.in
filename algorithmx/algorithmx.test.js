@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
-import { settings, rank, DAY } from './rank.js';
+import { settings, rank, DAY, deduplicateRecommendations } from './rank.js';
 import { algorithmAction, rebuildTrends } from './worker.js';
 
 const now=Date.now();
@@ -22,6 +22,30 @@ test('ranking deduplicates candidates and activity, applies diversity, feedback,
   assert.ok(personal[0].score>cold[0].score);
   assert.ok(!rank(items,[event],new Map(),config,{now,hidden:new Set(['file:b'])}).some(item=>item.id==='b'));
   assert.equal(settings({limit:0,weights:{interest:500}}).weights.interest,35);
+});
+
+test('deduplicateRecommendations filters duplicate canonical IDs, sources, and same-category title matches while keeping cross-category files',()=>{
+  const candidates=[
+    {type:'file',id:'f1',originalId:'canon-1',name:'Calculus Notes.pdf',category:'Mathematics'},
+    {type:'file',id:'f2',originalId:'canon-1',name:'Calculus Notes Alternate.pdf',category:'Mathematics'},
+    {type:'file',id:'f3',cloudflareKey:'cf-unique-key',name:'Organic Chemistry.pdf',category:'Chemistry'},
+    {type:'file',id:'f4',cloudflareKey:'cf-unique-key',name:'Organic Chemistry Copy.pdf',category:'Chemistry'},
+    {type:'file',id:'f5',name:'Physics Mechanics Volume 1.pdf',category:'Physics'},
+    {type:'file',id:'f6',name:'physics mechanics volume 1',category:'Physics'},
+    // Genuinely different same-title file in another category/course must be kept!
+    {type:'file',id:'f7',name:'Physics Mechanics Volume 1.pdf',category:'Engineering'},
+    {type:'quiz',id:'q1',name:'Physics Mechanics Volume 1',category:'Physics'}
+  ];
+  const deduplicated = deduplicateRecommendations(candidates);
+  const ids = deduplicated.map(c=>c.id);
+  assert.ok(ids.includes('f1'));
+  assert.ok(!ids.includes('f2'), 'f2 must be excluded because it shares originalId with f1');
+  assert.ok(ids.includes('f3'));
+  assert.ok(!ids.includes('f4'), 'f4 must be excluded because it shares cloudflareKey with f3');
+  assert.ok(ids.includes('f5'));
+  assert.ok(!ids.includes('f6'), 'f6 must be excluded due to normalized title match in same category');
+  assert.ok(ids.includes('f7'), 'f7 must be preserved because it belongs to a genuinely different category');
+  assert.ok(ids.includes('q1'), 'q1 must be preserved because it is a different resource type (quiz vs file)');
 });
 
 function fixture() {

@@ -33,6 +33,60 @@ export function settings(input = {}) {
 }
 const norm = text => String(text || '').trim().toLowerCase();
 export const labels = item => [...new Set([item.category,...(item.tags || []).slice(0,8)].map(norm).filter(Boolean))];
+
+/**
+ * Filter duplicate recommendations using canonical IDs, source keys, and
+ * normalized title matches within the same category/course.
+ * Genuine same-title resources in different categories/universities are preserved.
+ * Catalogue records are never modified or deleted.
+ */
+export function deduplicateRecommendations(items) {
+  const seenCanonical = new Set();
+  const seenSource = new Set();
+  const seenTitles = new Set();
+  const result = [];
+
+  for (const item of items) {
+    const type = item.type || 'file';
+
+    // 1. Canonical content-ID dedupe
+    const canonical = item.canonicalId || item.originalId;
+    if (canonical) {
+      const canonicalKey = `${type}:canonical:${canonical}`;
+      if (seenCanonical.has(canonicalKey)) continue;
+      seenCanonical.add(canonicalKey);
+    }
+
+    // 2. Reliable source duplicate detection (Cloudflare storage key or article slug)
+    if (item.cloudflareKey) {
+      const cfKey = `${type}:cf:${item.cloudflareKey}`;
+      if (seenSource.has(cfKey)) continue;
+      seenSource.add(cfKey);
+    }
+    if (item.slug) {
+      const slugKey = `${type}:slug:${item.slug}`;
+      if (seenSource.has(slugKey)) continue;
+      seenSource.add(slugKey);
+    }
+
+    // 3. Title similarity within the same category or university
+    const rawTitle = item.name || item.title || '';
+    const cleanTitle = norm(rawTitle)
+      .replace(/\.(pdf|docx|zip|epub|html?)$/i, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+    if (cleanTitle.length >= 6) {
+      const scopeKey = norm(item.category || item.course || item.university || '');
+      const titleKey = `${type}:${scopeKey}:${cleanTitle}`;
+      if (seenTitles.has(titleKey)) continue;
+      seenTitles.add(titleKey);
+    }
+
+    result.push(item);
+  }
+  return result;
+}
+
 export function rank(items, events, trends, config, {now=Date.now(), hidden=new Set(), related, signalCatalog=items}={}) {
   const interests = new Map(), recent = new Map(), types = new Map(), short = new Map(), seen = new Set();
   const byKey = new Map(items.map(item=>[keyOf(item),item]));
@@ -68,8 +122,10 @@ export function rank(items, events, trends, config, {now=Date.now(), hidden=new 
       - (recent.get(keyOf(item))>0 ? 8 : 0) + parts.learning*(related ? 35 : 0);
     return {...item,score,reason};
   }).sort((a,b)=>b.score-a.score || keyOf(a).localeCompare(keyOf(b)));
+
+  const deduplicated = deduplicateRecommendations(ranked);
   const counts=new Map(), diverse=[], rest=[];
-  for (const item of ranked) {
+  for (const item of deduplicated) {
     const group=norm(item.category)||item.type;
     const count=counts.get(group)||0;
     if (count>=config.diversity) rest.push(item);

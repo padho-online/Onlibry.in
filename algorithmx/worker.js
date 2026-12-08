@@ -32,6 +32,11 @@ function project(row,type,route) {
   const name=trim(row.display_name || row.title || row.name || row.displayName,180);
   if (!idValid(id)||!handle||!name) return null;
   return {type,id,name,path:route+encodeURIComponent(handle),category:trim(row.category || row.category_name || row.subject,80),
+    course:trim(row.course || row.courses || row.course_name,80),
+    university:trim(row.university || row.university_name,80),
+    canonicalId:row.canonicalId || row.canonical_id || row.originalId || row.original_id,
+    originalId:row.originalId || row.original_id,
+    cloudflareKey:row.cloudflareKey || row.cloudflare_key,
     tags:[row.subject,row.subcategory,row.course,row.university,...String(row.tags||'').split(',')].map(t=>trim(t,70)).filter(Boolean).slice(0,8),
     price: type==='file' ? row.price : undefined, is_premium: type==='file' ? row.is_premium : undefined,
     created:date(row.published_at || row.published || row.created_at || row.date), duration:row.durationSeconds, thumbnail:trim(row.thumbnail || row.thumbnail_url,500)};
