@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { contentPrice } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FileUploadManager.jsx
@@ -92,17 +93,10 @@ function FileUploadManager() {
 
   // Send to Google Sheet
   const sendToSheet = async (data) => {
-    try {
-      await fetch(SHEET_API_URL, {
-        method: 'POST',
-        mode: 'no-cors',
-        body: JSON.stringify(data)
-      });
-      return true;
-    } catch (error) {
-      console.error('Send to sheet error:', error);
-      return false;
-    }
+    const params = new URLSearchParams(data);
+    const response = await fetch(SHEET_API_URL + '?' + params);
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file');
   };
 
   // 🔥 Upload single file with watermark
@@ -132,7 +126,7 @@ function FileUploadManager() {
       setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', progress: 30 } }));
       
       try {
-        const price = contentPrice(fileItem.metadata.price);
+        const price = fileItem.metadata.isPremium ? contentPrice(fileItem.metadata.price) : 0;
         if (price === null) throw new Error('Enter a valid file price');
         // 🔥 Upload to Cloudflare with watermark
         const uploadResult = await uploadSingleFile(fileItem);
@@ -232,6 +226,7 @@ function FileUploadManager() {
           📤 Multiple Files Upload
         </h2>
         <div className="flex flex-wrap gap-2">
+          <Link to="/admin/pdf-branding" className="text-green-700 underline">PDF header and footer</Link>
           {filesList.length > 0 && !uploading && (
             <>
               <button

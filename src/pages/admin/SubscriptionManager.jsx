@@ -3,7 +3,7 @@
 // payments, CRM, analytics, recommendations, notifications and settings.
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   Activity, AlertTriangle, BarChart3, Bell, Brain, Check, CreditCard, Download,
   Eye, FileText, Gift, LayoutDashboard, Loader2, Package, Pencil, Plus,
@@ -395,7 +395,7 @@ function IndividualPricingTab() {
             { key: 'source', label: 'Catalog price', render: (row) => row.source_price === null ? '-' : money(row.source_price) },
             { key: 'review', label: 'Review', render: (row) => <Badge tone={row.review === 'ok' ? 'green' : 'amber'}>{row.review.replace(/_/g, ' ')}</Badge> },
             { key: 'sell', label: 'Individual', render: (row) => row.sellable ? <Badge tone="green">{money(row.individual_price ?? row.source_price)}</Badge> : <span className="text-xs text-gray-400">Not sold</span> },
-            { key: 'actions', label: '', render: (row) => <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, individual_price: row.individual_price ?? '' }); }}>Edit</Button> }
+            { key: 'actions', label: '', render: (row) => row.content_type === 'file' ? <Link className="underline" to="/admin/files">Edit in Files</Link> : <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, individual_price: row.individual_price ?? '' }); }}>Edit</Button> }
           ]}
         />
       )}

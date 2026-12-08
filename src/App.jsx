@@ -78,6 +78,7 @@ const ExamEngineX = lazy(() => import('./pages/admin/ExamEngineX'));
 const SubscriptionManager = lazy(() => import('./pages/admin/SubscriptionManager'));
 const NoticeFeedback = lazy(() => import('./pages/admin/NoticeFeedback'));
 const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
+const PdfBrandingPage = lazy(() => import('./pages/admin/PdfBrandingPage'));
 const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
 const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
 const HomeEditor = lazy(() => import('./pages/admin/HomeEditor'));
@@ -366,6 +367,7 @@ function App() {
                     element={<FileUploadManager />}
                   />
 
+                  <Route path="pdf-branding" element={<PdfBrandingPage />} />
                   <Route
                     path="upload"
                     element={<FileUploadManager />}

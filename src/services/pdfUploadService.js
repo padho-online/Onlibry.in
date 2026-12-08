@@ -1,67 +1,37 @@
 // src/services/pdfUploadService.js
 // SINGLE VERSION - PDF with watermark, header, footer (same for view & download)
 
+import { readPdfBranding } from './pdfBranding';
 import { PDFDocument, rgb, StandardFonts, degrees } from 'pdf-lib';
 
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
-const ADMIN_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY || 'Habibul@812922112';
+const ADMIN_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY;
 const WEBSITE_URL = 'https://Onlibry.in';
 
 // ============================================
 // Add Complete Watermark to PDF (Single Version)
 // ============================================
-async function addWatermarkToPDF(fileBuffer, fileName) {
+export async function addWatermarkToPDF(fileBuffer, settings, preview = false) {
   console.log('📝 Adding watermark to PDF...');
   
   const pdfDoc = await PDFDocument.load(fileBuffer);
+  const branding = settings ?? await readPdfBranding();
   const totalPages = pdfDoc.getPageCount();
+  if (preview && totalPages > 1) {
+    const sample = await PDFDocument.create();
+    const [first] = await sample.copyPages(pdfDoc, [0]);
+    sample.addPage(first);
+    return renderBranding(sample, branding, totalPages);
+  }
+  return renderBranding(pdfDoc, branding, totalPages);
+}
+
+async function renderBranding(pdfDoc, branding, totalPages) {
   const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
   const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  
-  for (let i = 0; i < totalPages; i++) {
-    const page = pdfDoc.getPages()[i];
+  for (const [index, page] of pdfDoc.getPages().entries()) {
     const { width, height } = page.getSize();
-    const pageNumber = i + 1;
-    
-    // ============================================
-    // 1. TOP-LEFT STRIP - Full width white header background
-    // ============================================
-    const headerHeight = 20;
-    const headerY = height - headerHeight;
-    
-    // Draw white background strip that covers the entire header area
-    page.drawRectangle({
-      x: 0,
-      y: headerY,
-      width: width,
-      height: headerHeight,
-      color: rgb(1, 1, 1),
-      opacity: 1
-    });
-    
-    // Draw bottom border line for header
-    page.drawLine({
-      start: { x: 0, y: headerY },
-      end: { x: width, y: headerY },
-      thickness: 0.8,
-      color: rgb(0.8, 0.8, 0.8)
-    });
-    
-    // Header text on left side - NON-CLICKABLE (plain text)
-    const headerText = "File from Onlibry .in";
-    const headerFontSize = 10;
-    const headerPadding = 12;
-    
-    page.drawText(headerText, {
-      x: headerPadding,
-      y: headerY + 12,
-      size: headerFontSize,
-      font: boldFont,
-      color: rgb(0, 0, 0),
-      opacity: 1
-    });
-    
-    // ============================================
+    drawBand(page, branding, 'header', boldFont, font);
     // 2. CENTRE WATERMARK - NON-CLICKABLE
     // ============================================
     const watermarkText = 'ONLIBRY';
@@ -93,63 +63,40 @@ async function addWatermarkToPDF(fileBuffer, fileName) {
     });
     
     // ============================================
-    // 3. BOTTOM FOOTER - Full width, Light Green - NON-CLICKABLE
-    // ============================================
-    const footerHeight = 35;
-    const footerY = 0;
-    
-    page.drawRectangle({
-      x: 0,
-      y: footerY,
-      width: width,
-      height: footerHeight,
-      color: rgb(0.85, 0.98, 0.85),
-      opacity: 1
-    });
-    
-    page.drawLine({
-      start: { x: 0, y: footerHeight },
-      end: { x: width, y: footerHeight },
-      thickness: 0.8,
-      color: rgb(0.6, 0.8, 0.6)
-    });
-    
-    // Footer text - NON-CLICKABLE plain text
-    const footerText = "Visit Onlibry .in for more educational resources, Books, Materials, Mock Tests & more!";
-    const footerFontSize = 10;
-    const footerTextWidth = boldFont.widthOfTextAtSize(footerText, footerFontSize);
-    
-    page.drawText(footerText, {
-      x: (width - footerTextWidth) / 2,
-      y: 12,
-      size: footerFontSize,
-      font: boldFont,
-      color: rgb(0, 0, 0),
-      opacity: 1
-    });
-    
-    // ============================================
-    // 4. PAGE NUMBER - Bottom Right
-    // ============================================
-    const pageNumberText = `${pageNumber} / ${totalPages}`;
-    const pageNumberFontSize = 8;
-    const pageNumberWidth = font.widthOfTextAtSize(pageNumberText, pageNumberFontSize);
-    
-    page.drawText(pageNumberText, {
-      x: width - pageNumberWidth - 10,
-      y: 6,
-      size: pageNumberFontSize,
-      font: font,
-      color: rgb(0, 0, 0),
-      opacity: 0.6
-    });
+    drawBand(page, branding, 'footer', boldFont, font, (index + 1) + ' / ' + totalPages);
   }
-  
-  console.log(`✅ Watermark added to ${totalPages} pages`);
   return await pdfDoc.save();
 }
 
 // ============================================
+function alignedOffset(space, alignment) {
+  return alignment === 'right' ? space : alignment === 'center' ? space / 2 : 0;
+}
+
+function drawBand(page, settings, part, bold, regular, pageLabel = '') {
+  if (!settings[part + 'Enabled']) return;
+  const box = page.getCropBox();
+  const width = box.width * settings[part + 'Width'] / 100;
+  const height = Math.min(box.height / 2, settings[part + 'Height']);
+  const x = box.x + alignedOffset(box.width - width, settings[part + 'Align']);
+  const header = part === 'header';
+  const y = box.y + (header ? box.height - height : 0);
+  const opacity = settings[part + 'Opacity'] / 100;
+  page.drawRectangle({ x, y, width, height, opacity, color: header ? rgb(1,1,1) : rgb(.85,.98,.85) });
+  const borderY = header ? y : y + height;
+  page.drawLine({start:{x,y:borderY}, end:{x:x+width,y:borderY}, thickness:.8,
+    opacity, color:header ? rgb(.8,.8,.8) : rgb(.6,.8,.6)});
+  const padding = Math.min(12, width / 12);
+  const inner = width - 2 * padding;
+  const pageSize = Math.min(8, height / 4, inner / Math.max(1,regular.widthOfTextAtSize(pageLabel,1)));
+  const text = settings[part + 'Text'];
+  const size = Math.min(10, height / 3, inner / Math.max(1,bold.widthOfTextAtSize(text,1)));
+  const textX = x + padding + alignedOffset(inner-bold.widthOfTextAtSize(text,size), settings[part + 'TextAlign']);
+  page.drawText(text,{x:textX,y:y + height * (header ? .42 : .51),size,font:bold,opacity});
+  if (pageLabel) page.drawText(pageLabel,{x:x+width-padding-regular.widthOfTextAtSize(pageLabel,pageSize),
+    y:y+height*.1,size:pageSize,font:regular,opacity:opacity*.6});
+}
+
 // Upload to R2 (Single File)
 // ============================================
 async function uploadToR2(fileId, pdfBuffer) {
@@ -186,7 +133,7 @@ export async function uploadPDFWithWatermark(file, metadata) {
     console.log('🆔 File ID:', fileId);
     
     // Add watermark to PDF
-    const watermarkedPdf = await addWatermarkToPDF(fileBuffer, file.name);
+    const watermarkedPdf = await addWatermarkToPDF(fileBuffer);
     
     // Upload single file to Cloudflare
     const uploadResult = await uploadToR2(fileId, watermarkedPdf);

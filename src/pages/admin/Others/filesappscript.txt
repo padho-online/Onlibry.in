@@ -16,7 +16,7 @@ const WORKER_URL = "https://onlibry.mdhabibul12212141.workers.dev";
 // D1 SYNC CONFIGURATION
 // ============================================
 const D1_API_URL = 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
-const ADMIN_KEY = 'HabibulAdmin@2025';
+const ADMIN_KEY = PropertiesService.getScriptProperties().getProperty('ADMIN_KEY');
 const SHEET_ID = '1eyGXaKcs06En9tF29mtmwSUXq5yRxpmrihoDHtk3HrY';
 const D1_SHEET_NAME = 'Files';
 
@@ -177,7 +177,7 @@ function updateFileViaGet(params) {
   if (params.price && params.price.toString().trim() !== '') {
     data.price = Number(params.price);
   }
-  if (params.tags && params.tags.toString().trim() !== '') {
+  if (params.tags !== undefined) {
     data.tags = params.tags.toString().trim();
   }
   if (params.isPremium !== undefined && params.isPremium !== null && params.isPremium.toString().trim() !== '') {
@@ -358,7 +358,7 @@ function updateFile(data) {
   let rowIndex = -1;
   
   for (let i = 1; i < values.length; i++) {
-    if (values[i][0] === data.fileId) {
+    if (String(values[i][0]) === String(data.fileId)) {
       rowIndex = i;
       found = true;
       break;
@@ -401,7 +401,7 @@ function updateFile(data) {
     }
   }
   
-  if (data.hasOwnProperty('tags') && data.tags !== undefined && data.tags !== null && data.tags !== '') {
+  if (data.hasOwnProperty('tags') && data.tags !== undefined && data.tags !== null) {
     const oldValue = values[rowIndex][7];
     if (data.tags !== oldValue) {
       sheet.getRange(rowIndex + 1, 8).setValue(data.tags);
@@ -601,7 +601,7 @@ function deleteFile(data) {
   let found = false;
   
   for (let i = 1; i < values.length; i++) {
-    if (values[i][0] === data.fileId) {
+    if (String(values[i][0]) === String(data.fileId)) {
       sheet.getRange(i+1, 13).setValue("deleted");
       found = true;
       break;
@@ -796,476 +796,103 @@ function updateLastSyncTime() {
   props.setProperty(SYNC_LAST_COMPLETE_KEY, new Date().toISOString());
 }
 
+// Store acknowledged versions separately so sorting or editing the Files sheet
+// during a network request cannot mark a newer edit as delivered.
 function syncChangedFilesOnly() {
-  const startTime = new Date();
-  let syncType = "INCREMENTAL";
+  const lock = LockService.getScriptLock();
+  if (!lock.tryLock(1000)) return {success: false, error: 'Another file sync is running'};
+  const started = Date.now();
   let synced = 0, updated = 0, deleted = 0;
-  let status = "SUCCESS";
-  let errorMsg = "";
-  
   try {
-    console.log('🔄 Starting INCREMENTAL sync (only changed files)...');
-    
-    const lastSyncTime = getLastSyncTime();
-    
-    if (!lastSyncTime) {
-      console.log('⚠️ First sync - running FULL sync instead');
-      const result = fullSyncToD1();
-      addSyncStatsEntry("FULL", result.synced, result.updated, result.deleted, result.success ? "SUCCESS" : "FAILED", 
-        (new Date() - startTime) / 1000, result.error || "");
+    const book = SpreadsheetApp.openById(SHEET_ID);
+    const sheet = book.getSheetByName(D1_SHEET_NAME);
+    if (!sheet) throw new Error('Files sheet missing');
+    let ledger = book.getSheetByName('_D1FileVersions');
+    if (!ledger) {
+      ledger = book.insertSheet('_D1FileVersions');
+      ledger.appendRow(['File ID', 'Acknowledged version']);
+      ledger.hideSheet();
+    }
+    const known = new Map(ledger.getDataRange().getValues().slice(1)
+      .map(([id, version], i) => [String(id), {version, row: i + 2}]));
+    const checked = value => ['true', '1', 'yes'].includes(String(value).trim().toLowerCase());
+    const pending = [];
+    const ids = new Set();
+    for (const r of getSheetDataOptimized(sheet).slice(1)) {
+      const id = String(r[0] || r[9] || '').trim();
+      if (!id) continue;
+      if (ids.has(id)) throw new Error('Duplicate file ID: ' + id);
+      ids.add(id);
+      const removed = String(r[12]).trim().toLowerCase() === 'deleted';
+      const file = {id, name: String(r[1] || ''), size: Number(r[2]) || 0,
+        mimeType: String(r[3] || 'application/pdf'), price: Number(r[4]) || 0,
+        isPremium: checked(r[5]), showOnWebsite: checked(r[6]), tags: String(r[7] || ''),
+        createdAt: r[8] || '', cloudflareKey: String(r[9] || id)};
+      const version = removed ? 'deleted' : Utilities.base64Encode(
+        Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, JSON.stringify(file), Utilities.Charset.UTF_8));
+      if (known.get(id)?.version !== version) pending.push({file, version, removed});
+    }
+
+    function request(path, method, payload) {
+      const options = {method, muteHttpExceptions: true, headers: {'X-Admin-Key': ADMIN_KEY}};
+      if (payload) Object.assign(options, {contentType: 'application/json', payload: JSON.stringify(payload)});
+      const response = UrlFetchApp.fetch(D1_API_URL + path, options);
+      const result = JSON.parse(response.getContentText());
+      if (response.getResponseCode() >= 300 || !result.success) throw new Error('D1 rejected file sync: ' + response.getResponseCode());
       return result;
     }
-    
-    console.log(`📅 Last sync: ${lastSyncTime}`);
-    
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sheet = ss.getSheetByName(D1_SHEET_NAME);
-    if (!sheet) throw new Error(`Sheet '${D1_SHEET_NAME}' not found`);
-    
-    const data = getSheetDataOptimized(sheet);
-    const headers = data[0];
-    const rows = data.slice(1);
-    
-    const findCol = (possibleNames) => {
-      for (const name of possibleNames) {
-        const index = headers.findIndex(h => String(h || '').toLowerCase().trim() === name.toLowerCase().trim());
-        if (index !== -1) return index;
+    function acknowledge(items) {
+      const additions = [];
+      for (const {file, version} of items) {
+        const previous = known.get(file.id);
+        if (previous) ledger.getRange(previous.row, 2).setValue(version);
+        else additions.push([file.id, version]);
       }
-      return -1;
-    };
-    
-    const idCol = findCol(['fileId', 'id', 'file_id']);
-    const nameCol = findCol(['fileName', 'name', 'file_name']);
-    const sizeCol = findCol(['fileSize', 'size', 'file_size']);
-    const mimeCol = findCol(['mimeType', 'mime_type']);
-    const priceCol = findCol(['price']);
-    const premiumCol = findCol(['isPremium', 'is_premium', 'premium']);
-    const showCol = findCol(['showOnWebsite', 'show_on_website', 'visible']);
-    const tagsCol = findCol(['tags', 'tag']);
-    const cloudflareCol = findCol(['cloudflareKey', 'cloudflare_key']);
-    const createdAtCol = findCol(['createdAt', 'created_at', 'uploadedAt']);
-    const statusCol = findCol(['status']);
-    const updatedAtCol = findCol(['updatedAt', 'updated_at', 'lastModified']);
-    
-    const changedFiles = [];
-    const deletedFileIds = [];
-    
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row || row.length === 0) continue;
-      
-      const fileStatus = statusCol !== -1 ? String(row[statusCol] || '').toLowerCase() : '';
-      
-      let fileId = '';
-      if (idCol !== -1 && row[idCol]) fileId = String(row[idCol]).trim();
-      else if (cloudflareCol !== -1 && row[cloudflareCol]) fileId = String(row[cloudflareCol]).trim();
-      else if (row[0]) fileId = String(row[0]).trim();
-      
-      if (!fileId) continue;
-      
-      let needsSync = false;
-      
-      if (fileStatus === 'deleted') {
-        needsSync = true;
-        deletedFileIds.push(fileId);
-      } else {
-        if (updatedAtCol !== -1 && row[updatedAtCol]) {
-          try {
-            const fileModifiedTime = new Date(row[updatedAtCol]);
-            if (fileModifiedTime > lastSyncTime) {
-              needsSync = true;
-            }
-          } catch(e) {}
-        }
-        
-        if (!needsSync && createdAtCol !== -1 && row[createdAtCol]) {
-          try {
-            const fileCreatedTime = new Date(row[createdAtCol]);
-            if (fileCreatedTime > lastSyncTime) {
-              needsSync = true;
-            }
-          } catch(e) {}
-        }
+      if (additions.length) {
+        const first = ledger.getLastRow() + 1;
+        const extra = first + additions.length - 1 - ledger.getMaxRows();
+        if (extra > 0) ledger.insertRowsAfter(ledger.getMaxRows(), extra);
+        ledger.getRange(first, 1, additions.length, 2).setNumberFormat('@').setValues(additions);
       }
-      
-      if (needsSync && fileStatus !== 'deleted') {
-        let showOnWebsite = true;
-        if (showCol !== -1) {
-          const val = row[showCol];
-          showOnWebsite = (val === true || val === 'TRUE' || val === 'true' || val === '1');
-        }
-        
-        let isPremium = false;
-        if (premiumCol !== -1) {
-          const val = row[premiumCol];
-          isPremium = (val === true || val === 'TRUE' || val === 'true' || val === '1');
-        }
-        
-        let price = 29;
-        if (priceCol !== -1 && row[priceCol]) {
-          const p = Number(row[priceCol]);
-          if (!isNaN(p)) price = p;
-        }
-        
-        let size = 0;
-        if (sizeCol !== -1 && row[sizeCol]) {
-          const s = Number(row[sizeCol]);
-          if (!isNaN(s)) size = s;
-        }
-        
-        changedFiles.push({
-          id: fileId,
-          name: nameCol !== -1 ? String(row[nameCol] || '').trim() : '',
-          size: size,
-          mimeType: mimeCol !== -1 ? String(row[mimeCol] || 'application/pdf') : 'application/pdf',
-          price: price,
-          isPremium: isPremium,
-          showOnWebsite: showOnWebsite,
-          tags: tagsCol !== -1 ? String(row[tagsCol] || '') : '',
-          cloudflareKey: cloudflareCol !== -1 ? String(row[cloudflareCol] || '') : fileId,
-          createdAt: createdAtCol !== -1 && row[createdAtCol] ? String(row[createdAtCol]) : new Date().toISOString()
-        });
-      }
+      SpreadsheetApp.flush();
     }
-    
-    console.log(`📊 Changed files: ${changedFiles.length}, Deleted: ${deletedFileIds.length}`);
-    
-    if (changedFiles.length === 0 && deletedFileIds.length === 0) {
-      console.log('✅ No changes detected since last sync');
-      updateLastSyncTime();
-      addSyncStatsEntry(syncType, 0, 0, 0, "NO_CHANGES", (new Date() - startTime) / 1000, "");
-      return { success: true, message: 'No changes', synced: 0, updated: 0, deleted: 0 };
+    const writes = pending.filter(item => !item.removed);
+    for (let i = 0; i < writes.length; i += 15) {
+      const batch = writes.slice(i, i + 15);
+      const result = request('/api/sync/files', 'post', {files: batch.map(item => item.file)});
+      const count = Number(result.synced) + Number(result.updated);
+      const accepted = new Set(result.acceptedIds || []);
+      const confirmed = Array.isArray(result.acceptedIds) ? batch.filter(item => accepted.has(item.file.id)) : count === batch.length ? batch : [];
+      synced += Number(result.synced);
+      updated += Number(result.updated);
+      acknowledge(confirmed);
+      if (confirmed.length !== batch.length) throw new Error('D1 only acknowledged part of the batch');
     }
-    
-    const BATCH_SIZE = 100;
-    for (let i = 0; i < changedFiles.length; i += BATCH_SIZE) {
-      const batch = changedFiles.slice(i, i + BATCH_SIZE);
-      const batchNum = Math.floor(i / BATCH_SIZE) + 1;
-      const totalBatches = Math.ceil(changedFiles.length / BATCH_SIZE);
-      
-      console.log(`📤 Sending incremental batch ${batchNum}/${totalBatches}: ${batch.length} files`);
-      
-      try {
-        const options = {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
-          muteHttpExceptions: true,
-          payload: JSON.stringify({ files: batch })
-        };
-        
-        const response = UrlFetchApp.fetch(`${D1_API_URL}/api/sync/files`, options);
-        const result = JSON.parse(response.getContentText());
-        
-        synced += result.synced || 0;
-        updated += result.updated || 0;
-        
-        console.log(`✅ Incremental batch ${batchNum} complete: +${result.synced} new, ~${result.updated} updated`);
-        
-        Utilities.sleep(200);
-      } catch (err) {
-        console.error(`❌ Incremental batch ${batchNum} failed: ${err.toString()}`);
-        errorMsg = err.toString();
-      }
+    for (const item of pending.filter(item => item.removed)) {
+      request('/api/admin/files/' + encodeURIComponent(item.file.id), 'delete');
+      acknowledge([item]);
+      deleted++;
     }
-    
-    for (const fileId of deletedFileIds) {
-      try {
-        const options = {
-          method: 'DELETE',
-          headers: { 'X-Admin-Key': ADMIN_KEY },
-          muteHttpExceptions: true
-        };
-        const response = UrlFetchApp.fetch(`${D1_API_URL}/api/admin/files/${encodeURIComponent(fileId)}`, options);
-        const result = JSON.parse(response.getContentText());
-        if (result.success) deleted++;
-      } catch (err) {
-        console.error(`Failed to delete ${fileId}: ${err.toString()}`);
-      }
-    }
-    
     updateLastSyncTime();
-    
-    const duration = (new Date() - startTime) / 1000;
-    console.log(`🎉 INCREMENTAL SYNC COMPLETE: +${synced} new, ~${updated} updated, -${deleted} deleted in ${duration}s`);
-    
-    addSyncStatsEntry(syncType, synced, updated, deleted, status, duration, errorMsg || "");
-    
-    return { success: true, synced: synced, updated: updated, deleted: deleted };
-    
+    addSyncStatsEntry('INCREMENTAL', synced, updated, deleted, pending.length ? 'SUCCESS' : 'NO_CHANGES', (Date.now()-started)/1000, '');
+    return {success:true, synced, updated, deleted};
   } catch (error) {
-    status = "FAILED";
-    errorMsg = error.toString();
-    console.error(`❌ Incremental sync error: ${errorMsg}`);
-    addSyncStatsEntry(syncType, synced, updated, deleted, status, (new Date() - startTime) / 1000, errorMsg);
-    return { success: false, error: errorMsg };
+    addSyncStatsEntry('INCREMENTAL', synced, updated, deleted, 'FAILED', (Date.now()-started)/1000, error.message);
+    throw error;
+  } finally {
+    lock.releaseLock();
   }
 }
 
-// ============================================
-// RESUMABLE FULL SYNC (For first time or manual)
-// ============================================
-
-function getSyncProgress() {
-  const props = PropertiesService.getScriptProperties();
-  return {
-    resumeIndex: parseInt(props.getProperty(SYNC_RESUME_INDEX_KEY) || '0'),
-    totalFiles: parseInt(props.getProperty(SYNC_TOTAL_FILES_KEY) || '0')
-  };
-}
-
-function saveSyncProgress(index, total) {
-  const props = PropertiesService.getScriptProperties();
-  props.setProperty(SYNC_RESUME_INDEX_KEY, index.toString());
-  props.setProperty(SYNC_TOTAL_FILES_KEY, total.toString());
-}
-
-function clearSyncProgress() {
-  const props = PropertiesService.getScriptProperties();
-  props.deleteProperty(SYNC_RESUME_INDEX_KEY);
-  props.deleteProperty(SYNC_TOTAL_FILES_KEY);
-}
-
-function syncFilesToD1() {
-  const startTime = new Date();
-  let syncType = "FULL";
-  let synced = 0, updated = 0, deleted = 0;
-  let status = "SUCCESS";
-  let errorMsg = "";
-  
-  try {
-    console.log('🔄 Starting RESUMABLE full sync to D1...');
-    
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sheet = ss.getSheetByName(D1_SHEET_NAME);
-    if (!sheet) throw new Error(`Sheet '${D1_SHEET_NAME}' not found`);
-    
-    const data = getSheetDataOptimized(sheet);
-    const headers = data[0];
-    const rows = data.slice(1);
-    
-    const findCol = (possibleNames) => {
-      for (const name of possibleNames) {
-        const index = headers.findIndex(h => String(h || '').toLowerCase().trim() === name.toLowerCase().trim());
-        if (index !== -1) return index;
-      }
-      return -1;
-    };
-    
-    const idCol = findCol(['fileId', 'id', 'file_id']);
-    const nameCol = findCol(['fileName', 'name', 'file_name']);
-    const sizeCol = findCol(['fileSize', 'size', 'file_size']);
-    const mimeCol = findCol(['mimeType', 'mime_type']);
-    const priceCol = findCol(['price']);
-    const premiumCol = findCol(['isPremium', 'is_premium', 'premium']);
-    const showCol = findCol(['showOnWebsite', 'show_on_website', 'visible']);
-    const tagsCol = findCol(['tags', 'tag']);
-    const cloudflareCol = findCol(['cloudflareKey', 'cloudflare_key']);
-    const createdAtCol = findCol(['createdAt', 'created_at', 'uploadedAt']);
-    const statusCol = findCol(['status']);
-    
-    const allFiles = [];
-    const deletedFileIds = [];
-    
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      if (!row || row.length === 0) continue;
-      
-      const fileStatus = statusCol !== -1 ? String(row[statusCol] || '').toLowerCase() : '';
-      
-      let fileId = '';
-      if (idCol !== -1 && row[idCol]) fileId = String(row[idCol]).trim();
-      else if (cloudflareCol !== -1 && row[cloudflareCol]) fileId = String(row[cloudflareCol]).trim();
-      else if (row[0]) fileId = String(row[0]).trim();
-      
-      if (!fileId) continue;
-      
-      if (fileStatus === 'deleted') {
-        deletedFileIds.push(fileId);
-        continue;
-      }
-      
-      let showOnWebsite = true;
-      if (showCol !== -1) {
-        const val = row[showCol];
-        showOnWebsite = (val === true || val === 'TRUE' || val === 'true' || val === '1');
-      }
-      
-      let isPremium = false;
-      if (premiumCol !== -1) {
-        const val = row[premiumCol];
-        isPremium = (val === true || val === 'TRUE' || val === 'true' || val === '1');
-      }
-      
-      let price = 29;
-      if (priceCol !== -1 && row[priceCol]) {
-        const p = Number(row[priceCol]);
-        if (!isNaN(p)) price = p;
-      }
-      
-      let size = 0;
-      if (sizeCol !== -1 && row[sizeCol]) {
-        const s = Number(row[sizeCol]);
-        if (!isNaN(s)) size = s;
-      }
-      
-      allFiles.push({
-        id: fileId,
-        name: nameCol !== -1 ? String(row[nameCol] || '').trim() : '',
-        size: size,
-        mimeType: mimeCol !== -1 ? String(row[mimeCol] || 'application/pdf') : 'application/pdf',
-        price: price,
-        isPremium: isPremium,
-        showOnWebsite: showOnWebsite,
-        tags: tagsCol !== -1 ? String(row[tagsCol] || '') : '',
-        cloudflareKey: cloudflareCol !== -1 ? String(row[cloudflareCol] || '') : fileId,
-        createdAt: createdAtCol !== -1 && row[createdAtCol] ? String(row[createdAtCol]) : new Date().toISOString()
-      });
-    }
-    
-    console.log(`📊 Total files to sync: ${allFiles.length}`);
-    
-    let { resumeIndex } = getSyncProgress();
-    if (resumeIndex === 0) {
-      saveSyncProgress(0, allFiles.length);
-    }
-    
-    const BATCH_SIZE = 100;
-    
-    console.log(`📍 Resuming from index: ${resumeIndex}`);
-    
-    for (let i = resumeIndex; i < allFiles.length; i += BATCH_SIZE) {
-      const batch = allFiles.slice(i, i + BATCH_SIZE);
-      const batchNum = Math.floor(i / BATCH_SIZE) + 1;
-      const totalBatches = Math.ceil(allFiles.length / BATCH_SIZE);
-      
-      console.log(`📤 Sending batch ${batchNum}/${totalBatches}: ${batch.length} files`);
-      
-      try {
-        const options = {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Admin-Key': ADMIN_KEY },
-          muteHttpExceptions: true,
-          payload: JSON.stringify({ files: batch })
-        };
-        
-        const response = UrlFetchApp.fetch(`${D1_API_URL}/api/sync/files`, options);
-        const result = JSON.parse(response.getContentText());
-        
-        synced += result.synced || 0;
-        updated += result.updated || 0;
-        
-        console.log(`✅ Batch ${batchNum} complete: +${result.synced} new, ~${result.updated} updated`);
-        
-        saveSyncProgress(i + BATCH_SIZE, allFiles.length);
-        Utilities.sleep(500);
-        
-      } catch (err) {
-        console.error(`❌ Batch ${batchNum} failed: ${err.toString()}`);
-        saveSyncProgress(i, allFiles.length);
-        errorMsg = err.toString();
-        throw err;
-      }
-    }
-    
-    for (const fileId of deletedFileIds) {
-      try {
-        const options = {
-          method: 'DELETE',
-          headers: { 'X-Admin-Key': ADMIN_KEY },
-          muteHttpExceptions: true
-        };
-        const response = UrlFetchApp.fetch(`${D1_API_URL}/api/admin/files/${encodeURIComponent(fileId)}`, options);
-        const result = JSON.parse(response.getContentText());
-        if (result.success) deleted++;
-      } catch (err) {}
-    }
-    
-    clearSyncProgress();
-    updateLastSyncTime();
-    
-    const duration = (new Date() - startTime) / 1000;
-    console.log(`🎉 FULL SYNC COMPLETE: +${synced} new, ~${updated} updated, -${deleted} deleted in ${duration}s`);
-    
-    addSyncStatsEntry(syncType, synced, updated, deleted, status, duration, errorMsg || "");
-    
-    return { success: true, synced: synced, updated: updated, deleted: deleted, totalFiles: allFiles.length };
-    
-  } catch (error) {
-    status = "FAILED";
-    errorMsg = error.toString();
-    console.error(`❌ Sync error: ${errorMsg}`);
-    addSyncStatsEntry(syncType, synced, updated, deleted, status, (new Date() - startTime) / 1000, errorMsg);
-    return { success: false, error: errorMsg, resumable: true };
-  }
-}
-
-function continueSync() {
-  const progress = getSyncProgress();
-  if (progress.resumeIndex > 0 && progress.resumeIndex < progress.totalFiles) {
-    console.log(`🔄 Resuming sync from ${progress.resumeIndex}/${progress.totalFiles}`);
-    return syncFilesToD1();
-  }
-  return { success: false, message: 'No sync in progress' };
-}
-
-function syncDeletedFilesToD1() {
-  const startTime = new Date();
-  let deleted = 0;
-  
-  try {
-    const ss = SpreadsheetApp.openById(SHEET_ID);
-    const sheet = ss.getSheetByName(D1_SHEET_NAME);
-    const data = getSheetDataOptimized(sheet);
-    const rows = data.slice(1);
-    const headers = data[0];
-    const statusCol = headers.findIndex(h => String(h || '').toLowerCase() === 'status');
-    const idCol = headers.findIndex(h => String(h || '').toLowerCase() === 'fileid');
-    const cloudflareCol = headers.findIndex(h => String(h || '').toLowerCase() === 'cloudflarekey');
-    
-    for (let i = 0; i < rows.length; i++) {
-      const row = rows[i];
-      const status = statusCol !== -1 ? String(row[statusCol] || '').toLowerCase() : '';
-      if (status === 'deleted') {
-        let fileId = '';
-        if (idCol !== -1 && row[idCol]) fileId = String(row[idCol]).trim();
-        else if (cloudflareCol !== -1 && row[cloudflareCol]) fileId = String(row[cloudflareCol]).trim();
-        else if (row[0]) fileId = String(row[0]).trim();
-        
-        if (fileId) {
-          const options = {
-            method: 'DELETE',
-            headers: { 'X-Admin-Key': ADMIN_KEY },
-            muteHttpExceptions: true
-          };
-          const response = UrlFetchApp.fetch(`${D1_API_URL}/api/admin/files/${encodeURIComponent(fileId)}`, options);
-          const result = JSON.parse(response.getContentText());
-          if (result.success) deleted++;
-        }
-      }
-    }
-    
-    const duration = (new Date() - startTime) / 1000;
-    addSyncStatsEntry("DELETE_ONLY", 0, 0, deleted, "SUCCESS", duration, "");
-    
-    return { success: true, deleted: deleted };
-  } catch (error) {
-    addSyncStatsEntry("DELETE_ONLY", 0, 0, 0, "FAILED", (new Date() - startTime) / 1000, error.toString());
-    return { success: false, error: error.toString() };
-  }
-}
-
-function fullSyncToD1() {
-  clearSyncProgress();
-  return syncFilesToD1();
-}
-
-// ============================================
-// TRIGGER SETUP - HOURLY INCREMENTAL SYNC
-// ============================================
+// Keep existing menu actions and installed triggers working after migration.
+function syncFilesToD1() { return syncChangedFilesOnly(); }
+function fullSyncToD1() { return syncChangedFilesOnly(); }
+function continueSync() { return syncChangedFilesOnly(); }
+function syncDeletedFilesToD1() { return syncChangedFilesOnly(); }
 
 function setupAllTriggers() {
   const triggers = ScriptApp.getProjectTriggers();
-  triggers.forEach(trigger => ScriptApp.deleteTrigger(trigger));
+  triggers.filter(t => ['syncChangedFilesOnly', 'syncDeletedFilesToD1'].includes(t.getHandlerFunction())).forEach(t => ScriptApp.deleteTrigger(t));
   
   // HOURLY INCREMENTAL SYNC (Only changed files - FAST!)
   ScriptApp.newTrigger('syncChangedFilesOnly')
@@ -1273,19 +900,12 @@ function setupAllTriggers() {
     .everyHours(1)
     .create();
   
-  // Midnight cleanup for deleted files
-  ScriptApp.newTrigger('syncDeletedFilesToD1')
-    .timeBased()
-    .atHour(0)
-    .nearMinute(0)
-    .create();
-  
   // Create Sync Stats sheet
   getSyncStatsSheet();
   
   console.log('✅ Triggers setup:');
   console.log('   - Hourly INCREMENTAL sync (only changed files)');
-  console.log('   - Midnight cleanup for deleted files');
+
   console.log('   - Sync Stats sheet created');
 }
 
@@ -1300,7 +920,7 @@ function removeAllTriggers() {
 
 function checkSyncStatus() {
   try {
-    const progress = getSyncProgress();
+
     const lastSync = getLastSyncTime();
     
     const options = { 
@@ -1322,8 +942,7 @@ function checkSyncStatus() {
     return { 
       success: true, 
       lastSync: lastSync,
-      syncInProgress: progress.resumeIndex > 0 && progress.resumeIndex < progress.totalFiles,
-      syncProgress: progress,
+
       d1Status: result, 
       triggers: triggers, 
       timestamp: new Date().toISOString() 

@@ -707,9 +707,18 @@ async function syncContentPrices(db, env) {
     }
   }
   try {
-    const files = (await catalogFetch(env, '/api/files?page=1&limit=1000')).files || [];
+    const files = [];
+    let page = 1;
+    let catalog;
+    do {
+      catalog = await catalogFetch(env, '/api/files?page=' + page + '&limit=1000');
+      if (catalog.success === false || !Array.isArray(catalog.files)) throw new Error('Invalid file catalog');
+      files.push(...catalog.files);
+      page++;
+    } while (page <= Number(catalog.pagination?.totalPages || 1));
     for (const file of files) {
-      const freeMark = file.is_premium === 0 ? 1 : file.is_premium === 1 ? 0 : null;
+      const mark = String(file.is_premium ?? file.isPremium).toLowerCase();
+      const freeMark = ['0', 'false'].includes(mark) ? 1 : ['1', 'true'].includes(mark) ? 0 : null;
       const price = file.price === null || file.price === undefined || file.price === '' ? null : Number(file.price);
       rows.push({ metadata:scopeMetadata(file), type: 'file', id: file.id, name: file.display_name || file.name || file.id,
         category: file.category || null, subject: null, freeMark, price,
@@ -732,11 +741,15 @@ async function syncContentPrices(db, env) {
         sellable, review, synced_at, updated_at, scope_metadata)
        SELECT json_extract(value,'$.type'), json_extract(value,'$.id'), json_extract(value,'$.name'),
          json_extract(value,'$.category'), json_extract(value,'$.subject'), json_extract(value,'$.freeMark'),
-         json_extract(value,'$.price'), NULL, 0, json_extract(value,'$.review'), ?, ?, json_extract(value,'$.metadata')
+         json_extract(value,'$.price'), NULL,
+         CASE WHEN json_extract(value,'$.type')='file' AND json_extract(value,'$.freeMark')=0
+              AND json_extract(value,'$.review')='ok' THEN 1 ELSE 0 END, json_extract(value,'$.review'), ?, ?, json_extract(value,'$.metadata')
        FROM json_each(?) WHERE true
        ON CONFLICT(content_type, content_id) DO UPDATE SET
          name=excluded.name, category=excluded.category, subject=excluded.subject,
          free_mark=excluded.free_mark, source_price=excluded.source_price,
+         sellable=CASE WHEN excluded.content_type='file' THEN excluded.sellable ELSE sub_content_prices.sellable END,
+         individual_price=CASE WHEN excluded.content_type='file' THEN NULL ELSE sub_content_prices.individual_price END,
          scope_metadata=excluded.scope_metadata, review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
       now, now, JSON.stringify(chunk)
     );
@@ -3618,6 +3631,7 @@ async function handleRequest(request, env) {
         const type = ['file', 'mock', 'quiz'].includes(body.contentType) ? body.contentType : '';
         const contentId = String(body.contentId || '');
         if (!type || !contentId) throw new RequestError('Select a catalog item');
+        if (type === 'file') throw new RequestError('Edit the premium mark and price in Files Manager');
         const row = await first(db, 'SELECT * FROM sub_content_prices WHERE content_type=? AND content_id=?', type, contentId);
         if (!row) throw new RequestError('Catalog item has not been synced yet', 404);
         const individualPrice = body.individualPrice === '' || body.individualPrice === null || body.individualPrice === undefined

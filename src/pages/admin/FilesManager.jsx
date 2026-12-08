@@ -1,3 +1,4 @@
+import { addWatermarkToPDF } from '../../services/pdfUploadService';
 import { contentPrice, filePremiumMark } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
@@ -10,7 +11,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 // Cloudflare Worker Config
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
-const ADMIN_SECRET_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY || 'Habibul@812922112';
+const ADMIN_SECRET_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY;
 
 // Google Sheet API URL
 const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
@@ -49,7 +50,7 @@ function FilesManager() {
       if (data.success && data.files) {
         const allFiles = data.files.map(file => ({
           ...file,
-          id: file.cloudflareKey || file.id,
+          id: file.id || file.cloudflareKey,
           downloadUrl: `${WORKER_URL}/${encodeURIComponent(file.cloudflareKey || file.id)}`,
           viewerUrl: `${WORKER_URL}/view/${encodeURIComponent(file.cloudflareKey || file.id)}`
         }));
@@ -110,10 +111,11 @@ function FilesManager() {
       const response = await fetch(`${SHEET_API_URL}?${urlParams.toString()}&t=${Date.now()}`);
       const result = await response.json();
       console.log(`📥 Response for ${params.action}:`, result);
+      if (!result.success) throw new Error(result.error || "Sheet rejected the change");
       return result;
     } catch (error) {
       console.error('Send to sheet error:', error);
-      return { success: false, error: error.message };
+      throw error;
     }
   };
 
@@ -353,10 +355,15 @@ function FilesManager() {
 
     try {
       const formData = new FormData();
-      formData.append('file', selectedFile);
+      if (selectedFile.type === 'application/pdf' || /\.pdf$/i.test(selectedFile.name)) {
+        const bytes = await addWatermarkToPDF(await selectedFile.arrayBuffer());
+        formData.append('file', new Blob([bytes], {type: 'application/pdf'}), selectedFile.name);
+      } else {
+        formData.append('file', selectedFile);
+      }
       formData.append('fileName', editForm.name || selectedFile.name);
 
-      if (contentPrice(editForm.price) === null) throw new Error('Enter a valid file price');
+      if (editForm.isPremium && contentPrice(editForm.price) === null) throw new Error('Enter a valid file price');
       const uploadRes = await fetch(`${WORKER_URL}/upload`, {
         method: 'POST',
         headers: { 'X-Admin-Key': ADMIN_SECRET_KEY },
@@ -377,7 +384,7 @@ function FilesManager() {
         fileName: editForm.name || selectedFile.name,
         fileSize: selectedFile.size,
         mimeType: selectedFile.type,
-        price: editForm.price,
+        price: editForm.isPremium ? editForm.price : 0,
         isPremium: editForm.isPremium ? 'true' : 'false',
         showOnWebsite: editForm.showOnWebsite ? 'true' : 'false',
         tags: editForm.tags || '',
@@ -409,7 +416,7 @@ function FilesManager() {
       setMessage({type:'error',text:'Select a Free or Paid marking for this file'});
       return;
     }
-    if (contentPrice(editForm.price) === null) {
+    if (editForm.isPremium && contentPrice(editForm.price) === null) {
       setMessage({ type: 'error', text: 'Enter a valid file price' });
       return;
     }
@@ -420,9 +427,9 @@ function FilesManager() {
       
       await sendToSheetGet({
         action: 'update',
-        fileId: file.cloudflareKey || file.id,
+        fileId: file.id,
         fileName: editForm.name,
-        price: editForm.price,
+        price: editForm.isPremium ? editForm.price : 0,
         isPremium: editForm.isPremium ? 'true' : 'false',
         showOnWebsite: editForm.showOnWebsite ? 'true' : 'false',
         tags: editForm.tags,
@@ -458,7 +465,7 @@ function FilesManager() {
         
         await sendToSheetGet({
           action: 'delete',
-          fileId: fileId,
+          fileId: file.id,
           fileName: file.name,
           deletedBy: user?.email || 'admin',
           deletedByName: user?.displayName || 'Admin',

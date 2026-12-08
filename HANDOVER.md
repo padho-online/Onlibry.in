@@ -859,3 +859,13 @@ Local change on base 1f9bbff in src/pages/SubscriptionXPage.jsx. The Benefits ta
 ## Desktop home and blog sidebar layout
 HomePage and BlogHome use SidebarLayout.css to share the main column height across sidebar sections and filled DisplayAd placements. Footer adds Current Affairs and Articles and stacks social links. Base 1f9bbff. Manual desktop checks with and without filled ads are reserved for the owner, as requested.
 Footer follow-up on a5f70c0: src/components/Footer.jsx arranges the four social links in two rows. Pending production deployment and owner visual check.
+
+
+## File sync, PDF branding and individual file prices (8 December 2026)
+
+Local changes on verified base 17dd6d3. Apps Script records confirmed file versions in _D1FileVersions. The first run establishes the baseline. Later runs read the Sheet and send changed or pending files only. The catalog Worker returns successful IDs on partial writes. PDF branding settings apply to future uploads. SubscriptionX price sync marks visible premium files with positive prices individually sellable and clears sale eligibility for unchecked files returned by the catalog.
+
+Files: src/pages/admin/Others/{filesappscript,Worker}.txt, src/App.jsx, src/pages/admin/{FilesManager,FileUploadManager,PdfBrandingPage,SubscriptionManager}.jsx, src/services/{pdfBranding,pdfUploadService}.js and subscriptionx/worker.js.
+
+Verified locally: mocked partial batch retry, no-change sync and single edit; both script syntax checks; SubscriptionX, ExamEngineX smoke/parser, both AdsManagerX suites and production build. Release pending. Publish catalog Worker, update the existing bound Apps Script deployment, run incremental sync and confirm a second run has no changes. Deploy SubscriptionX and frontend, sync individual prices, verify a premium-to-free edit and check one PDF with custom branding. No live deployment or purchase performed.
+PDF editor follow-up: configurable strip dimensions, strip/text alignment, opacity and first-page preview from local or catalog PDFs. Two-page upload and one-page preview fixtures passed. Configure Cloudflare ADMIN_SECRET_KEY and matching Apps Script ADMIN_KEY property before publishing catalog sync. No linked clasp project or main catalog Worker deployment manifest in this checkout.

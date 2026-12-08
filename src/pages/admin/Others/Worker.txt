@@ -11,7 +11,7 @@ const CORS_HEADERS = {
   'Content-Type': 'application/json'
 };
 
-const ADMIN_SECRET_KEY = "HabibulAdmin@2025";
+
 
 // Cache TTLs (in seconds)
 const CACHE_TTL = {
@@ -28,9 +28,9 @@ function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
 }
 
-function isAdminRequest(request) {
+function isAdminRequest(request, env) {
   const adminKey = request.headers.get('X-Admin-Key');
-  return adminKey === ADMIN_SECRET_KEY;
+  return Boolean(env.ADMIN_SECRET_KEY) && adminKey === env.ADMIN_SECRET_KEY;
 }
 
 // ============================================
@@ -110,12 +110,6 @@ export default {
       const offset = (page - 1) * limit;
       const search = url.searchParams.get('search') || '';
       
-      const cacheKey = search 
-        ? `files_search_${encodeURIComponent(search)}_page${page}_limit${limit}`
-        : `files_page${page}_limit${limit}`;
-      
-      const shouldCache = !search && page <= 3;
-      
       const fetchFiles = async () => {
         console.log(`🔍 Fetching files: page=${page}, limit=${limit}, search="${search}", offset=${offset}`);
         
@@ -137,7 +131,7 @@ export default {
           const dataQuery = `
             SELECT * FROM files 
             ${whereClause}
-            ORDER BY is_premium ASC, name ASC 
+            ORDER BY is_premium ASC, name ASC, id ASC
             LIMIT ? OFFSET ?
           `;
           
@@ -172,17 +166,9 @@ export default {
         }
       };
       
-      if (shouldCache) {
-        return await getCachedResponse(cacheKey, CACHE_TTL.FILES, fetchFiles);
-      } else {
-        const data = await fetchFiles();
-        return new Response(JSON.stringify(data), { 
-          headers: {
-            ...CORS_HEADERS,
-            'Cache-Control': 'no-cache'
-          }
-        });
-      }
+      return new Response(JSON.stringify(await fetchFiles()), {
+        headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
+      });
     }
 
     // ============================================
@@ -590,7 +576,7 @@ export default {
     // 11. ADMIN APIS (With Cache Invalidation)
     // ============================================
     
-    if (!isAdminRequest(request)) {
+    if (!isAdminRequest(request, env)) {
       return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: CORS_HEADERS });
     }
     
@@ -759,6 +745,7 @@ export default {
     if (method === 'POST' && url.pathname === '/api/sync/files') {
       const body = await request.json();
       const files = body.files || [];
+      const acceptedIds = [];
       let synced = 0;
       let updated = 0;
       const now = new Date().toISOString();
@@ -792,7 +779,7 @@ export default {
                 file.name || '', 
                 file.size || 0, 
                 file.mimeType || 'application/pdf', 
-                file.price || 29, 
+                file.price ?? 0,
                 file.isPremium ? 1 : 0, 
                 file.showOnWebsite ? 1 : 0, 
                 file.tags || '', 
@@ -812,7 +799,7 @@ export default {
                 file.name || '', 
                 file.size || 0, 
                 file.mimeType || 'application/pdf', 
-                file.price || 29, 
+                file.price ?? 0,
                 file.isPremium ? 1 : 0, 
                 file.showOnWebsite ? 1 : 0, 
                 file.tags || '', 
@@ -822,6 +809,7 @@ export default {
               ).run();
               synced++;
             }
+            acceptedIds.push(file.id);
           } catch (fileError) {
             console.error(`❌ Error processing file ${file.id}: ${fileError.message}`);
             // Continue with next file
@@ -847,6 +835,7 @@ export default {
         success: true, 
         synced: synced, 
         updated: updated, 
+        acceptedIds,
         total: files.length 
       }), { headers: CORS_HEADERS });
     }
@@ -1036,7 +1025,7 @@ export default {
     // ============================================
     
     if (method === 'DELETE' && url.pathname.startsWith('/api/admin/files/')) {
-      const fileId = url.pathname.split('/api/admin/files/')[1];
+      const fileId = decodeURIComponent(url.pathname.split('/api/admin/files/')[1]);
       if (!fileId) {
         return new Response(JSON.stringify({ success: false, error: 'File ID required' }), { status: 400, headers: CORS_HEADERS });
       }
@@ -1054,7 +1043,7 @@ export default {
         
         const result = await db.prepare(`DELETE FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).run();
         
-        if (result.changes > 0) {
+        if ((result.meta?.changes ?? result.changes) > 0) {
           console.log(`✅ File deleted from D1: ${fileId} (${existing.name || 'unknown'})`);
           await invalidateCache('files_page1');
           await invalidateCache('files_page2');
