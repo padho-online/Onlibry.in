@@ -20,7 +20,7 @@ function Footer() {
   return (
     <footer className="bg-white border-t border-gray-200 mt-auto text-center">
       <div className="container mx-auto px-4 py-7 max-w-6xl">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-5 mb-5 text-left">
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-5 mb-5 text-left">
           {/* Brand */}
           <div className="col-span-2 md:col-span-1">
             <h3 className="text-lg font-bold text-green-600 mb-2">Onlibry</h3>
@@ -41,6 +41,14 @@ function Footer() {
             </ul>
           </div>
 
+          <div>
+            <h3 className="text-xs font-semibold text-gray-800 mb-2">Read</h3>
+            <ul className="space-y-1.5 text-xs text-gray-500">
+              <li><Link to="/current-affairs" className="hover:text-green-600">Current Affairs</Link></li>
+              <li><Link to="/blog" className="hover:text-green-600">Articles</Link></li>
+            </ul>
+          </div>
+
           {/* Support */}
           <div>
             <h3 className="text-xs font-semibold text-gray-800 mb-2">Support & Info</h3>
@@ -56,7 +64,7 @@ function Footer() {
           {/* Follow Us */} 
           <div>
             <h3 className="text-xs font-semibold text-gray-800 mb-2">Follow</h3>
-            <div className="flex flex-wrap justify-start gap-3">
+            <div className="flex flex-col items-start gap-3">
               <a href="https://chat.whatsapp.com/CoSssFN5KtLEKLxCCafQAV" className="w-7 h-7 bg-gray-100 rounded-full flex items-center justify-center hover:bg-green-100 transition">
                 <FaWhatsapp size={14} className="text-gray-600" />
               </a>

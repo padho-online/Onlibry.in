@@ -1,5 +1,6 @@
 // src/pages/HomePage.jsx
 import React from 'react';
+import '../components/SidebarLayout.css';
 import RecentCurrentAffairs from '../components/RecentCurrentAffairs';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
@@ -57,8 +58,9 @@ function HomePage() {
       </section>
       <DisplayAd placement="homepage_middle" config={adConfig} access={adAccess} />
       </div>
-      <aside className="min-w-0 space-y-4 lg:col-start-2 lg:row-start-1 lg:row-span-2 lg:self-start">
-        <div><RecentPosts /><SurfaceAd placement="homepage_sidebar" desktopMin={1024}/></div>
+      <aside className="home-sidebar min-w-0 flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
+        <RecentPosts />
+        <SurfaceAd placement="homepage_sidebar" desktopMin={1024}/>
         <RecentNotices />
       </aside>
       <div className="min-w-0 lg:col-start-1 lg:row-start-2">

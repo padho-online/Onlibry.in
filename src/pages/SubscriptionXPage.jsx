@@ -14,6 +14,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { loadRazorpayScript } from '../services/razorpay';
 import {
   createSubscriptionOrder,
+  fetchMySubscriptions,
   fetchPublicBenefits,
   fetchPublicPackages,
   fetchPublicPlans,
@@ -134,7 +135,7 @@ function PackageCard({ pkg, onBuy, busy }) {
   );
 }
 
-function BenefitCard({ benefit, onBuy, busy }) {
+function BenefitCard({ benefit, onBuy, busy, accessLabel }) {
   const icons = { download: ShieldCheck, ad_free: Gift, explanation: Sparkles };
   const Icon = icons[benefit.benefit_type] || Gift;
   const scope = Array.isArray(benefit.scope) ? benefit.scope : [];
@@ -164,11 +165,11 @@ function BenefitCard({ benefit, onBuy, busy }) {
       <button
         type="button"
         onClick={() => onBuy('benefit', benefit)}
-        disabled={busy}
+        disabled={busy || Boolean(accessLabel)}
         className="mt-auto inline-flex items-center justify-center gap-2 rounded-xl border border-amber-500 px-4 py-2.5 text-sm font-semibold text-amber-700 transition hover:bg-amber-50 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {busy ? <Loader2 size={16} className="animate-spin" /> : <ChevronRight size={16} />}
-        Get benefit
+        {accessLabel || 'Get benefit'}
       </button>
     </div>
   );
@@ -187,6 +188,7 @@ export default function SubscriptionXPage() {
   const [plans, setPlans] = useState([]);
   const [packages, setPackages] = useState([]);
   const [benefits, setBenefits] = useState([]);
+  const [explanationAccess, setExplanationAccess] = useState(null);
   const [settings, setSettings] = useState({ storefront_enabled: true });
   const [recommendations, setRecommendations] = useState(null);
   const { search } = useLocation();
@@ -215,12 +217,13 @@ export default function SubscriptionXPage() {
     setLoading(true);
     (async () => {
       try {
-        const [storeSettings, storePlans, storePackages, storeBenefits, recs] = await Promise.all([
+        const [storeSettings, storePlans, storePackages, storeBenefits, recs, account] = await Promise.all([
           fetchPublicSettings().catch(() => ({ storefront_enabled: true })),
           fetchPublicPlans().catch(() => []),
           fetchPublicPackages().catch(() => []),
           fetchPublicBenefits().catch(() => []),
-          fetchRecommendations().catch(() => null)
+          fetchRecommendations().catch(() => null),
+          user ? fetchMySubscriptions().catch(() => null) : null
         ]);
         if (!mounted) return;
         setSettings(storeSettings || {});
@@ -228,6 +231,7 @@ export default function SubscriptionXPage() {
         setPackages(storePackages || []);
         setBenefits(storeBenefits || []);
         setRecommendations(recs);
+        setExplanationAccess({ uid: user?.uid, grants: account?.benefits?.explanations });
         if (!requestedTab && !(storePlans || []).length && (storePackages || []).length) setTab('packages');
       } finally {
         if (mounted) setLoading(false);
@@ -241,6 +245,17 @@ export default function SubscriptionXPage() {
     const packageIds = new Set((recommendations?.recommendedPackages || []).map((p) => p.id));
     return { planIds, packageIds };
   }, [recommendations]);
+
+  const benefitAccessLabel = (benefit) => {
+    if (!user || benefit.benefit_type !== 'explanation') return '';
+    if (explanationAccess?.uid !== user.uid || !explanationAccess.grants) {
+      return 'Access unavailable · refresh to retry';
+    }
+    const active = explanationAccess.grants.some(grant =>
+      grant.source_id === benefit.id && (grant.expires_at == null || grant.expires_at > Date.now())
+    );
+    return active ? 'Already active' : '';
+  };
 
   const openCheckout = (type, item) => {
     setError('');
@@ -524,6 +539,7 @@ export default function SubscriptionXPage() {
                     className={focusedOffer===benefit.id?'min-w-0 rounded-2xl ring-2 ring-emerald-500':'min-w-0'}>
                   <BenefitCard
                     benefit={benefit}
+                    accessLabel={benefitAccessLabel(benefit)}
                     busy={processing === `benefit:${benefit.id}`}
                     onBuy={openCheckout}
                   />
@@ -599,7 +615,7 @@ export default function SubscriptionXPage() {
             <button
               type="button"
               onClick={startPayment}
-              disabled={Boolean(processing)}
+              disabled={Boolean(processing) || (checkout.type === 'benefit' && Boolean(benefitAccessLabel(checkout.item)))}
               className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-green-600 px-4 py-3 text-sm font-bold text-white hover:bg-green-700 disabled:opacity-60"
             >
               {processing ? <Loader2 size={16} className="animate-spin" /> : <ShieldCheck size={16} />}

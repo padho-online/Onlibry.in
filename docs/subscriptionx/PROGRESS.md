@@ -466,3 +466,7 @@ Post-test D1 restored: 1 active entitlement, 2 captured payments, 1 active mock 
 Regression: `subscriptionx/test.js`, `lib/legacy-commercial-access.test.mjs`, `lib/payment-rules.test.mjs`, `lib/commercial-proposal.test.mjs`, `subscriptionx/individual-fixture.test.mjs`, `subscriptionx/individual-gateway.test.mjs`, `lib/adsmanagerx-config.test.mjs`, `examenginex/smoke.test.js`, `examenginex/parser.test.js`, `src/adsmanagerx/config.test.mjs`, `src/adsmanagerx/services/gptService.test.mjs`, `npm run build` all exit 0.
 
 PENDING: folders cannot be synced (0 `content_folders`/`file_folder_membership` rows in `onlibry_main_db`; `/api/files` does not expose folder membership); mock/quiz category/subcategory/year coverage is limited by author-entered ExamEngineX metadata. Both cause under-grant only. No real payment was created; refund/cancel verified with fixtures and a signed webhook replay.
+
+## Explanation benefit storefront ownership · 8 December 2026
+
+Local change on base 1f9bbff in src/pages/SubscriptionXPage.jsx. The Benefits tab checks the signed-in account's active explanation grants by offer ID and disables repeat checkout for that offer. An unavailable account response asks for a refresh. SubscriptionX, ExamEngineX smoke/parser, both AdsManagerX suites and the production build passed. Pending release check: open the Benefits tab with a mock-only purchaser, verify mock shows Already active and quiz shows Get benefit, then repeat after refresh.

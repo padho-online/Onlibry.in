@@ -33,7 +33,7 @@ export default function DisplayAd({placement,config,access}) {
     return ()=>{observer?.disconnect();dispose();setState('idle');};
   },[eligible,id,placement]); // eligibility is the only config/access input used by the service
   if(!eligible) return null;
-  return <div ref={host} style={{width:'100%',height:state==='filled'?undefined:0,overflow:state==='filled'?'visible':'hidden',textAlign:'center'}}>
+  return <div ref={host} data-ad-state={state} style={{width:'100%',height:state==='filled'?undefined:0,overflow:state==='filled'?'visible':'hidden',textAlign:'center'}}>
     <div id={id} style={{display:'flex',justifyContent:'center'}} />
   </div>;
 }

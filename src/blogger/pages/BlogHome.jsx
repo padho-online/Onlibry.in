@@ -1,3 +1,4 @@
+import '../../components/SidebarLayout.css';
 import PageSkeleton from '../../components/PageSkeleton';
 import '../styles/blogger.css';
 // src/blogger/pages/BlogHome.jsx
@@ -114,7 +115,7 @@ function BlogHome() {
           {Array.from({length:pageCount},(_,i)=>i+1).filter(n=>n===1||n===pageCount||Math.abs(n-currentPage)<=2).map((n,i,arr)=><React.Fragment key={n}>{i>0&&n-arr[i-1]>1&&<span>…</span>}<button aria-current={n===currentPage?'page':undefined} onClick={()=>goToPage(n)} className={'border rounded px-3 py-2 '+(n===currentPage?'bg-green-700 text-white':'')}>{n}</button></React.Fragment>)}
           <button disabled={currentPage===pageCount} onClick={()=>goToPage(currentPage+1)} className="border rounded px-3 py-2 disabled:opacity-40">Next</button>
         </nav>}
-      </div><aside className="blog-sidebar"><section><h2>Most viewed</h2><div className="blog-sidebar-scroll">{[...posts].sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,10).map(post=><BlogCard key={post.id} post={post}/>)}</div><SurfaceAd placement="blog_listing_sidebar" desktopMin={901}/></section><section className="hidden md:block"><h2>Browse tags</h2><div className="blog-sidebar-scroll blog-tag-scroll flex flex-wrap gap-2">{["",...tags.slice(0,80)].map(t=><button key={t} onClick={()=>setTag(t)} className={"border rounded-full px-3 py-1 text-sm "+(tag===t?"bg-green-700 text-white":"")}>{t||"All posts"}</button>)}</div></section></aside></div>
+      </div><aside className="blog-sidebar listing-sidebar"><section><h2>Most viewed</h2><div className="blog-sidebar-scroll">{[...posts].sort((a,b)=>(b.views||0)-(a.views||0)).slice(0,10).map(post=><BlogCard key={post.id} post={post}/>)}</div></section><SurfaceAd placement="blog_listing_sidebar" desktopMin={901}/><section className="hidden md:block"><h2>Browse tags</h2><div className="blog-sidebar-scroll blog-tag-scroll flex flex-wrap gap-2">{["",...tags.slice(0,80)].map(t=><button key={t} onClick={()=>setTag(t)} className={"border rounded-full px-3 py-1 text-sm "+(tag===t?"bg-green-700 text-white":"")}>{t||"All posts"}</button>)}</div></section></aside></div>
       </div>
     </div>
   );
