@@ -3,7 +3,7 @@ import {articleBlocks} from '../../../lib/instagram-section-plan.js';
 import {templateImageUrl} from '../../../lib/instagram-template.js';
 import DOMPurify from 'dompurify';
 import {getBlogPostBySlug} from '../../blogger/services/blogService';
-import {templateRequest,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateRequest,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 
 const field='w-full border rounded p-2',btn='border rounded px-3 py-2 disabled:opacity-50';
 
@@ -38,6 +38,7 @@ export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
   const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
   const [sections,setSections]=useState([]),[caption,setCaption]=useState('');
   const [slides,setSlides]=useState([]),[msg,setMsg]=useState(''),[busy,setBusy]=useState(false),[active,setActive]=useState(''),[postInfo,setPostInfo]=useState(null);
+  const renderedPack=useRef(null);
   const slidesRef=useRef([]);
   useEffect(()=>{slidesRef.current=slides;},[slides]);
   useEffect(()=>()=>releaseSlides(slidesRef.current),[]);
@@ -53,17 +54,19 @@ export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
   function chooseTemplate(value){setTemplateId(value);releaseSlides(slides);setSlides([]);}
   function normalized(){return articleSections(sections.map(section=>({...section,content:plain(section.html)})));}
   async function generate(){await work('generate',async()=>{
-    const chosen=resolveTemplate(library,'blog',templateId);
+    const chosen=await resolveRenderTemplate(library,'blog',templateId);
     if(!chosen)throw Error('Choose a saved template first');
     const blocks=normalized();
     if(!blocks.length)throw Error('Add at least one content section');
     releaseSlides(slides);
     const plan=carouselPlan(chosen,blocks,[],record);
+    renderedPack.current=chosen;
     setSlides(await renderPlan(chosen,record,plan,message=>setMsg(message)));
     setMsg(`Rendered ${plan.length} slides with “${chosen.name}”. Review them, then upload.`);
   });}
   async function regenerate(index){await work('slide-'+index,async()=>{
-    const chosen=resolveTemplate(library,'blog',templateId);
+    const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
     const plan=carouselPlan(chosen,normalized(),[],record);
     if(slides[index]?.url?.startsWith('blob:'))URL.revokeObjectURL(slides[index].url);
     const next=await renderPlanItem(chosen,record,plan,index);
@@ -72,7 +75,8 @@ export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
   });}
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
-    const chosen=resolveTemplate(library,'blog',templateId);
+    const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
     const plan=carouselPlan(chosen,normalized(),[],record);
     const urls=await uploadCarousel(slides,'blog',message=>setMsg(message));
     onCompose(urls,caption,`blog:${blog.slug}`,composeMeta(chosen,plan));

@@ -1,6 +1,6 @@
 import {contentSections,fixedSectionSettings,layerFields,sectionDesign,sectionVisibility,visibleSlide} from '../../../lib/instagram-section-plan.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
@@ -18,6 +18,7 @@ function ManualTemplate({packs,onCompose,library}) {
   const [slides,setSlides]=useState([]);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
+  const renderedPack=useRef(null);
   const [active,setActive]=useState('');
   useEffect(()=>{
     if(!library||id)return;
@@ -29,19 +30,21 @@ function ManualTemplate({packs,onCompose,library}) {
   function clearSlides(){releaseSlides(slides);setSlides([]);}
   async function work(label,fn){setBusy(true);setStatus('');setActive(label);try{await fn();}catch(error){setStatus(error.message);}finally{setBusy(false);setActive('');}}
   async function generate(){await work('generate',async()=>{
-    const chosen=resolveTemplate(library,'manual',id);
+    const chosen=await resolveRenderTemplate(library,'manual',id);
     if(!chosen)throw Error('Choose a saved template first');
     const normalized=articleSections(sections);
     if(!normalized.length)throw Error('Add at least one content section');
     releaseSlides(slides);
     const plan=carouselPlan(chosen,normalized,[],record);
     const rendered=await renderPlan(chosen,record,plan,message=>setStatus(message));
+    renderedPack.current=chosen;
     setSlides(rendered);
     setCaption(current=>current||`${title}\n\n${description}`.slice(0,2200).trim());
     setStatus(`Rendered ${rendered.length} slides with “${chosen.name}”.`);
   });}
   async function regenerate(index){await work('slide-'+index,async()=>{
-    const chosen=resolveTemplate(library,'manual',id);
+    const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
     if(!chosen)throw Error('Choose a saved template first');
     const normalized=articleSections(sections);
     const plan=carouselPlan(chosen,normalized,[],record);
@@ -53,7 +56,8 @@ function ManualTemplate({packs,onCompose,library}) {
   });}
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
-    const chosen=resolveTemplate(library,'manual',id);
+    const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
     const plan=carouselPlan(chosen,articleSections(sections),[],record);
     const urls=await uploadCarousel(slides,'manual',message=>setStatus(message));
     onCompose(urls,caption||`${title}\n\n${description}`.slice(0,2200).trim(),'',composeMeta(chosen,plan));
@@ -63,8 +67,8 @@ function ManualTemplate({packs,onCompose,library}) {
     <h2 className="font-semibold">Generate a manual carousel from a saved template</h2>
     <div className="grid gap-2 sm:grid-cols-2">
       <label>Template<select className={field} value={id} onChange={event=>{setId(event.target.value);clearSlides();}}><option value="">Choose a template</option>{packs.filter(item=>!item.archived).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      <label>Title<input className={field} value={title} maxLength={500} onChange={event=>setTitle(event.target.value)}/></label>
-      <label className="sm:col-span-2">Description<textarea className={field} value={description} maxLength={800} rows={2} onChange={event=>setDescription(event.target.value)}/></label>
+      <label>Title<input className={field} value={title} maxLength={500} onChange={event=>{clearSlides();setTitle(event.target.value);}}/></label>
+      <label className="sm:col-span-2">Description<textarea className={field} value={description} maxLength={800} rows={2} onChange={event=>{clearSlides();setDescription(event.target.value);}}/></label>
     </div>
     <div className="space-y-2">
       {sections.map((section,index)=><div key={index} className="grid gap-1 rounded border p-2">

@@ -1,12 +1,13 @@
 import { contentSlideCapacity } from '../../../lib/instagram-section-plan.js';
 import { auth } from '../../config/firebase';
 import React,{useState,useEffect,useRef} from 'react';
-import {templateRequest,resolveTemplate,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateRequest,resolveTemplate,resolveRenderTemplate,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 const field='w-full border rounded p-2', btn='border rounded px-3 py-2 disabled:opacity-50';
 
 export default function CarouselGenerator({notice,onCompose,disabled}){
  const [f,setF]=useState({university:'',label:'Exam Notification',course:'',title:'',session:''}),[url,setUrl]=useState(''),[file,setFile]=useState(null),[groups,setGroups]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[part,setPart]=useState(0),[active,setActive]=useState('');
  const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
+  const renderedPack=useRef(null);
  const live=useRef([]),groupsRef=useRef([]);
  useEffect(()=>{groupsRef.current=groups;},[groups]);
  useEffect(()=>()=>{live.current.forEach(URL.revokeObjectURL);groupsRef.current.forEach(group=>releaseSlides(group));},[]);
@@ -21,7 +22,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
  async function generate(){await run(async()=>{
   clear();
   if(!f.title.trim())throw Error('Enter notice title');
-  const chosen=resolveTemplate(library,'exam',templateId);
+  const chosen=await resolveRenderTemplate(library,'exam',templateId);
   if(!chosen)throw Error('Choose a saved template first');
   let bytes;
   if(file){if(file.size>30*1024*1024)throw Error('PDF limit: 30 MB');bytes=await file.arrayBuffer();}
@@ -71,11 +72,13 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
     const slides=await renderPlan(chosen,record(),plan,message=>setMsg(message));
     out.push(slides);
    }
-   setGroups(out);setMsg(`Generated ${total} carousel(s) with “${chosen.name}”. Review before upload.`);
+   renderedPack.current=chosen;
+    setGroups(out);setMsg(`Generated ${total} carousel(s) with “${chosen.name}”. Review before upload.`);
   }finally{await doc.destroy();}
  });}
  async function regenerate(index){await run(async()=>{
-  const chosen=resolveTemplate(library,'exam',templateId);
+  const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
   const current=groups[part];if(!chosen||!current)throw Error('Generate a carousel first');
   const pages=current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob}));
   const plan=carouselPlan(chosen,[],pages,record());
@@ -88,7 +91,8 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
  });}
  async function upload(){await run(async()=>{
   const current=groups[part];if(!current?.length)throw Error('Generate a carousel first');
-  const chosen=resolveTemplate(library,'exam',templateId);
+  const chosen=renderedPack.current;
+    if(!chosen)throw Error('Render the carousel first');
   const urls=await uploadCarousel(current,'exam-part-'+(part+1),message=>setMsg(message));
   const pages=current.filter(slide=>slide.role==='page').length;
   const plan=carouselPlan(chosen,[],current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob})),record());

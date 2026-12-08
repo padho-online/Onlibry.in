@@ -66,6 +66,14 @@ export function resolveTemplate(library, kind, explicitId) {
   return usable(selection.categories?.[kind]) || usable(selection.global) || usable(packs.find(pack => !pack.archived && pack.id)?.id) || null;
 }
 
+export async function resolveRenderTemplate(library, kind, id) {
+  const selected = resolveTemplate(library, kind, id);
+  if (!selected) throw Error('Choose a saved template first');
+  const pack = await templateRequest(null, selected.id);
+  if (pack.archived) throw Error('Selected template is unavailable or archived');
+  return pack;
+}
+
 export function recordData(record = {}) {
   return {
     title: record.title,
