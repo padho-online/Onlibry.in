@@ -81,6 +81,7 @@ const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
 const PdfBrandingPage = lazy(() => import('./pages/admin/PdfBrandingPage'));
 const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
 const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
+const AlgorithmX = lazy(() => import('./pages/admin/AlgorithmX'));
 const HomeEditor = lazy(() => import('./pages/admin/HomeEditor'));
 
 
@@ -384,6 +385,7 @@ function App() {
                   />
 
                   <Route path="users" element={<UsersManager />} />
+                  <Route path="algorithmx" element={<AlgorithmX />} />
                   <Route path="user-activity" element={<UserActivity />} />
                   <Route path="seo" element={<IndexXDashboard />} />
                   <Route path="currentaffairsx" element={<CurrentAffairsX />} />

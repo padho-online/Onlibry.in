@@ -1,4 +1,5 @@
 import "./AdminResponsive.css";
+import { Link } from "react-router-dom";
 // src/pages/admin/HomeEditor.jsx - D1 Database Version
 import { useState, useEffect, useRef } from 'react';
 import { 
@@ -362,6 +363,7 @@ function HomeEditor() {
       <input type="file" ref={fileInputRef} accept="image/*" style={{ display: 'none' }} onChange={handleImageUpload} />
 
       {/* Tabs - Horizontal Scrollable for Mobile */}
+      <Link className="mb-4 inline-block text-sm text-green-800 underline" to="/admin/algorithmx">AlgorithmX homepage layout settings</Link>
       <div className="admin-tabs flex flex-wrap gap-2 mb-6 border-b border-gray-200 pb-3">
         <button onClick={() => openButtonTab('buttons')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'buttons' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           🔘 Quick Access Buttons

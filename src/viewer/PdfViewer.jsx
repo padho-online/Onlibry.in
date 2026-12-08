@@ -44,7 +44,7 @@ function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, pr
     </div>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, onClose}) {
+export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, initialPage, onClose}) {
   const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);
@@ -66,8 +66,19 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document'
     if (doc && currentRef.current > 1)
       scroll.current?.querySelector(`[data-page="${currentRef.current}"]`)?.scrollIntoView({block:'start'});
   }, [doc]);
+  const restored=useRef(false);
+  useLayoutEffect(()=>{
+    if (!doc || preview || restored.current || !initialPage) return;
+    restored.current=true;
+    if (currentRef.current!==1) return;
+    const n=Math.max(1,Math.min(pageCount,initialPage));
+    currentRef.current=n;
+    setCurrent(n);
+    setJump(String(n));
+    scroll.current?.querySelector('[data-page="'+n+'"]')?.scrollIntoView({block:'start'});
+  },[doc,preview,pageCount,initialPage]);
   const go=(n)=>{if(!doc)return;const p=Math.max(1,Math.min(pageCount,Number(n)||1));scroll.current?.querySelector(`[data-page="${p}"]`)?.scrollIntoView({block:'start'});setJump(String(p));};
-  const onScroll=()=>{const el=scroll.current;if(!el)return;const top=el.getBoundingClientRect().top;const pages=el.querySelectorAll('[data-page]');let lo=0,hi=pages.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(pages[mid].getBoundingClientRect().bottom<=top+20)lo=mid+1;else hi=mid;}const n=Number(pages[lo]?.dataset.page);if(n&&n!==currentRef.current){currentRef.current=n;setCurrent(n);setJump(String(n));callback.current?.(n);}};
+  const onScroll=()=>{const el=scroll.current;if(!el)return;const top=el.getBoundingClientRect().top;const pages=el.querySelectorAll('[data-page]');let lo=0,hi=pages.length-1;while(lo<hi){const mid=(lo+hi)>>1;if(pages[mid].getBoundingClientRect().bottom<=top+20)lo=mid+1;else hi=mid;}const n=Number(pages[lo]?.dataset.page);if(n&&n!==currentRef.current){currentRef.current=n;setCurrent(n);setJump(String(n));callback.current?.(n,pageCount);}};
   const btn='inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded border border-slate-200 bg-white text-slate-900 text-sm';
   const tools = <>
     <button className={btn} aria-label="Previous page" title="Previous page" onClick={()=>go(current-1)}>‹</button>

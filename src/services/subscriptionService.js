@@ -139,6 +139,10 @@ export function getFileDelivery(id, mode) {
   return request('file_delivery', {method:'POST', body:{id,mode}});
 }
 
+export function requestAlgorithm(action, options) {
+  return request(action, options);
+}
+
 export async function fetchRecommendations() {
   const data = await request('recommendations', { requireAuth: false });
   return data.recommendations || { recommendedPlans: [], recommendedPackages: [], reason: '' };

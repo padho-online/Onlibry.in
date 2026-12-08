@@ -97,6 +97,7 @@ function AdminDashboard() {
     { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
     { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
     { id: 'users', name: 'Users', icon: Users, path: '/admin/users' },
+    { id: 'algorithmx', name: 'AlgorithmX', icon: BarChart3, path: '/admin/algorithmx' },
     { id: 'user-activity', name: 'User activity', icon: BarChart3, path: '/admin/user-activity' },
     { id: 'seo', name: 'IndexX SEO', icon: BarChart3, path: '/admin/seo' },
     { id: 'currentaffairsx', name: 'CurrentAffairsX', icon: Calendar, path: '/admin/currentaffairsx' },

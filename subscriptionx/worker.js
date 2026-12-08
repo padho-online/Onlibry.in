@@ -1,3 +1,4 @@
+import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
 // subscriptionx/worker.js
 // Cloudflare Worker for SubscriptionX: plans, packages, entitlement engine,
 // Razorpay lifecycle, LoggerX, CRMX, analytics, recommendations and notifications.
@@ -2612,6 +2613,9 @@ async function handleRequest(request, env) {
   const { userId, adminId } = actorIds(request, env, body, url);
 
   try {
+    if (/^(admin_)?algorithm_/.test(action)) {
+      return await algorithmAction({db,env,action,method,userId,adminId,query:url.searchParams,body,json,examCatalogItems});
+    }
     // ------------------------------------------------------------------
     // Public catalog / storefront
     // ------------------------------------------------------------------
@@ -4253,6 +4257,9 @@ async function handleRequest(request, env) {
 }
 
 export default {
+  async scheduled(event, env) {
+    if (event.cron === '17 * * * *') await rebuildTrends(env.DB);
+  },
   async fetch(request, env) {
     return handleRequest(request, env);
   }

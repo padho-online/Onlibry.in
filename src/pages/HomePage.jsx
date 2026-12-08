@@ -1,5 +1,6 @@
 // src/pages/HomePage.jsx
 import React from 'react';
+import { HomeDiscovery } from '../algorithmx/Discovery';
 import '../components/SidebarLayout.css';
 import RecentCurrentAffairs from '../components/RecentCurrentAffairs';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
@@ -65,6 +66,7 @@ function HomePage() {
       </aside>
       <div className="min-w-0 lg:col-start-1 lg:row-start-2">
       <RecentCurrentAffairs />
+      <HomeDiscovery />
 
       {/* CTA Section */}
       {!user && (

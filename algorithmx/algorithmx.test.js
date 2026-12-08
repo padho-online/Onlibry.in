@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { settings, rank, DAY } from './rank.js';
+import { algorithmAction, rebuildTrends } from './worker.js';
+
+const now=Date.now();
+const items=[
+  {type:'file',id:'a',category:'Math',tags:['Algebra'],created:now-DAY},
+  {type:'file',id:'b',category:'Math',tags:['Algebra'],created:now-DAY},
+  {type:'file',id:'c',category:'English',tags:[],created:now-DAY}
+];
+test('ranking deduplicates candidates and activity, applies diversity, feedback, and decay',()=>{
+  const config=settings({diversity:1});
+  const event={...items[0],event:'file_saved',at:now};
+  const cold=rank(items,[],new Map(),config,{now});
+  const personal=rank([...items,items[0]],[event,event],new Map(),config,{now});
+  assert.deepEqual(personal.map(item=>item.id),['b','c','a']);
+  assert.deepEqual(personal,rank(items,[event],new Map(),config,{now}));
+  assert.ok(personal[0].score>rank(items,[{...event,at:now-70*DAY}],new Map(),config,{now})[0].score);
+  assert.ok(personal[0].score>cold[0].score);
+  assert.ok(!rank(items,[event],new Map(),config,{now,hidden:new Set(['file:b'])}).some(item=>item.id==='b'));
+  assert.equal(settings({limit:0,weights:{interest:500}}).weights.interest,35);
+});
+
+function fixture() {
+  const db=new DatabaseSync(':memory:');
+  db.exec(readFileSync('subscriptionx/migrations/0001_subscriptionx_init.sql','utf8'));
+  db.exec(readFileSync('subscriptionx/migrations/0011_algorithmx.sql','utf8'));
+  const adapter={
+    prepare(sql){return {bind(...args){return {
+      run:()=>db.prepare(sql).run(...args),first:()=>db.prepare(sql).get(...args),
+      all:()=>({results:db.prepare(sql).all(...args)})
+    };}};},
+    async batch(commands){
+      db.exec('BEGIN');
+      try{for(const cmd of commands) await cmd.run();db.exec('COMMIT');}
+      catch(e){db.exec('ROLLBACK');throw e;}
+    }
+  };
+  const files=[
+    {id:'a',name:'Visible free',show_on_website:1,is_premium:0,tags:'Math'},
+    {id:'b',name:'Visible premium',show_on_website:1,is_premium:1,price:29},
+    {id:'c',name:'Hidden',show_on_website:0,is_premium:0},
+    {id:'d',name:'Deleted',show_on_website:1,is_premium:0,status:'deleted'}
+  ];
+  const env={SUBSCRIPTION_GATEWAY_SECRET:'fixture',CATALOG_SERVICE:{fetch:async()=>Response.json({files})}};
+  const invoke=(action,opts={})=>algorithmAction({db:adapter,env,action,method:'GET',body:{},
+    query:new URLSearchParams('scope=files'),json:(body,status=200)=>({body,status}),...opts});
+  return {db,adapter,invoke};
+}
+
+test('private checkpoints, admin authorization, disable fallback, and public eligibility',async()=>{
+  const {invoke}=fixture();
+  assert.equal((await invoke('admin_algorithm_settings')).status,403);
+  assert.equal((await invoke('algorithm_discover')).body.enabled,false);
+  await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true}});
+  const newUser=await invoke('algorithm_discover');
+  assert.deepEqual(newUser.body.recommended.map(x=>x.id),['a','b']);
+  const checkpoint={action:'algorithm_progress',method:'POST',body:{id:'a',page:2,total:5}};
+  assert.equal((await invoke('algorithm_progress',checkpoint)).status,401);
+  assert.equal((await invoke('algorithm_progress',{...checkpoint,userId:'u1'})).status,200);
+  assert.equal((await invoke('algorithm_discover',{userId:'u1'})).body.reading[0].page,2);
+  assert.deepEqual((await invoke('algorithm_discover',{userId:'u2'})).body.reading,[]);
+  await invoke('algorithm_feedback',{userId:'u1',method:'POST',body:{type:'file',id:'a'}});
+  assert.deepEqual((await invoke('algorithm_discover',{userId:'u1'})).body.recommended.map(x=>x.id),['b']);
+  await invoke('algorithm_preferences',{userId:'u1',method:'POST',body:{reset:true}});
+  assert.equal((await invoke('algorithm_discover',{userId:'u1'})).body.recommended.length,2);
+});
+
+test('trend aggregation caps repeated events per account and excludes guests and short reads',async()=>{
+  const {db,adapter}=fixture();
+  const put=db.prepare(`INSERT INTO sub_activity_events
+    (id,event_type,user_id,resource_type,resource_id,module,timestamp,metadata) VALUES (?,?,?,?,?,?,?,?)`);
+  let i=0;
+  const read=(uid,id,seconds,at=now)=>put.run(String(++i),'file_read',uid,'file',id,'files',at,JSON.stringify({time_spent:seconds}));
+  for(let n=0;n<20;n++) read('u1','a',40);
+  read('u2','a',40);read(null,'a',50);read('u3','a',3);
+  await rebuildTrends(adapter,now);
+  assert.equal(db.prepare('SELECT COUNT(*) n FROM ax_trending').get().n,0);
+  read('u3','a',40,now-2*DAY);
+  await rebuildTrends(adapter,now);
+  assert.deepEqual(db.prepare('SELECT window_days FROM ax_trending ORDER BY window_days').all().map(x=>x.window_days),[7,30]);
+  assert.equal(db.prepare('SELECT MAX(actors) n FROM ax_trending').get().n,3);
+});

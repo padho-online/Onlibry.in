@@ -7,6 +7,7 @@ preview_urls = false
 [vars]
 # Public commercial checkout is enabled for production.
 COMMERCIAL_CHECKOUT_PAUSED = "false"
+ALGORITHMX_BLOG_ORIGIN = "https://onlibry-blog-api.mdhabibul12212141.workers.dev"
 
 [[d1_databases]]
 binding = "DB"
@@ -22,5 +23,12 @@ service = "onlibry-main-api"
 
 # Authoritative exam pricing/catalog for individual mock/quiz sales.
 [[services]]
+binding = "ALGORITHMX_BLOG_SERVICE"
+service = "onlibry-blog-api"
+
+[[services]]
 binding = "EXAM_SERVICE"
 service = "examenginex"
+
+[triggers]
+crons = ["17 * * * *"]

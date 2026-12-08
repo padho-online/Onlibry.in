@@ -1,4 +1,6 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
+import { ViewerDiscovery } from '../algorithmx/Discovery';
+import { useReadingCheckpoint } from '../algorithmx/reading';
 import PageSkeleton from './PageSkeleton';
 import FileUnlockBanner from './FileUnlockBanner';
 // src/components/FileViewer.jsx
@@ -55,6 +57,7 @@ function FileViewer() {
   const price = sampleInfo ? individualOffer?.price ?? null : filePurchasePrice(file);
 
   const actualFileId = fileId || searchParams.get('fileId');
+  const reading = useReadingCheckpoint(actualFileId, Boolean(pdfUrl && !sampleInfo));
   const loadPreviewImage = useCallback(page => getFilePreviewImage(actualFileId, page), [actualFileId]);
 
   useEffect(() => {
@@ -425,12 +428,14 @@ function FileViewer() {
             )}
             userEmail={user?.email}
             onDownload={handleDownload}
-            onPageChange={(page) => console.log('Page changed:', page)}
-            onClose={handleGoBack}
+            initialPage={reading.initialPage}
+            onPageChange={reading.checkpoint}
+            onClose={() => {reading.flush();handleGoBack();}}
             onBuyFile={handleBuyIndividual}
             onSubscribe={() => navigate('/subscriptionx')}
           />
         </div>
+        <ViewerDiscovery id={actualFileId} />
       </div>
     );
   }
