@@ -8,7 +8,7 @@ const owners=new Set(snapshot.docs.map(doc=>doc.get('uid')).filter(Boolean));
 let verified=0;
 let unavailable=0;
 for(const uid of owners){
-  try { verified+=(await legacyPurchases(firestore,uid)).length; }
+  try { verified+=(await legacyPurchases(firestore,uid,null,{strict:true})).length; }
   catch { unavailable++; }
 }
 console.log(JSON.stringify({historicalGrants:snapshot.size,verified,unresolved:snapshot.size-verified,unavailableOwners:unavailable}));

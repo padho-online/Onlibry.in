@@ -412,3 +412,31 @@ Baseline and backup tag: 10acc09, backup/subscriptionx-isolation-20261208. Scope
 Implementation files: subscriptionx/worker.js, subscriptionx/test.js, subscriptionx/migrations/0009_explanation_scope_terms.sql, lib/subscriptionx-core.js, src/pages/admin/SubscriptionManager.jsx, src/pages/MySubscriptionsPage.jsx. Local scoped SQLite, individual Firestore settlement and gateway replay fixtures, payment rules, PDF delivery, ExamEngineX smoke/parser/on-demand, both AdsManagerX tests and Vite build passed. Live Vercel catalog returned both distinct plans with the configured prices and durations.
 
 Release pending: automatic approval review rejected the default-branch push. Obtain approval for production Git promotion, release the matching Vercel gateway and frontend, and verify with signed-in desktop/mobile accounts. Complete multi-folder denial across the delivery gateway, ordered expiry and cache checks, metadata coverage for dynamic tags/subcategories, overlapping static/dynamic plans, cancellation/refund replay and historical legacy Firestore reconciliation before marking platform-wide isolation complete.
+
+
+## SubscriptionX entitlement isolation verification - 8 December 2026
+
+Baseline `7afe253` (`origin/codex/subscriptionx-isolation`, `origin/main`), backed up at tag `backup/subscriptionx-isolation-preopencode-20261208`. Production SubscriptionX Worker version `17ee29de-51ec-431b-94ab-4c06db55273f` was created 2026-12-08T09:39:13Z, about one minute after the commit. The version has no source metadata, so the commit-to-deployment link is inferred from timing, not confirmed. D1 `onlibry-subscriptionx-db` reports all ten migrations through `0010_entitlement_context.sql`; `wrangler d1 migrations apply` reports nothing to apply.
+
+PASS, executed on this checkout:
+- `node subscriptionx/test.js` covers scoped direct grants, multi-folder exclusion, overlapping lifetime and timed grants with lifetime winning, repeated cancellation, refund replay and revocation, and dynamic subcategory/tag conditions.
+- `node lib/legacy-commercial-access.test.mjs` (new) proves an independently verified legacy grant unlocks only its exact item, a different resource makes no Razorpay call and grants nothing, a 401 preserves the stored record but grants nothing, and missing credentials fail closed without a network request.
+- `node lib/payment-rules.test.mjs`, `node lib/commercial-proposal.test.mjs`, `node file-worker/delivery.test.js`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, both AdsManagerX suites and `npm run build` exit 0.
+- Live `GET https://onlibry.in/api/subscriptionx?action=plans` returned 200. A live guest `evaluate_access` returned `allowed:false, reason:login_required` with download and ad-free false.
+- The gateway deletes client identity and reduces `evaluate_access`/`unlock_options` to `resourceType`, `resourceId`, `action` and `questionId`, then sets `lookupCatalog:true`. Browser-supplied category, folders, tags, subcategory, year and title therefore cannot widen access. `file_delivery` uses trusted folders from the file worker.
+- Remote D1 still holds one active individual mock entitlement, two captured payments, one active mock explanation permission, one revoked quiz permission, no dynamic rules and no standalone download permissions. Existing paid records and expiry were left unchanged.
+
+FAIL: none in the executed checks.
+
+PENDING with reasons:
+- The local historical-reconciliation Razorpay 401 came from local configuration: the checkout `.env` has `VITE_RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` but not `RAZORPAY_KEY_ID`. The same live key pair authenticated at `GET https://api.razorpay.com/v1/payments?count=1` with HTTP 200. Production Vercel has both `RAZORPAY_KEY_ID` and `VITE_RAZORPAY_KEY_ID`. `legacyPurchases` now accepts either key id and, when verification is unavailable, logs and skips that grant instead of aborting every access decision; the reconciler calls it with `{strict:true}` so it still fails loudly.
+- All 924 `sub_content_prices` rows (833 file, 27 mock, 64 quiz) have NULL `scope_metadata`. Conditions and exclusions fail closed without metadata, so the risk is under-grant or under-display, not over-grant. Populating it needs `admin_sync_content_prices` with an admin Firebase token, and no data was fabricated.
+- Signed-in desktop and mobile production entitlement tests were not run: this checkout has no `.env*`, Firebase credentials, or browser executable.
+- `node subscriptionx/reconcile-historical.mjs` was not run because it needs Firebase admin credentials.
+- Live multi-folder delivery denial and a real checkout/refund/cancel replay were not executed. No payment was created.
+
+Continuation:
+1. Supply production Firebase admin credentials and run `node subscriptionx/reconcile-historical.mjs` with `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET`.
+2. As an admin, run the `admin_sync_content_prices` action, then confirm `scope_metadata` coverage and re-run `node subscriptionx/test.js`.
+3. With a temporary signed-in account grant one folder-scoped file entitlement, verify allowed view/download, denied second-folder file, expiry and revocation on desktop and mobile, then revoke the grant and confirm `subscription_required`.
+4. Ship the `lib/legacy-commercial-access.js` change in the next Vercel release. No SubscriptionX Worker change is outstanding.
