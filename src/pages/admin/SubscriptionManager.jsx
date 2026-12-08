@@ -935,6 +935,7 @@ const emptyPackage = {
 const CONDITION_FIELD_OPTIONS = [
   { value: 'category', label: 'Category' },
   { value: 'subject', label: 'Subject' },
+  { value: 'subcategory', label: 'Subcategory' },
   { value: 'type', label: 'Content type' },
   { value: 'folder', label: 'Folder id' },
   { value: 'tag', label: 'Tag' },

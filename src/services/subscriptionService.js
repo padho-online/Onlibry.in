@@ -30,6 +30,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
     search.set(key, String(value));
   }
 
+  const requestOwner = auth.currentUser?.uid;
   let response;
   try {
     response = await fetch(`${BASE_URL}?${search.toString()}`, {
@@ -52,6 +53,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
     data = {};
   }
 
+  if (auth.currentUser?.uid !== requestOwner) throw new Error('Account changed during this request');
   if (!response.ok || data.success === false) {
     throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status:response.status, file:data.file});
   }
@@ -185,11 +187,13 @@ export async function verifySubscriptionPayment({ orderId, razorpayPaymentId, ra
 }
 
 export async function reconcileSubscriptionPayment({ orderId, paymentId }) {
-  return request('reconcile_payment', {
+  const result = await request('reconcile_payment', {
     method: 'POST',
     requireAuth: true,
     body: { orderId, paymentId }
   });
+  notifyCommercialAccessChanged();
+  return result;
 }
 
 // ---------------------------------------------------------------------------

@@ -9,7 +9,7 @@ import {db} from '../../config/firebase';
 import {checkPurchasedInD1} from '../../services/d1Service';
 export default function ExamTransition({paper,placement,href,onSkip,kind}) {
  const config=useAdsConfig();const {user,loading,isSubscribed}=useAuth();
- const access=useHomepageAdAccess({user,loading,isSubscribed,enabled:config.enabled});
+ const access=useHomepageAdAccess({resourceType:kind,resourceId:paper?.id,user,loading,isSubscribed,enabled:config.enabled});
  const [verified,setVerified]=useState(null);
  const uid=user?.uid;
  useEffect(()=>{let live=true;setVerified(null);if(!uid||!paper?.id||!config.enabled)return;

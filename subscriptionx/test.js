@@ -17,7 +17,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -125,6 +125,12 @@ async function runTests() {
   assert.equal(inFolder.downloadAllowed,true);
   const outsideFolder=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'another-file',folderId:'different-folder'});
   assert.equal(outsideFolder.allowed,false);
+  sql.prepare("UPDATE sub_entitlements SET excluded_content=? WHERE id='folder-read'").run(JSON.stringify(['folder:excluded']));
+  for (const folders of [['selected-folder','excluded'],['excluded','selected-folder']]) {
+    const denied = await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'another-file',folders});
+    assert.equal(denied.allowed,false);
+    assert.equal(denied.downloadAllowed,false);
+  }
   const combined=await evaluateAccess(db,{userId:'overlap-user',resourceType:'file',resourceId:'overlap-file'});
   assert.equal(combined.allowed,true);
   assert.equal(combined.downloadAllowed,true);
@@ -846,6 +852,31 @@ async function runTests() {
   assert.deepEqual(reviewList.items[0].review,{examKind:'quiz',examId:'paper-review',questionNumber:3});
   assert.equal((await (await getNotice('admin_inbox',noticeHeaders,'&kind=feedback')).json()).items.length,1);
 
+  // A subscription cancellation must be repeatable and leave an unrelated purchase intact.
+  await grantExplanationPermission(db,{userId:'buyer_dynamic',scope:['mock:*'],sourceId:'sub_dynamic',
+    orderId:null,startsAt:now-1,expiresAt:null});
+  await grantExplanationPermission(db,{userId:'buyer_dynamic',scope:['quiz:*'],sourceId:'other-source',
+    orderId:'unrelated-order',startsAt:now-1,expiresAt:null});
+  for(let replay=0;replay<2;replay++){
+    const response=await callWorker('admin_update_subscription',{method:'POST',headers:adminHeaders,
+      body:{id:'sub_dynamic',action:'cancel'}});
+    assert.equal(response.status,200);
+    assert.equal((await explain('buyer_dynamic','mock_explanation','paper')).allowed,false);
+    assert.equal((await explain('buyer_dynamic','quiz_explanation','paper')).allowed,true);
+  }
+  const refundPayload=JSON.stringify({event:'refund.processed',payload:{refund:{entity:{
+    id:'rfnd_fixture',payment_id:'pay_test_1',currency:'INR',amount:Math.round(paidOrder.amount*100),status:'processed'
+  }}}});
+  const refundSignature=await hmacSha256Hex(secureEnv.RAZORPAY_WEBHOOK_SECRET,refundPayload);
+  for(let replay=0;replay<2;replay++){
+    const response=await worker.fetch(new Request('https://fixture/?action=razorpay_webhook',{method:'POST',
+      headers:{'X-Razorpay-Signature':refundSignature},body:refundPayload}),secureEnv);
+    assert.equal(response.status,200);
+    assert.equal((await evaluateAccess(db,{userId:'buyer_2',resourceType:'file',resourceId:'file_1',category:'CPGET'})).allowed,false);
+  }
+  assert.equal(sql.prepare('SELECT count(*) AS n FROM sub_refunds WHERE razorpay_refund_id=?').get('rfnd_fixture').n,1);
+  await assert.rejects(fulfillOrder(db,env,sql.prepare('SELECT * FROM sub_orders WHERE id=?').get(paidOrder.id),
+    {paymentId:'pay_test_1'}),/refunded/);
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 
@@ -862,3 +893,14 @@ assert.equal(filePackageCovers({included_content:[{type:'all_website',id:'*'}],
   excluded_content:[{type:'file',id:'file-offer'}]}, fileOffer), false);
 assert.equal(filePackageCovers({inclusion_mode:'dynamic',conditions:[{field:'tag',values:['Mechanics']}]},fileOffer), true);
 assert.equal(filePackageCovers({inclusion_mode:'dynamic',conditions:[{field:'tag',values:['Unrelated']}]},fileOffer), false);
+
+const contextualPackage={inclusion_mode:'dynamic',conditions:[
+  {field:'subcategory',values:['Physics']},{field:'tag',values:['Mechanics']}
+]};
+for(const [operator,subcategory,tag,expected] of [
+  ['AND','Physics','Mechanics',true],['AND','Biology','Mechanics',false],
+  ['OR','Biology','Mechanics',true],['OR','Biology','Cells',false]
+]){
+  assert.equal(filePackageCovers({...contextualPackage,condition_operator:operator},
+    {type:'quiz',id:'new-paper',subcategory,tags:[tag]}),expected);
+}

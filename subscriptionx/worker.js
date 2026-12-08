@@ -102,7 +102,7 @@ function normalizeContentItems(content) {
 // evaluated against live catalog metadata at request time, never against the
 // browser. Supported fields are intentionally limited to values the catalog
 // actually exposes.
-const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'folder', 'tag', 'year', 'free', 'title']);
+const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'subcategory', 'folder', 'tag', 'year', 'free', 'title']);
 const CONDITION_OPERATORS = new Set(['in', 'not_in', 'equals', 'contains']);
 
 export function normalizeConditions(value) {
@@ -127,7 +127,8 @@ function conditionValues(resource, field) {
   if (field === 'type') return [normalizeResourceType(resource.type)];
   if (field === 'category') return [resource.category];
   if (field === 'subject') return [resource.subject];
-  if (field === 'folder') return [resource.folderId];
+  if (field === 'subcategory') return [resource.subcategory];
+  if (field === 'folder') return [...(resource.folders || []),resource.folderId];
   if (field === 'tag' || field === 'tags') return arrayFrom(resource.tags);
   if (field === 'year') return [resource.year, String(resource.title || '').match(/(?:19|20)\d{2}/)?.[0]];
   if (field === 'free') return [resource.free === true || resource.free === 1 ? 'true' : resource.free === false || resource.free === 0 ? 'false' : ''];
@@ -160,18 +161,19 @@ export function scopeMatches(resource, scope) {
     if (selector.type === normalizeResourceType(resource.type)) {
       return selector.id === '*' || selector.id === String(resource.id || '');
     }
-    if (selector.type === 'folder') return normalizeResourceType(resource.type) === 'file' && selector.id === String(resource.folderId || '');
+    if (selector.type === 'folder') return normalizeResourceType(resource.type) === 'file' && conditionValues(resource,'folder').some(folder => folder != null && String(folder) === selector.id);
     if (selector.type === 'category') return selector.id.toLowerCase() === String(resource.category || '').toLowerCase();
+    if (selector.type === 'subcategory') return selector.id.toLowerCase() === String(resource.subcategory || '').toLowerCase();
     if (selector.type === 'subject') return selector.id.toLowerCase() === String(resource.subject || '').toLowerCase();
     return false;
   });
 }
 
 export function filePackageCovers(pkg, resource, folders = []) {
-  const contexts = [resource, ...folders.map(folderId => ({...resource,folderId}))];
-  if (contexts.some(context => scopeMatches(context, arrayFrom(pkg.excluded_content)))) return false;
-  return contexts.some(context => scopeMatches(context, arrayFrom(pkg.included_content)) ||
-      (pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, context)));
+  const context = {...resource,folders:[...(resource.folders || []),...folders]};
+  if (scopeMatches(context, arrayFrom(pkg.excluded_content))) return false;
+  return scopeMatches(context, arrayFrom(pkg.included_content)) ||
+    (pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, context));
 }
 
 export function explanationPeriodStart(policy, now = nowMs()) {
@@ -404,6 +406,7 @@ export async function evaluateAccess(db, {
   category,
   subject,
   folderId,
+  folders = [], subcategory,
   identityResourceType,
   isFreeResource = false,
   tags = [],
@@ -412,7 +415,7 @@ export async function evaluateAccess(db, {
 }) {
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId ?? '');
-  const resource = { type, id, category, subject, folderId, tags, year, title, free: isFreeResource };
+  const resource = { type, id, category, subject, folderId, folders, subcategory, tags, year, title, free: isFreeResource };
 
   const now=nowMs();
   if (type === 'mock_explanation' || type === 'quiz_explanation') {
@@ -432,14 +435,7 @@ export async function evaluateAccess(db, {
     WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
     userId, now, now) : [];
   const ruleMatches = activeRules.filter((rule) => {
-    if (normalizeContentItems(arrayFrom(rule.excluded_content)).some((selector) => {
-      if (selector.type === 'all_website') return true;
-      if (selector.type === type) return selector.id === '*' || selector.id === id;
-      if (selector.type === 'folder') return type === 'file' && selector.id === String(folderId || '');
-      if (selector.type === 'category') return selector.id.toLowerCase() === String(category || '').toLowerCase();
-      if (selector.type === 'subject') return selector.id.toLowerCase() === String(subject || '').toLowerCase();
-      return false;
-    })) return false;
+    if (scopeMatches(resource,arrayFrom(rule.excluded_content))) return false;
     return conditionMatches(arrayFrom(rule.conditions), rule.condition_operator, resource);
   });
   const ruleDownload = ruleMatches.find((rule) => bool(rule.download_allowed));
@@ -468,18 +464,12 @@ export async function evaluateAccess(db, {
       AND (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
         OR (resource_type='category' AND lower(resource_id)=lower(?))
         OR (resource_type='subject' AND lower(resource_id)=lower(?))
-        OR (? <> '' AND resource_type='folder' AND resource_id=?)
+        OR (resource_type='subcategory' AND lower(resource_id)=lower(?))
+        OR (resource_type='folder' AND resource_id IN (SELECT value FROM json_each(?)))
         OR (source_type='individual' AND resource_type=? AND resource_id=?))
     ORDER BY (expires_at IS NULL) DESC, expires_at DESC`,
-    userId,now,now,type,id,category||'',subject||'',type==='file'?String(folderId||''):'',String(folderId||''),identityResourceType||'',id);
-  const excludesRequestedResource = (grant) => normalizeContentItems(arrayFrom(grant.excluded_content)).some(selector => {
-    if (selector.type === 'all_website') return true;
-    if (selector.type === type) return selector.id === '*' || selector.id === id;
-    if (selector.type === 'folder') return type === 'file' && selector.id === String(folderId || '');
-    if (selector.type === 'category') return selector.id.toLowerCase() === String(category || '').toLowerCase();
-    if (selector.type === 'subject') return selector.id.toLowerCase() === String(subject || '').toLowerCase();
-    return false;
-  });
+    userId,now,now,type,id,category||'',subject||'',subcategory||'',JSON.stringify(type==='file'?conditionValues(resource,'folder').filter(Boolean):[]),identityResourceType||'',id);
+  const excludesRequestedResource = grant => scopeMatches(resource,arrayFrom(grant.excluded_content));
   const matches=direct.filter(grant => !excludesRequestedResource(grant)).map(grant=>({reason:grant.source_type==='subscription'?'active_subscription':'active_entitlement',
     entitlementSource:grant.source_type+':'+grant.source_id,expiresAt:grant.expires_at,
     downloadAllowed:!!grant.download_allowed,adFree:!!grant.ad_free}));
@@ -640,18 +630,18 @@ export async function grantExplanationPermission(db, {
     condition_operator: pkg?.condition_operator || 'AND'
   };
   const selectors = arrayFrom(terms.included_content);
-  const contextual = selectors.some(item => ['category','subject'].includes(item?.type)) || terms.inclusion_mode === 'dynamic';
+  const contextual = normalizeContentItems(selectors).some(item => ['category','subject','subcategory'].includes(item.type)) || terms.inclusion_mode === 'dynamic';
   const targets = contextual ? explanationTargets(['all:*']) : explanationTargets(selectors);
   for (const {type, id: resourceId} of targets) {
     const id = 'exp_' + hashKey((pkg ? pkg.id + '|' : '') + `${userId}|${sourceId}|${orderId}|${type}|${resourceId}`);
     await run(
       db,
       `INSERT INTO sub_explanation_permissions
-       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at, scope_terms)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at, scope_terms, order_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
-      id, userId, type, resourceId, sourceId, startsAt, expiresAt, nowMs(), nowMs(), JSON.stringify(terms)
+      id, userId, type, resourceId, sourceId, startsAt, expiresAt, nowMs(), nowMs(), JSON.stringify(terms), orderId
     );
     granted.push({ id, resourceType: type, resourceId });
   }
@@ -689,6 +679,13 @@ async function examCatalogItems(env, kind) {
   return Array.isArray(data.items) ? data.items : [];
 }
 
+function scopeMetadata(item) {
+  const metadata = item.metadata || item;
+  const tags = Array.isArray(metadata.tags) ? metadata.tags : String(metadata.tags || '').split(',').map(tag=>tag.trim()).filter(Boolean);
+  return {tags, subcategory:metadata.subcategory || null, year:metadata.year || null,
+    folders:Array.isArray(metadata.folders) ? metadata.folders : []};
+}
+
 async function syncContentPrices(db, env) {
   const now = nowMs();
   const rows = [];
@@ -702,7 +699,7 @@ async function syncContentPrices(db, env) {
     for (const item of items) {
       const freeMark = item.free === true ? 1 : item.free === false ? 0 : null;
       const price = item.metadata?.price === null || item.metadata?.price === undefined ? null : Number(item.metadata.price);
-      rows.push({ type, id: String(item.id), name: item.title || item.slug || item.id,
+      rows.push({ metadata:scopeMetadata(item), type, id: String(item.id), name: item.title || item.slug || item.id,
         category: item.metadata?.category || null, subject: item.metadata?.subject || null,
         freeMark, price, review: priceReview(freeMark, price) });
     }
@@ -712,7 +709,7 @@ async function syncContentPrices(db, env) {
     for (const file of files) {
       const freeMark = file.is_premium === 0 ? 1 : file.is_premium === 1 ? 0 : null;
       const price = file.price === null || file.price === undefined || file.price === '' ? null : Number(file.price);
-      rows.push({ type: 'file', id: file.id, name: file.display_name || file.name || file.id,
+      rows.push({ metadata:scopeMetadata(file), type: 'file', id: file.id, name: file.display_name || file.name || file.id,
         category: file.category || null, subject: null, freeMark, price,
         review: priceReview(freeMark, price) });
     }
@@ -730,15 +727,15 @@ async function syncContentPrices(db, env) {
       db,
       `INSERT INTO sub_content_prices
        (content_type, content_id, name, category, subject, free_mark, source_price, individual_price,
-        sellable, review, synced_at, updated_at)
+        sellable, review, synced_at, updated_at, scope_metadata)
        SELECT json_extract(value,'$.type'), json_extract(value,'$.id'), json_extract(value,'$.name'),
          json_extract(value,'$.category'), json_extract(value,'$.subject'), json_extract(value,'$.freeMark'),
-         json_extract(value,'$.price'), NULL, 0, json_extract(value,'$.review'), ?, ?
+         json_extract(value,'$.price'), NULL, 0, json_extract(value,'$.review'), ?, ?, json_extract(value,'$.metadata')
        FROM json_each(?) WHERE true
        ON CONFLICT(content_type, content_id) DO UPDATE SET
          name=excluded.name, category=excluded.category, subject=excluded.subject,
          free_mark=excluded.free_mark, source_price=excluded.source_price,
-         review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
+         scope_metadata=excluded.scope_metadata, review=excluded.review, synced_at=excluded.synced_at, updated_at=excluded.updated_at`,
       now, now, JSON.stringify(chunk)
     );
   }
@@ -798,8 +795,8 @@ async function matchingExplanation(db, userId, type, id, now) {
     ORDER BY expires_at IS NULL DESC, expires_at DESC`, userId, type, id, now, now);
   if (!grants.length) return null;
   const kind = type.replace('_explanation', '');
-  const catalog = await first(db, 'SELECT category,subject,name AS title FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, id);
-  const resource = {...catalog, type:kind, id};
+  const catalog = await first(db, 'SELECT category,subject,name AS title,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, id);
+  const resource = {...catalog,...parseJson(catalog?.scope_metadata,{}), type:kind, id};
   return grants.find(grant => {
     if (grant.scope_terms == null) return true;
     const terms = parseJson(grant.scope_terms, {});
@@ -863,12 +860,12 @@ async function consumeExplanationAllowance(db, userId, kind, paperId, questionId
 // Contextual unlock options
 // ---------------------------------------------------------------------------
 
-async function unlockOptions(db, env, { userId = null, resourceType, resourceId, action = 'access', category, subject, folderId, folders = [], tags, year, title, questionId }) {
+async function unlockOptions(db, env, { userId = null, resourceType, resourceId, action = 'access', category, subject, subcategory, folderId, folders = [], tags, year, title, questionId }) {
   const settings = await loadSettings(db);
   if (String(settings.recommendations_enabled || 'true') === 'false') return { options: [], message: 'Recommendations are currently disabled.' };
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId || '');
-  const resource = { type, id, category, subject, folderId, title, tags, year, free: false };
+  const resource = { type, id, category, subject, subcategory, folderId, folders, title, tags, year, free: false };
   const options = [];
   const now = nowMs();
 
@@ -927,7 +924,7 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
         unlocks: type === 'mock' ? 'Mock test explanations for this paper' : 'Quiz explanations for this paper' });
     };
     if (String(settings.benefits_enabled) !== 'false') {
-      for (const benefit of benefits.filter(item => item.benefit_type === 'explanation' && explanationTargets(arrayFrom(item.scope)).some(target => target.type === type + '_explanation' && (target.id === '*' || target.id === id)))) await offer('benefit', benefit);
+      for (const benefit of benefits.filter(item => item.benefit_type === 'explanation' && (scopeMatches(resource,arrayFrom(item.scope)) || explanationTargets(arrayFrom(item.scope)).some(target => target.type === type + '_explanation' && (target.id === '*' || target.id === id))))) await offer('benefit', benefit);
     }
     for (const pkg of packages.filter(item => capableIds.has(item.id))) await offer('package', pkg);
     for (const plan of plans) {
@@ -941,15 +938,9 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
       const price = Number(individual.individual_price ?? individual.source_price ?? 0);
       if (price > 0) push({ kind: 'individual', id: type + ':' + id, name: individual.name || id, price, validity: 'lifetime', unlocks: 'This item only' });
     }
-    const isDynamic = (pkg) => pkg.inclusion_mode === 'dynamic' && conditionMatches(arrayFrom(pkg.conditions), pkg.condition_operator, resource);
-    const isIncluded = (pkg) => arrayFrom(pkg.included_content).some((item) =>
-      (item.type === type || item.type === 'all_website') &&
-      (item.id === '*' || item.id === id || item.type === 'all_website'));
-    const covers = pkg => type === 'file'
-      ? filePackageCovers(pkg, resource, Array.isArray(folders) ? folders.slice(0,100) : [])
-      : isIncluded(pkg) || isDynamic(pkg);
+    const covers = pkg => filePackageCovers(pkg, resource, folders);
     for (const pkg of packages) {
-      if (covers(pkg) && (type !== 'file' || isActiveWindow(pkg, now))) push({
+      if (covers(pkg) && isActiveWindow(pkg, now)) push({
         kind: 'package', id: pkg.id, name: pkg.name, price: Number(pkg.selling_price),
         validity: pkg.is_lifetime ? 'lifetime' : `${pkg.validity_duration} ${pkg.validity_unit}`,
         unlocks: 'This item and the rest of ' + pkg.name
@@ -958,9 +949,9 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
     for (const plan of plans) {
       const linked = packagesByPlan.get(plan.id) || new Set();
       const covered = ['complete', 'all_website'].includes(plan.plan_type) ||
-        (plan.plan_type === 'category' && (type !== 'file' || plan.category) && String(plan.category || '').toLowerCase() === String(category || '').toLowerCase()) ||
+        (plan.plan_type === 'category' && plan.category && String(plan.category || '').toLowerCase() === String(category || '').toLowerCase()) ||
         packages.some((pkg) => linked.has(pkg.id) && covers(pkg));
-      if (covered && (type !== 'file' || isActiveWindow(plan, now))) push({
+      if (covered && isActiveWindow(plan, now)) push({
         kind: 'plan', id: plan.id, name: plan.name, price: Number(plan.selling_price),
         validity: plan.is_lifetime ? 'lifetime' : `${plan.validity_duration} ${plan.validity_unit}`,
         unlocks: 'This item and everything in ' + plan.name
@@ -1148,6 +1139,24 @@ async function requireCapturedPayment(env, order, payment) {
 // ---------------------------------------------------------------------------
 // Fulfillment
 // ---------------------------------------------------------------------------
+
+async function revokeOrderCapabilities(db, subscription, now) {
+  const orderId = subscription.order_id;
+  const statements = ['sub_entitlements','sub_entitlement_rules','sub_download_permissions','sub_explanation_permissions']
+    .map(table => db.prepare("UPDATE " + table + " SET status='revoked',updated_at=? WHERE order_id=? AND status='active'").bind(now,orderId));
+  // Earlier explanation rows had deterministic IDs but no order_id column.
+  const order = orderId && await first(db,'SELECT user_id,snapshot FROM sub_orders WHERE id=?',orderId);
+  const snapshot = parseJson(order?.snapshot,{});
+  if (snapshot.productType === 'benefit' && snapshot.product?.benefit_type === 'explanation') {
+    const source = snapshot.product.id;
+    for (const target of [...explanationTargets(arrayFrom(snapshot.product.scope)),...explanationTargets(['all:*'])]) {
+      const id = 'exp_' + hashKey([order.user_id,source,orderId,target.type,target.id].join('|'));
+      statements.push(db.prepare("UPDATE sub_explanation_permissions SET status='revoked',updated_at=? WHERE id=? AND user_id=? AND source_id=? AND order_id IS NULL AND status='active'").bind(now,id,order.user_id,source));
+    }
+  }
+  if (subscription.id) statements.push(db.prepare("UPDATE sub_explanation_permissions SET status='revoked',updated_at=? WHERE source_id=? AND status='active'").bind(now,subscription.id));
+  await db.batch(statements);
+}
 
 async function grantForOrder(db, order, now, settings) {
   const snapshot = parseJson(order.snapshot, {});
@@ -1447,6 +1456,7 @@ export async function fulfillOrder(db, env, order, {
   paymentStatus = 'captured'
 }) {
   if (!order) throw new RequestError('Order not found', 404);
+  if (['refunded','partially_refunded'].includes(order.status)) throw new RequestError('Order was refunded',409);
   if (order.status === 'paid') {
     return { alreadyPaid: true, orderId: order.id, amount: order.amount };
   }
@@ -2280,7 +2290,11 @@ async function savePackage(db, adminId, body) {
   const duration = validityUnit === 'lifetime' ? 1 : Number(body.validity_duration) * (body.validity_unit === 'weeks' ? 7 : 1);
   const content = normalizeContentItems(body.included_content || []).map((item) => ({ type: item.type, id: item.id }));
   const conditions = normalizeConditions(body.conditions || []);
-  const conditionOperator = String(body.condition_operator || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND';
+  const conditionOperator = String(body.condition_operator || 'AND').toUpperCase();
+  if (!['AND','OR'].includes(conditionOperator) || (body.conditions != null &&
+      (!Array.isArray(body.conditions) || conditions.length !== body.conditions.length ||
+       body.conditions.some(term => term.operator && !CONDITION_OPERATORS.has(term.operator)))))
+    throw new RequestError('Invalid package conditions',400);
 
   await run(
     db,
@@ -2446,7 +2460,7 @@ async function handleWebhook(request, env, db) {
   }
 
   const event = String(payload.event || '');
-  const entity = payload.payload?.payment?.entity || payload.payload?.refund?.entity || {};
+  const entity = (event.startsWith('refund.') ? payload.payload?.refund?.entity : payload.payload?.payment?.entity) || {};
   const now = nowMs();
 
   try {
@@ -2490,7 +2504,7 @@ async function handleWebhook(request, env, db) {
     if (event === 'payment.failed') {
       const order = await first(db, 'SELECT * FROM sub_orders WHERE razorpay_order_id=?', entity.order_id);
       if (order) {
-        await run(db, "UPDATE sub_orders SET status='failed', updated_at=? WHERE id=? AND status!='paid'", now, order.id);
+        await run(db, "UPDATE sub_orders SET status='failed', updated_at=? WHERE id=? AND status='created'", now, order.id);
         const existingPayment = await first(db, 'SELECT id FROM sub_payments WHERE razorpay_payment_id=?', entity.id);
         if (!existingPayment) {
           await run(
@@ -2511,9 +2525,26 @@ async function handleWebhook(request, env, db) {
     }
 
     if (['refund.created', 'refund.processed'].includes(event)) {
-      const refund = await first(db, 'SELECT * FROM sub_refunds WHERE razorpay_refund_id=?', entity.id);
-      if (refund) {
-        await run(db, 'UPDATE sub_refunds SET status=? WHERE id=?', entity.status || 'processed', refund.id);
+      const order = await first(db,'SELECT * FROM sub_orders WHERE razorpay_payment_id=?',entity.payment_id || '');
+      if (!order || !entity.id || !Number.isSafeInteger(entity.amount) || entity.amount<=0 ||
+          entity.amount>toPaise(order.amount) || (entity.currency && entity.currency!==order.currency))
+        return json({success:true,ignored:'unmatched_refund'});
+      const status = event==='refund.processed' ? 'processed' : entity.status || 'pending';
+      await run(db,`INSERT INTO sub_refunds (id,payment_id,order_id,user_id,amount,status,razorpay_refund_id,created_at)
+        SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM sub_refunds WHERE razorpay_refund_id=?)`,
+        'gateway:'+entity.id,entity.payment_id,order.id,order.user_id,entity.amount/100,status,entity.id,now,entity.id);
+      if (status==='processed') {
+        await run(db,"UPDATE sub_refunds SET status='processed' WHERE razorpay_refund_id=?",entity.id);
+        const total=await first(db,`SELECT SUM(paise) AS amount FROM
+          (SELECT MAX(ROUND(amount*100)) AS paise FROM sub_refunds WHERE order_id=? AND status='processed'
+           GROUP BY COALESCE(razorpay_refund_id,id))`,order.id);
+        const full=total.amount>=toPaise(order.amount);
+        if (full) {
+          await revokeOrderCapabilities(db,{order_id:order.id},now);
+          await run(db,"UPDATE sub_subscriptions SET status='refunded',updated_at=? WHERE order_id=?",now,order.id);
+        }
+        await run(db,"UPDATE sub_orders SET status=?,updated_at=? WHERE id=? AND status IN ('paid','partially_refunded')",
+          full?'refunded':'partially_refunded',now,order.id);
       }
       return json({ success: true, handled: event });
     }
@@ -2767,9 +2798,9 @@ async function handleRequest(request, env) {
 
     if (body.lookupCatalog === true && ['evaluate_access','unlock_options'].includes(action)) {
       const type = normalizeResourceType(body.resourceType);
-      const row = await first(db, 'SELECT name,category,subject,free_mark FROM sub_content_prices WHERE content_type=? AND content_id=?',
+      const row = await first(db, 'SELECT name,category,subject,free_mark,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id=?',
         type, String(body.resourceId || ''));
-      Object.assign(body,{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:row?.free_mark===1});
+      Object.assign(body,parseJson(row?.scope_metadata,{}),{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:row?.free_mark===1});
     }
     if (method === 'POST' && action === 'evaluate_access') {
       const decision = await evaluateAccess(db, { ...body, userId:request.headers.get('X-User-Id') });
@@ -2800,14 +2831,14 @@ async function handleRequest(request, env) {
         action: body.action || 'access',
         category: body.category,
         subject: body.subject,
-        folderId: body.folderId,
+        subcategory:body.subcategory, folderId: body.folderId,
         questionId: body.questionId, folders: body.folders, tags: body.tags, year: body.year, title: body.title
       });
       return json({ success: true, ...options });
     }
 
     if (method === 'GET' && action === 'recommendations') {
-      const recs = await generateRecommendations(db, { userId: userId || url.searchParams.get('userId') });
+      const recs = await generateRecommendations(db, { userId });
       return json({ success: true, recommendations: recs });
     }
 
@@ -3667,6 +3698,11 @@ async function handleRequest(request, env) {
         const actionType = String(body.action || '');
         const now = nowMs();
 
+        if (['cancel','revoke','expire'].includes(actionType)) {
+          await revokeOrderCapabilities(db,sub,now);
+          if (sub.status === {cancel:'cancelled',revoke:'revoked',expire:'expired'}[actionType])
+            return json({success:true,subscriptionId:subId});
+        }
         if (actionType === 'cancel') {
           await run(db, "UPDATE sub_subscriptions SET status='cancelled', auto_renew=0, updated_at=? WHERE id=?", now, subId);
           await run(db, "UPDATE sub_entitlements SET status='revoked', updated_at=? WHERE source_type='subscription' AND source_id=?", now, subId);
@@ -3813,6 +3849,7 @@ async function handleRequest(request, env) {
           full ? 'refunded' : 'partially_refunded', now, orderId
         );
         if (full) {
+          await revokeOrderCapabilities(db,{order_id:orderId},now);
           await run(db, 'UPDATE sub_entitlements SET status=\'revoked\', updated_at=? WHERE order_id=?', now, orderId);
           await run(db, 'UPDATE sub_subscriptions SET status=\'refunded\', updated_at=? WHERE order_id=?', now, orderId);
         }

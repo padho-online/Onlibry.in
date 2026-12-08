@@ -64,6 +64,10 @@ function expiryProgress(subscription) {
 
 export default function MySubscriptionsPage() {
   const { user } = useAuth();
+  return <SubscriptionPortal key={user?.uid || 'guest'} user={user} />;
+}
+
+function SubscriptionPortal({user}) {
   const location = useLocation();
   const accessVersion = useCommercialAccessVersion();
   const [loading, setLoading] = useState(true);

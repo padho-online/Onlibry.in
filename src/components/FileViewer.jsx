@@ -30,7 +30,7 @@ function FileViewer() {
   const {addToCart, isInCart, removeFromCart, cartItems} = useCart();
   const { user, isSubscribed, loading: authLoading } = useAuth();
   const adConfig=useAdsConfig();
-  const adAccess=useHomepageAdAccess({user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
+  const adAccess=useHomepageAdAccess({resourceType:'file',resourceId:fileId,user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
