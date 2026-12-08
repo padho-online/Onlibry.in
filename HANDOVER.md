@@ -1,5 +1,11 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## Rich article carousels and unscheduled draft deletion — 2026-12-08
+
+Blog and Current Affairs slides use a shared renderer for HTML and Markdown headings, inline styles, ordered and nested lists, tables, captions, and inline images. It uses the saved template body area and the existing 10-slide ceiling. Long articles can require excerpts. Preview and automatic rendering use the same plan.
+
+Generated previews support deleting individual slides and renumbering the rest. The admin can permanently delete an unscheduled post or a standalone queue draft, after confirmation. Pending post deletion removes its database document, recipes, source override chunks, approvals and linked drafts in one transaction. A minimal marker with no source content prevents background detection from recreating the post. Scheduled, publishing and published records are protected.
+
 ## Fixed TemplateStudioX sections and legacy Plans editor removal — 2026-12-08
 
 Live verification of release 8707bb3 confirmed the 20 section controls and exposed a manual preview bug where the library summary lacked the full saved layout. Browser renderers now load the saved template and reuse its revision for regeneration and upload. The local build and regression checks passed.

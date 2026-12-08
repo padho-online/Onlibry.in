@@ -1,3 +1,4 @@
+import {richCarouselPlan} from '../../lib/instagram-rich-carousel.js';
 import { articleSections, carouselPlan as planSections, sectionVisibility, slideForEntry, visibleSlide } from '../../lib/instagram-section-plan.js';
 export { articleSections };
 import { categories, HEIGHT, paintSlide, templateImageUrl, WIDTH } from '../../lib/instagram-template.js';
@@ -99,6 +100,20 @@ export function carouselPlan(pack, sections, pages=[], record={}){
   return planSections(pack,sections,pages,recordData(record));
 }
 
+export async function prepareRichCarousel(pack, sections, record) {
+  await ensureTemplateFonts();
+  const context = document.createElement('canvas').getContext('2d');
+  return richCarouselPlan(pack, sections, recordData(record), context);
+}
+
+export async function removeRenderedSlide(pack, record, plan, slides, index) {
+  if (slides.length < 2 || !slides[index]) throw Error('Keep at least one slide in the carousel.');
+  const nextPlan = plan.filter((_, position) => position !== index);
+  const nextSlides = await renderPlan(pack, record, nextPlan);
+  releaseSlides(slides);
+  return { plan: nextPlan, slides: nextSlides };
+}
+
 function canvasToBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('JPEG generation failed')), 'image/jpeg', 0.92);
@@ -125,6 +140,7 @@ export async function renderPlanItem(pack, record, plan, index) {
     ...recordData(record),
     heading: entry.heading,
     content: entry.content,
+    articleBody: entry.articleBody,
     slide_number: index + 1,
     total_slides: plan.length
   };

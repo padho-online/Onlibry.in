@@ -1,6 +1,6 @@
 import {contentSections,fixedSectionSettings,layerFields,sectionDesign,sectionVisibility,visibleSlide} from '../../../lib/instagram-section-plan.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
-import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,removeRenderedSlide,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
@@ -18,7 +18,7 @@ function ManualTemplate({packs,onCompose,library}) {
   const [slides,setSlides]=useState([]);
   const [status,setStatus]=useState('');
   const [busy,setBusy]=useState(false);
-  const renderedPack=useRef(null);
+  const rendered=useRef(null);
   const [active,setActive]=useState('');
   useEffect(()=>{
     if(!library||id)return;
@@ -37,7 +37,7 @@ function ManualTemplate({packs,onCompose,library}) {
     releaseSlides(slides);
     const plan=carouselPlan(chosen,normalized,[],record);
     const rendered=await renderPlan(chosen,record,plan,message=>setStatus(message));
-    renderedPack.current=chosen;
+    rendered.current={pack:chosen,plan,record};
     setSlides(rendered);
     setCaption(current=>current||`${title}\n\n${description}`.slice(0,2200).trim());
     setStatus(`Rendered ${rendered.length} slides with “${chosen.name}”.`);
@@ -54,11 +54,16 @@ function ManualTemplate({packs,onCompose,library}) {
     setSlides(list=>list.map((slide,i)=>i===index?next:slide));
     setStatus(`Regenerated slide ${index+1}; the other slides were left untouched.`);
   });}
+  async function removeSlide(index){await work('delete-slide-'+index,async()=>{
+    const {pack,plan,record}=rendered.current;
+    const next=await removeRenderedSlide(pack,record,plan,slides,index);
+    rendered.current={pack,record,plan:next.plan};
+    setSlides(next.slides);
+    setStatus('Slide removed. Remaining slides have been renumbered.');
+  });}
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
-    const chosen=renderedPack.current;
-    if(!chosen)throw Error('Render the carousel first');
-    const plan=carouselPlan(chosen,articleSections(sections),[],record);
+    const {pack:chosen,plan}=rendered.current;
     const urls=await uploadCarousel(slides,'manual',message=>setStatus(message));
     onCompose(urls,caption||`${title}\n\n${description}`.slice(0,2200).trim(),'',composeMeta(chosen,plan));
     setStatus('Uploaded '+urls.length+' slides. Review them in Compose post, then prepare and publish or schedule.');
@@ -80,7 +85,7 @@ function ManualTemplate({packs,onCompose,library}) {
     </div>
     <label>Caption<textarea className={field} rows={4} maxLength={2200} value={caption} onChange={event=>setCaption(event.target.value)} placeholder="Written automatically from the title and description if left blank"/></label>
     <div className="flex flex-wrap gap-2"><button className={primary} disabled={busy||!title.trim()||!sections.some(section=>section.content.trim())} onClick={generate}>{active==='generate'?'Rendering…':'Render all slides'}</button><button className={button} disabled={busy||!slides.length} onClick={upload}>{active==='upload'?'Uploading…':'Upload carousel & compose'}</button></div>
-    {slides.length>0&&<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{slides.map((slide,index)=><div key={index} className="space-y-1 rounded border p-1"><img src={slide.url} alt={`Slide ${index+1}`} className="w-full"/><button className={button} disabled={busy} onClick={()=>regenerate(index)}>{active==='slide-'+index?'Regenerating…':'Regenerate slide '+(index+1)}</button></div>)}</div>}
+    {slides.length>0&&<div className="grid grid-cols-2 gap-2 md:grid-cols-4">{slides.map((slide,index)=><div key={index} className="space-y-1 rounded border p-1"><img src={slide.url} alt={`Slide ${index+1}`} className="w-full"/><button className={button} disabled={busy} onClick={()=>regenerate(index)}>{active==='slide-'+index?'Regenerating…':'Regenerate slide '+(index+1)}</button><button type="button" className={button} disabled={busy||slides.length<=1} onClick={()=>{if(confirm('Delete this carousel slide?'))removeSlide(index);}}>Delete Slide</button></div>)}</div>}
     {status&&<p role="status">{status}</p>}
   </div>;
 }

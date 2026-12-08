@@ -1,3 +1,4 @@
+import {deletePendingPost} from '../lib/instagram-post-deletion.js';
 import {dashboardAttentionCount,dashboardPage,dashboardSettings} from '../lib/instagram-dashboard.js';
 import {autoApprovalSettings,configureAutoApproval,autoApproveTick} from '../lib/autoapproval-core.js';
 import {publishAction,publishOverview} from "../lib/autopublish-core.js";
@@ -16,6 +17,10 @@ if(req.query.action==='templates'){
 if(req.query.action==='attention-count'){
   if(req.method!=='GET')return res.status(405).end();
   return res.json({data:await dashboardAttentionCount()});
+}
+if(req.query.action==='delete-post'){
+  if(req.method!=='POST')return res.status(405).end();
+  return res.json({data:await deletePendingPost(req.body?.id)});
 }
 if(req.query.action==='dashboard-settings'){
   if(req.method!=='GET')return res.status(405).end();

@@ -1,13 +1,13 @@
 import { contentSlideCapacity } from '../../../lib/instagram-section-plan.js';
 import { auth } from '../../config/firebase';
 import React,{useState,useEffect,useRef} from 'react';
-import {templateRequest,resolveTemplate,resolveRenderTemplate,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {templateRequest,resolveTemplate,resolveRenderTemplate,carouselPlan,removeRenderedSlide,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 const field='w-full border rounded p-2', btn='border rounded px-3 py-2 disabled:opacity-50';
 
 export default function CarouselGenerator({notice,onCompose,disabled}){
  const [f,setF]=useState({university:'',label:'Exam Notification',course:'',title:'',session:''}),[url,setUrl]=useState(''),[file,setFile]=useState(null),[groups,setGroups]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[part,setPart]=useState(0),[active,setActive]=useState('');
  const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
-  const renderedPack=useRef(null);
+  const rendered=useRef(null);
  const live=useRef([]),groupsRef=useRef([]);
  useEffect(()=>{groupsRef.current=groups;},[groups]);
  useEffect(()=>()=>{live.current.forEach(URL.revokeObjectURL);groupsRef.current.forEach(group=>releaseSlides(group));},[]);
@@ -53,7 +53,8 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
    if(doc.numPages>60)throw Error('Maximum 60 PDF pages per conversion');
    const limit=contentSlideCapacity(chosen);
    const total=limit?Math.ceil(doc.numPages/limit):1;
-   const out=[];
+   const out=[],plans=[];
+   const snapshot=record();
    const width=1080,height=1350;
    for(let i=0;i<total;i++){
     const pages=[];
@@ -68,34 +69,38 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('JPEG generation failed')),'image/jpeg',0.92));
      pages.push({blob});page.cleanup();
     }
-    const plan=carouselPlan(chosen,[],pages,record());
-    const slides=await renderPlan(chosen,record(),plan,message=>setMsg(message));
+    const plan=carouselPlan(chosen,[],pages,snapshot);
+    plans.push(plan);
+    const slides=await renderPlan(chosen,snapshot,plan,message=>setMsg(message));
     out.push(slides);
    }
-   renderedPack.current=chosen;
+   rendered.current={pack:chosen,plans,record:snapshot};
     setGroups(out);setMsg(`Generated ${total} carousel(s) with “${chosen.name}”. Review before upload.`);
   }finally{await doc.destroy();}
  });}
  async function regenerate(index){await run(async()=>{
-  const chosen=renderedPack.current;
-    if(!chosen)throw Error('Render the carousel first');
-  const current=groups[part];if(!chosen||!current)throw Error('Generate a carousel first');
-  const pages=current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob}));
-  const plan=carouselPlan(chosen,[],pages,record());
-  if(current[index]?.role==='page')throw Error('PDF pages are not template slides; regenerate the carousel to refresh them');
-  const previous=current[index];
-  if(previous?.url?.startsWith('blob:'))URL.revokeObjectURL(previous.url);
-  const next=await renderPlanItem(chosen,record(),plan,index);
+  const current=groups[part];
+  if(!rendered.current||!current?.[index])throw Error('Generate a carousel first');
+  const {pack,plans,record}=rendered.current;
+  if(current[index].role==='page')throw Error('PDF pages are not template slides; regenerate the carousel to refresh them');
+  const next=await renderPlanItem(pack,record,plans[part],index);
+  releaseSlides([current[index]]);
   setGroups(list=>list.map((group,groupIndex)=>groupIndex===part?group.map((slide,i)=>i===index?next:slide):group));
   setMsg(`Regenerated slide ${index+1}; the other slides were left untouched.`);
  });}
+ async function removeSlide(index){await run(async()=>{
+  const {pack,plans,record}=rendered.current;
+  const next=await removeRenderedSlide(pack,record,plans[part],groups[part],index);
+  rendered.current.plans=plans.map((plan,i)=>i===part?next.plan:plan);
+  setGroups(list=>list.map((group,i)=>i===part?next.slides:group));
+  setMsg('Slide removed. Remaining slides have been renumbered.');
+ });}
  async function upload(){await run(async()=>{
   const current=groups[part];if(!current?.length)throw Error('Generate a carousel first');
-  const chosen=renderedPack.current;
-    if(!chosen)throw Error('Render the carousel first');
+  const {pack:chosen,plans}=rendered.current;
   const urls=await uploadCarousel(current,'exam-part-'+(part+1),message=>setMsg(message));
   const pages=current.filter(slide=>slide.role==='page').length;
-  const plan=carouselPlan(chosen,[],current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob})),record());
+  const plan=plans[part];
   onCompose(urls,`${f.university}\n${f.title}\n${f.course}\n${groups.length>1?`Part ${part+1}/${groups.length}\n`:''}https://onlibry.in${notice?.detail||''}\n#Onlibry #ExamUpdates`,notice?.id?`${notice.id}:${part+1}`:'',{...composeMeta(chosen,plan),pages});
   setMsg('Uploaded. Review Compose post and prepare media.');
  });}
@@ -108,7 +113,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
   <label className="block">Or choose local PDF<input type="file" accept="application/pdf,.pdf" className={field} onChange={e=>{clear();setFile(e.target.files[0]||null);}}/></label>
   <button className={btn} onClick={generate}>Generate carousel</button>
   {groups.length>0&&<><label>Carousel part<select className={field} value={part} onChange={e=>setPart(Number(e.target.value))}>{groups.map((_,i)=><option key={i} value={i}>Part {i+1} / {groups.length}</option>)}</select></label>
-   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{groups[part].map((slide,i)=><div key={i} className="space-y-1"><img src={slide.url} alt={`Slide ${i+1}`} className="w-full border"/><a className="underline" href={slide.url} download={`part-${part+1}-slide-${i+1}.jpg`}>Save slide {i+1}</a>{slide.role!=='page'&&<button className={btn} disabled={busy} onClick={()=>regenerate(i)}>{active==='slide-'+i?'Regenerating…':'Regenerate slide '+(i+1)}</button>}</div>)}</div>
+   <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{groups[part].map((slide,i)=><div key={i} className="space-y-1"><img src={slide.url} alt={`Slide ${i+1}`} className="w-full border"/><a className="underline" href={slide.url} download={`part-${part+1}-slide-${i+1}.jpg`}>Save slide {i+1}</a>{slide.role!=='page'&&<button className={btn} disabled={busy} onClick={()=>regenerate(i)}>{active==='slide-'+i?'Regenerating…':'Regenerate slide '+(i+1)}</button>}<button type="button" className={btn} disabled={busy||groups[part].length<=1} onClick={()=>{if(confirm('Delete this carousel slide?'))removeSlide(i);}}>Delete Slide</button></div>)}</div>
    <button className={btn} onClick={upload}>Upload selected part & compose</button></>}
  </fieldset><p role="status" className="break-words">{msg}</p></section>;
 }

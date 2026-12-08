@@ -22,3 +22,11 @@ Live verification of release 8707bb3 confirmed the 20 section controls and expos
 TemplateStudioX uses the requested 20 built-in options in order. The old discovered-section registry has no readers or writers in the render pipeline. Saved templates retain designs and settings for recognized sections. Shared mapping groups FAQ and mock-test material and routes unmatched headings to Other Content Sections. Preview, manual and automatic rendering use the same section plan and 10-slide maximum. The legacy Admin Plans tab, route and editor were removed.
 
 This release touches the shared section planner and template store, the browser and server rendering entry points, and the legacy admin route and navigation. The previous verified release is 04de491. Verify the correction on /admin/instagram by opening a saved template and checking all 20 checkboxes and edit controls, then confirm the Admin sidebar exposes SubscriptionX without the former Plans editor. No Worker deployment is required.
+
+## Rich article carousels and unscheduled draft deletion — 2026-12-08
+
+Blog and Current Affairs slides use a shared renderer for HTML and Markdown headings, inline styles, ordered and nested lists, tables, captions, and inline images. It uses the saved template body area and the existing 10-slide ceiling. Long articles can require excerpts. Preview and automatic rendering use the same plan.
+
+Generated previews support deleting individual slides and renumbering the rest. The admin can permanently delete an unscheduled post or a standalone queue draft, after confirmation. Pending post deletion removes its database document, recipes, source override chunks, approvals and linked drafts in one transaction. A minimal marker with no source content prevents background detection from recreating the post. Scheduled, publishing and published records are protected.
+
+The prior verified release is 574abae. Files changed include the shared rich article parser and layout, the existing template renderers and preview components, and the existing scheduler and admin rendering endpoints. Local checks use real public article samples and mocked deletion transactions. After deployment, open a published blog and Current Affairs article in the manual studio, render and remove a slide, and inspect the saved pending post menu. No Worker deployment is required.
