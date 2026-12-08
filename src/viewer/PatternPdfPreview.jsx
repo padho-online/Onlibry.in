@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { isOpenPreviewPage } from '../../lib/file-preview-pattern.js';
+import {usePdfBranding} from './PdfPageFrame';
 import LaterPreviewImage from './LaterPreviewImage';
 
 function LockedPreviewPage({ number, width, children }) {
@@ -20,6 +21,7 @@ function LockedPreviewPage({ number, width, children }) {
 }
 
 export default function PatternPdfPreview({ fileName, totalPages, loadPreviewImage, renderLockedPage, onClose }) {
+  const branding=usePdfBranding();
   const root = useRef(null);
   const scroll = useRef(null);
   const [width, setWidth] = useState(600);
@@ -97,7 +99,7 @@ export default function PatternPdfPreview({ fileName, totalPages, loadPreviewIma
         const number = index + 1;
         return isOpenPreviewPage(number)
           ? <LaterPreviewImage key={number} number={number} loadImage={loadPreviewImage}
-              width={pageWidth} rotation={rotation} retryKey={retry} />
+              width={pageWidth} rotation={rotation} retryKey={retry} branding={branding} title={fileName} total={totalPages} />
           : <LockedPreviewPage key={number} number={number} width={pageWidth}>
               {renderLockedPage(number)}
             </LockedPreviewPage>;

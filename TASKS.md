@@ -598,3 +598,10 @@ Production: AlgorithmX enabled on implementation commit 553efa4. Migration 0011 
 ## AlgorithmX V1.0 acceptance follow-up
 
 Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account interest signals, guest tab personalization, verified purchase/exam activity, foreground reading and recommendation interaction coverage. See docs/algorithmx/ACCEPTANCE.md for the original requirement audit, staging evidence and rollback. Relevant suites and test commands are recorded there.
+
+## Production fixes and PDF Branding Template Studio
+
+- InstaPublishX deletion removes eligible unpublished records and exclusive slides. Use Reconcile unpublished only after checking both Meta accounts. Scheduled, active publishing and published work stays protected.
+- Combined Mode uses a scoped overview timestamp. Firestore reconciliation reads before writing and the scheduler checks the saved mode and time at the publication boundary.
+- CurrentAffairsX adds the daily D1 quota and official PIB timestamp ordering. The migration is additive. The admin can set zero to pause automatic generation separately from scheduled article publication.
+- PDF Branding Template Studio saves reusable styles and applies an active template to the reader and preview. Existing files and download branding stay in their current delivery pipeline.

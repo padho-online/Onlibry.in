@@ -1,0 +1,9 @@
+name = "onlibry-currentaffairsx"
+main = "worker.js"
+compatibility_date = "2026-12-05"
+keep_vars = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry-currentaffairs-db"
+database_id = "01676332-81c6-4a58-a3c8-277dbf0ffa94"

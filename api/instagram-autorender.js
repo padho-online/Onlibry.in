@@ -1,5 +1,5 @@
-import {deletePendingPost} from '../lib/instagram-post-deletion.js';
-import {dashboardAttentionCount,dashboardPage,dashboardSettings} from '../lib/instagram-dashboard.js';
+import {cleanupDeletedAssets,deletePendingPost} from '../lib/instagram-post-deletion.js';
+import {dashboardAttentionCount,dashboardPage,dashboardSettings,invalidateDashboard} from '../lib/instagram-dashboard.js';
 import {autoApprovalSettings,configureAutoApproval,autoApproveTick} from '../lib/autoapproval-core.js';
 import {publishAction,publishOverview} from "../lib/autopublish-core.js";
 import {approvalAction,approvalOverview} from '../lib/approval-core.js';
@@ -10,7 +10,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {verifyIndexXAdmin} from '../lib/indexx-auth.js';
 import {templateLibrary,readTemplate,writeTemplate} from '../lib/instagram-template-store.js';
 import {manualTemplateRender,renderPage,renderOne,renderOverview,configureRender,manageRender,overrideRender} from '../lib/autorender-core.js';
-export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{if(req.method==='POST'&&['tick','compose-tick'].includes(req.query.action)){const a=Buffer.from(process.env.SCHEDULERX_SECRET||''),v=req.headers['x-scheduler-secret'];if(typeof v!=='string'||a.length<32||a.length!==Buffer.byteLength(v)||!timingSafeEqual(a,Buffer.from(v)))return res.status(401).json({error:'Unauthorized scheduler'});if(req.query.action==='compose-tick'){const combined=await currentAffairsTick({budgetMs:75000}).catch(error=>({error:String(error.message).slice(0,200)}));const compose=await composeAction({action:'compose-generate'},false);const approval=await autoApproveTick();const transfer=await publishAction({action:'transfer'},false);return res.json({data:{...compose,combined,approval,transfer}});}return res.json({data:await renderOne()});}const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
+export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{if(req.method==='POST'&&['tick','compose-tick'].includes(req.query.action)){const a=Buffer.from(process.env.SCHEDULERX_SECRET||''),v=req.headers['x-scheduler-secret'];if(typeof v!=='string'||a.length<32||a.length!==Buffer.byteLength(v)||!timingSafeEqual(a,Buffer.from(v)))return res.status(401).json({error:'Unauthorized scheduler'});if(req.query.action==='compose-tick'){const combined=await currentAffairsTick({budgetMs:75000}).catch(error=>({error:String(error.message).slice(0,200)}));const compose=await composeAction({action:'compose-generate'},false);const approval=await autoApproveTick();const transfer=await publishAction({action:'transfer'},false);await cleanupDeletedAssets().catch(()=>{});return res.json({data:{...compose,combined,approval,transfer}});}return res.json({data:await renderOne()});}const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
 if(req.query.action==='templates'){
   if(req.method==='GET')return res.json({data:req.query.id?await readTemplate(req.query.id,true):await templateLibrary()});
   if(req.method==='POST')return res.json({data:req.body?.action==='render-manual'?await manualTemplateRender(req.body):await writeTemplate(req.body||{},admin.uid)});
@@ -20,9 +20,13 @@ if(req.query.action==='attention-count'){
   if(req.method!=='GET')return res.status(405).end();
   return res.json({data:await dashboardAttentionCount()});
 }
-if(req.query.action==='delete-post'){
+if(['delete-post','reconcile-post'].includes(req.query.action)){
   if(req.method!=='POST')return res.status(405).end();
-  return res.json({data:await deletePendingPost(req.body?.id)});
+  const reconcile=req.query.action==='reconcile-post';
+  if(reconcile&&req.body?.confirmedUnpublished!==true)return res.status(400).json({error:'Confirm that you checked Instagram and Facebook history'});
+  const data=await deletePendingPost(req.body?.id,{reconcile,uid:admin.uid});
+  invalidateDashboard();
+  return res.json({data});
 }
 if(req.query.action==='dashboard-settings'){
   if(req.method!=='GET')return res.status(405).end();

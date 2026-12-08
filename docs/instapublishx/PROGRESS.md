@@ -66,3 +66,7 @@ Verification: node lib/currentaffairs-combined.test.mjs covers metadata detectio
 Rollback point: backup/instapublishx-ca-combined-20261208 (882d85f). Deployment status: commit 245dc24 is live in production deployment dpl_9bYWLKWC3Ti36K5f21wBPNAaZfkw on onlibry.in; no Worker deployment was required and Current Affairs mode remains Individual Post until an admin saves Combined Post. Pending: live Combined-mode verification with founder approval of one real batch, and confirmation that the production CAX/Blog API URLs are present for combined rendering.
 
 Note: the legacy Current Affairs source key bug is fixed. Previously approval/compose used currentaffairs:<identity>:<part> but AutoPublishX queued blog:<slug>, so the same article could be keyed twice. AutoPublishX now uses the Current Affairs key and still accepts the legacy key for jobs queued before this release.
+
+## Deletion and mode reconciliation
+
+The admin can delete unpublished posts after cancelling scheduled jobs or draining a render lease. Deletion uses Firestore references, leaves a suppression marker and queues exclusive assets for cleanup. The Combined Mode overview uses a single clock value and queue reconciliation observes the Firestore read-before-write ordering. Use the Firestore transaction fixtures and Combined Mode unit tests for local verification.

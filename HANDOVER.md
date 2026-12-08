@@ -908,3 +908,9 @@ Production: AlgorithmX enabled on implementation commit 553efa4. Migration 0011 
 ## AlgorithmX V1.0 acceptance follow-up
 
 Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account interest signals, guest tab personalization, verified purchase/exam activity, foreground reading and recommendation interaction coverage. See docs/algorithmx/ACCEPTANCE.md for the original requirement audit, staging evidence and rollback. Relevant suites and test commands are recorded there.
+
+## Production release rollback
+
+Baseline main: 06e08f2 (tag backup/onlibry-production-20261208). Prior Vercel deployment: dpl_2Ef9q3tQnaCY2G2ZWJ9ZQ6uGMdPn. Prior CurrentAffairsX Worker: 524ba151-e82b-4b54-b458-a2f48df0c73c.
+
+If rollback is required, roll Vercel back to the prior deployment, roll the CurrentAffairsX Worker back to the recorded version and use git revert on the release commit. Push the revert to main. Leave the additive quota tables and saved branding templates in place. The CurrentAffairsX engine and automatic publishing were off before the release.
