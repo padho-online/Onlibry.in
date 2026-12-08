@@ -417,6 +417,7 @@ function FileViewer() {
         <div className="flex-1 min-h-0">
           <Reader
             key={actualFileId}
+            fileId={actualFileId}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
             adAccess={{...adAccess,isSubscribed:adAccess.isSubscribed || fileAccess?.adFree === true,isPaid:filePremiumMark(file) === true,isPurchased,isPreview:Boolean(sampleInfo)}}

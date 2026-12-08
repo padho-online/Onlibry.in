@@ -13,6 +13,7 @@ function ToolIcon({name}) {
 
 function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, preview, retryKey, branding, title, total }) {
   const host = useRef(null), canvas = useRef(null);
+  const layout=branding?(branding.renderingMode||'frame'):'plain';
   const [near, setNear] = useState(false), [size, setSize] = useState({width:595,height:842}), [error, setError] = useState(false);
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '500px 0px' });
@@ -35,23 +36,25 @@ function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, pr
       await task.promise;
     })().catch(e => { if (!stopped && e.name !== 'RenderingCancelledException') setError(true); });
     return () => { stopped = true; task?.cancel(); if (target) { target.width = 0; target.height = 0; } };
-  }, [doc, number, near, locked, width, zoom, rotation, retryKey]);
+  }, [doc, number, near, locked, width, zoom, rotation, retryKey, layout]);
+  const framed=layout==='frame';
+  const frameWidth=framed?branding.marginLeft+branding.marginRight+2*branding.contentSpacing+
+    (branding.leftStrip?branding.leftStripWidth:0)+(branding.rightStrip?branding.rightStripWidth:0)+
+    (branding.pageBorder?2*branding.pageBorderWidth:0):0;
   return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{width: width * zoom, maxWidth: 'none'}}>
     <div className="text-center text-xs mb-2 text-slate-600">Page {number}</div>
-    <PdfPageFrame design={locked?null:branding} {...{title,number,total}}
-      scale={width*zoom/(size.width+(branding?branding.marginLeft+branding.marginRight+2*branding.contentSpacing+
-        (branding.leftStrip?branding.leftStripWidth:0)+(branding.rightStrip?branding.rightStripWidth:0)+
-        (branding.pageBorder?2*branding.pageBorderWidth:0):0))}>
+    <PdfPageFrame design={locked?null:branding} {...{title,number,total,rotation}}
+      pageRatio={size.width/size.height} scale={width*zoom/(size.width+frameWidth)}>
     <div className="relative bg-white text-slate-900 border border-slate-200 shadow-sm" style={{aspectRatio: size.width / size.height}}>
       {locked ? <div className="absolute inset-0 overflow-auto bg-slate-50 p-3 text-center text-slate-900 sm:p-5">
         {near && (renderLockedPage?.(number) || <p>Page {number} is locked</p>)}
-      </div> : <><canvas ref={canvas} className="absolute inset-0 block w-full h-full" aria-label={`PDF page ${number}`} />{preview && <span className="absolute bottom-8 left-1/2 -translate-x-1/2 text-slate-500/40 font-bold pointer-events-none">Onlibry.in</span>}{error && <div className="absolute inset-0 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
+      </div> : <><canvas ref={canvas} className="absolute inset-0 block w-full h-full" aria-label={`PDF page ${number}`} />{preview && <span className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2 text-slate-500/40 font-bold pointer-events-none">Onlibry.in</span>}{error && <div className="absolute inset-0 z-20 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
     </div>
     </PdfPageFrame>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, initialPage, onClose, brandingOverride, previewFirstPage=false}) {
-  const branding=usePdfBranding(brandingOverride);
+export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, initialPage, onClose, brandingOverride, previewFirstPage=false}) {
+  const branding=usePdfBranding(brandingOverride,fileId);
   const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);

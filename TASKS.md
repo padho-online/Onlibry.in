@@ -605,3 +605,4 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - Combined Mode uses a scoped overview timestamp. Firestore reconciliation reads before writing and the scheduler checks the saved mode and time at the publication boundary.
 - CurrentAffairsX adds the daily D1 quota and official PIB timestamp ordering. The migration is additive. The admin can set zero to pause automatic generation separately from scheduled article publication.
 - PDF Branding Template Studio saves reusable styles and applies an active template to the reader and preview. Existing files and download branding stay in their current delivery pipeline.
+- PDF Branding Studio now saves Frame or Overlay Mode per template. Overlay uses an explicit catalog PDF approval list and preserves the page footprint.

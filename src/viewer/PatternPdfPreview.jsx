@@ -20,8 +20,8 @@ function LockedPreviewPage({ number, width, children }) {
   </section>;
 }
 
-export default function PatternPdfPreview({ fileName, totalPages, loadPreviewImage, renderLockedPage, onClose }) {
-  const branding=usePdfBranding();
+export default function PatternPdfPreview({ fileId, fileName, totalPages, loadPreviewImage, renderLockedPage, onClose }) {
+  const branding=usePdfBranding(undefined,fileId);
   const root = useRef(null);
   const scroll = useRef(null);
   const [width, setWidth] = useState(600);

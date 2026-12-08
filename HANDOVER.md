@@ -914,3 +914,7 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 Baseline main: 06e08f2 (tag backup/onlibry-production-20261208). Prior Vercel deployment: dpl_2Ef9q3tQnaCY2G2ZWJ9ZQ6uGMdPn. Prior CurrentAffairsX Worker: 524ba151-e82b-4b54-b458-a2f48df0c73c.
 
 If rollback is required, roll Vercel back to the prior deployment, roll the CurrentAffairsX Worker back to the recorded version and use git revert on the release commit. Push the revert to main. Leave the additive quota tables and saved branding templates in place. The CurrentAffairsX engine and automatic publishing were off before the release.
+
+## PDF Branding Studio rendering modes
+
+Existing templates default to Frame Mode. In Overlay Mode, choose a catalog PDF in the preview, review placement, approve the file for overlay, and save and apply. Preview and both readers share the rendering component. The upload and download paths use the existing stored branding. No migration or Worker deployment is needed. The verified release before this update is ccd2d92, Vercel deployment dpl_J2ykLZ7hgqVQyBMhwS9m7oa7ipoH.
