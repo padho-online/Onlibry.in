@@ -15,7 +15,8 @@ function signed(given,expected) {
 }
 
 export async function facebookRequest(request,env,send=fetch) {
-  if(request.method!=='POST'||!signed(request.headers.get('x-scheduler-secret'),env.SCHEDULERX_SECRET))
+  const bridgeSecret=env.FACEBOOK_BRIDGE_SECRET||env.SCHEDULERX_SECRET;
+  if(request.method!=='POST'||!signed(request.headers.get('x-scheduler-secret'),bridgeSecret))
     return json({error:'Unauthorized scheduler'},401);
   const input=await request.json().catch(()=>null);
   const id=env.FACEBOOK_PAGE_ID,token=env.FACEBOOK_PAGE_ACCESS_TOKEN;
@@ -28,7 +29,14 @@ export async function facebookRequest(request,env,send=fetch) {
     const result=await response.json();
     if(!response.ok||result.error){
       const code=Number(result.error?.code||response.status);
-      const error=Error('Facebook Graph API error '+code);
+      const detail={
+        10:'Facebook Page permissions were denied by Meta',
+        190:'Facebook Page token is invalid or expired',
+        200:'Facebook Page publishing permission is missing',
+        283:'Facebook Page read permission is missing'
+      };
+      const error=Error(detail[code]||'Facebook Graph API error '+code);
+      error.graphError=true;
       error.blocked=[10,190,200,283].includes(code);
       error.uncertain=response.status>=500;
       throw error;
@@ -39,7 +47,9 @@ export async function facebookRequest(request,env,send=fetch) {
     if(input?.action==='verify'){
       const profile=await graph('me?fields=id,name');
       if(profile.id!==id) return json({error:'Facebook token does not identify the configured Page',blocked:true},409);
-      await graph(id+'/feed?fields=id&limit=1');
+      const capability=await graph(id+'?fields=can_post');
+      if(capability.can_post!==true)return json({error:'Facebook Page credential lacks permission to publish',blocked:true},403);
+      await graph(id+'/published_posts?fields=id&limit=1');
       return json({verified:true});
     }
     if(input?.action==='upload'&&cloudImage(input.url)){
@@ -68,7 +78,7 @@ export async function facebookRequest(request,env,send=fetch) {
     }
     return json({error:'Unknown Facebook publishing action'},400);
   } catch(error) {
-    return json({error:/^Facebook Graph API error \d+$/.test(error.message)?error.message:'Facebook request failed',
-      blocked:error.blocked===true, uncertain:error.uncertain===true||!/^Facebook Graph API error/.test(error.message)},502);
+    return json({error:error.graphError===true?error.message:'Facebook request failed',
+      blocked:error.blocked===true, uncertain:error.uncertain===true||error.graphError!==true},502);
   }
 }

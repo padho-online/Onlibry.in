@@ -32,3 +32,10 @@ Blog and Current Affairs slides use a shared renderer for HTML and Markdown head
 Generated previews support deleting individual slides and renumbering the rest. The admin can permanently delete an unscheduled post or a standalone queue draft, after confirmation. Pending post deletion removes its database document, recipes, source override chunks, approvals and linked drafts in one transaction. A minimal marker with no source content prevents background detection from recreating the post. Scheduled, publishing and published records are protected.
 
 The prior verified release is 574abae. Files changed include the shared rich article parser and layout, the existing template renderers and preview components, and the existing scheduler and admin rendering endpoints. Local checks use real public article samples and mocked deletion transactions. After deployment, open a published blog and Current Affairs article in the manual studio, render and remove a slide, and inspect the saved pending post menu. No Worker deployment is required.
+
+
+## Facebook publisher connection repair — 8 December 2026 IST
+
+The production Worker had no Facebook credential or bridge secret. The supplied user token could derive the correct Onlibry Page token directly. Meta reported a valid Page token with publishing scope and `can_post=true`. Its full feed returned Graph code 10, while the Page-owned published-posts endpoint used for reconciliation succeeded. The Worker now checks Page identity, posting capability and the published-posts endpoint.
+
+The Facebook bridge uses a dedicated shared secret. InstaPublishX can verify the connection from Automation settings without publishing or enabling automation, and runs a preflight before saving settings that enable Facebook. Refresh or replace the Page credential in Worker secrets if Meta reports invalid or expired access, then run the connection check before enabling or retrying Facebook.

@@ -455,3 +455,10 @@ Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXH
 - Detailed Question Review shows every question, all choices and available diagrams, with selected and correct answers marked. My Subscriptions includes receipt terms for plans, packages, benefits and individual purchases.
 - Release includes the ExamEngineX and SubscriptionX Workers and the Vercel frontend. Production acceptance uses an existing submitted attempt and purchase history without checkout.
 - Released in `4ac34ad`. Production verification covered an existing quiz result, purchase history, and the admin Explanation reviews filter. Local tests covered the five-use boundary and automatic inbox writes.
+
+
+## Facebook publisher connection repair — 8 December 2026 IST
+
+The production Worker had no Facebook credential or bridge secret. The supplied user token could derive the correct Onlibry Page token directly. Meta reported a valid Page token with publishing scope and `can_post=true`. Its full feed returned Graph code 10, while the Page-owned published-posts endpoint used for reconciliation succeeded. The Worker now checks Page identity, posting capability and the published-posts endpoint.
+
+The Facebook bridge uses a dedicated shared secret. InstaPublishX can verify the connection from Automation settings without publishing or enabling automation, and runs a preflight before saving settings that enable Facebook. Refresh or replace the Page credential in Worker secrets if Meta reports invalid or expired access, then run the connection check before enabling or retrying Facebook.

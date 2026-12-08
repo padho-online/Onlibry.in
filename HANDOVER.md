@@ -761,3 +761,10 @@ The exam gateway verifies attempt ownership and reserves explanation access befo
 The release touches the ExamEngineX and SubscriptionX Workers, their Vercel gateways and the result, offer, subscription and admin inbox components. The deployment uses the existing schema and exam route configuration. To verify, open an owned submitted mock or quiz, check selected and correct answers, and check the Explanation Review filter and account purchase history.
 
 Verified release `4ac34ad` on main. ExamEngineX Worker `8b631464-b3b6-4a23-888f-4e7f6d705e37`, SubscriptionX Worker `426345d9-09f5-4a06-a0bc-2884afd712eb`, and Vercel `dpl_H6pezELN3zWhR3mYuV6UgwifrhZm` are live. An existing quiz result rendered the full detailed review. An existing account displayed timed and Lifetime receipt terms. The admin Explanation reviews filter loaded with no records. Production D1 returned a five-question lifetime allowance. Local tests verified concurrent reservations, saved and generated explanation gating, notice creation and receipt validity. The production check used no new checkout or synthetic notice.
+
+
+## Facebook publisher connection repair — 8 December 2026 IST
+
+The production Worker had no Facebook credential or bridge secret. The supplied user token could derive the correct Onlibry Page token directly. Meta reported a valid Page token with publishing scope and `can_post=true`. Its full feed returned Graph code 10, while the Page-owned published-posts endpoint used for reconciliation succeeded. The Worker now checks Page identity, posting capability and the published-posts endpoint.
+
+The Facebook bridge uses a dedicated shared secret. InstaPublishX can verify the connection from Automation settings without publishing or enabling automation, and runs a preflight before saving settings that enable Facebook. Refresh or replace the Page credential in Worker secrets if Meta reports invalid or expired access, then run the connection check before enabling or retrying Facebook.
