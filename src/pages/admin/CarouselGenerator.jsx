@@ -1,3 +1,4 @@
+import { contentSlideCapacity } from '../../../lib/instagram-section-plan.js';
 import { auth } from '../../config/firebase';
 import React,{useState,useEffect,useRef} from 'react';
 import {templateRequest,resolveTemplate,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
@@ -49,8 +50,8 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
   const doc=await pdfjs.getDocument({data:bytes,isEvalSupported:false}).promise;
   try{
    if(doc.numPages>60)throw Error('Maximum 60 PDF pages per conversion');
-   const limit=chosen.maxSlides-2;
-   const total=Math.ceil(doc.numPages/limit);
+   const limit=contentSlideCapacity(chosen);
+   const total=limit?Math.ceil(doc.numPages/limit):1;
    const out=[];
    const width=1080,height=1350;
    for(let i=0;i<total;i++){
@@ -66,7 +67,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
      const blob=await new Promise((resolve,reject)=>canvas.toBlob(value=>value?resolve(value):reject(Error('JPEG generation failed')),'image/jpeg',0.92));
      pages.push({blob});page.cleanup();
     }
-    const plan=carouselPlan(chosen,record(),pages);
+    const plan=carouselPlan(chosen,[],pages,record());
     const slides=await renderPlan(chosen,record(),plan,message=>setMsg(message));
     out.push(slides);
    }
@@ -77,7 +78,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
   const chosen=resolveTemplate(library,'exam',templateId);
   const current=groups[part];if(!chosen||!current)throw Error('Generate a carousel first');
   const pages=current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob}));
-  const plan=carouselPlan(chosen,record(),pages);
+  const plan=carouselPlan(chosen,[],pages,record());
   if(current[index]?.role==='page')throw Error('PDF pages are not template slides; regenerate the carousel to refresh them');
   const previous=current[index];
   if(previous?.url?.startsWith('blob:'))URL.revokeObjectURL(previous.url);
@@ -90,7 +91,7 @@ export default function CarouselGenerator({notice,onCompose,disabled}){
   const chosen=resolveTemplate(library,'exam',templateId);
   const urls=await uploadCarousel(current,'exam-part-'+(part+1),message=>setMsg(message));
   const pages=current.filter(slide=>slide.role==='page').length;
-  const plan=carouselPlan(chosen,record(),current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob})));
+  const plan=carouselPlan(chosen,[],current.filter(slide=>slide.role==='page').map(slide=>({blob:slide.blob})),record());
   onCompose(urls,`${f.university}\n${f.title}\n${f.course}\n${groups.length>1?`Part ${part+1}/${groups.length}\n`:''}https://onlibry.in${notice?.detail||''}\n#Onlibry #ExamUpdates`,notice?.id?`${notice.id}:${part+1}`:'',{...composeMeta(chosen,plan),pages});
   setMsg('Uploaded. Review Compose post and prepare media.');
  });}

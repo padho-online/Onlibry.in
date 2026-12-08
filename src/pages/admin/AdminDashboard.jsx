@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminFetchInboxCount } from '../../services/subscriptionService';
-import { Bell, LayoutDashboard, Upload, Files, Calendar, Tag, Home, Menu, X, BarChart3, Users, Camera as Instagram, CreditCard } from 'lucide-react';
+import { Bell, LayoutDashboard, Upload, Files, Calendar, Home, Menu, X, BarChart3, Users, Camera as Instagram, CreditCard } from 'lucide-react';
 
 function AdminDashboard() {
   const { user } = useAuth();
@@ -96,7 +96,6 @@ function AdminDashboard() {
     { id: 'notice-feedback', name: 'Notice & Feedback', icon: Bell, path: '/admin/notice-feedback' },
     { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
     { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
-    { id: 'plans', name: 'Plans', icon: Tag, path: '/admin/plans' },
     { id: 'users', name: 'Users', icon: Users, path: '/admin/users' },
     { id: 'user-activity', name: 'User activity', icon: BarChart3, path: '/admin/user-activity' },
     { id: 'seo', name: 'IndexX SEO', icon: BarChart3, path: '/admin/seo' },

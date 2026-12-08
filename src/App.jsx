@@ -66,7 +66,6 @@ const InfoHub = lazy(() => import('./Info/InfoHub'));
 
 // Admin Pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
-const PlansEditor = lazy(() => import('./pages/admin/PlansEditor'));
 const UsersManager = lazy(() => import('./pages/admin/UsersManager'));
 const UserActivity = lazy(() => import('./pages/admin/UserActivity'));
 const IndexXDashboard = lazy(() => import('./pages/admin/IndexXDashboard'));
@@ -382,10 +381,6 @@ function App() {
                     element={<HomeEditor />}
                   />
 
-                  <Route
-                    path="plans"
-                    element={<PlansEditor />}
-                  />
                   <Route path="users" element={<UsersManager />} />
                   <Route path="user-activity" element={<UserActivity />} />
                   <Route path="seo" element={<IndexXDashboard />} />

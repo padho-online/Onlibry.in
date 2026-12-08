@@ -1,4 +1,6 @@
 import React,{useState,useEffect,useRef} from 'react';
+import {articleBlocks} from '../../../lib/instagram-section-plan.js';
+import {templateImageUrl} from '../../../lib/instagram-template.js';
 import DOMPurify from 'dompurify';
 import {getBlogPostBySlug} from '../../blogger/services/blogService';
 import {templateRequest,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
@@ -14,24 +16,22 @@ function plain(html){
 }
 function parsePost(post){
   const doc=new DOMParser().parseFromString(clean(post.content),'text/html');
-  const blocks=[];
-  let heading='Key facts',content='';
-  doc.querySelectorAll('h1,h2,h3,p,li,tr').forEach(element=>{
-    if(/^H[1-3]$/.test(element.tagName)){
-      if(content.trim())blocks.push({heading,content});
-      heading=element.textContent.trim()||'Key facts';
-      content='';
-    }else if(!element.closest('li,tr')){
-      content+=' '+element.textContent;
-    }
+  const parts=[];
+  doc.querySelectorAll('h1,h2,h3,h4,h5,h6,p,li,tr,summary,dt,dd').forEach(element=>{
+    const value=element.textContent.trim();
+    if(!value)return;
+    const tag=element.tagName;
+    if(/^H[1-6]$/.test(tag)) parts.push({heading:value,level:Number(tag[1])});
+    else if(tag==='SUMMARY'||tag==='DT') parts.push({heading:value,level:6});
+    else if(!element.parentElement?.closest('li,tr,dd')) parts.push({content:value,html:element.outerHTML});
   });
-  if(content.trim())blocks.push({heading,content});
-  if(!blocks.length)blocks.push({heading,content:doc.body.textContent||''});
-  return blocks;
+  return articleBlocks(parts.length?parts:[{content:doc.body.textContent||'',html:doc.body.innerHTML}]);
 }
+
 function postImage(post){
   const candidates=[post.coverImage,post.featuredImage,post.cover_image,post.meta?.ogImage,post.og_image];
-  return candidates.find(value=>typeof value==='string'&&/^https:\/\//.test(value))||'';
+  const doc=new DOMParser().parseFromString(clean(post.content),'text/html');
+  return [...candidates,...Array.from(doc.images,image=>image.getAttribute('src'))].map(templateImageUrl).find(Boolean)||'';
 }
 
 export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
@@ -46,25 +46,25 @@ export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
   const packs=(library?.packs||[]).filter(pack=>!pack.archived);
   const pack=templateId?packs.find(item=>item.id===templateId):null;
   const post=postInfo||{};
-  const record={kind:'blog',title:post.title||blog?.title,description:post.excerpt||post.description||blog?.description||blog?.excerpt,published:post.publishedAt||post.published||post.date,source:post.source,organization:post.organization,vacancies:post.vacancies,last_date:post.last_date,article_image:postImage(post)||blog?.image,article_featured_image:post.coverImage||post.featuredImage||blog?.image,article_thumbnail:post.meta?.ogImage||post.og_image};
+  const record={kind:'blog',title:post.title||blog?.title,description:post.description||post.excerpt||blog?.description||blog?.excerpt,published:post.publishedAt||post.published||post.date,source:post.source,organization:post.organization,vacancies:post.vacancies,last_date:post.last_date,article_image:postImage(post)||blog?.image,article_featured_image:post.coverImage||post.featuredImage||blog?.image,article_thumbnail:post.meta?.ogImage||post.og_image};
   function edit(index,changes){setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));releaseSlides(slides);setSlides([]);}
   function move(index,direction){setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});releaseSlides(slides);setSlides([]);}
   async function work(label,fn){setBusy(true);onBusy(true);setMsg('');setActive(label);try{await fn();}catch(error){setMsg(error.message);}finally{setBusy(false);onBusy(false);setActive('');}}
   function chooseTemplate(value){setTemplateId(value);releaseSlides(slides);setSlides([]);}
-  function normalized(){return articleSections(sections.map(section=>({heading:section.heading,content:plain(section.html)})));}
+  function normalized(){return articleSections(sections.map(section=>({...section,content:plain(section.html)})));}
   async function generate(){await work('generate',async()=>{
     const chosen=resolveTemplate(library,'blog',templateId);
     if(!chosen)throw Error('Choose a saved template first');
     const blocks=normalized();
     if(!blocks.length)throw Error('Add at least one content section');
     releaseSlides(slides);
-    const plan=carouselPlan(chosen,blocks);
+    const plan=carouselPlan(chosen,blocks,[],record);
     setSlides(await renderPlan(chosen,record,plan,message=>setMsg(message)));
     setMsg(`Rendered ${plan.length} slides with “${chosen.name}”. Review them, then upload.`);
   });}
   async function regenerate(index){await work('slide-'+index,async()=>{
     const chosen=resolveTemplate(library,'blog',templateId);
-    const plan=carouselPlan(chosen,normalized());
+    const plan=carouselPlan(chosen,normalized(),[],record);
     if(slides[index]?.url?.startsWith('blob:'))URL.revokeObjectURL(slides[index].url);
     const next=await renderPlanItem(chosen,record,plan,index);
     setSlides(list=>list.map((slide,i)=>i===index?next:slide));
@@ -73,7 +73,7 @@ export default function BlogCarouselGenerator({blog,disabled,onCompose,onBusy}){
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
     const chosen=resolveTemplate(library,'blog',templateId);
-    const plan=carouselPlan(chosen,normalized());
+    const plan=carouselPlan(chosen,normalized(),[],record);
     const urls=await uploadCarousel(slides,'blog',message=>setMsg(message));
     onCompose(urls,caption,`blog:${blog.slug}`,composeMeta(chosen,plan));
     setMsg('Uploaded. Review Compose post, then prepare and publish or schedule.');

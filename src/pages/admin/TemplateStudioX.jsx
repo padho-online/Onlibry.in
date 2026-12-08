@@ -1,12 +1,12 @@
-import {layerFields,visibleSlide} from '../../../lib/instagram-section-plan.js';
-import {useEffect,useRef,useState} from 'react';
-import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,sectionRole,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {contentSections,fixedSectionSettings,layerFields,sectionDesign,sectionVisibility,visibleSlide} from '../../../lib/instagram-section-plan.js';
+import {useEffect,useMemo,useRef,useState} from 'react';
+import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
 const button='rounded border border-slate-300 bg-white px-3 py-1.5 disabled:opacity-40';
 const primary='rounded bg-emerald-800 text-white px-3 py-1.5 disabled:opacity-40';
-const sample={title:'University admission schedule released',description:'Application instructions, key dates and eligibility details.',category:'University Notices',content:'Check the official notice for the application process and eligibility requirements.',heading:'Application instructions',website:'onlibry.in',slide_number:1,total_slides:7,logo:'onlibry-logo'};
+const sample={title:'University admission schedule released',description:'Application instructions, key dates and eligibility details.',category:'University Notices',content:'Check the official notice for the application process and eligibility requirements.',heading:'Application instructions',article_image:'onlibry-logo',website:'onlibry.in',slide_number:1,total_slides:7,logo:'onlibry-logo'};
 const freshLayer=type=>({type,label:type==='text'?'Text':type==='image'?'Image':'Shape',value:type==='text'?'{{title}}':type==='image'?'{{logo}}':'',x:120,y:420,w:420,h:180,color:'#2563eb',size:48,font:'sans-serif',align:'left',rotation:0});
 
 function ManualTemplate({packs,onCompose,library}) {
@@ -24,7 +24,6 @@ function ManualTemplate({packs,onCompose,library}) {
     try{setId(resolveTemplate(library,'manual')?.id||'');}catch{/* assignment unavailable */}
   },[library,id]);
   const record={kind:'manual',title,description};
-  const editable=section=>({heading:section.heading,content:section.content,role:section.role||sectionRole(section.heading)});
   function changeSection(index,changes){clearSlides();setSections(list=>list.map((section,i)=>i===index?{...section,...changes}:section));}
   function moveSection(index,direction){clearSlides();setSections(list=>{const next=index+direction;if(next<0||next>=list.length)return list;const copy=[...list];[copy[index],copy[next]]=[copy[next],copy[index]];return copy;});}
   function clearSlides(){releaseSlides(slides);setSlides([]);}
@@ -32,10 +31,10 @@ function ManualTemplate({packs,onCompose,library}) {
   async function generate(){await work('generate',async()=>{
     const chosen=resolveTemplate(library,'manual',id);
     if(!chosen)throw Error('Choose a saved template first');
-    const normalized=articleSections(sections.map(editable));
+    const normalized=articleSections(sections);
     if(!normalized.length)throw Error('Add at least one content section');
     releaseSlides(slides);
-    const plan=carouselPlan(chosen,normalized);
+    const plan=carouselPlan(chosen,normalized,[],record);
     const rendered=await renderPlan(chosen,record,plan,message=>setStatus(message));
     setSlides(rendered);
     setCaption(current=>current||`${title}\n\n${description}`.slice(0,2200).trim());
@@ -44,8 +43,8 @@ function ManualTemplate({packs,onCompose,library}) {
   async function regenerate(index){await work('slide-'+index,async()=>{
     const chosen=resolveTemplate(library,'manual',id);
     if(!chosen)throw Error('Choose a saved template first');
-    const normalized=articleSections(sections.map(editable));
-    const plan=carouselPlan(chosen,normalized);
+    const normalized=articleSections(sections);
+    const plan=carouselPlan(chosen,normalized,[],record);
     const previous=slides[index];
     if(previous?.url?.startsWith('blob:'))URL.revokeObjectURL(previous.url);
     const next=await renderPlanItem(chosen,record,plan,index);
@@ -55,7 +54,7 @@ function ManualTemplate({packs,onCompose,library}) {
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
     const chosen=resolveTemplate(library,'manual',id);
-    const plan=carouselPlan(chosen,articleSections(sections.map(editable)));
+    const plan=carouselPlan(chosen,articleSections(sections),[],record);
     const urls=await uploadCarousel(slides,'manual',message=>setStatus(message));
     onCompose(urls,caption||`${title}\n\n${description}`.slice(0,2200).trim(),'',composeMeta(chosen,plan));
     setStatus('Uploaded '+urls.length+' slides. Review them in Compose post, then prepare and publish or schedule.');
@@ -86,12 +85,13 @@ export default function TemplateStudioX({onCompose}) {
   const [library,setLibrary]=useState(null),[settings,setSettings]=useState(null);
   const [pack,setPack]=useState(null),[role,setRole]=useState('cover'),[index,setIndex]=useState(null);
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
-  const [sectionSearch,setSectionSearch]=useState('');
   const [filter,setFilter]=useState(''),[showArchived,setShowArchived]=useState(false),[title,setTitle]=useState(sample.title);
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[drawError,setDrawError]=useState('');
   const canvas=useRef(null),pointer=useRef(null);
-  const activeRole=pack?.slides[role]?role:'cover';
-  const slide=pack?.slides[activeRole],layer=slide?.layers[index];
+  const id=role.startsWith('section:')?role.slice(8):null;
+  const activeRole=(pack?.slides[role]||id)?role:'cover';
+  const slide=useMemo(()=>pack&&(id?sectionDesign(pack,id):pack.slides[activeRole]),[pack,id,activeRole]);
+  const layer=slide?.layers[index];
   useEffect(()=>{
     let current=true;
     templateRequest().then(value=>{if(current){setLibrary(value);setSettings(value.selection);}}).catch(e=>{if(current)setMessage(e.message);});
@@ -103,11 +103,11 @@ export default function TemplateStudioX({onCompose}) {
     const buffer=document.createElement('canvas');
     buffer.width=WIDTH;buffer.height=HEIGHT;
     const context=buffer.getContext('2d');
-    ensureTemplateFonts().then(()=>paintSlide(context,visibleSlide(slide,pack.visibility),{...sample,title,slide_number:Math.max(1,roles.indexOf(role)+1)},loadAsset))
+    ensureTemplateFonts().then(()=>paintSlide(context,visibleSlide(slide,sectionVisibility(pack)),{...sample,title,heading:id==='title'?title:id==='description'?'Description':id==='article-image'?'Article Image':sample.heading,content:id==='description'?sample.description:sample.content,slide_number:Math.max(1,roles.indexOf(role)+1)},loadAsset))
       .then(()=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError('');}})
       .catch(e=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError(e.message);}});
     return ()=>{current=false;};
-  },[slide,title,role,pack?.visibility]);
+  },[slide,title,role,id,pack]);
 
   async function work(fn) {
     setBusy(true);setMessage('');
@@ -116,7 +116,7 @@ export default function TemplateStudioX({onCompose}) {
     finally {setBusy(false);}
   }
   function open(value) {
-    setPack(value);setRole('cover');setIndex(null);setPast([]);setFuture([]);
+    setPack(fixedSectionSettings(value));setRole('cover');setIndex(null);setPast([]);setFuture([]);
   }
   function update(value) {
     setPast(old=>[...old.slice(-29),pack]);setFuture([]);setPack(value);
@@ -230,29 +230,26 @@ export default function TemplateStudioX({onCompose}) {
             <div className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
               {['cover','closing'].map(key=><label key={key}><input type="checkbox" checked={pack.layout?.[key]!==false}
                 onChange={e=>update({...pack,layout:{...pack.layout,[key]:e.target.checked}})}/> {key==='cover'?'Cover slide':'Closing slide'}</label>)}
-              {Object.entries(layerFields).map(([key,label])=><label key={key}><input type="checkbox" checked={pack.visibility?.[key]!==false}
+              {Object.entries(layerFields).filter(([key])=>!['title','description','article_image'].includes(key)).map(([key,label])=><label key={key}><input type="checkbox" checked={pack.visibility?.[key]!==false}
                 onChange={e=>update({...pack,visibility:{...pack.visibility,[key]:e.target.checked}})}/> {label}</label>)}
             </div>
           </details>
           <details className="rounded border border-slate-200 p-3" open>
-            <summary className="cursor-pointer font-semibold">Detected article sections</summary>
-            <input aria-label="Search detected sections" className={field+' mt-2'} value={sectionSearch}
-              onChange={event=>setSectionSearch(event.target.value)} placeholder="Search sections"/>
-            <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto text-sm sm:grid-cols-2">
-              {(library.sections||[]).filter(section=>section.label.toLowerCase().includes(sectionSearch.trim().toLowerCase())).map(({id,label})=>{
-                const key='section:'+id;
+            <summary className="cursor-pointer font-semibold">Content sections</summary>
+            <div className="mt-2 grid gap-2 text-sm sm:grid-cols-2">
+              {contentSections.map(({id,label})=>{
                 const enabled=pack.sections?.[id]!==false;
                 return <div key={id} className="flex flex-wrap items-center gap-2">
                   <label><input type="checkbox" checked={enabled} onChange={e=>update({...pack,sections:{...pack.sections,[id]:e.target.checked}})}/> {label}</label>
-                  <button type="button" disabled={!enabled} className={button} onClick={()=>{
-                    if(!pack.slides[key])update({...pack,slides:{...pack.slides,[key]:structuredClone(pack.slides.content)}});
-                    setRole(key);setIndex(null);
-                  }}>Edit design</button>
+                  <button type="button" aria-label={'Edit design for '+label} className={button} onClick={()=>{
+                    setRole('section:'+id);setIndex(null);
+                  }}>Edit Design</button>
                 </div>;
               })}
             </div>
           </details>
-          <div className="flex flex-wrap gap-1">{roles.map(key=><button key={key} className={(role===key?primary:button)+' capitalize'} onClick={()=>{setRole(key);setIndex(null);}}>{key}</button>)}</div>
+          <div className="flex flex-wrap gap-1">{['cover','closing'].map(key=><button key={key} className={(role===key?primary:button)+' capitalize'} onClick={()=>{setRole(key);setIndex(null);}}>{key}</button>)}</div>
+          {id&&<h2 className="font-semibold">{contentSections.find(section=>section.id===id)?.label} design</h2>}
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-2">
               <label>Sample headline<input className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label>

@@ -1,20 +1,11 @@
 import React,{useState,useEffect,useRef} from 'react';
 import {templateRequest,resolveTemplate,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {currentAffairsBlocks} from '../../../lib/instagram-section-plan.js';
 import {templateImageUrl} from '../../../lib/instagram-template.js';
 
 const btn='border rounded px-3 py-2 disabled:opacity-50';
 const field='w-full border rounded p-2';
 const plain=value=>String(value||'').replace(/[*`#]/g,'').replace(/\s+/g,' ').trim();
-
-function articleSectionsFrom(article){
-  const blocks=String(article.body||'').split(/\n(?=## )/).map(block=>block.trim()).filter(Boolean);
-  return blocks.slice(0,8).map(block=>{
-    const lines=block.split('\n');
-    const heading=lines.length>1?plain(lines.shift()):'Key facts';
-    const body=plain(lines.join(' ')||block);
-    return {heading,content:body.length>900?body.slice(0,900).replace(/\s+\S*$/,'')+' …':body};
-  });
-}
 
 function imageFrom(article){
   let images=article.images;
@@ -24,7 +15,7 @@ function imageFrom(article){
 
 export default function CurrentAffairsCarousel({article,disabled,onBusy,onCompose}){
   const [library,setLibrary]=useState(null),[templateId,setTemplateId]=useState('');
-  const [sections,setSections]=useState(()=>articleSectionsFrom(article));
+  const [sections,setSections]=useState(()=>currentAffairsBlocks(article));
   const [caption,setCaption]=useState(()=>`${article.title}\n\n${plain(article.description).slice(0,1200)}\n\nhttps://onlibry.in/current-affairs/article/${encodeURIComponent(article.slug)}\n#Onlibry #CurrentAffairs #PIB #CompetitiveExams`);
   const [slides,setSlides]=useState([]),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[active,setActive]=useState('');
   const slidesRef=useRef([]);
@@ -45,13 +36,13 @@ export default function CurrentAffairsCarousel({article,disabled,onBusy,onCompos
     const normalized=articleSections(sections);
     if(!normalized.length)throw Error('Add at least one content section');
     releaseSlides(slides);
-    const plan=carouselPlan(chosen,normalized);
+    const plan=carouselPlan(chosen,normalized,[],record);
     setSlides(await renderPlan(chosen,record,plan,message=>setMsg(message)));
     setMsg(`Rendered ${plan.length} slides with “${chosen.name}”. Review them, then upload.`);
   });}
   async function regenerate(index){await work('slide-'+index,async()=>{
     const chosen=resolveTemplate(library,'currentaffairs',templateId);
-    const plan=carouselPlan(chosen,articleSections(sections));
+    const plan=carouselPlan(chosen,articleSections(sections),[],record);
     if(slides[index]?.url?.startsWith('blob:'))URL.revokeObjectURL(slides[index].url);
     const next=await renderPlanItem(chosen,record,plan,index);
     setSlides(list=>list.map((slide,i)=>i===index?next:slide));
@@ -60,7 +51,7 @@ export default function CurrentAffairsCarousel({article,disabled,onBusy,onCompos
   async function upload(){await work('upload',async()=>{
     if(!slides.length)throw Error('Render the carousel first');
     const chosen=resolveTemplate(library,'currentaffairs',templateId);
-    const plan=carouselPlan(chosen,articleSections(sections));
+    const plan=carouselPlan(chosen,articleSections(sections),[],record);
     const urls=await uploadCarousel(slides,'current-affairs',message=>setMsg(message));
     onCompose(urls,caption,`currentaffairs:${article.id}:1`,composeMeta(chosen,plan));
     setMsg('Uploaded. Review Compose post before publishing or scheduling.');

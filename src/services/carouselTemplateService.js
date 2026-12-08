@@ -1,5 +1,5 @@
-import { carouselPlan, visibleSlide } from '../../lib/instagram-section-plan.js';
-export { carouselPlan };
+import { articleSections, carouselPlan as planSections, sectionVisibility, slideForEntry, visibleSlide } from '../../lib/instagram-section-plan.js';
+export { articleSections };
 import { categories, HEIGHT, paintSlide, templateImageUrl, WIDTH } from '../../lib/instagram-template.js';
 import { auth } from '../config/firebase';
 import logoAsset from '../assets/logo.png';
@@ -66,8 +66,6 @@ export function resolveTemplate(library, kind, explicitId) {
   return usable(selection.categories?.[kind]) || usable(selection.global) || usable(packs.find(pack => !pack.archived && pack.id)?.id) || null;
 }
 
-const clamp = (value, max) => String(value ?? '').slice(0, max);
-
 export function recordData(record = {}) {
   return {
     title: record.title,
@@ -89,28 +87,8 @@ export function recordData(record = {}) {
   };
 }
 
-export function sectionRole(heading) {
-  if (/eligib|qualif|age limit/i.test(heading)) return 'eligibility';
-  if (/date|deadline/i.test(heading)) return 'dates';
-  if (/fees?|charges?/i.test(heading)) return 'fees';
-  return 'content';
-}
-
-export function articleSections(blocks, limit = 460) {
-  const sections = [];
-  for (const block of blocks) {
-    const content = clamp(String(block.content || '').replace(/\s+/g, ' ').trim(), 12000);
-    if (!content) continue;
-    let rest = content;
-    while (rest.length > limit) {
-      const split = rest.lastIndexOf(' ', limit);
-      const end = split > 0 ? split : limit;
-      sections.push({ heading: clamp(block.heading, 200), content: rest.slice(0, end), role: sectionRole(block.heading) });
-      rest = rest.slice(end).trimStart();
-    }
-    if (rest) sections.push({ heading: clamp(block.heading, 200), content: rest, role: sectionRole(block.heading) });
-  }
-  return sections;
+export function carouselPlan(pack, sections, pages=[], record={}){
+  return planSections(pack,sections,pages,recordData(record));
 }
 
 function canvasToBlob(canvas) {
@@ -128,7 +106,7 @@ export async function renderPlanItem(pack, record, plan, index) {
     const blob = page?.blob || await canvasToBlob(canvas);
     return { canvas, blob, role: 'page', url: URL.createObjectURL(blob) };
   }
-  const slide = visibleSlide(pack.slides[entry.role],pack.visibility);
+  const slide = visibleSlide(slideForEntry(pack,entry),sectionVisibility(pack));
   if (!slide) throw Error('Template is missing the ' + entry.role + ' slide');
   await ensureTemplateFonts();
   const canvas = document.createElement('canvas');
