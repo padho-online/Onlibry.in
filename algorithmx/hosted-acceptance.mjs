@@ -67,7 +67,7 @@ const owner='algorithmx-stage-admin-20261208';
 const reader='algorithmx-stage-reader-'+randomUUID();
 const second='algorithmx-stage-reader-'+randomUUID();
 const users=[];
-let profileCreated=false;
+const createdProfiles=[];
 const profile=firestore.collection('users').doc(owner);
 const base='/api/subscriptionx';
 
@@ -95,7 +95,12 @@ try {
   assert.equal((await profile.get()).exists,false,'Fixture profile already exists');
   for (const uid of [owner,reader,second]) { await auth.createUser({uid});users.push(uid); }
   await profile.create({isAdmin:true,displayName:'AlgorithmX staging acceptance'});
-  profileCreated=true;
+  createdProfiles.push(profile);
+  for (const uid of [reader,second]) {
+    const row=firestore.collection('users').doc(uid);
+    await row.create({isAdmin:false,subscription:{isActive:false}});
+    createdProfiles.push(row);
+  }
   const [admin,deviceA,deviceB,other]=await Promise.all([sign(owner),sign(reader),sign(reader),sign(second)]);
   await req('admin_algorithm_settings',{authToken:other,expected:403});
   const original=await req('admin_algorithm_settings',{authToken:admin});
@@ -192,7 +197,7 @@ try {
   }
 } finally {
   try {
-    if (profileCreated) await profile.delete();
+    await Promise.all(createdProfiles.map(row=>row.delete()));
     await Promise.all(users.map(uid=>auth.deleteUser(uid)));
   } finally { server.close(); }
 }

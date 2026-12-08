@@ -30,3 +30,12 @@ This audit tracks the original blueprint by section. A fixture result applies on
 Baseline main: 639fd83. Backup tag: backup/algorithmx-v1-acceptance-20261208. Roll back independently by disabling AlgorithmX in admin, or restoring Worker 78b949d0-07d4-47b6-92a6-0b6ee730db21 and Vercel dpl_8KshiKCmenhRwR57Y48Sy3caB5B5. Retain additive D1 tables and production records.
 
 Managed Vercel Preview failed to parse its existing Firebase private key. Automated approval rejected transferring the local key to that deployment. The safer harness keeps that key local and runs the production gateway and frontend against the hosted staging Worker, isolated D1, synthetic Firebase identities and a synthetic PDF served by the existing file-delivery handler.
+
+## Verification evidence
+
+- Isolated Cloudflare Worker onlibry-algorithmx-staging and its D1 completed migrations 0001–0012. Hosted acceptance used a local replica of the production gateway with real Firebase sign-ins and synthetic test accounts. Verified authenticated admin read/save/preview and non-admin 403, LoggerX batch delivery and idempotence, separate signed-in sessions sharing reading progress, another account denied access to that progress, and a staged paid entitlement authorizing only the intended reader. The file-delivery handler validated signed and unsigned requests against a synthetic PDF fixture.
+- The authenticated Admin Dashboard loaded AlgorithmX settings in Chromium. The managed Vercel Preview authenticating end to end remains pending due to credential provisioning.
+- Passed: production build, npm audit (0 vulnerabilities), AlgorithmX fixtures, responsive/fallback browser fixture, SubscriptionX tests, ExamEngineX smoke/parser/on-demand, and AdsManagerX client/service/server suites.
+- Production baseline: 20/20 GET requests, two in flight at most with one second between pairs. Median 874 ms, p95 2028 ms, maximum 2121 ms. No production test fixtures or payments.
+- Production migration 0012 completed. Worker 93ecca71-68d2-48d1-91bb-16e26772b7b0 deployed with its original cron. Implementation commit 77c8664.
+- No dedicated AlgorithmX branch or worktree was created. Existing development branches and worktrees were preserved.
