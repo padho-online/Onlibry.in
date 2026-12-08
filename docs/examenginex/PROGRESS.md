@@ -393,3 +393,4 @@ Current handover and exact continuation: [root handover](../../HANDOVER.md) and 
 - The authenticated gateway checks submitted-attempt ownership and enforces SubscriptionX reservations even when a stored explanation is ready. Previously unlocked questions can be reopened without another reservation.
 - Needs-review responses send verified exam and question metadata to the existing admin inbox. Submitted results include protected question and option diagrams.
 - Run the smoke, on-demand and parser suites. Live acceptance uses an existing owned submission and preserves the current student route configuration.
+- Release `4ac34ad` passed the smoke, on-demand, parser and mixed cached/generated gateway checks. The existing production quiz rendered the detailed question review and answer labels.

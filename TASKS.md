@@ -454,3 +454,4 @@ Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXH
 - Implemented one shared per-account allowance for stored and newly generated explanations, scoped upgrade offers and automatic explanation review notices.
 - Detailed Question Review shows every question, all choices and available diagrams, with selected and correct answers marked. My Subscriptions includes receipt terms for plans, packages, benefits and individual purchases.
 - Release includes the ExamEngineX and SubscriptionX Workers and the Vercel frontend. Production acceptance uses an existing submitted attempt and purchase history without checkout.
+- Released in `4ac34ad`. Production verification covered an existing quiz result, purchase history, and the admin Explanation reviews filter. Local tests covered the five-use boundary and automatic inbox writes.

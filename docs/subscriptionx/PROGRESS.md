@@ -402,3 +402,4 @@ Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXH
 - The existing admin inbox stores deduplicated explanation review notices and includes them in the unread count. The explanation review and website feedback filters distinguish those records.
 - My Subscriptions uses settled payment dates and recorded purchase terms to show validity across product types, with a Lifetime label for permanent access.
 - Run the SubscriptionX unit suite. Live purchase verification uses existing receipts and requires no new payment.
+- Release `4ac34ad` passed the unit and concurrent-reservation checks. Production D1 confirmed the 5-question lifetime configuration, and authenticated purchase history and the admin explanation review filter loaded on the production site.
