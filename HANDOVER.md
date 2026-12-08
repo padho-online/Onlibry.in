@@ -775,3 +775,5 @@ After explicit owner approval, configured the Onlibry Page credential in product
 ## Admin User Activity identity columns
 The existing admin-only ExamEngineX gateway resolves hashed owners against Firebase Auth for all activity filters and falls back to the Firestore profile display name. Historical records resolve if the Firebase account still exists. Guests are labeled Guest. The admin table shows separate User ID and Name columns.
 Changes are limited to the admin gateway and UserActivity table. No migration or Worker deployment is required. Verify on /admin/user-activity using the Page visits, Searches, Saved files, Unsaved files, File reads and Exam results filters and an existing Firebase UID filter.
+
+Verified release `6d30529` on the production Vercel deployment `dpl_7PAsSEjWYpBAGkHZZL93EsYGEtnw`. Both columns rendered live on populated activity views, including exam results and a guest row. The existing UID filter returned only matching rows. Saved and Unsaved files were empty in production and their identity mapping passed the gateway test.
