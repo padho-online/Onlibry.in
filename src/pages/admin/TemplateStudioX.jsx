@@ -1,6 +1,8 @@
 import {contentSections,fixedSectionSettings,layerFields,sectionDesign,sectionVisibility,visibleSlide} from '../../../lib/instagram-section-plan.js';
 import {useEffect,useMemo,useRef,useState} from 'react';
 import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,removeRenderedSlide,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
+import {getAllBlogPosts} from '../../blogger/services/blogService';
+import {getExamUpdates} from '../../services/examFetchService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
@@ -8,6 +10,30 @@ const button='rounded border border-slate-300 bg-white px-3 py-1.5 disabled:opac
 const primary='rounded bg-emerald-800 text-white px-3 py-1.5 disabled:opacity-40';
 const sample={title:'University admission schedule released',description:'Application instructions, key dates and eligibility details.',category:'University Notices',content:'Check the official notice for the application process and eligibility requirements.',heading:'Application instructions',article_image:'onlibry-logo',website:'onlibry.in',slide_number:1,total_slides:7,logo:'onlibry-logo'};
 const freshLayer=type=>({type,label:type==='text'?'Text':type==='image'?'Image':'Shape',value:type==='text'?'{{title}}':type==='image'?'{{logo}}':'',x:120,y:420,w:420,h:180,color:'#2563eb',size:48,font:'sans-serif',align:'left',rotation:0});
+
+// Live sample sources lets editors preview a template with real published
+// content instead of only the built-in placeholder record.
+const SAMPLE_KINDS=[['sample','Built-in sample'],['currentaffairs','Current affairs article'],['blog','Blog post'],['notice','University notice']];
+const plainText=value=>String(value||'').replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
+function sampleImage(item){
+  if(!item)return '';
+  let images=item.images;
+  if(typeof images==='string')try{images=JSON.parse(images);}catch{images=[];}
+  return [item.image,item.coverImage,item.featuredImage,item.og_image,item.article_image,...(Array.isArray(images)?images:[])]
+    .find(value=>typeof value==='string'&&/^https?:\/\//i.test(value))||'';
+}
+function sampleRecord(kind,item){
+  if(kind==='currentaffairs')return {...sample,title:item.title,description:plainText(item.description).slice(0,800),
+    category:'Current Affairs',content:plainText(item.description).slice(0,1200),heading:item.source?`Source: ${item.source}`:'Key highlights',
+    article_image:sampleImage(item)};
+  if(kind==='blog')return {...sample,title:item.title,description:plainText(item.excerpt||item.description).slice(0,800),
+    category:'Blog',content:plainText(item.excerpt||item.description).slice(0,1200),heading:'Key highlights',
+    article_image:sampleImage(item)};
+  if(kind==='notice')return {...sample,title:item.title,description:[item.university,item.courses,item.semester].filter(Boolean).join(' · '),
+    category:'University Notices',content:[item.university,item.type,item.published||item.confirmedPublished].filter(Boolean).join(' · '),
+    heading:'Notice details',article_image:sampleImage(item)};
+  return sample;
+}
 
 function ManualTemplate({packs,onCompose,library}) {
   const [id,setId]=useState('');
@@ -94,7 +120,8 @@ export default function TemplateStudioX({onCompose}) {
   const [library,setLibrary]=useState(null),[settings,setSettings]=useState(null);
   const [pack,setPack]=useState(null),[role,setRole]=useState('cover'),[index,setIndex]=useState(null);
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
-  const [filter,setFilter]=useState(''),[showArchived,setShowArchived]=useState(false),[title,setTitle]=useState(sample.title);
+  const [filter,setFilter]=useState(''),[showArchived,setShowArchived]=useState(false),[demo,setDemo]=useState(sample);
+  const [sampleKind,setSampleKind]=useState('sample'),[sampleItems,setSampleItems]=useState([]),[sampleId,setSampleId]=useState(''),[sampleBusy,setSampleBusy]=useState(false),[sampleNote,setSampleNote]=useState('');
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[drawError,setDrawError]=useState('');
   const canvas=useRef(null),pointer=useRef(null);
   const id=role.startsWith('section:')?role.slice(8):null;
@@ -112,17 +139,46 @@ export default function TemplateStudioX({onCompose}) {
     const buffer=document.createElement('canvas');
     buffer.width=WIDTH;buffer.height=HEIGHT;
     const context=buffer.getContext('2d');
-    ensureTemplateFonts().then(()=>paintSlide(context,visibleSlide(slide,sectionVisibility(pack)),{...sample,title,heading:id==='title'?title:id==='description'?'Description':id==='article-image'?'Article Image':sample.heading,content:id==='description'?sample.description:sample.content,slide_number:Math.max(1,roles.indexOf(role)+1)},loadAsset))
+    ensureTemplateFonts().then(()=>paintSlide(context,visibleSlide(slide,sectionVisibility(pack)),{...demo,heading:id==='title'?demo.title:id==='description'?'Description':id==='article-image'?'Article Image':demo.heading,content:id==='description'?demo.description:demo.content,slide_number:Math.max(1,roles.indexOf(role)+1)},loadAsset))
       .then(()=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError('');}})
       .catch(e=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError(e.message);}});
     return ()=>{current=false;};
-  },[slide,title,role,id,pack]);
+  },[slide,demo,role,id,pack]);
 
   async function work(fn) {
     setBusy(true);setMessage('');
     try {await fn();}
     catch(e) {setMessage(e.message);}
     finally {setBusy(false);}
+  }
+  async function loadSamples(kind) {
+    setSampleItems([]);setSampleId('');setSampleNote('');
+    if (kind==='sample') {setDemo(sample);return;}
+    setSampleBusy(true);
+    try {
+      let items=[];
+      if (kind==='currentaffairs') {
+        const response=await fetch('/api/render?engine=currentaffairsx&format=json',{cache:'no-store'});
+        if (!response.ok) throw Error('Current affairs feed unavailable');
+        const rows=await response.json();
+        items=(Array.isArray(rows)?rows:[]).filter(row=>row.id&&row.title);
+      }
+      if (kind==='blog') items=(await getAllBlogPosts(30)).filter(row=>row.slug&&row.title);
+      if (kind==='notice') items=(await getExamUpdates()).filter(row=>row.id&&row.title);
+      setSampleItems(items);
+      if (!items.length) setSampleNote('No published items found for this source.');
+    } catch (error) {setSampleNote(error.message);}
+    finally {setSampleBusy(false);}
+  }
+  function chooseSample(kind) {
+    setSampleKind(kind);setSampleId('');setSampleNote('');
+    if (kind==='sample') {setSampleItems([]);setDemo(sample);return;}
+    loadSamples(kind);
+  }
+  function pickSample(key) {
+    setSampleId(key);setSampleNote('');
+    const item=sampleItems.find(row=>String(row.slug||row.id)===key);
+    setDemo(item?sampleRecord(sampleKind,item):sample);
   }
   function open(value) {
     setPack(fixedSectionSettings(value));setRole('cover');setIndex(null);setPast([]);setFuture([]);
@@ -261,7 +317,12 @@ export default function TemplateStudioX({onCompose}) {
           {id&&<h2 className="font-semibold">{contentSections.find(section=>section.id===id)?.label} design</h2>}
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-2">
-              <label>Sample headline<input className={field} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label>Live sample source<select className={field} value={sampleKind} onChange={e=>chooseSample(e.target.value)}>{SAMPLE_KINDS.map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
+                <label>Sample item<select className={field} value={sampleId} disabled={sampleKind==='sample'||sampleBusy||!sampleItems.length} onChange={e=>pickSample(e.target.value)}><option value="">{sampleBusy?'Loading…':sampleItems.length?'Choose a published item':'No items loaded'}</option>{sampleItems.map(item=>{const key=String(item.slug||item.id);return <option key={key} value={key}>{item.title}</option>;})}</select></label>
+              </div>
+              {sampleNote&&<p role="status" className="text-xs text-slate-600">{sampleNote}</p>}
+              <label>Sample headline<input className={field} value={demo.title} onChange={e=>setDemo({...demo,title:e.target.value})}/></label>
               <canvas ref={canvas} width={WIDTH} height={HEIGHT} aria-label="Editable carousel slide" className="block w-full max-w-md rounded border touch-none cursor-move" onPointerDown={startDrag} onPointerMove={drag} onPointerUp={endDrag} onPointerCancel={endDrag} onLostPointerCapture={endDrag}/>
               {drawError&&<p role="status" className="text-red-700">{drawError}</p>}
             </div>
