@@ -538,4 +538,4 @@ Combined Current Affairs publishing is implemented behind a saved mode switch in
 
 Verification: node lib/currentaffairs-combined.test.mjs (detection, 1/8/9/16/21 plans, timing, eligibility, dedupe, retry policy, captions), local 10-slide numbered render fixture (8 articles, no overflow), examenginex smoke/parser, AdsManagerX suites, npm run build. No test post was published.
 
-Rollback: tag backup/instapublishx-ca-combined-20261208 at 882d85f. Deployment: not deployed yet. Pending: deploy Vercel, save Combined Post in admin to opt in, then verify one real batch with founder approval; confirm production CAX_WORKER_URL and VITE_BLOG_API_URL values for combined content fetching.
+Rollback: tag backup/instapublishx-ca-combined-20261208 at 882d85f. Deployment: commit 245dc24 is live in dpl_9bYWLKWC3Ti36K5f21wBPNAaZfkw on onlibry.in (Worker unchanged); combined mode stays off until an admin saves it. Pending: save Combined Post in admin to opt in, then verify one real batch with founder approval; confirm production CAX_WORKER_URL and VITE_BLOG_API_URL values for combined content fetching.
