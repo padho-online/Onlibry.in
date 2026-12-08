@@ -403,3 +403,12 @@ Live verification for cf1f470, Vercel deployment dpl_82kbeuxz6gJJTHk1jSvPRp9xfXH
 - My Subscriptions uses settled payment dates and recorded purchase terms to show validity across product types, with a Lifetime label for permanent access.
 - Run the SubscriptionX unit suite. Live purchase verification uses existing receipts and requires no new payment.
 - Release `4ac34ad` passed the unit and concurrent-reservation checks. Production D1 confirmed the 5-question lifetime configuration, and authenticated purchase history and the admin explanation review filter loaded on the production site.
+
+
+## SubscriptionX entitlement isolation — 8 December 2026
+
+Baseline and backup tag: 10acc09, backup/subscriptionx-isolation-20261208. Scoped implementation: a6b92ce. Production SubscriptionX Worker 80575982-5a67-424d-bb4f-004b86f50329 and D1 migration 0009 are live. Remote D1 showed two individual paid orders, one ordinary active mock entitlement, zero standalone download permissions and zero dynamic rules. A captured payment matched the mock-only explanation purchase snapshot, amount and currency. Revoked its erroneous quiz permission. Verified one active mock permission and one revoked quiz permission. Free usage, expiry and payment history were preserved.
+
+Implementation files: subscriptionx/worker.js, subscriptionx/test.js, subscriptionx/migrations/0009_explanation_scope_terms.sql, lib/subscriptionx-core.js, src/pages/admin/SubscriptionManager.jsx, src/pages/MySubscriptionsPage.jsx. Local scoped SQLite, individual Firestore settlement and gateway replay fixtures, payment rules, PDF delivery, ExamEngineX smoke/parser/on-demand, both AdsManagerX tests and Vite build passed. Live Vercel catalog returned both distinct plans with the configured prices and durations.
+
+Release pending: automatic approval review rejected the default-branch push. Obtain approval for production Git promotion, release the matching Vercel gateway and frontend, and verify with signed-in desktop/mobile accounts. Complete multi-folder denial across the delivery gateway, ordered expiry and cache checks, metadata coverage for dynamic tags/subcategories, overlapping static/dynamic plans, cancellation/refund replay and historical legacy Firestore reconciliation before marking platform-wide isolation complete.
