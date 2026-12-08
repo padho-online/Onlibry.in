@@ -1,3 +1,5 @@
+import { carouselPlan, visibleSlide } from '../../lib/instagram-section-plan.js';
+export { carouselPlan };
 import { categories, HEIGHT, paintSlide, templateImageUrl, WIDTH } from '../../lib/instagram-template.js';
 import { auth } from '../config/firebase';
 import logoAsset from '../assets/logo.png';
@@ -111,21 +113,6 @@ export function articleSections(blocks, limit = 460) {
   return sections;
 }
 
-export function carouselPlan(pack, sections = [], pages = []) {
-  const middle = pages.length
-    ? pages.map(page => ({ type: 'page', page }))
-    : sections.map(section => ({
-        type: 'template',
-        role: pack?.slides?.[section.role] ? section.role : 'content',
-        heading: section.heading,
-        content: section.content
-      }));
-  if (middle.length > pack.maxSlides - 2) {
-    throw Error('The article has more slides than this template allows (' + (pack.maxSlides - 2) + ' content slides). Remove sections or choose a template with a higher slide limit.');
-  }
-  return [{ type: 'template', role: 'cover' }, ...middle, { type: 'template', role: 'closing' }];
-}
-
 function canvasToBlob(canvas) {
   return new Promise((resolve, reject) => {
     canvas.toBlob(blob => blob ? resolve(blob) : reject(Error('JPEG generation failed')), 'image/jpeg', 0.92);
@@ -141,7 +128,7 @@ export async function renderPlanItem(pack, record, plan, index) {
     const blob = page?.blob || await canvasToBlob(canvas);
     return { canvas, blob, role: 'page', url: URL.createObjectURL(blob) };
   }
-  const slide = pack.slides[entry.role];
+  const slide = visibleSlide(pack.slides[entry.role],pack.visibility);
   if (!slide) throw Error('Template is missing the ' + entry.role + ' slide');
   await ensureTemplateFonts();
   const canvas = document.createElement('canvas');

@@ -1,0 +1,74 @@
+const pageId=/^\d{5,30}$/;
+const postId=/^\d{5,30}_\d{5,30}$/;
+const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const cloudImage=value=>{
+  try{
+    const url=new URL(value);
+    return url.protocol==='https:'&&url.hostname==='res.cloudinary.com'&&!url.port&&!url.username&&!url.password;
+  }catch{return false;}
+};
+function signed(given,expected) {
+  if(typeof given!=='string'||typeof expected!=='string'||expected.length<32||given.length!==expected.length)return false;
+  let diff=0;
+  for(let index=0;index<expected.length;index++)diff|=given.charCodeAt(index)^expected.charCodeAt(index);
+  return diff===0;
+}
+
+export async function facebookRequest(request,env,send=fetch) {
+  if(request.method!=='POST'||!signed(request.headers.get('x-scheduler-secret'),env.SCHEDULERX_SECRET))
+    return json({error:'Unauthorized scheduler'},401);
+  const input=await request.json().catch(()=>null);
+  const id=env.FACEBOOK_PAGE_ID,token=env.FACEBOOK_PAGE_ACCESS_TOKEN;
+  if(!pageId.test(id||'')||!token)return json({error:'Facebook credentials are unavailable',blocked:true},503);
+  async function graph(path,body) {
+    const response=await send(new URL(path,'https://graph.facebook.com/v27.0/'),{
+      headers:{Authorization:'Bearer '+token},...(body?{method:'POST',body:new URLSearchParams(body)}:{}),
+      signal:AbortSignal.timeout(12000),redirect:'error'
+    });
+    const result=await response.json();
+    if(!response.ok||result.error){
+      const code=Number(result.error?.code||response.status);
+      const error=Error('Facebook Graph API error '+code);
+      error.blocked=[10,190,200,283].includes(code);
+      error.uncertain=response.status>=500;
+      throw error;
+    }
+    return result;
+  }
+  try {
+    if(input?.action==='verify'){
+      const profile=await graph('me?fields=id,name');
+      if(profile.id!==id) return json({error:'Facebook token does not identify the configured Page',blocked:true},409);
+      await graph(id+'/feed?fields=id&limit=1');
+      return json({verified:true});
+    }
+    if(input?.action==='upload'&&cloudImage(input.url)){
+      const photo=await graph(id+'/photos',{url:input.url,published:'false'});
+      if(!pageId.test(photo.id||''))throw Error('Facebook did not return a photo ID');
+      return json({id:photo.id});
+    }
+    const media=input?.media;
+    if(!Array.isArray(media)||media.length<1||media.length>10||new Set(media).size!==media.length||
+       media.some(value=>typeof value!=='string'||!pageId.test(value)))return json({error:'Invalid Facebook publishing request'},400);
+    if(input.action==='publish'&&typeof input.caption==='string'&&input.caption.length<=2200){
+      const result=await graph(id+'/feed',{message:input.caption,
+        ...Object.fromEntries(media.map((photo,index)=>['attached_media['+index+']',JSON.stringify({media_fbid:photo})]))});
+      if(!postId.test(result.id||'')&&!pageId.test(result.id||''))return json({error:'Facebook did not return a post ID',uncertain:true},502);
+      return json({id:result.id,permalink:'https://www.facebook.com/'+result.id});
+    }
+    if(input.action==='reconcile'){
+      const rows=await graph(id+'/published_posts?fields=id,permalink_url,attachments{target,subattachments{target}}&limit=30');
+      const match=(rows.data||[]).filter(row=>{
+        const ids=(row.attachments?.data||[]).flatMap(item=>item.subattachments?.data?.map(part=>part.target?.id)||[item.target?.id]);
+        return JSON.stringify(ids)===JSON.stringify(media);
+      });
+      if(match.length===1 && (postId.test(match[0].id)||pageId.test(match[0].id)))
+        return json({id:match[0].id,permalink:'https://www.facebook.com/'+match[0].id});
+      return json({reconciled:false});
+    }
+    return json({error:'Unknown Facebook publishing action'},400);
+  } catch(error) {
+    return json({error:/^Facebook Graph API error \d+$/.test(error.message)?error.message:'Facebook request failed',
+      blocked:error.blocked===true, uncertain:error.uncertain===true||!/^Facebook Graph API error/.test(error.message)},502);
+  }
+}

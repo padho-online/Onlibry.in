@@ -1,3 +1,4 @@
+import {layerFields,visibleSlide} from '../../../lib/instagram-section-plan.js';
 import {useEffect,useRef,useState} from 'react';
 import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,sectionRole,articleSections,carouselPlan,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
@@ -85,10 +86,12 @@ export default function TemplateStudioX({onCompose}) {
   const [library,setLibrary]=useState(null),[settings,setSettings]=useState(null);
   const [pack,setPack]=useState(null),[role,setRole]=useState('cover'),[index,setIndex]=useState(null);
   const [past,setPast]=useState([]),[future,setFuture]=useState([]);
+  const [sectionSearch,setSectionSearch]=useState('');
   const [filter,setFilter]=useState(''),[showArchived,setShowArchived]=useState(false),[title,setTitle]=useState(sample.title);
   const [message,setMessage]=useState(''),[busy,setBusy]=useState(false),[drawError,setDrawError]=useState('');
   const canvas=useRef(null),pointer=useRef(null);
-  const slide=pack?.slides[role],layer=slide?.layers[index];
+  const activeRole=pack?.slides[role]?role:'cover';
+  const slide=pack?.slides[activeRole],layer=slide?.layers[index];
   useEffect(()=>{
     let current=true;
     templateRequest().then(value=>{if(current){setLibrary(value);setSettings(value.selection);}}).catch(e=>{if(current)setMessage(e.message);});
@@ -100,11 +103,11 @@ export default function TemplateStudioX({onCompose}) {
     const buffer=document.createElement('canvas');
     buffer.width=WIDTH;buffer.height=HEIGHT;
     const context=buffer.getContext('2d');
-    ensureTemplateFonts().then(()=>paintSlide(context,slide,{...sample,title,slide_number:roles.indexOf(role)+1},loadAsset))
+    ensureTemplateFonts().then(()=>paintSlide(context,visibleSlide(slide,pack.visibility),{...sample,title,slide_number:Math.max(1,roles.indexOf(role)+1)},loadAsset))
       .then(()=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError('');}})
       .catch(e=>{if(current){canvas.current.getContext('2d').drawImage(buffer,0,0);setDrawError(e.message);}});
     return ()=>{current=false;};
-  },[slide,title,role]);
+  },[slide,title,role,pack?.visibility]);
 
   async function work(fn) {
     setBusy(true);setMessage('');
@@ -119,7 +122,7 @@ export default function TemplateStudioX({onCompose}) {
     setPast(old=>[...old.slice(-29),pack]);setFuture([]);setPack(value);
   }
   function updateSlide(changes) {
-    update({...pack,slides:{...pack.slides,[role]:{...slide,...changes}}});
+    update({...pack,slides:{...pack.slides,[activeRole]:{...slide,...changes}}});
   }
   function updateLayer(changes) {
     updateSlide({layers:slide.layers.map((item,i)=>i===index?{...item,...changes}:item)});
@@ -155,7 +158,7 @@ export default function TemplateStudioX({onCompose}) {
     const y=Math.round(Math.max(0,Math.min(HEIGHT-original.h,original.y+pos.y-state.start.y)));
     if (x===original.x&&y===original.y&&!state.moved) return;
     state.moved=true;
-    setPack({...state.pack,slides:{...state.pack.slides,[role]:{...slide,layers:slide.layers.map((l,i)=>i===state.index?{...original,x,y}:l)}}});
+    setPack({...state.pack,slides:{...state.pack.slides,[activeRole]:{...slide,layers:slide.layers.map((l,i)=>i===state.index?{...original,x,y}:l)}}});
   }
   function endDrag() {
     const state=pointer.current;
@@ -170,7 +173,7 @@ export default function TemplateStudioX({onCompose}) {
     });
   }
   function fileExport() {
-    const url=URL.createObjectURL(new Blob([JSON.stringify({name:pack.name,maxSlides:pack.maxSlides,slides:pack.slides},null,2)],{type:'application/json'}));
+    const url=URL.createObjectURL(new Blob([JSON.stringify({name:pack.name,maxSlides:pack.maxSlides,slides:pack.slides,layout:pack.layout,sections:pack.sections,visibility:pack.visibility},null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='instagram-template.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
   }
   const packs=library?.packs||[];
@@ -206,14 +209,14 @@ export default function TemplateStudioX({onCompose}) {
               if (file.size>450000) throw Error('Template file is too large');
               const value=JSON.parse(await file.text());
               if (typeof value.name!=='string'||!roles.every(k=>Array.isArray(value.slides?.[k]?.layers))) throw Error('Invalid template file');
-              open({name:value.name,maxSlides:value.maxSlides,slides:value.slides});
+              open({name:value.name,maxSlides:value.maxSlides,slides:value.slides,layout:value.layout,sections:value.sections,visibility:value.visibility});
             });
           }}/></label>
         </aside>
         {pack&&<div className="space-y-3 min-w-0">
           <div className="flex flex-wrap gap-2 items-end">
             <label className="grow">Name<input className={field} value={pack.name} onChange={e=>update({...pack,name:e.target.value})}/></label>
-            <label>Slides per post<input className={field} type="number" min={3} max={10} value={pack.maxSlides} onChange={e=>update({...pack,maxSlides:Number(e.target.value)})}/></label>
+            <label>Slides per post<input className={field} type="number" min={1} max={10} value={pack.maxSlides} onChange={e=>update({...pack,maxSlides:Number(e.target.value)})}/></label>
             <button className={primary} onClick={()=>save('save')}>Save template</button>
             <button className={button} onClick={()=>open({...pack,id:undefined,revision:undefined,versions:[],archived:false,name:pack.name+' copy'})}>Duplicate</button>
             <button className={button} onClick={fileExport}>Export JSON</button>
@@ -222,6 +225,33 @@ export default function TemplateStudioX({onCompose}) {
             {pack.id?.startsWith('custom-')&&<button className={button} onClick={()=>{if(!window.confirm('Delete this custom template permanently? Posts already generated are unaffected.'))return;work(async()=>{await templateRequest({action:'delete',id:pack.id,revision:pack.revision});setPack(null);setLibrary(await templateRequest());setMessage('Template deleted.');});}}>Delete</button>}
             {!!pack.versions?.length&&<label>Restore version<select className={field} value="" onChange={e=>e.target.value&&save('restore',{version:e.target.value})}><option value="">Choose version</option>{pack.versions.map(v=><option key={v.id} value={v.id}>{new Date(v.updatedAt).toLocaleString()}</option>)}</select></label>}
           </div>
+          <details className="rounded border border-slate-200 p-3" open>
+            <summary className="cursor-pointer font-semibold">Slides and visible layers</summary>
+            <div className="mt-2 grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
+              {['cover','closing'].map(key=><label key={key}><input type="checkbox" checked={pack.layout?.[key]!==false}
+                onChange={e=>update({...pack,layout:{...pack.layout,[key]:e.target.checked}})}/> {key==='cover'?'Cover slide':'Closing slide'}</label>)}
+              {Object.entries(layerFields).map(([key,label])=><label key={key}><input type="checkbox" checked={pack.visibility?.[key]!==false}
+                onChange={e=>update({...pack,visibility:{...pack.visibility,[key]:e.target.checked}})}/> {label}</label>)}
+            </div>
+          </details>
+          <details className="rounded border border-slate-200 p-3" open>
+            <summary className="cursor-pointer font-semibold">Detected article sections</summary>
+            <input aria-label="Search detected sections" className={field+' mt-2'} value={sectionSearch}
+              onChange={event=>setSectionSearch(event.target.value)} placeholder="Search sections"/>
+            <div className="mt-2 grid max-h-72 gap-2 overflow-y-auto text-sm sm:grid-cols-2">
+              {(library.sections||[]).filter(section=>section.label.toLowerCase().includes(sectionSearch.trim().toLowerCase())).map(({id,label})=>{
+                const key='section:'+id;
+                const enabled=pack.sections?.[id]!==false;
+                return <div key={id} className="flex flex-wrap items-center gap-2">
+                  <label><input type="checkbox" checked={enabled} onChange={e=>update({...pack,sections:{...pack.sections,[id]:e.target.checked}})}/> {label}</label>
+                  <button type="button" disabled={!enabled} className={button} onClick={()=>{
+                    if(!pack.slides[key])update({...pack,slides:{...pack.slides,[key]:structuredClone(pack.slides.content)}});
+                    setRole(key);setIndex(null);
+                  }}>Edit design</button>
+                </div>;
+              })}
+            </div>
+          </details>
           <div className="flex flex-wrap gap-1">{roles.map(key=><button key={key} className={(role===key?primary:button)+' capitalize'} onClick={()=>{setRole(key);setIndex(null);}}>{key}</button>)}</div>
           <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="space-y-2">

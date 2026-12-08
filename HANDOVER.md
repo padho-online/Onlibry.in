@@ -1,5 +1,14 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## InstaPublishX and TemplateStudioX production upgrade — 2026-12-08
+
+- Added dynamic template sections, independent layer and layout visibility, compatible saved designs, and a shared 1–10 slide plan.
+- Added persistent source activation times, baseline IDs, and write-time detection settings checks. Existing pending posts and publishing history were preserved.
+- Added revision-checked pending carousel removal and number regeneration when a render recipe is available. Older raster images have no stored recipe. Removed assets stay protected while undo references remain.
+- Integrated the Onlibry Facebook Page into the existing scheduler, queue, published history, and media cleanup. Page identity matched. The workbook token is a user token, the derived Page token received Meta Graph code 10 on the Page feed, and Create Content could not be confirmed. Facebook remains disabled and the token was not configured.
+- See [InstaPublishX progress](docs/instapublishx/PROGRESS.md) for verification and continuation.
+
+
 This section supersedes the worker, migration and deployment status in the stop
 checkpoint below. It records the preservation, reconciliation and deployment
 performed after Codex stopped at its usage limit. No feature was rebuilt, no

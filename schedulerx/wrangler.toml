@@ -11,3 +11,4 @@ name = "onlibry-schedulerx"
 crons = ["* * * * *"]
 [env.production.vars]
 SCHEDULERX_URL = "https://onlibry.in"
+FACEBOOK_PAGE_ID = "571470342726775"

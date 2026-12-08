@@ -9,6 +9,7 @@ function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
   const [uploading,setUploading]=useState(-1);
   const [error,setError]=useState('');
   function remove(indices) {
+    if (!confirm(indices.length === 1 ? "Delete this image from the pending carousel?" : "Delete the selected images from the pending carousel?")) return;
     onSave(urls.filter((_,index)=>!indices.includes(index)));
     setSelected([]);
   }
