@@ -39,3 +39,7 @@ Managed Vercel Preview failed to parse its existing Firebase private key. Automa
 - Production baseline: 20/20 GET requests, two in flight at most with one second between pairs. Median 874 ms, p95 2028 ms, maximum 2121 ms. No production test fixtures or payments.
 - Production migration 0012 completed. Worker 93ecca71-68d2-48d1-91bb-16e26772b7b0 deployed with its original cron. Implementation commit 77c8664.
 - No dedicated AlgorithmX branch or worktree was created. Existing development branches and worktrees were preserved.
+
+### Staging browser acceptance
+
+Two independent Chromium contexts signed in as the same synthetic reader. The second browser reopened at the server-saved page 2. At 1366px and 390px the entitled paid PDF mounted no ad slots, while the free PDF mounted the configured slots. Ad-network calls were blocked. The authenticated AlgorithmX dashboard loaded its settings. Staging accounts and Firestore fixture profiles were deleted on exit. The checks exercised a local front end and gateway against the deployed Cloudflare staging Worker and D1. The fully managed Vercel Preview remains pending.
