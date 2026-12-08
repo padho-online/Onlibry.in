@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
-const control = 'rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
+const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
+const columns = [
+  ['Time', 'w-[16%]'],
+  ['Type', 'w-[10%]'],
+  ['Page', 'w-[17%]'],
+  ['Details', 'w-[23%]'],
+  ['User ID', 'w-[21%]'],
+  ['Name', 'w-[13%]'],
+];
+const cell = 'px-3 py-3 align-top [overflow-wrap:anywhere]';
+const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
+const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
 
 export default function UserActivity() {
   const { user } = useAuth();
@@ -36,7 +47,7 @@ export default function UserActivity() {
   const [applied,setApplied] = useState({kind:'',uid:''});
 
   return (
-    <section className="space-y-4">
+    <section className="min-w-0 space-y-4">
       <h1 className="text-xl font-bold">User activity</h1>
       <form className="flex flex-wrap gap-2" onSubmit={event => {
         event.preventDefault();
@@ -55,23 +66,43 @@ export default function UserActivity() {
         <button disabled={busy} className={control}>Apply filters</button>
       </form>
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {busy && <p role="status" className="text-sm">Loading logs…</p>}
-      {!busy && !error && !items.length && <p className="text-sm text-slate-600">No activity found.</p>}
-      {items.length > 0 && <div className="overflow-x-auto rounded-lg border border-slate-200">
-        <table className="w-full text-left text-sm">
-          <thead className="bg-slate-50"><tr>{['Time','Type','Page','Details','User ID','Name'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr></thead>
-          <tbody className="divide-y divide-slate-200">{items.map(item => (
-            <tr key={item.id}>
-              <td className="whitespace-nowrap p-3">{new Date(item.createdAt).toLocaleString()}</td>
-              <td className="p-3">{item.kind.replace('_',' ')}</td>
-              <td className="p-3">{item.path}</td>
-              <td className="p-3">{item.detail}{item.score && <p>{item.score.score} / {item.score.maxMarks} marks</p>}{item.value != null && <p>{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}</td>
-              <td className="max-w-48 break-all p-3 text-xs text-slate-600">{item.userId || '—'}</td>
-              <td className="min-w-32 break-words p-3">{item.guest ? 'Guest' : item.name || 'Unavailable'}</td>
-            </tr>
-          ))}</tbody>
+      <div role="region" aria-label="User activity table" tabIndex={0}
+        className="max-w-full overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600">
+        <table className="w-full min-w-[54rem] table-fixed border-collapse text-left text-sm leading-5">
+          <colgroup>{columns.map(([label, width]) => <col key={label} className={width} />)}</colgroup>
+          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
+            <tr>{columns.map(([label]) => (
+              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">{label}</th>
+            ))}</tr>
+          </thead>
+          <tbody className="divide-y divide-slate-200 bg-white">
+            {items.map(item => (
+              <tr key={item.id} className="hover:bg-slate-50">
+                <td className={cell + ' tabular-nums'}>
+                  <time dateTime={new Date(item.createdAt).toISOString()} className="block whitespace-nowrap">
+                    {dateFormat.format(item.createdAt)}
+                    <span className="block text-xs text-slate-600">{timeFormat.format(item.createdAt)}</span>
+                  </time>
+                </td>
+                <td className={cell + ' capitalize'}>{item.kind.replace('_',' ')}</td>
+                <td className={cell}>{item.path}</td>
+                <td className={cell}>
+                  {item.detail}
+                  {item.score && <p className="text-slate-600">{item.score.score} / {item.score.maxMarks} marks</p>}
+                  {item.value != null && <p className="text-slate-600">{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}
+                </td>
+                <td className={cell + ' font-mono text-xs text-slate-600'}>{item.userId || '—'}</td>
+                <td className={cell}>{item.guest ? 'Guest' : item.name || 'Unavailable'}</td>
+              </tr>
+            ))}
+            {(busy || (!error && !items.length)) && (
+              <tr><td colSpan={columns.length} className="px-3 py-4 text-slate-600">
+                {busy ? <span role="status">Loading logs…</span> : 'No activity found.'}
+              </td></tr>
+            )}
+          </tbody>
         </table>
-      </div>}
+      </div>
       {before && <button type="button" disabled={busy} className={control} onClick={() => void load(applied,before)}>Load more</button>}
     </section>
   );

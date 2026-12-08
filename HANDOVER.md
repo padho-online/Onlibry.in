@@ -777,3 +777,7 @@ The existing admin-only ExamEngineX gateway resolves hashed owners against Fireb
 Changes are limited to the admin gateway and UserActivity table. No migration or Worker deployment is required. Verify on /admin/user-activity using the Page visits, Searches, Saved files, Unsaved files, File reads and Exam results filters and an existing Firebase UID filter.
 
 Verified release `6d30529` on the production Vercel deployment `dpl_7PAsSEjWYpBAGkHZZL93EsYGEtnw`. Both columns rendered live on populated activity views, including exam results and a guest row. The existing UID filter returned only matching rows. Saved and Unsaved files were empty in production and their identity mapping passed the gateway test.
+
+
+## Admin User Activity table layout
+UserActivity uses fixed proportional column widths across the activity filters with wrapped text and horizontal scrolling within the table at narrow viewport sizes. The header remains visible while loading and on empty filters. The gateway and Worker are unaffected. Verify on /admin/user-activity by switching between Page visits, Exam results and an empty filter at desktop and mobile widths.
