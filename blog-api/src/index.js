@@ -51,8 +51,11 @@ export default {
     // RecruitFetchX shares this Worker and the same content database.
     // It is mounted under /recruit so the public and health routes of
     // CurrentAffairsX keep their original paths.
-    if(url.pathname==='/recruit'||url.pathname.startsWith('/recruit/'))
-      return recruit.fetch(new Request(new URL(url.pathname.slice(8)||'/',url),request),env,ctx);
+    if (url.pathname === '/recruit' || url.pathname.startsWith('/recruit/')) {
+      const recruitUrl = new URL(url);
+      recruitUrl.pathname = url.pathname.slice('/recruit'.length) || '/';
+      return recruit.fetch(new Request(recruitUrl, request), env, ctx);
+    }
 
     // CurrentAffairsX shares this Worker and the same content database.
     // Its public, health and authenticated admin routes are kept unchanged.

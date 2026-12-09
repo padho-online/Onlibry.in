@@ -1,7 +1,8 @@
 const key='onlibry:algorithmx:guest';
-const kinds=new Set(['file','blog','current_affairs','notice','mock','quiz','category']);
+const kinds=new Set(['file','blog','current_affairs','notice','mock','quiz','category','collection']);
 const events=new Set(['file_view','file_read','reading_progress','blog_view','current_affairs_view',
-  'article_open','article_read','mock_start','quiz_start','category_explored','category_search','recommendation_click']);
+  'article_open','article_read','mock_start','quiz_start','category_explored','category_search','recommendation_click',
+  'collection_open','collection_revisit','collection_read','collection_saved','collection_unsaved']);
 export function guestState() {
   try {
     const data=JSON.parse(sessionStorage.getItem(key)||'{}');

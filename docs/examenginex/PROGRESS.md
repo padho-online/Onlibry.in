@@ -409,3 +409,8 @@ Verified release `6d30529` on the production Vercel deployment `dpl_7PAsSEjWYpBA
 
 ## Admin User Activity table layout
 UserActivity uses fixed proportional column widths across the activity filters with wrapped text and horizontal scrolling within the table at narrow viewport sizes. The header remains visible while loading and on empty filters. The gateway and Worker are unaffected. Verify on /admin/user-activity by switching between Page visits, Exam results and an empty filter at desktop and mobile widths.
+
+
+## FileCollectionsX recovery (9 December 2026)
+
+Production ExamEngineX mock catalog returned 27 and legacy D1 returned 23. Candidate list error/retry states and independent cache expiry were verified in a local build and held under the student release guard. Reconcile records and verify authenticated/guest attempts and rollback before releasing candidate changes.

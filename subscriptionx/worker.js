@@ -663,6 +663,79 @@ async function catalogFetch(env, path) {
   return data;
 }
 
+async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, permanentAccess } = {}, includePlans = false) {
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 120) {
+    throw new RequestError('Invalid collection', 400);
+  }
+  const base = env.CATALOG_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
+  const request = new Request(new URL('/api/collections/' + slug + '?view=checkout',base), { signal: AbortSignal.timeout(10000) });
+  const response = await (env.CATALOG_SERVICE ? env.CATALOG_SERVICE.fetch(request) : fetch(request));
+  if (response.status === 404) throw new RequestError('Collection unavailable',404);
+  if (!response.ok) throw new RequestError('Collection pricing unavailable',502);
+  const catalog = await response.json();
+  if (!catalog.eligible) throw new RequestError('This collection is too large for one checkout',409);
+  const now = nowMs();
+  const active = "WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)";
+  const [grants, rules, settings, sellable] = await Promise.all([
+    userId ? all(db,'SELECT * FROM sub_entitlements '+active,userId,now,now) : [],
+    userId ? all(db,'SELECT * FROM sub_entitlement_rules '+active,userId,now,now) : [],
+    loadSettings(db),
+    all(db,`SELECT content_id FROM sub_content_prices WHERE content_type='file' AND sellable=1
+      AND content_id IN (SELECT value FROM json_each(?))`,JSON.stringify(catalog.files.map(file => file.id)))
+  ]);
+  const saleIds = new Set(sellable.map(row => row.content_id));
+  const owned = new Set(Array.isArray(legacyOwnedIds) ? legacyOwnedIds : []);
+  const files = catalog.files.map(file => {
+    const resource = { type:'file', id:file.id, title:file.name, category:file.category, folders:file.folders,
+      free:false, tags:String(file.tags||'').split(',').map(tag => tag.trim()).filter(Boolean) };
+    const direct = grants.filter(grant =>
+      scopeMatches(resource,[{type:grant.resource_type,id:grant.resource_id}]) &&
+      !scopeMatches(resource,arrayFrom(grant.excluded_content)));
+    const dynamic = rules.filter(rule => !scopeMatches(resource,arrayFrom(rule.excluded_content)) &&
+      conditionMatches(arrayFrom(rule.conditions),rule.condition_operator,resource));
+    const access = [...direct,...dynamic];
+    const state = owned.has(file.id) || access.some(grant => grant.expires_at == null)
+      ? 'owned' : access.length ? 'covered' : 'locked';
+    return { id:file.id, name:file.name, amountPaise:toPaise(file.price), state, resource, sellable:saleIds.has(file.id) };
+  });
+  const eligible = files.filter(file => file.sellable && Number.isSafeInteger(file.amountPaise) && file.amountPaise > 0 &&
+    (file.state === 'locked' || permanentAccess === true && file.state === 'covered'));
+  const amountPaise = eligible.reduce((sum,file) => sum + file.amountPaise,0);
+  const quoteBytes = await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify([userId,catalog.collection.id,eligible.map(file => [file.id,file.amountPaise])])));
+  const quoteKey = Array.from(new Uint8Array(quoteBytes), byte => byte.toString(16).padStart(2,'0')).join('');
+  const plans = [];
+  if (includePlans && files.length && String(settings.recommendations_enabled) !== 'false') {
+    const [products, packages, links] = await Promise.all([
+      all(db,"SELECT * FROM sub_plans WHERE status='active' AND visibility='public' AND id<>?",env.VERIFICATION_PLAN_ID || ''),
+      all(db,"SELECT * FROM sub_packages WHERE status='active'"),
+      all(db,'SELECT plan_id,package_id FROM sub_plan_packages')
+    ]);
+    const byPackage = new Map(packages.map(pkg => [pkg.id,pkg]));
+    for (const plan of products) {
+      if (!isActiveWindow(plan, now) || plan.selling_price == null || !Number.isFinite(Number(plan.selling_price))) continue;
+      try {
+        if (!bool(plan.is_lifetime)) expiryFrom(plan.validity_duration,plan.validity_unit,now);
+        await enforceProductBenefits(db,env,'plan',plan);
+      } catch (error) {
+        if (!(error instanceof RequestError)) throw error;
+        continue;
+      }
+      const included = links.filter(link => link.plan_id === plan.id).map(link => byPackage.get(link.package_id)).filter(Boolean);
+      const covered = files.filter(({resource}) => ['complete','all_website'].includes(plan.plan_type) ||
+        plan.plan_type === 'category' && plan.category && plan.category.toLowerCase() === String(resource.category).toLowerCase() ||
+        included.some(pkg => filePackageCovers(pkg,resource))).length;
+      if (covered) plans.push({ id:plan.id, name:plan.name, price:Number(plan.selling_price), covered, paid:files.length,
+        validity:bool(plan.is_lifetime) ? 'Lifetime' : `${plan.validity_duration} ${plan.validity_unit}` });
+    }
+    plans.sort((a,b) => b.covered-a.covered || a.price/a.covered-b.price/b.covered || a.id.localeCompare(b.id));
+  }
+  return { collectionId:catalog.collection.id, name:catalog.collection.name, free:catalog.collection.free,
+    files:files.map(({resource,...file}) => file), items:eligible.map(({id,name,amountPaise}) => ({id,name,amountPaise})),
+    amountPaise, quoteKey, plans:plans.slice(0,6), available:env.COMMERCIAL_CHECKOUT_PAUSED !== 'true' &&
+      String(settings.individual_sales_enabled || 'true') !== 'false' };
+}
+
 async function examCatalogItems(env, kind) {
   if (!env.EXAM_SERVICE) return [];
   const internal = env.SUBSCRIPTION_INTERNAL_SECRET || '';
@@ -1306,6 +1379,21 @@ async function grantForOrder(db, order, now, settings) {
 
   if (order.item_type === 'individual') {
     const product = snapshot.product || {};
+    if (snapshot.productType === 'collection') {
+      const items = Array.isArray(snapshot.files) ? snapshot.files : [];
+      if (!items.length || items.some(item => !item.id || !Number.isSafeInteger(item.amountPaise) || item.amountPaise <= 0) ||
+          items.reduce((sum,item) => sum + item.amountPaise,0) !== toPaise(order.amount)) {
+        throw new RequestError('Invalid collection order snapshot',409);
+      }
+      const granted = items.map(item => ({id:'ent_collection_'+order.id+':'+item.id,resourceType:'file',resourceId:item.id}));
+      await run(db,`INSERT INTO sub_entitlements
+        (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,
+          download_allowed,ad_free,status,order_id,created_at,updated_at,excluded_content)
+        SELECT json_extract(value,'$.id'),?,'individual',?,'file',json_extract(value,'$.resourceId'),?,
+          NULL,0,0,'active',?,?,?,'[]' FROM json_each(?) WHERE 1 ON CONFLICT(id) DO NOTHING`,
+        userId,order.item_id,now,order.id,now,now,JSON.stringify(granted));
+      return { individualId:order.item_id, expiresAt:null, granted, snapshot, settings, renewal:false };
+    }
     if (snapshot.productType === 'benefit') {
       const benefit = product;
       if (!benefit?.id) throw new RequestError('Benefit no longer exists', 409);
@@ -1572,6 +1660,13 @@ export async function fulfillOrder(db, env, order, {
   if (order.item_type === 'individual' && orderSnapshot.resourceType === 'file' && orderSnapshot.resourceId) {
     await recordEvent(db,{userId:order.user_id,eventType:'file_purchased',
       resourceType:'file',resourceId:orderSnapshot.resourceId,category:itemCategory});
+  }
+  if (orderSnapshot.productType === 'collection') {
+    await run(db,`INSERT INTO sub_activity_events
+      (id,event_type,schema_version,user_id,resource_type,resource_id,module,source,status,metadata,timestamp)
+      SELECT ? || ':' || json_extract(value,'$.id'),'file_purchased','v1',?,'file',json_extract(value,'$.id'),
+        'commerce','server','success','{}',? FROM json_each(?) WHERE 1 ON CONFLICT(id) DO NOTHING`,
+      'evt_collection_'+order.id,order.user_id,now,JSON.stringify(orderSnapshot.files));
   }
   await recordEvent(db, {
     userId: order.user_id,
@@ -2605,7 +2700,8 @@ async function handleRequest(request, env) {
     return json({error:'Subscription gateway is unavailable'}, 503);
   }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
-  if (['request_file_access','request_exam_access','submit_feedback','record_explanation_review','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
+  if (['request_file_access','request_exam_access','submit_feedback','record_explanation_review','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read',
+    'saved_collections','save_collection','collection_quote'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
     return json({error:'File request gateway unavailable'}, 503);
 
   let body = {};
@@ -3034,15 +3130,76 @@ async function handleRequest(request, env) {
     // ------------------------------------------------------------------
     // Customer endpoints
     // ------------------------------------------------------------------
+    if (action === 'collection_quote' && method === 'POST') {
+      return json({success:true,...await collectionQuote(db,env,userId,String(body.slug || ''),body,true)});
+    }
+    if (action === 'admin_collection_activity' && method === 'GET') {
+      requireAdmin(adminId);
+      const rows = await all(db,`SELECT resource_id AS id,event_type AS event,COUNT(*) AS events,
+        COUNT(DISTINCT CASE WHEN user_id IS NOT NULL THEN user_id ELSE session_id END) AS visitors
+        FROM sub_activity_events WHERE resource_type='collection' AND timestamp>=?
+        GROUP BY resource_id,event_type ORDER BY events DESC LIMIT 100`,nowMs()-30*86400000);
+      return json({success:true,rows});
+    }
+    if (action === 'saved_collections' && method === 'GET') {
+      const uid = requireUser(userId);
+      const id = url.searchParams.get('id');
+      if (id) return json({success:true,saved:Boolean(await first(db,
+        'SELECT 1 FROM sub_saved_collections WHERE user_id=? AND collection_id=?',uid,id))});
+      const offset = Math.max(0,Math.min(1000,int(url.searchParams.get('offset'))));
+      const rows = await all(db,`SELECT collection_id AS id,slug FROM sub_saved_collections
+        WHERE user_id=? ORDER BY saved_at DESC,collection_id LIMIT 25 OFFSET ?`,uid,offset);
+      return json({success:true,collections:rows.slice(0,24),next:rows.length>24});
+    }
+    if (action === 'save_collection' && method === 'POST') {
+      const uid = requireUser(userId);
+      const id = String(body.id || '');
+      const slug = String(body.slug || '');
+      if (!/^[a-z0-9-]{1,80}$/.test(id) || !/^[a-z0-9-]{1,120}$/.test(slug) || typeof body.saved !== 'boolean') {
+        throw new RequestError('Invalid saved collection');
+      }
+      let result;
+      if (body.saved) {
+        const base = env.CATALOG_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
+        const request = new Request(new URL('/api/collections?ids='+id,base), {signal:AbortSignal.timeout(10000)});
+        const response = await (env.CATALOG_SERVICE ? env.CATALOG_SERVICE.fetch(request) : fetch(request));
+        if (!response.ok) throw new RequestError('Collection service unavailable',502);
+        const catalog = await response.json();
+        const row = catalog.collections?.find(collection => collection.id === id && collection.slug === slug);
+        if (!row) throw new RequestError('Collection is unavailable',404);
+        result = await run(db,`INSERT INTO sub_saved_collections (user_id,collection_id,slug,saved_at)
+          SELECT ?,?,?,? WHERE (SELECT COUNT(*) FROM sub_saved_collections WHERE user_id=?)<1000
+          ON CONFLICT(user_id,collection_id) DO NOTHING`,uid,id,slug,nowMs(),uid);
+      } else {
+        result = await run(db,'DELETE FROM sub_saved_collections WHERE user_id=? AND collection_id=?',uid,id);
+      }
+      if (result.meta?.changes) await recordEvent(db,{userId:uid,eventType:body.saved?'collection_saved':'collection_unsaved',
+        module:'files',resourceType:'collection',resourceId:id});
+      if (body.saved && !result.meta?.changes && !await first(db,
+        'SELECT 1 FROM sub_saved_collections WHERE user_id=? AND collection_id=?',uid,id)) {
+        throw new RequestError('Saved collection limit reached',409);
+      }
+      return json({success:true,saved:body.saved});
+    }
+
     if (action === 'create_order' && method === 'POST') {
       const uid = requireUser(userId);
       const requestedType = String(body.itemType || 'plan');
       const productType = requestedType === 'benefit' ? 'benefit'
-        : requestedType === 'individual' ? 'individual' : null;
+        : ['individual','collection'].includes(requestedType) ? requestedType : null;
       const itemType = productType ? 'individual' : requestedType === 'package' ? 'package' : 'plan';
       let item = null;
       let itemId = String(body.itemId || '');
-      if (productType === 'benefit') {
+      if (productType === 'collection') {
+        if (!env.SUBSCRIPTION_GATEWAY_SECRET) throw new RequestError('Collection checkout is not configured',503);
+        const quote = await collectionQuote(db,env,uid,itemId,body);
+        if (!quote.available) throw new RequestError('Collection checkout is temporarily unavailable',503);
+        if (!quote.amountPaise || body.quoteKey !== quote.quoteKey) {
+          throw new RequestError('Collection pricing or access changed. Review the updated quote.',409);
+        }
+        itemId = 'collection:' + quote.collectionId;
+        item = { name:quote.name, selling_price:fromPaise(quote.amountPaise), quoteKey:quote.quoteKey, files:quote.items };
+      } else if (productType === 'benefit') {
         const settings = await loadSettings(db);
         if (String(settings.benefits_enabled || 'true') === 'false') {
           throw new RequestError('Benefit purchases are currently unavailable', 404);
@@ -3087,7 +3244,8 @@ async function handleRequest(request, env) {
       }
 
       const finalAmount = round2(Math.max(0, price - discount));
-      const orderId = restrictedCheckout ? 'subverify_'+hashKey(uid+'|'+itemId) : newId('subord_', 18);
+      const orderId = restrictedCheckout ? 'subverify_'+hashKey(uid+'|'+itemId)
+        : productType === 'collection' ? 'subcart_'+item.quoteKey.slice(0,32) : newId('subord_', 18);
       const now = nowMs();
       const packages = itemType === 'plan' ? await all(db,
         "SELECT pkg.* FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'", itemId) : [];
@@ -3097,7 +3255,7 @@ async function handleRequest(request, env) {
           ? { productType: 'benefit' }
           : productType === 'individual'
             ? { productType: 'individual', resourceType: item.resourceType, resourceId: item.resourceId }
-            : {}),
+            : productType === 'collection' ? { productType:'collection',files:item.files } : {}),
         name: item.name,
         itemType,
         itemId,
@@ -3165,13 +3323,29 @@ async function handleRequest(request, env) {
         }
       }
 
+      if (productType === 'collection') {
+        const existing = await first(db,'SELECT * FROM sub_orders WHERE id=? AND user_id=?',orderId,uid);
+        if (existing && existing.status !== 'created') throw new RequestError('This order already has a payment record',409);
+        if (existing?.razorpay_order_id) {
+          return json({success:true,order:{id:orderId,razorpayOrderId:existing.razorpay_order_id,
+            keyId:env.RAZORPAY_KEY_ID,amount:finalAmount,amountPaise:toPaise(finalAmount),currency:'INR',itemName:item.name,itemType,itemId}});
+        }
+        const reservation = await run(db,`INSERT INTO sub_orders
+          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
+          VALUES (?,?,'individual',?,?,'INR','created',?,?,?) ON CONFLICT(id) DO NOTHING`,
+          orderId,uid,itemId,finalAmount,JSON.stringify(snapshot),now,now);
+        if (!reservation?.meta?.changes) {
+          throw new RequestError('Checkout preparation is pending. Retry shortly or contact support if it persists.',409);
+        }
+      }
+
       const gatewayOrder = await createRazorpayOrder(env, {
         amountPaise: toPaise(finalAmount),
         receipt: orderId,
         notes: { orderId, userId: uid, itemType, itemId }
       });
 
-      if (restrictedCheckout) {
+      if (restrictedCheckout || productType === 'collection') {
         await run(db,'UPDATE sub_orders SET razorpay_order_id=?,updated_at=? WHERE id=?',
           gatewayOrder.order.id,now,orderId);
       } else {

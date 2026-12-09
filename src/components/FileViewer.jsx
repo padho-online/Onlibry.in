@@ -1,7 +1,6 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
 import { sendToLoggerX } from '../services/loggerService';
 import { useMeaningfulActivity } from '../algorithmx/activity';
-import { ViewerDiscovery } from '../algorithmx/Discovery';
 import { useReadingCheckpoint } from '../algorithmx/reading';
 import PageSkeleton from './PageSkeleton';
 import FileUnlockBanner from './FileUnlockBanner';
@@ -443,7 +442,6 @@ function FileViewer() {
             onSubscribe={() => navigate('/subscriptionx')}
           />
         </div>
-        <ViewerDiscovery id={actualFileId} />
       </div>
     );
   }

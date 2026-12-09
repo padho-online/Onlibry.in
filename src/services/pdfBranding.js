@@ -11,11 +11,6 @@ const defaults = {
 };
 
 const read = async () => (await getDocFromServer(reference())).data() || {};
-export async function readPdfBranding(){
-  const {studio,...legacy}=await read();
-  return {...defaults,...legacy};
-}
-
 function studioFrom(config){
   const {studio,...legacy}=config;
   return studio||{version:1,revision:0,active:null,templates:{

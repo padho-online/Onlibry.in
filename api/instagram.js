@@ -3,6 +3,7 @@ import {publishedLink} from '../lib/published-media.js';
 import { verifyIndexXAdmin } from '../lib/indexx-auth.js';
 import { firestore } from '../lib/firebase-admin.js';
 import { createHash } from 'node:crypto';
+import { evaluateIndividualJobTx } from '../lib/currentaffairs-guard.js';
 
 const base = 'https://graph.facebook.com';
 async function graph(path, body) {
@@ -51,7 +52,15 @@ export default async function handler(req,res) {
       const ref = firestore.collection('instagramJobs').doc(key);
       const state = await graph(`${containerId}?fields=status_code`);
       if (state.status_code !== 'FINISHED') return res.status(409).json({error:'Container is not ready to publish'});
-      const acquired = await firestore.runTransaction(async tx=>{const old=await tx.get(ref);if(old.exists)return false;tx.create(ref,{jobId,containerId,sourceKey:sourceKey||'',uid:admin.uid,status:'publishing',createdAt:Date.now()});return true;});
+      const acquired = await firestore.runTransaction(async tx=>{
+        const old=await tx.get(ref);
+        if(old.exists)return false;
+        const guard=await evaluateIndividualJobTx(tx,{sourceKey});
+        if(guard.block)return guard.message;
+        tx.create(ref,{jobId,containerId,sourceKey:sourceKey||'',uid:admin.uid,status:'publishing',createdAt:Date.now()});
+        return true;
+      });
+      if (typeof acquired === 'string') return res.status(409).json({error:acquired});
       if (!acquired) return res.status(409).json({error:'Already attempted; check history and Instagram before retrying'});
       try {
         const published=await graph(`${ig}/media_publish`,{creation_id:containerId});

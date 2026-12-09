@@ -11,10 +11,10 @@ function renderXTemplate() {
     name: 'renderx-template',
     apply: 'build',
 
-    closeBundle() {
+    writeBundle(output) {
       renameSync(
-        resolve('dist/index.html'),
-        resolve('dist/renderx-template.html')
+        resolve(output.dir ?? 'dist', 'index.html'),
+        resolve(output.dir ?? 'dist', 'renderx-template.html')
       )
 
       console.log(

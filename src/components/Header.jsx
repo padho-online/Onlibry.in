@@ -119,7 +119,6 @@ function Header() {
             <NavLink to="/mock-tests" icon={SquarePen} label="Mock Tests" />
             <NavLink to="/quizzes" icon={NotebookPen} label="Quiz" />
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
-            {user && <NavLink to="/saved-files" icon={Bookmark} label="Saved" />}
             <NavLink to="/pricing" icon={CreditCard} label="Pricing" />
             <NavLink to="/subscriptionx" icon={Crown} label="Plans" />
             {user && <NavLink to="/my-subscriptions" icon={Crown} label="My Plan" />}

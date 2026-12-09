@@ -686,7 +686,7 @@ function FilesManager() {
                       <td className="fm-mobile-card" colSpan={7}>
                         <div className="fm-compact-text">
                           <div className="fm-name">{file.name}</div>
-                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>â‚¹{file.price ?? 'â€”'}</span><span>{filePremiumMark(file) === null || (filePremiumMark(file) && !(contentPrice(file.price) > 0)) ? 'Administrator review' : filePremiumMark(file) ? 'Paid' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
+                          <div className="fm-meta"><span>{sizeLabel(file)}</span><span>{filePremiumMark(file) === false ? 'Free' : file.price == null ? 'Price unavailable' : '₹'+file.price}</span><span>{filePremiumMark(file) === null || (filePremiumMark(file) && !(contentPrice(file.price) > 0)) ? 'Administrator review' : filePremiumMark(file) ? 'Paid' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
                           <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || 'â€”'}</div>
                         </div>
                         {fileActions(file)}
@@ -710,7 +710,7 @@ function FilesManager() {
                       <td data-label="Size" className="p-2 text-gray-500 text-xs">
                         {(file.size / 1024).toFixed(2)} KB
                        </td>
-                      <td data-label="Price" className="p-2 font-medium">â‚¹{file.price ?? 'â€”'}</td>
+                      <td data-label="Price" className="p-2 font-medium">{filePremiumMark(file) === false ? 'Free' : file.price == null ? 'Price unavailable' : '₹'+file.price}</td>
                       <td data-label="Premium" className="p-2">
                         {file.isPremium ? (
                           <span className="px-2 py-1 bg-yellow-100 text-yellow-700 rounded-full text-xs">Premium</span>
@@ -760,7 +760,7 @@ function FilesManager() {
           <div className="fm-detail-inner">
             <header><h3 id="fm-detail-title">File details</h3><button type="button" onClick={() => setDetailsId(null)} aria-label="Close details">âœ•</button></header>
             <dl>
-              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", `â‚¹${detailFile.price ?? 'â€”'}`], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || 'â€”'}</dd></React.Fragment>)}
+              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", filePremiumMark(detailFile) === false ? 'Free' : detailFile.price == null ? 'Price unavailable' : '₹'+detailFile.price], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || 'â€”'}</dd></React.Fragment>)}
             </dl>
             {fileActions(detailFile, true)}
           </div>
@@ -797,7 +797,7 @@ function FilesManager() {
               </div>
 
               <div>
-                <label className="block text-sm font-medium mb-1">Price (â‚¹):</label>
+                <label className="block text-sm font-medium mb-1">Price (₹):</label>
                 <input
                   type="number"
                   value={editForm.price}

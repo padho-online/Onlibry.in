@@ -4,7 +4,7 @@ const events = {...defaults.activity, mock_complete:10, quiz_complete:6, file_pu
 const inputEvents = Object.keys(events).filter(name=>name!=='not_interested');
 const eventSql = inputEvents.map(name=>"'"+name+"'").join(',');
 const catalogCache = new Map();
-const guestKinds=new Set(['file','mock','quiz','blog','notice','current_affairs','category']);
+const guestKinds=new Set(['file','mock','quiz','blog','notice','current_affairs','category','collection']);
 const guestEvents=new Set(inputEvents.filter(event=>!['file_purchased','file_purchase','mock_complete','quiz_complete'].includes(event)));
 const all = async (db,sql,...args) => (await db.prepare(sql).bind(...args).all()).results;
 const first = (db,sql,...args) => db.prepare(sql).bind(...args).first();
@@ -15,6 +15,7 @@ const date = value => Number(value) > 0 ? Number(value) * (Number(value)<1e12 ? 
 const idValid = id => typeof id==='string' && id.length>0 && id.length<=160 && !/[\x00-\x1f]/.test(id);
 const lookups = [
   ['file','/api/files?page=1&limit=1000','files','/viewer/'],
+  ['collection','/api/collections','collections','/files/collections/'],
   ['mock','/api/mock-tests','mockTests','/mock-test/'],
   ['quiz','/api/quizzes','quizzes','/quiz/'],
   ['blog','/api/posts?limit=50','posts','/blog/'],
@@ -26,9 +27,10 @@ function project(row,type,route) {
   if (row.status && ['draft','deleted','private','archived','unpublished'].includes(String(row.status).toLowerCase())) return null;
   if (date(row.expires_at || row.deadline)>0 && date(row.expires_at || row.deadline)<Date.now()) return null;
   if (type==='file' && (![true,1,'1'].includes(row.show_on_website) || ![0,1,'0','1',true,false].includes(row.is_premium))) return null;
-  const handle = type==='blog' || type==='current_affairs' ? row.slug :
+  if (type==='collection' && !(row.total>0)) return null;
+  const handle = ['blog','current_affairs','collection'].includes(type) ? row.slug :
     ['mock','quiz'].includes(type) ? row.originalName || row.test_name || row.quiz_name || row.name || row.id : row.id;
-  const id=String(type==='current_affairs' ? row.id || handle || '' : handle || '');
+  const id=String(['current_affairs','collection'].includes(type) ? row.id || handle || '' : handle || '');
   const name=trim(row.display_name || row.title || row.name || row.displayName,180);
   if (!idValid(id)||!handle||!name) return null;
   return {type,id,name,path:route+encodeURIComponent(handle),category:trim(row.category || row.category_name || row.subject,80),
@@ -39,10 +41,10 @@ function project(row,type,route) {
     cloudflareKey:row.cloudflareKey || row.cloudflare_key,
     tags:[row.subject,row.subcategory,row.course,row.university,...String(row.tags||'').split(',')].map(t=>trim(t,70)).filter(Boolean).slice(0,8),
     price: type==='file' ? row.price : undefined, is_premium: type==='file' ? row.is_premium : undefined,
-    created:date(row.published_at || row.published || row.created_at || row.date), duration:row.durationSeconds, thumbnail:trim(row.thumbnail || row.thumbnail_url,500)};
+    created:date(row.published_at || row.created_at || row.published || row.date), duration:row.durationSeconds, thumbnail:trim(row.thumbnail || row.thumbnail_url,500)};
 }
 async function getCandidates(env, scope, ttl, examCatalogItems) {
-  const lookupsForScope=scope==='home' ? lookups : lookups.slice(0,1);
+  const lookupsForScope=scope==='home' ? lookups : lookups.filter(([type])=>type==='file'||scope==='files'&&type==='collection');
   const result=await Promise.all(lookupsForScope.map(async ([type,path,field,route])=>{
     const examUpdates=path==='/api/exam-updates';
     const siteRoute=examUpdates||type==='current_affairs';
@@ -84,13 +86,15 @@ export async function rebuildTrends(db, now=Date.now()) {
     commands.push(statement(db,`INSERT INTO ax_trending
       SELECT ?, resource_type, resource_id, SUM(score), COUNT(*) FROM (
         SELECT resource_type,resource_id,user_id,MAX(
-          (CASE event_type WHEN 'file_saved' THEN 4 WHEN 'file_read' THEN 3 ELSE 1 END) *
+          (CASE event_type WHEN 'file_saved' THEN 4 WHEN 'collection_saved' THEN 4 WHEN 'file_read' THEN 3 WHEN 'collection_read' THEN 3 ELSE 1 END) *
           (1.0 - 0.75 * MIN(1.0, MAX(0.0,(?-timestamp)*1.0/?)))
         ) AS score
         FROM sub_activity_events
-        WHERE event_type IN ('file_read','file_saved','article_read','mock_result_verified','quiz_result_verified')
+        WHERE event_type IN ('file_read','file_saved','article_read','mock_result_verified','quiz_result_verified',
+          'collection_read','collection_revisit','collection_saved')
         AND timestamp BETWEEN ? AND ? AND user_id IS NOT NULL AND resource_id IS NOT NULL
-        AND (event_type NOT IN ('file_read','article_read') OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent') BETWEEN 30 AND 7200 ELSE 0 END)
+        AND (event_type NOT IN ('file_read','article_read','collection_read') OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent') BETWEEN 30 AND 7200 ELSE 0 END)
+        AND (event_type<>'collection_saved' OR source='server')
         AND (event_type NOT IN ('mock_result_verified','quiz_result_verified') OR source='server')
         GROUP BY resource_type,resource_id,user_id
       ) GROUP BY resource_type,resource_id HAVING COUNT(*)>=3`,days,now,days*DAY,now-days*DAY,now));
@@ -200,7 +204,7 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
   if (!preview && (!['home','files','viewer'].includes(scope) || !config[scope] || (scope==='home'&&config.mode==='manual')))
     return json({success:true,enabled:false});
   const [catalog,prefs,history,feedback,trendRows,views]=await Promise.all([
-    getCandidates(env,scope==='viewer'?'viewer':'home',config.cacheSeconds,examCatalogItems),
+    getCandidates(env,scope,config.cacheSeconds,examCatalogItems),
     userId ? first(db,'SELECT * FROM ax_preferences WHERE uid=?',userId) : null,
     userId ? all(db,'SELECT * FROM ax_reading WHERE uid=? ORDER BY updated_at DESC LIMIT 24',userId) : [],
     userId ? all(db,'SELECT content_key FROM ax_feedback WHERE uid=? ORDER BY updated_at DESC LIMIT 200',userId) : [],
@@ -246,6 +250,11 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
     return item ? [item] : [];
   }).slice(0,6);
   return json({success:true,enabled:true,personalized,recommended,trending,latest,
+    collections:scope==='files' ? rank(catalog.filter(item=>item.type==='collection'),signals,trend,config,
+      {now,hidden,signalCatalog:catalog}).map(item=>item.id) : [],
+    collectionTrending:scope==='files' ? trendRows.filter(row=>row.content_type==='collection' &&
+      visible.has('collection:'+row.content_id) && !hidden.has('collection:'+row.content_id)).slice(0,6).map(row=>row.content_id) : [],
+    hiddenCollections:scope==='files' ? [...hidden].filter(key=>key.startsWith('collection:')).map(key=>key.slice(11)) : [],
     sections:config.homeSections.filter(section=>!config.hiddenSections.includes(section)),
     categories:[...new Set(pool.map(item=>item.category).filter(Boolean))].sort().slice(0,80),
     reading:config.reading?recent.filter(item=>item.page<item.total).slice(0,6):[],

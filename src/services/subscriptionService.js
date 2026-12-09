@@ -170,11 +170,23 @@ export function useCommercialAccessVersion() {
   return version;
 }
 
-export async function createSubscriptionOrder({ itemType, itemId, resourceType, couponCode }) {
+export async function fetchCollectionQuote(slug, permanentAccess) {
+  return request('collection_quote', { method:'POST', body: { slug, permanentAccess } });
+}
+
+export function getSavedCollections(params = {}) {
+  return request('saved_collections',{requireAuth:true,params});
+}
+
+export function setSavedCollection(id, slug, saved) {
+  return request('save_collection',{method:'POST',requireAuth:true,body:{id,slug,saved}});
+}
+
+export async function createSubscriptionOrder({ itemType, itemId, resourceType, couponCode, quoteKey, permanentAccess }) {
   const data = await request('create_order', {
     method: 'POST',
     requireAuth: true,
-    body: { itemType, itemId, resourceType, couponCode }
+    body: { itemType, itemId, resourceType, couponCode, quoteKey, permanentAccess }
   });
   if (data.order?.free) notifyCommercialAccessChanged();
   return data.order;

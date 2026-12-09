@@ -1,5 +1,15 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## FileCollectionsX and production recovery checkpoint (9 December 2026)
+
+- Base verified against GitHub and Vercel: `4beae7d`, prior deployment `dpl_8HSiCZpfkkua1uc1Mc58d6Zm1KS1`. Production returned 27 ExamEngineX mock tests and 23 legacy mocks. Preserve the inherited student configuration. The ExamEngineX endpoint change, both candidate list pages and exam client retry work remain local under the student release guard.
+- Signed-in production checks returned 200 for CurrentAffairsX Logs and Automation and AutoBlogX Posts and Logs. The consolidated Blog Worker now forwards recruitment query strings. Credential rotation was unnecessary.
+- Reused catalog D1 for collection metadata, indexed tags, rules and file IDs. Local tests cover manual, dynamic and hybrid membership, publication, search, price labels, exclusions, admin permissions and atomic import. Existing SubscriptionX settles collection purchases and writes per-file permanent reading grants. The mocked gateway suite checked amount, ownership, changed prices and repeat settlement.
+- The homepage compact shelves, viewer recommendation removal, Saved navigation, watermark-only ingest and LoggerX session changes passed the Vite build and mobile and desktop homepage/library fixtures. Combined publishing blocks individually prepared Current Affairs jobs in the existing authenticated queue and publish endpoints. Local cutoff, splitting and retry tests passed.
+- Apply the additive catalog migration and SubscriptionX migration 0013 before deploying. Release and rollback details are tracked in `docs/filecollectionsx/PROGRESS.md`. Initial authoring rules are in `catalog-api/initial-file-collections.mjs`. Verify membership before publishing each clear match and retain ambiguous rows as drafts.
+- Pending production acceptance covers signed-in collection saves, plan coverage and quote, LoggerX reports, and the seed audit. Real charges, external posts, and replacement of existing PDFs require separate verification. The master brief requests further reconciliation and network performance measurement.
+
+
 ## Infrastructure consolidation completed — 2026-12-09 (OpenCode)
 
 - Final hosting state: **4 D1 databases** (`onlibry_main_db`, `onlibry-blog-db`, `examenginex`, `onlibry-subscriptionx-db`) and **6 Workers** (`examenginex`, `onlibry-main-api`, `onlibry-blog-api`, `onlibry-subscriptionx`, `onlibry`, `onlibry-schedulerx`).

@@ -42,3 +42,8 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - **Folder Integration:** Built `CategoryFolderBrowser` integrated into `FilesPage` Categories tab with breadcrumbs, grid/tree view, search, and AlgorithmX recommended categories & recent folders. Preserved backwards-compatible `/folders` route; removed redundant separate `/folders` nav link from desktop and mobile headers.
 - **Worker Deployment:** Deployed updated `onlibry-subscriptionx` worker to Cloudflare (version `78a9d6da-899c-4b37-a6e9-6a93abe19e4c`). All 6 unit tests in `algorithmx/algorithmx.test.js` passed.
 
+
+
+## FileCollectionsX recovery (9 December 2026)
+
+The homepage now renders Continue Learning and Recommended for You as compact horizontal shelves. The reader no longer requests recommendations. LoggerX starts a deduplicated foreground session and projects collection signals to the existing preference-aware profile. FileCollectionsX uses the existing ranking/decay and aggregate collection trends. See the FileCollectionsX progress file for browser coverage.

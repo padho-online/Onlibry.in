@@ -4,6 +4,9 @@
 // IMPROVED: Sub-batch processing for large syncs
 // ============================================
 
+import { fileCollections } from './file-collections.js';
+import { contentPrice, filePremiumMark } from '../lib/content-price.js';
+
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PUT, DELETE, OPTIONS',
@@ -91,6 +94,10 @@ export default {
     
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: CORS_HEADERS });
+    }
+
+    if (/^\/api\/(?:admin\/)?collections(?:\/[a-z0-9-]{1,120})?$/.test(url.pathname)) {
+      return fileCollections(request, db, url, isAdminRequest(request, env));
     }
     
     // ============================================
@@ -790,6 +797,9 @@ export default {
           if (suppressed.has(file.id)) { skipped++; continue; }
           
           try {
+            const isPremium = filePremiumMark(file);
+            if (isPremium === null) throw Error('Invalid premium status');
+            const price = isPremium ? contentPrice(file.price) : 0;
             const existing = await db.prepare(`SELECT id FROM files WHERE id = ?`).bind(file.id).first();
             
             if (existing) {
@@ -803,8 +813,8 @@ export default {
                 file.name || '', 
                 file.size || 0, 
                 file.mimeType || 'application/pdf', 
-                file.price ?? 0,
-                file.isPremium ? 1 : 0, 
+                price,
+                Number(isPremium),
                 file.showOnWebsite ? 1 : 0, 
                 file.tags || '', 
                 file.cloudflareKey || file.id, 
@@ -823,8 +833,8 @@ export default {
                 file.name || '', 
                 file.size || 0, 
                 file.mimeType || 'application/pdf', 
-                file.price ?? 0,
-                file.isPremium ? 1 : 0, 
+                price,
+                Number(isPremium),
                 file.showOnWebsite ? 1 : 0, 
                 file.tags || '', 
                 file.cloudflareKey || file.id, 

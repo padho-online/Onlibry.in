@@ -24,8 +24,9 @@ const IGNORED_PATH_PREFIXES = ['/admin', '/login', '/register', '/reset-password
 let sessionId = null;
 let pageViewStartTime = null;
 let currentPagePath = null;
-let lastLoggedPath = null;
-let lastLoggedTime = 0;
+let currentPageTitle = null;
+let currentOwner;
+const startedSessions = new Set();
 
 let queue = [];
 let flushTimer = null;
@@ -67,27 +68,6 @@ function sanitizeSearchQuery(query) {
   if (/^\+?\d[\d\s-]{6,}$/.test(text)) return null;
   if (/(password|passwd|token|secret|api[_-]?key)/i.test(text)) return null;
   return text;
-}
-
-async function getAuthUser() {
-  try {
-    const { getAuth } = await import('firebase/auth');
-    await import('../config/firebase');
-    return getAuth().currentUser;
-  } catch {
-    return null;
-  }
-}
-
-async function getAuthHeaders() {
-  try {
-    const user = await getAuthUser();
-    if (!user) return {};
-    const token = await user.getIdToken().catch(() => null);
-    return token ? { Authorization: 'Bearer ' + token } : {};
-  } catch {
-    return {};
-  }
 }
 
 function scheduleFlush(delay = FLUSH_DELAY_MS) {
@@ -147,17 +127,20 @@ async function flushQueue({ keepalive = false } = {}) {
   if (!batch.length) {flushing=false;return;}
 
   try {
-    const headers = await getAuthHeaders();
+    const token = owner ? await auth.currentUser?.getIdToken() : null;
     if ((auth.currentUser?.uid || null)!==owner) return;
-    if (owner&&!headers.Authorization) throw Error('LoggerX identity token unavailable');
+    if (owner && !token) throw Error('LoggerX identity token unavailable');
     const response = await fetch(`${LOGGERX_API_URL}?action=log_event`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
       body: JSON.stringify(batch.map(item=>item.event)),
       keepalive
     });
 
-    if (!response.ok) throw new Error(`LoggerX responded ${response.status}`);
+    if (!response.ok) {
+      const retryable = [401, 408, 429].includes(response.status) || response.status >= 500;
+      if (retryable) throw Error(`LoggerX responded ${response.status}`);
+    }
     retryCount = 0;
   } catch {
     // Put the batch back at the front so ordering is preserved, then retry with
@@ -185,70 +168,67 @@ export function sendToLoggerX(eventType, module, data = {}) {
 // PAGE VIEW LOGGING
 // ============================================
 
+function endPageView() {
+  const startedAt = pageViewStartTime;
+  pageViewStartTime = null;
+  if (!currentPagePath || !startedAt || currentOwner !== auth.currentUser?.uid) return;
+  const seconds = Math.floor((Date.now() - startedAt) / 1000);
+  if (seconds < 1) return;
+  enqueueEvent('page_leave', 'engagement', {
+    page_path: currentPagePath,
+    page_title: currentPageTitle,
+    time_spent: seconds
+  });
+}
+
+function startSession() {
+  const owner = auth.currentUser?.uid || 'guest';
+  const key = `loggerx_started_${getSessionId()}_${owner}`;
+  if (startedSessions.has(key)) return;
+  startedSessions.add(key);
+  try {
+    if (sessionStorage.getItem(key)) return;
+    sessionStorage.setItem(key, '1');
+  } catch { /* use in-memory deduplication */ }
+  enqueueEvent('session_started', 'account', { status: 'success' });
+}
+
 export function logPageView(pagePath, pageTitle) {
   try {
-    const path = pagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
+    const path = pagePath || window.location.pathname;
+    const owner = auth.currentUser?.uid;
+    if (currentPagePath === path && currentOwner === owner) return;
+    endPageView();
+    currentOwner = owner;
+    currentPagePath = null;
     if (isIgnoredPath(path)) return;
-    const now = Date.now();
-    if (lastLoggedPath === path && now - lastLoggedTime < 500) return;
-
-    if (currentPagePath && pageViewStartTime && currentPagePath !== path) {
-      const timeSpent = Math.floor((now - pageViewStartTime) / 1000);
-      if (timeSpent > 0) {
-        enqueueEvent('page_leave', 'engagement', {
-          page_path: currentPagePath,
-          page_title: pageTitle || document.title,
-          time_spent: timeSpent
-        });
-      }
-    }
-
     currentPagePath = path;
-    pageViewStartTime = now;
-    lastLoggedPath = path;
-    lastLoggedTime = now;
-
-    enqueueEvent('page_view', 'engagement', {
-      page_path: path,
-      page_title: pageTitle || (typeof document !== 'undefined' ? document.title : '')
-    });
-    flushQueue({ keepalive: true });
+    currentPageTitle = pageTitle || document.title;
+    pageViewStartTime = document.visibilityState === 'visible' ? Date.now() : null;
+    startSession();
+    enqueueEvent('page_view', 'engagement', { page_path: path, page_title: currentPageTitle });
   } catch {
-    // ignore
+    // LoggerX must never break navigation.
   }
 }
 
-export function logCurrentPageView() {
-  logPageView(typeof window !== 'undefined' ? window.location.pathname : '', typeof document !== 'undefined' ? document.title : '');
-}
-
 export function initPageViewLogger() {
-  logPageView(window.location.pathname, document.title);
-
-  window.addEventListener('popstate', () => {
-    setTimeout(() => logPageView(window.location.pathname, document.title), 100);
-  });
-
   const flushOnHide = () => {
-    if (currentPagePath && pageViewStartTime) {
-      const timeSpent = Math.floor((Date.now() - pageViewStartTime) / 1000);
-      if (timeSpent > 0) {
-        enqueueEvent('page_leave', 'engagement', {
-          page_path: currentPagePath,
-          page_title: document.title,
-          time_spent: timeSpent
-        });
-      }
-      pageViewStartTime = null;
-    }
+    endPageView();
     flushQueue({ keepalive: true });
   };
-
-  document.addEventListener('visibilitychange', () => {
+  const onVisibility = () => {
     if (document.visibilityState === 'hidden') flushOnHide();
-  });
+    else if (currentPagePath && !pageViewStartTime) pageViewStartTime = Date.now();
+  };
+  document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('pagehide', flushOnHide);
-  window.addEventListener('beforeunload', flushOnHide);
+  window.addEventListener('pageshow', onVisibility);
+  return () => {
+    document.removeEventListener('visibilitychange', onVisibility);
+    window.removeEventListener('pagehide', flushOnHide);
+    window.removeEventListener('pageshow', onVisibility);
+  };
 }
 
 // ============================================
@@ -500,7 +480,6 @@ export function logUserLogin(user) {
     status: 'success',
     method: user?.providerData?.[0]?.providerId || 'password'
   });
-  enqueueEvent('session_started', 'account', { status: 'success' });
   flushQueue({ keepalive: true });
 }
 
@@ -509,7 +488,6 @@ export function logUserRegistration(user) {
     status: 'success',
     method: user?.providerData?.[0]?.providerId || 'password'
   });
-  enqueueEvent('session_started', 'account', { status: 'success' });
   flushQueue({ keepalive: true });
 }
 

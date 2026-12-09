@@ -7,7 +7,8 @@ export const defaults = {
   weights: {interest:35, recent:20, popularity:15, freshness:10, quality:10, learning:5, discovery:5},
   activity: {file_view:2,file_read:5,file_saved:8,file_unsaved:-8,file_purchased:12,
     mock_test_completed:10,quiz_completed:6,mock_start:1,quiz_start:1,blog_view:2,current_affairs_view:2,article_open:2,article_read:4,
-    reading_progress:1,category_explored:2,category_search:3,recommendation_click:2,not_interested:-10}
+    reading_progress:1,category_explored:2,category_search:3,recommendation_click:2,not_interested:-10,
+    collection_open:2,collection_revisit:4,collection_read:5,collection_saved:8,collection_unsaved:-8}
 };
 export const decay = (age, days) => 2 ** (-Math.max(0, age) / (DAY * days));
 export const keyOf = item => item.type + ':' + item.id;

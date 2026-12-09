@@ -14,7 +14,7 @@ import { Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import QuickAccessButtons from '../components/QuickAccessButtons';
 import NotificationSlider from '../components/NotificationSlider';
-import { FileText, CreditCard, BookOpen, SquarePen, TrendingUp, Shield, Zap } from 'lucide-react';
+import { Zap } from 'lucide-react';
 
 function HomePage() {
   const { user, loading, isSubscribed } = useAuth();
@@ -33,30 +33,7 @@ function HomePage() {
       <CompactHomeLinks />
       <DisplayAd placement="homepage_top" config={adConfig} access={adAccess} />
 
-        {/* Hero Section */}
-      <section className="text-center py-8 md:py-12">
-        <h1 className="text-2xl md:text-4xl font-bold text-gray-800 mb-2">
-          Welcome to{' '}
-          <span className="text-green-600">Onlibry</span>
-        </h1>
-        <p className="text-sm md:text-base text-gray-500 max-w-md mx-auto mb-6">
-          Your one-stop platform for educational resources, mock tests, and study materials
-        </p>
-        <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          {/* <Link
-            to="/files"
-            className="px-5 py-2 bg-green-600 text-white rounded-lg font-medium text-sm hover:bg-green-700 transition flex items-center justify-center gap-2"
-          >
-            <FileText size={16} /> Browse Files
-          </Link>
-          <Link
-            to="/pricing"
-            className="px-5 py-2 border-2 border-green-600 text-green-600 rounded-lg font-medium text-sm hover:bg-green-50 transition flex items-center justify-center gap-2"
-          >
-            <CreditCard size={16} /> View Plans
-          </Link> */}
-        </div>
-      </section>
+      <HomeDiscovery />
       <DisplayAd placement="homepage_middle" config={adConfig} access={adAccess} />
       </div>
       <aside className="home-sidebar min-w-0 flex flex-col gap-4 lg:col-start-2 lg:row-start-1 lg:row-span-2">
@@ -66,7 +43,6 @@ function HomePage() {
       </aside>
       <div className="min-w-0 lg:col-start-1 lg:row-start-2">
       <RecentCurrentAffairs />
-      <HomeDiscovery />
 
       {/* CTA Section */}
       {!user && (

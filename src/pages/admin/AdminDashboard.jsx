@@ -95,6 +95,7 @@ function AdminDashboard() {
     { id: 'upload', name: 'Upload', icon: Upload, path: '/admin/upload' },
     { id: 'notice-feedback', name: 'Notice & Feedback', icon: Bell, path: '/admin/notice-feedback' },
     { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
+    { id: 'filecollectionsx', name: 'FileCollectionsX', icon: Files, path: '/admin/filecollectionsx' },
     { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
     { id: 'users', name: 'Users', icon: Users, path: '/admin/users' },
     { id: 'algorithmx', name: 'AlgorithmX', icon: BarChart3, path: '/admin/algorithmx' },

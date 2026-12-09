@@ -22,9 +22,10 @@ import { CartProvider } from './contexts/CartContext';
 import CanonicalX from './seo/CanonicalX';
 import MetaX from './seo/MetaX';
 import SchemaX from './seo/SchemaX';
+import { FileDiscovery } from './algorithmx/Discovery';
 
 // Analytics and Logging
-import { logCurrentPageView, logSearch } from './services/loggerService';
+import { initPageViewLogger, logPageView, logSearch } from './services/loggerService';
 
 // Layout and Route Protection
 import MainLayout from './layouts/MainLayout';
@@ -79,6 +80,8 @@ const SubscriptionManager = lazy(() => import('./pages/admin/SubscriptionManager
 const NoticeFeedback = lazy(() => import('./pages/admin/NoticeFeedback'));
 const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
 const PdfBrandingPage = lazy(() => import('./pages/admin/PdfBrandingPage'));
+const FileCollectionsAdmin = lazy(() => import('./pages/admin/FileCollectionsAdmin'));
+const FileCollectionPage = lazy(() => import('./pages/FileCollections'));
 const FilesManager = lazy(() => import('./pages/admin/FilesManager'));
 const FileUploadManager = lazy(() => import('./pages/admin/FileUploadManager'));
 const AlgorithmX = lazy(() => import('./pages/admin/AlgorithmX'));
@@ -91,11 +94,13 @@ const HomeEditor = lazy(() => import('./pages/admin/HomeEditor'));
 
 function RouteChangeTracker() {
   const location = useLocation();
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
+  const uid = user?.uid;
 
+  useEffect(initPageViewLogger, []);
   useEffect(() => {
-    if (user) void logCurrentPageView(location.pathname);
-  }, [location.pathname, user]);
+    if (!loading) logPageView(location.pathname);
+  }, [location.pathname, uid, loading]);
 
   useEffect(() => {
     const path = location.pathname;
@@ -180,8 +185,10 @@ function App() {
 
                 <Route
                   path="/files"
-                  element={<FilesPage />}
+                  element={<FileDiscovery><FilesPage /></FileDiscovery>}
                 />
+
+                <Route path="/files/collections/:slug" element={<FileCollectionPage />} />
 
                 <Route
                   path="/files/search/:mode/:query*"
@@ -369,6 +376,7 @@ function App() {
                   />
 
                   <Route path="pdf-branding" element={<PdfBrandingPage />} />
+                  <Route path="filecollectionsx" element={<FileCollectionsAdmin />} />
                   <Route
                     path="upload"
                     element={<FileUploadManager />}

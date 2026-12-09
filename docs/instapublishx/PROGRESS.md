@@ -74,3 +74,8 @@ Note: the legacy Current Affairs source key bug is fixed. Previously approval/co
 ## Deletion and mode reconciliation
 
 The admin can delete unpublished posts after cancelling scheduled jobs or draining a render lease. Deletion uses Firestore references, leaves a suppression marker and queues exclusive assets for cleanup. The Combined Mode overview uses a single clock value and queue reconciliation observes the Firestore read-before-write ordering. Use the Firestore transaction fixtures and Combined Mode unit tests for local verification.
+
+
+## FileCollectionsX recovery (9 December 2026)
+
+Combined mode blocks manual and automatic individual Current Affairs entries in the queue and final publishing lock, including standalone jobs identified by their canonical source key. Uncertain or published records keep their history. The mode and publishing settings were inspected in code and the deterministic suite passed. Production publishing requires separate owner approval.

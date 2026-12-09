@@ -5,7 +5,6 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import FileCard from '../components/FileCard';
 import { getFilesFromD1 } from '../services/d1Service';
 import { logSearch } from '../services/loggerService';
-import { FileDiscovery } from "../algorithmx/Discovery";
 import { useAuth } from '../contexts/AuthContext';
 import { Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
@@ -403,7 +402,7 @@ function FilesPage() {
       <h1 className="text-xl md:text-3xl font-bold text-gray-800 mb-1 md:mb-2">Resources</h1>
       <p className="text-xs md:text-sm text-gray-500 mb-4 md:mb-6">Books, PYQs, notes & more</p>
 
-      {location.pathname === '/files' ? <FileDiscovery>{library}</FileDiscovery> : library}
+      {library}
     </div>
   );
 }

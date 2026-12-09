@@ -1,4 +1,4 @@
-import { catalogCategories, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
+import { catalogCategories, publicCollections, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
 import { categories } from '../lib/currentaffairs-categories.js';
 const DOMAIN='https://onlibry.in';
 const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
@@ -83,7 +83,7 @@ export default async function handler(req,res){
     else if(section==='current-affairs')xml=urlset(await currentAffairs(),false);
     else if(section==='images')xml=urlset((await Promise.all([blog(),currentAffairs()])).flat().filter(row=>row.images.length),true);
     else if(section==='exams'||section==='files'){
-      const rows=await (section==='exams'?publicExams():publicFiles());
+      const rows=section==='exams'?await publicExams():(await Promise.all([publicFiles(),publicCollections()])).flat();
       xml=urlset(rows.map(row=>({path:row.path,modified:date(row.updated)})),false);
     }else if(section==='categories'){
       const rows=(await Promise.all([publicExams(),publicFiles()])).flat();

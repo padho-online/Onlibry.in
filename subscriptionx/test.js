@@ -888,6 +888,80 @@ async function runTests() {
   assert.equal(sql.prepare('SELECT count(*) AS n FROM sub_refunds WHERE razorpay_refund_id=?').get('rfnd_fixture').n,1);
   await assert.rejects(fulfillOrder(db,env,sql.prepare('SELECT * FROM sub_orders WHERE id=?').get(paidOrder.id),
     {paymentId:'pay_test_1'}),/refunded/);
+
+  const collectionFiles = ['collection-a','collection-b','collection-c','collection-d'];
+  const prices = [11.25,20,37,8];
+  for (let i=0; i<collectionFiles.length; i++) {
+    sql.prepare(`INSERT INTO sub_content_prices
+      (content_type,content_id,name,free_mark,source_price,sellable,updated_at,synced_at)
+      VALUES ('file',?,?,0,?,1,?,?)`).run(collectionFiles[i],collectionFiles[i],prices[i],now,now);
+  }
+  scoped.run('collection-covered','collection-owner','read','file',collectionFiles[1],now-1000,now+600000,now,now,0,0);
+  scoped.run('collection-owned','collection-owner','read','file',collectionFiles[2],now-1000,null,now,now,0,0);
+  let changedPrice = false;
+  const collectionEnv = { ...env, SUBSCRIPTION_GATEWAY_SECRET:'fixture-collection-gateway',
+    RAZORPAY_KEY_ID:'rzp_test_collection',RAZORPAY_KEY_SECRET:'fixture-payment-secret',
+    CATALOG_SERVICE:{fetch: async request => {
+      assert.equal(new URL(request.url).pathname,'/api/collections/fixture');
+      return Response.json({eligible:true,collection:{id:'fixture-id',name:'Fixture',free:2},
+        files:collectionFiles.map((id,i) => ({ id,name:id,price:prices[i]+(i===0 && changedPrice ? 1 : 0),folders:[] }))});
+    }}
+  };
+  async function collectionCall(action, body, uid = 'collection-owner') {
+    const response = await worker.fetch(workerRequest(action,{method:'POST',body,headers:{
+      Authorization:'Bearer '+collectionEnv.SUBSCRIPTION_GATEWAY_SECRET,'X-User-Id':uid
+    }}),collectionEnv);
+    return {status:response.status,data:await response.json()};
+  }
+  const collectionInput = {slug:'fixture',legacyOwnedIds:[collectionFiles[3]]};
+  const quote = await collectionCall('collection_quote',collectionInput);
+  assert.equal(quote.status,200,JSON.stringify(quote.data));
+  assert.deepEqual(quote.data.files.map(file => file.state),['locked','covered','owned','owned']);
+  assert.equal(quote.data.amountPaise,1125);
+  const permanentQuote = await collectionCall('collection_quote',{...collectionInput,permanentAccess:true});
+  assert.equal(permanentQuote.data.amountPaise,3125);
+  const options = {itemType:'collection',itemId:'fixture',quoteKey:permanentQuote.data.quoteKey,permanentAccess:true,legacyOwnedIds:collectionInput.legacyOwnedIds};
+  changedPrice = true;
+  assert.equal((await collectionCall('create_order',options)).status,409);
+  changedPrice = false;
+  const restoreFetch = globalThis.fetch;
+  let gatewayOrders = 0;
+  let paidAmount = 3125;
+  globalThis.fetch = async (url,init) => {
+    const pathname = new URL(url).pathname;
+    if (pathname === '/v1/orders') {
+      gatewayOrders++;
+      assert.equal(JSON.parse(init.body).amount,3125);
+      return Response.json({id:'order_collection_fixture'});
+    }
+    assert.equal(pathname,'/v1/payments/pay_collection_fixture');
+    return Response.json({id:'pay_collection_fixture',order_id:'order_collection_fixture',amount:paidAmount,currency:'INR',status:'captured'});
+  };
+  try {
+    const order = await collectionCall('create_order',options);
+    assert.equal(order.status,200,JSON.stringify(order.data));
+    const repeated = await collectionCall('create_order',options);
+    assert.equal(repeated.data.order.id,order.data.order.id);
+    assert.equal(gatewayOrders,1);
+    const verification = {orderId:order.data.order.id,razorpayOrderId:'order_collection_fixture',
+      razorpayPaymentId:'pay_collection_fixture',
+      razorpaySignature:await hmacSha256Hex(collectionEnv.RAZORPAY_KEY_SECRET,'order_collection_fixture|pay_collection_fixture')};
+    assert.equal((await collectionCall('verify_payment',verification,'other-owner')).status,403);
+    paidAmount++;
+    assert.equal((await collectionCall('verify_payment',verification)).status,409);
+    assert.equal((await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]})).allowed,false);
+    paidAmount--;
+    assert.equal((await collectionCall('verify_payment',verification)).status,200);
+    assert.equal((await collectionCall('verify_payment',verification)).status,200);
+    const entitlement = await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]});
+    assert.equal(entitlement.allowed,true);
+    assert.equal(entitlement.expiresAt,null);
+    assert.equal(entitlement.downloadAllowed,false);
+    assert.equal((await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[1]})).expiresAt,null);
+    assert.equal((await evaluateAccess(db,{userId:'other-owner',resourceType:'file',resourceId:collectionFiles[0]})).allowed,false);
+  } finally {
+    globalThis.fetch = restoreFetch;
+  }
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 

@@ -484,3 +484,8 @@ Files: src/pages/admin/Others/{filesappscript,Worker}.txt, src/App.jsx, src/page
 
 Verified locally: mocked partial batch retry, no-change sync and single edit; both script syntax checks; SubscriptionX, ExamEngineX smoke/parser, both AdsManagerX suites and production build. Release pending. Publish catalog Worker, update the existing bound Apps Script deployment, run incremental sync and confirm a second run has no changes. Deploy SubscriptionX and frontend, sync individual prices, verify a premium-to-free edit and check one PDF with custom branding. No live deployment or purchase performed.
 PDF editor follow-up: configurable strip dimensions, strip/text alignment, opacity and first-page preview from local or catalog PDFs. Two-page upload and one-page preview fixtures passed. Configure Cloudflare ADMIN_SECRET_KEY and matching Apps Script ADMIN_KEY property before publishing catalog sync. No linked clasp project or main catalog Worker deployment manifest in this checkout.
+
+
+## FileCollectionsX recovery (9 December 2026)
+
+FileCollectionsX uses SubscriptionX for quotes, actual plan coverage, checkout, permanent file grants, saved collections and LoggerX. Mocked verification covered multi-file amounts, changed prices, ownership, card verification and replay. See the FileCollectionsX progress file for deployment evidence and signed-in acceptance.
