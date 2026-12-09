@@ -945,3 +945,13 @@ Rollback versions: Vercel `dpl_8437Gb4vnkVxPiErwEHbdGwDFURW`, catalog `1e46f336-
 ## Infrastructure continuation, 9 December 2026
 
 The D1 quota reset. Catalog indexes and the maintained file count, Current Affairs retention tables, and ExamEngineX migration 0009 were applied. Production D1 reported 20 rows read for a 20-file listing and one for the maintained count. The independently counted visible total matched at 834. CurrentAffairsX, Blog API, ExamEngineX and SubscriptionX received the prepared Worker updates. See the previous inventory for rollback baselines. Catalog admin now uses Firebase authorization through Vercel with a server-only Worker credential. Google Sheets synchronization requires the owner-managed Apps Script credential to match the replacement. The prior shared credential must never be restored.
+
+### Content consolidation and scoped Sheets sync
+
+CurrentAffairsX and Blog use `onlibry-blog-db`. Recruitment also binds Blog, but its own database has a separate `settings` table. A future merge requires namespacing that table and updating the dashboard-deployed recruitment code. The SchedulerX minute trigger duplicated MasterCronX and had no scheduler credential. MasterCronX still dispatches scheduled jobs and SchedulerX still serves the Facebook bridge.
+
+The cutover verified all 11 Current Affairs tables and removed `onlibry-currentaffairs-db` after confirming no remaining bindings across 15 Workers and verifying destination reads and a maintenance-state write. Production D1 now has nine databases. Worker versions are CurrentAffairsX `a39090f7-b679-4eff-83f8-32acb8724d32`, Blog API `a03ddda9-ff56-46f3-b93a-bb6bfac98ed8`, and catalog `49e42118-9382-428f-8cdd-67b2c9ef15ae`. After retirement, a deployment rollback must retain the shared database binding.
+
+The catalog Sheets job is still required for spreadsheet-backed updates. Generate a new high-entropy value privately. Enter it using `wrangler secret put CATALOG_SHEETS_SYNC_SECRET --config catalog-api/wrangler.toml`; then open the bound Apps Script project, go to Project Settings → Script Properties, set `ADMIN_KEY` to the same value, and run `manualSync` for verified pending updates. The separate credential only accepts file upserts. Review pending file deletions through the admin workflow.
+
+Private, owner-approved recovery snapshots and the generated cutover SQL live under `%LOCALAPPDATA%\Onlibry\infra-recovery\content-8621e2b`. The cutover verifier checks snapshots and content rows by count and digest. Reuse the snapshots for recovery rather than replaying the merge into the live shared database.

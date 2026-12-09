@@ -3,6 +3,39 @@ import {istWindow,pibPublicationTime} from './daily-generation.js';
 const DAY=86400000;
 const BATCH_SIZE=100;
 const numericId=id=>typeof id==='string'&&/^\d{1,20}$/.test(id);
+const ownedTables=['versions:article_id','release_images:id','cax_auto_generation:id','cax_date_checks:id',
+  'articles:id','releases:id','cax_release_dates:id'];
+
+function purgeStatements(db,ids){
+  const eligible='SELECT id FROM cax_expired_release_ids WHERE id IN (SELECT value FROM json_each(?))';
+  return ownedTables.map(entry=>{
+    const [table,key]=entry.split(':');
+    return db.prepare('DELETE FROM '+table+' WHERE '+key+' IN ('+eligible+')').bind(ids);
+  });
+}
+
+export async function deleteUnpublishedRelease(db,id,now=Date.now()){
+  if(!numericId(id))throw Error('Invalid release');
+  const {images}=await db.prepare("SELECT COALESCE((SELECT images FROM release_images WHERE id=?),'[]') AS images").bind(id).first();
+  const references=JSON.parse(images);
+  if(!Array.isArray(references)||references.some(value=>{
+    try{
+      const url=new URL(value);
+      return url.protocol!=='https:'||!['pib.gov.in','www.pib.gov.in','static.pib.gov.in'].includes(url.hostname);
+    }catch{return true;}
+  }))throw Error('Review attached media before deletion');
+  const [marked]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO cax_expired_release_ids(id)
+      SELECT r.id FROM releases r LEFT JOIN articles a USING(id) LEFT JOIN cax_auto_generation g USING(id)
+      WHERE r.id=? AND (a.id IS NULL OR (a.status='draft' AND a.published IS NULL))
+        AND COALESCE(g.lease_until,0)<=?
+        AND COALESCE((SELECT images FROM release_images WHERE id=r.id),'[]')=?`).bind(id,now,images),
+    ...purgeStatements(db,JSON.stringify([id]))
+  ]);
+  if(!marked.meta.changes&&!(await db.prepare('SELECT id FROM cax_expired_release_ids WHERE id=?').bind(id).first()))
+    throw Error('This release is published, under review, or being generated');
+  return true;
+}
 
 export function retentionCutoff(now=Date.now()){
   const [year,month,date]=istWindow(now).day.split('-').map(Number);
@@ -25,8 +58,9 @@ export async function reviewSourceDates(db,fetchPIB,now=Date.now()){
       await db.prepare('INSERT OR IGNORE INTO cax_release_dates(id,published_at) SELECT id,? FROM releases WHERE id=?')
         .bind(date,id).run();
     }else{
-      await db.prepare('UPDATE cax_date_checks SET attempts=attempts+1,next_at=? WHERE id=? AND attempts=?')
-        .bind(now+DAY*2**attempts,id,attempts).run();
+      const slowRetry=attempts>=2;
+      await db.prepare('UPDATE cax_date_checks SET attempts=?,next_at=? WHERE id=? AND attempts=?')
+        .bind(Math.min(2,attempts+1),now+DAY*(slowRetry?30:2**attempts),id,attempts).run();
     }
   }));
 }
@@ -43,16 +77,10 @@ export async function expireCurrentAffairs(db,now=Date.now()){
     return 0;
   }
   const ids=JSON.stringify(results.map(row=>row.id));
-  const eligible='SELECT id FROM cax_expired_release_ids WHERE id IN (SELECT value FROM json_each(?))';
-  const ownedTables=['versions:article_id','release_images:id','cax_auto_generation:id','cax_date_checks:id',
-    'articles:id','releases:id','cax_release_dates:id'];
   const [marks]=await db.batch([
     db.prepare('INSERT OR IGNORE INTO cax_expired_release_ids(id) SELECT id FROM cax_release_dates WHERE published_at<? AND id IN (SELECT value FROM json_each(?))')
       .bind(cutoff,ids),
-    ...ownedTables.map(entry=>{
-      const [table,key]=entry.split(':');
-      return db.prepare('DELETE FROM '+table+' WHERE '+key+' IN ('+eligible+')').bind(ids);
-    })
+    ...purgeStatements(db,ids)
   ]);
   if(marks.meta.changes>0)
     await db.prepare('INSERT INTO logs(message) VALUES(?)').bind('Retention removed '+marks.meta.changes+' expired source releases').run();

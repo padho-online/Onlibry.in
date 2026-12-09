@@ -20,7 +20,7 @@ export async function cleanupSlide(request,env){
   const [blog,image,article]=await Promise.all([
     env.DB.prepare("SELECT 1 FROM posts,json_each(?) AS a WHERE instr(content,a.value)>0 OR instr(og_image,a.value)>0 LIMIT 1").bind(ids).first(),
     env.DB.prepare("SELECT 1 FROM images,json_each(?) AS a WHERE (public_id=a.value OR instr(url,a.value)>0) AND coalesce(post_id,'')<>'' LIMIT 1").bind(ids).first(),
-    env.CURRENT_AFFAIRS.prepare("SELECT 1 FROM release_images WHERE instr(images,'onlibry-instagram/')>0 AND EXISTS(SELECT 1 FROM json_each(?) AS a WHERE instr(images,a.value)>0) LIMIT 1").bind(ids).first()
+    env.DB.prepare("SELECT 1 FROM release_images WHERE instr(images,'onlibry-instagram/')>0 AND EXISTS(SELECT 1 FROM json_each(?) AS a WHERE instr(images,a.value)>0) LIMIT 1").bind(ids).first()
   ]);
   if(blog||image||article)return json('in use',409);
   const base='https://api.cloudinary.com/v1_1/'+env.CLOUDINARY_CLOUD_NAME;

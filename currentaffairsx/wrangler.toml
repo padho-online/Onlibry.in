@@ -5,5 +5,5 @@ keep_vars = true
 
 [[d1_databases]]
 binding = "DB"
-database_name = "onlibry-currentaffairs-db"
-database_id = "01676332-81c6-4a58-a3c8-277dbf0ffa94"
+database_name = "onlibry-blog-db"
+database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"

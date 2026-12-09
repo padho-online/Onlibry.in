@@ -587,7 +587,11 @@ export default {
     // 11. ADMIN APIS (With Cache Invalidation)
     // ============================================
     
-    if (!isAdminRequest(request, env)) {
+    // The bound Sheets job can upload catalog changes using its own credential.
+    const sheetsKey=env.CATALOG_SHEETS_SYNC_SECRET;
+    const sheetSync=method==='POST'&&url.pathname==='/api/sync/files'&&
+      Boolean(sheetsKey)&&request.headers.get('X-Admin-Key')===sheetsKey;
+    if (!sheetSync&&!isAdminRequest(request, env)) {
       return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: CORS_HEADERS });
     }
     if(method==='GET'&&url.pathname==='/api/admin/health')

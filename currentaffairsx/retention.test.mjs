@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {expireCurrentAffairs,retentionCutoff} from './retention.js';
+import {deleteUnpublishedRelease,expireCurrentAffairs,retentionCutoff} from './retention.js';
 import {publicArticles} from './public.js';
 
 const now=Date.parse('2026-12-08T23:59:59+05:30');
@@ -54,4 +54,14 @@ assert.ok(listing.every(row=>row.body===undefined));
 assert.equal((await (await endpoint('ids=1,2,3')).json()).length,2);
 assert.equal(await expireCurrentAffairs(db,now+1000),2);
 assert.ok(sql.prepare('SELECT id FROM releases WHERE id=?').get('3'));
+await assert.rejects(()=>deleteUnpublishedRelease(db,'3',now),/published/);
+insert.run('5','Draft');
+sql.prepare("INSERT INTO articles(id,slug,title,description,category,body,source) VALUES('5','draft-5','Draft','desc','policy','body','source')").run();
+sql.prepare("INSERT INTO versions(article_id,snapshot) VALUES ('5','{}')").run();
+assert.equal(await deleteUnpublishedRelease(db,'5',now),true);
+assert.equal(await deleteUnpublishedRelease(db,'5',now),true);
+assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM versions WHERE article_id='5'").get().n,0);
+insert.run('6','Unknown asset ownership');
+sql.prepare("INSERT INTO release_images VALUES ('6',?)").run('["https://res.cloudinary.com/cloud/image/upload/example.jpg"]');
+await assert.rejects(()=>deleteUnpublishedRelease(db,'6',now),/Review attached media/);
 console.log('Current Affairs retention, six-month calendar cutoff, publication reads, and unknown-date safety passed');

@@ -8,7 +8,7 @@ SCHEDULERX_URL = "https://REPLACE-WITH-PREVIEW-URL.vercel.app"
 [env.production]
 name = "onlibry-schedulerx"
 [env.production.triggers]
-crons = ["* * * * *"]
+crons = []
 [env.production.vars]
 SCHEDULERX_URL = "https://onlibry.in"
 FACEBOOK_PAGE_ID = "571470342726775"

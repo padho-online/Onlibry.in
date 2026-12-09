@@ -9,9 +9,3 @@ CLOUDINARY_CLOUD_NAME = "djnwoi3hk"
 binding = "DB"
 database_name = "onlibry-blog-db"
 database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"
-
-
-[[d1_databases]]
-binding = "CURRENT_AFFAIRS"
-database_name = "onlibry-currentaffairs-db"
-database_id = "01676332-81c6-4a58-a3c8-277dbf0ffa94"
