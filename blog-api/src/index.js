@@ -1,4 +1,5 @@
 import {cleanupSlide} from './instagram-cleanup.js';
+import {deleteBlogDraft} from './draft-deletion.js';
 // blog-api/src/index.js
 // Onlibry Blog API with Cloudflare D1 + Cloudinary
 
@@ -43,6 +44,7 @@ export default {
     const url = new URL(request.url);
     const method = request.method;
     if(url.pathname==='/internal/instagram-slide')return cleanupSlide(request,env);
+    if(url.pathname==='/internal/blog-draft')return deleteBlogDraft(request,env);
     
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });
@@ -346,12 +348,8 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     
     // DELETE /api/posts/:id - Delete post
     if (method === 'DELETE' && url.pathname.startsWith('/api/posts/')) {
-      const postId = url.pathname.split('/api/posts/')[1];
-      await env.DB.prepare(`DELETE FROM posts WHERE id = ?`).bind(postId).run();
-      
-      return new Response(JSON.stringify({ success: true }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
-      });
+      return Response.json({error:'Authenticated draft deletion is available in the Blog Dashboard'},
+        {status:403,headers:corsHeaders});
     }
     
     // POST /api/posts/:id/like - Like post

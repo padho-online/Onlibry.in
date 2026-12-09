@@ -1,5 +1,13 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## Recruitment cutover and draft deletion — 2026-12-09
+
+From `f5241d0`, moved the six Recruitment and AutoBlogX tables to `onlibry-blog-db`. Recruitment uses `recruit_settings` and retains its own Worker and five-minute trigger. Validated table, row and foreign-key equivalence, a production settings write, all 15 Worker bindings, and public endpoints. Retired `onlibry-recruitfetchx-db` and verified eight remaining databases. The production staging and verification candidates still received traffic. Preserve MasterCronX and the Facebook bridge.
+
+The ExamEngineX draft removal rejects publications, attempts, active explanation work and attached source assets. Blog draft removal requires the author's verified Firebase identity and excludes publication history and media references. Recruitment deletion uses a shared D1 transaction and suppresses exact regeneration. The migration preserves older Recruitment records whose past publication state cannot be proven. Existing Current Affairs retention remains active. Its checked state was 69 verified dates, 267 unresolved, zero expired removals.
+
+Worker versions are Recruitment `94748f2f-a773-48cd-b2bc-acb4576e14ff`, Blog `c92aa4f5-b953-46e6-88e2-523c224d5444` and ExamEngineX `a6c7b2a9-292b-43e1-abd5-2dad0b0db9ef`. Use `recruitfetchx/wrangler.toml` for future Recruitment releases and preserve the shared binding in any rollback. The pre-cutover Worker version references the retired database. Recovery material is in the approved private `recruitment-f5241d0` directory under `%LOCALAPPDATA%\Onlibry\infra-recovery`. Verify ownership and entitlement references before any further record or storage cleanup.
+
 ## Current Affairs Combined Mode Guard, Permanent Post Deletion, AlgorithmX Cards & Categories Integration — 2026-12-08
 
 - **Current Affairs Combined Publishing Bug & Final Server-Side Guard:**

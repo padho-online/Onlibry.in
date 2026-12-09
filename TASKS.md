@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Infrastructure continuation — 2026-12-09
+
+- Consolidated Recruitment and AutoBlogX into the shared content D1 with `recruit_settings`. Retired the verified source database. D1 count is 8 and Worker count is 15.
+- Added guarded permanent deletion for unpublished Blog drafts, provably unpublished Recruitment drafts, and eligible ExamEngineX mock and quiz drafts.
+- Pending work includes file and folder deletion with entitlement and ownership checks, published or historically ambiguous drafts, verified orphan cleanup, and retiring Workers after their live dependencies move. Current Affairs retention continues bounded date verification.
+
 ## Current Affairs Combined Mode Guard, Permanent Post Deletion, AlgorithmX Cards & Categories Integration — 2026-12-08
 
 Completed 10 requested tasks across InstaPublishX, AlgorithmX, and Onlibry core navigation:

@@ -1,4 +1,5 @@
 // src/blogger/services/blogService.js
+import {auth} from '../../config/firebase';
 
 const API_URL = import.meta.env.VITE_BLOG_API_URL;
 
@@ -120,9 +121,11 @@ export async function updateBlogPost(postId, updates) {
 // Delete post
 export async function deleteBlogPost(postId) {
   try {
-    const response = await fetch(`${API_URL}/api/posts/${postId}`, {
-      method: 'DELETE',
-      headers: getHeaders(),
+    if(!auth.currentUser)return {success:false,error:'Sign in to delete a draft'};
+    const response = await fetch('/api/indexx?engine=blog-draft-deletion', {
+      method: 'POST',
+      headers: {'Content-Type':'application/json',Authorization:'Bearer '+await auth.currentUser.getIdToken()},
+      body: JSON.stringify({id:postId})
     });
     const data = await response.json();
     return data;

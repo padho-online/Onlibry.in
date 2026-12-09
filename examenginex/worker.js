@@ -153,6 +153,8 @@ async function saveDraft(db,body){
   const definition={kind:identityKind,paperId:body.paperId,slug:body.slug,title:body.title,free:body.free,durationSeconds:body.durationSeconds,
     origin:body.origin,sourceKey:body.sourceKey??null,scheme,questions:body.questions};
   const versionId=await hash(JSON.stringify(definition));
+  if(await first(db,'SELECT 1 FROM exam_deleted_drafts WHERE version_id=?',versionId))
+    throw new RequestError('This draft was permanently deleted',410);
   const existing=await first(db,'SELECT id,slug,title,free,active_version FROM exam_papers WHERE kind=? AND id=?',identityKind,body.paperId);
   if(body.identityKind&&!existing)throw new RequestError('Exam identity not found',404);
   if(existing&&existing.slug!==body.slug)throw new RequestError('Catalog link is fixed for an existing exam',409);
@@ -169,11 +171,11 @@ async function saveDraft(db,body){
   }
   if(rows.length)chunks.push(rows);
   const statements=[
-    prepare('INSERT INTO exam_papers (kind,id,slug,title,free) VALUES (?,?,?,?,?) ON CONFLICT(kind,id) DO NOTHING',identityKind,body.paperId,body.slug,body.title,body.free?1:0),
+    prepare('INSERT INTO exam_papers (kind,id,slug,title,free) SELECT ?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM exam_deleted_drafts WHERE version_id=?) ON CONFLICT(kind,id) DO NOTHING',identityKind,body.paperId,body.slug,body.title,body.free?1:0,versionId),
   ];
   statements.push(
-    prepare('INSERT INTO exam_versions (id,kind,paper_id,duration_seconds,scheme,origin,source_key,created_at) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
-      versionId,identityKind,body.paperId,body.durationSeconds,JSON.stringify(scheme),body.origin,body.sourceKey??null,Date.now()),
+    prepare('INSERT INTO exam_versions (id,kind,paper_id,duration_seconds,scheme,origin,source_key,created_at) SELECT ?,?,?,?,?,?,?,? WHERE NOT EXISTS (SELECT 1 FROM exam_deleted_drafts WHERE version_id=?) ON CONFLICT(id) DO NOTHING',
+      versionId,identityKind,body.paperId,body.durationSeconds,JSON.stringify(scheme),body.origin,body.sourceKey??null,Date.now(),versionId),
     ...chunks.map(chunk=>prepare(`INSERT INTO exam_questions (version_id,position,id,content)
       SELECT ?,json_extract(value,'$[0]'),json_extract(value,'$[1]'),json_extract(value,'$[2]')
       FROM json_each(?) WHERE EXISTS(SELECT 1 FROM exam_versions WHERE id=? AND state='draft')
@@ -181,7 +183,39 @@ async function saveDraft(db,body){
   );
   const written=await db.batch(statements);
   const versionInsertResult=written[1];
-  return {versionId,state:versionInsertResult.meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId)).state};
+  const state=versionInsertResult.meta.changes?'draft':(await first(db,'SELECT state FROM exam_versions WHERE id=?',versionId))?.state;
+  if(!state)throw new RequestError('This draft was permanently deleted',410);
+  return {versionId,state};
+}
+
+async function deleteDraft(db,versionId){
+  const stmt=(sql,...values)=>db.prepare(sql).bind(...values);
+  const marked='SELECT version_id FROM exam_deleted_drafts WHERE version_id=?';
+  const parent=await first(db,'SELECT kind,paper_id FROM exam_versions WHERE id=?',versionId);
+  await db.batch([
+    stmt(`INSERT OR IGNORE INTO exam_deleted_drafts(version_id)
+      SELECT v.id FROM exam_versions v JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id
+      WHERE v.id=? AND v.state='draft' AND v.source_key IS NULL AND p.active_version IS NULL
+        AND NOT EXISTS (SELECT 1 FROM exam_attempts a WHERE a.version_id=v.id)
+        AND NOT EXISTS (SELECT 1 FROM exam_versions published
+          WHERE published.kind=v.kind AND published.paper_id=v.paper_id AND published.state='published')
+        AND NOT EXISTS (SELECT 1 FROM exam_explanation_batches b WHERE b.version_id=v.id AND b.state IN ('queued','processing'))
+        AND NOT EXISTS (SELECT 1 FROM exam_explanations e WHERE e.version_id=v.id AND e.status='generating')`,versionId),
+    ...['exam_questions','exam_explanations','exam_explanation_batches'].map(table=>
+      stmt(`DELETE FROM ${table} WHERE version_id IN (${marked})`,versionId)),
+    stmt(`DELETE FROM exam_archives WHERE (kind,paper_id) IN
+      (SELECT kind,paper_id FROM exam_versions WHERE id IN (${marked}))
+      AND NOT EXISTS (SELECT 1 FROM exam_versions other
+        WHERE other.kind=exam_archives.kind AND other.paper_id=exam_archives.paper_id AND other.id<>?)`,versionId,versionId),
+    stmt(`DELETE FROM exam_versions WHERE id IN (${marked})`,versionId),
+    ...(parent?[stmt(`DELETE FROM exam_papers
+      WHERE kind=? AND id=? AND active_version IS NULL AND EXISTS (${marked})
+      AND NOT EXISTS (SELECT 1 FROM exam_versions WHERE kind=? AND paper_id=?)`,
+      parent.kind,parent.paper_id,versionId,parent.kind,parent.paper_id)]:[])
+  ]);
+  if(!await first(db,marked,versionId))
+    throw new RequestError('Only unused drafts without a source asset or publication history can be deleted',409);
+  return {deleted:true};
 }
 
 async function publish(db,body,assets,{automatic=false,editorialAnswers=[]}={}){
@@ -478,6 +512,7 @@ export default {
       const sourceAuditPath=/^\/admin\/jobs\/([a-f0-9]{64})\/source-audit$/.exec(pathname);
       if(method==='PUT'&&sourceAuditPath)return await saveSourceAudit(sourceAuditPath[1],await readBody(request),env);
       const draftMatch=/^\/admin\/drafts\/([a-f0-9]{64})$/.exec(pathname);
+      if(method==='POST'&&draftMatch)return json(await deleteDraft(db,draftMatch[1]));
       if(method==='GET'&&draftMatch){
         const row=await first(db,`SELECT v.*,p.slug,p.title,p.free FROM exam_versions v
           JOIN exam_papers p ON p.kind=v.kind AND p.id=v.paper_id WHERE v.id=?`,draftMatch[1]);

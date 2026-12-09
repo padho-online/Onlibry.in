@@ -15,6 +15,7 @@ const sql=new DatabaseSync(':memory:');
 for(const file of ['0001_exams.sql','0002_mockcreator.sql','0003_explanation_batches.sql','0004_legacy_result_guard.sql','0005_ondemand_explanations.sql','0006_explanation_run_claim.sql'])sql.exec(readFileSync(new URL('./migrations/'+file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
 sql.exec(readFileSync(new URL('./migrations/0008_exam_archives.sql',import.meta.url),'utf8'));
 sql.exec(readFileSync(new URL('./migrations/0009_published_question_counts.sql',import.meta.url),'utf8'));
+sql.exec(readFileSync(new URL('./migrations/0010_deleted_drafts.sql',import.meta.url),'utf8'));
 const prepare=query=>({bind:(...params)=>({
   first:async()=>sql.prepare(query).get(...params)||null,
   all:async()=>({results:sql.prepare(query).all(...params)}),
@@ -67,6 +68,15 @@ assert.throws(()=>gradePaper(scheme,questions,{m1:'unknown'}),/Invalid answer/);
 
 const draft={kind:'mock',paperId:'demo',slug:'demo',title:'Demo exam',free:true,durationSeconds:120,
   origin:'ai',expectedQuestions:4,scheme,questions};
+for(const kind of ['mock','quiz']){
+  const unused={...draft,kind,paperId:'unused-'+kind,slug:'unused-'+kind};
+  const created=await (await request('/admin/drafts','POST',unused)).json();
+  assert.equal((await request('/admin/drafts/'+created.versionId,'POST')).status,200);
+  assert.equal((await request('/admin/drafts/'+created.versionId,'POST')).status,200);
+  assert.equal((await request('/admin/drafts','POST',unused)).status,410);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM exam_papers WHERE id=?').get(unused.paperId).n,0);
+  assert.equal(sql.prepare('SELECT COUNT(*) n FROM exam_questions WHERE version_id=?').get(created.versionId).n,0);
+}
 let res=await request('/admin/drafts','POST',draft);
 assert.equal(res.status,200);
 const {versionId}=await res.json();

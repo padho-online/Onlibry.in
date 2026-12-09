@@ -1,6 +1,6 @@
 # ExamEngineX progress
 
-Migration 0009 prepares question counts for immutable published versions. It reduces catalog reads without changing student routes or scoring. Production apply and Worker release are pending the D1 quota reset.
+Migrations 0009 and 0010 are live. Migration 0010 supports permanent removal of eligible mock and quiz drafts through the authenticated admin gateway. It protects publications, attempts, active explanation work and attached source assets, and stores only an identifier to block draft recreation. Worker version `a6c7b2a9-292b-43e1-abd5-2dad0b0db9ef`. Keep the production student cutover unset.
 
 ## Completed
 

@@ -12,6 +12,10 @@ import {
 const DOMAIN = 'https://onlibry.in';
 
 export default async function handler(req, res) {
+  if(req.query?.engine==='blog-draft-deletion'){
+    const {default:deleteBlogDraft}=await import('../lib/blog-draft-deletion.js');
+    return deleteBlogDraft(req,res);
+  }
   if (req.query?.engine === 'catalog-admin') {
     const {default: catalogAdmin} = await import('../lib/catalog-admin.js');
     return catalogAdmin(req, res);

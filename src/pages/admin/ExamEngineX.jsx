@@ -1072,6 +1072,12 @@ export default function ExamEngineX() {
                       <button className={secondaryBtn} disabled={busy} onClick={()=>work(()=>loadVersion(item.versionId))}>Edit</button>
                       <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})}>Preview</button>
                       <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>duplicateExam((await request('loadDraft',{id:item.versionId})).draft))}>Duplicate</button>
+                      {!item.activeVersion&&item.versionState==='draft'&&<button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
+                        if(!window.confirm('Permanently delete this unpublished draft?'))return;
+                        await request('deleteDraft',{id:item.versionId});
+                        setExams((await request('exams')).items);
+                        setStatus('Draft permanently deleted.');
+                      })}>Delete draft</button>}
                       {item.activeVersion ? <button className={secondaryBtn} disabled={busy} onClick={()=>work(async()=>{
                         await request('unpublish',{data:{kind:item.identityKind??item.kind,paperId:item.paperId,versionId:item.activeVersion}});
                         setExams((await request('exams')).items);

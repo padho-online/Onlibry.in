@@ -1,0 +1,20 @@
+name = "onlibry-recruitfetchx-ai"
+main = "worker.js"
+compatibility_date = "2026-12-02"
+keep_vars = true
+
+[vars]
+RFX_CUTOVER_PAUSED = "false"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "onlibry-blog-db"
+database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"
+
+[[d1_databases]]
+binding = "BLOG_DB"
+database_name = "onlibry-blog-db"
+database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"
