@@ -18,7 +18,7 @@ Apply the catalog migration with `wrangler d1 execute onlibry_main_db --remote -
 
 ## Remaining acceptance
 
-Compare Worker and D1 usage at comparable traffic. Obtain approved original source PDFs before replacing files with embedded legacy branding. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
+Compare Worker and D1 usage at comparable traffic. The owner confirmed verification of the stored PDFs is complete. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
 
 ## Production release evidence
 
@@ -32,4 +32,9 @@ The prior file price flag discrepancy was confirmed by comparing the stored CUET
 
 Final frontend commit `7682819` is live on `onlibry.in` and `www.onlibry.in` through Vercel deployment `dpl_8KmQu15banqi3Vd4CaprX7MmW8GS`. Live browser checks passed at 390px and 1366px for the homepage, library and collection detail. Production confirmed the CUET file's effective ₹0 price and public view grant, rejected a guest paid-file view with 401, and included CPGET in the files sitemap. Signed-in collection saving and restoration passed, and the save appeared in the authenticated LoggerX report. The InstaPublishX mode status returned successfully. Production EXPLAIN confirmed a covering index lookup for the CPGET tag. The free CUET PDF rendered on production with zero reader recommendation requests.
 
-Continue by configuring approved SubscriptionX plans if plans are required, reviewing the 29 draft collections, sampling the post-release D1/Worker load, and comparing historical PDF originals before replacing any stored files. Keep the local candidate exam paths out of production until the founder-approved release checks are complete.
+See the follow-through below for the MBA plan, draft review and student catalog release checks.
+
+
+## Production follow-through (9 December 2026)
+
+Published 26 validated drafts for 39 total. TU and the two BTech Year 1 semester collections remain unpublished because the university or matching file membership has no reliable source metadata. The MBA PDF Pass is available at ₹99 for 30 days and covers the present 53 MBA PDFs. The release keeps existing file prices. Historical PDF verification is closed per owner instruction.

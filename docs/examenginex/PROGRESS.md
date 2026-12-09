@@ -414,3 +414,8 @@ UserActivity uses fixed proportional column widths across the activity filters w
 ## FileCollectionsX recovery (9 December 2026)
 
 Production ExamEngineX mock catalog returned 27 and legacy D1 returned 23. Candidate list error/retry states and independent cache expiry were verified in a local build and held under the student release guard. Reconcile records and verify authenticated/guest attempts and rollback before releasing candidate changes.
+
+
+## Production follow-through (9 December 2026)
+
+The production gateway 503 was fixed by removing the undefined endpoint-check reference in f707f4e. Reconciliation verified 27 mocks, 64 quizzes, zero missing legacy records and zero retired papers. The release adds explicit catalog retry and independent per-kind cache expiry on the existing student pages. Locally, a paid owner can start and resume a fixture, while guests and other signed-in identities are rejected. On desktop and mobile, recovery preserves saved answers and deadline across a Worker rollback and restores the candidate before submission. No live student attempts were created for these checks.

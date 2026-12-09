@@ -1567,23 +1567,19 @@ export async function fulfillOrder(db, env, order, {
   }
 
   const now = nowMs();
-  const existingPayment = await first(
+  const payment = await run(
     db,
-    'SELECT * FROM sub_payments WHERE razorpay_payment_id=?',
-    paymentId
+    `INSERT INTO sub_payments
+     (id, order_id, razorpay_payment_id, razorpay_signature, amount, currency, method, status, created_at)
+     VALUES (?, ?, ?, ?, ?, 'INR', ?, ?, ?)
+     ON CONFLICT(razorpay_payment_id) DO UPDATE SET
+       status=excluded.status, razorpay_signature=COALESCE(sub_payments.razorpay_signature,excluded.razorpay_signature)
+     WHERE sub_payments.order_id=excluded.order_id`,
+    newId('subpay_'), order.id, paymentId, signature, order.amount,
+    method, paymentStatus, now
   );
-  if (existingPayment && existingPayment.order_id !== order.id) {
+  if (!payment.meta?.changes) {
     throw new RequestError('Payment already used for another order', 409);
-  }
-  if (!existingPayment) {
-    await run(
-      db,
-      `INSERT INTO sub_payments
-       (id, order_id, razorpay_payment_id, razorpay_signature, amount, currency, method, status, created_at)
-       VALUES (?, ?, ?, ?, ?, 'INR', ?, ?, ?)`,
-      newId('subpay_'), order.id, paymentId, signature, order.amount,
-      method, paymentStatus, now
-    );
   }
 
   const settings = await loadSettings(db);
@@ -1621,13 +1617,20 @@ export async function fulfillOrder(db, env, order, {
     }
   }
 
-  await run(
+  const settled = await run(
     db,
     `UPDATE sub_orders
      SET status='paid', razorpay_payment_id=?, fulfilled_at=COALESCE(fulfilled_at, ?), updated_at=?
-     WHERE id=?`,
+     WHERE id=? AND status IN ('created','failed')`,
     paymentId, now, now, order.id
   );
+  if (!settled.meta?.changes) {
+    const current = await first(db,'SELECT status,razorpay_payment_id FROM sub_orders WHERE id=?',order.id);
+    if (current?.status==='paid' && current.razorpay_payment_id===paymentId) {
+      return {alreadyPaid:true,orderId:order.id,amount:order.amount};
+    }
+    throw new RequestError('Order state changed during settlement',409);
+  }
 
   const spend = await first(
     db,
@@ -2619,23 +2622,23 @@ async function handleWebhook(request, env, db) {
 
     if (event === 'payment.failed') {
       const order = await first(db, 'SELECT * FROM sub_orders WHERE razorpay_order_id=?', entity.order_id);
-      if (order) {
+      if (order && ['created','failed'].includes(order.status)) {
         await run(db, "UPDATE sub_orders SET status='failed', updated_at=? WHERE id=? AND status='created'", now, order.id);
-        const existingPayment = await first(db, 'SELECT id FROM sub_payments WHERE razorpay_payment_id=?', entity.id);
-        if (!existingPayment) {
-          await run(
-            db,
-            `INSERT INTO sub_payments (id, order_id, razorpay_payment_id, amount, currency, method, status, created_at)
-             VALUES (?, ?, ?, ?, 'INR', ?, 'failed', ?)`,
-            newId('subpay_'), order.id, entity.id, order.amount, entity.method || 'razorpay', now
-          );
+        const inserted = await run(
+          db,
+          `INSERT INTO sub_payments (id, order_id, razorpay_payment_id, amount, currency, method, status, created_at)
+           SELECT ?, ?, ?, ?, 'INR', ?, 'failed', ? WHERE EXISTS(SELECT 1 FROM sub_orders WHERE id=? AND status='failed')
+           ON CONFLICT(razorpay_payment_id) DO NOTHING`,
+          newId('subpay_'), order.id, entity.id, order.amount, entity.method || 'razorpay', now, order.id
+        );
+        if (inserted.meta?.changes) {
+          await notify(db, order.user_id, {
+            title: 'Payment failed',
+            message: 'The payment attempt failed. You can retry the order.',
+            type: 'payment',
+            link: '/subscriptionx'
+          });
         }
-        await notify(db, order.user_id, {
-          title: 'Payment failed',
-          message: 'Your payment could not be completed. No access was granted.',
-          type: 'payment',
-          link: '/subscriptionx'
-        });
       }
       return json({ success: true, handled: event });
     }
@@ -3326,7 +3329,7 @@ async function handleRequest(request, env) {
 
       if (productType === 'collection') {
         const existing = await first(db,'SELECT * FROM sub_orders WHERE id=? AND user_id=?',orderId,uid);
-        if (existing && existing.status !== 'created') throw new RequestError('This order already has a payment record',409);
+        if (existing && !['created','failed'].includes(existing.status)) throw new RequestError('This order already has a payment record',409);
         if (existing?.razorpay_order_id) {
           return json({success:true,order:{id:orderId,razorpayOrderId:existing.razorpay_order_id,
             keyId:env.RAZORPAY_KEY_ID,amount:finalAmount,amountPaise:toPaise(finalAmount),currency:'INR',itemName:item.name,itemType,itemId}});

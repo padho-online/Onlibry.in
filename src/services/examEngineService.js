@@ -9,7 +9,7 @@ const ENDPOINT = '/api/exam-engine';
 const GUEST_KEY = 'onlibry_exam_guest';
 const CATALOG_TTL = 5 * 60 * 1000;
 
-let catalogCache = { mock: null, quiz: null, at: 0 };
+const catalogCache = { mock: null, quiz: null };
 let pending = { mock: null, quiz: null };
 
 function guestToken() {
@@ -117,14 +117,15 @@ export async function getExamForResume(attemptId, kind, slug) {
 
 export async function getCatalog(kind) {
   const key = kind === 'quiz' ? 'quiz' : 'mock';
-  if (catalogCache[key] && Date.now() - catalogCache.at < CATALOG_TTL) return catalogCache[key];
+  const cached = catalogCache[key];
+  if (cached && Date.now() < cached.expiresAt) return cached.items;
   if (pending[key]) return pending[key];
   pending[key] = (async () => {
     try {
       const data = await get({ action: 'catalog', kind: key });
-      const items = Array.isArray(data.items) ? data.items.map(mapCatalogItem) : [];
-      catalogCache[key] = items;
-      catalogCache.at = Date.now();
+      if (!Array.isArray(data.items)) throw Error('The exam service returned an invalid catalog');
+      const items = data.items.map(mapCatalogItem);
+      catalogCache[key] = { items, expiresAt: Date.now() + CATALOG_TTL };
       return items;
     } finally {
       pending[key] = null;
@@ -250,5 +251,6 @@ export function resultConfig(paper) {
 }
 
 export function invalidateExamCatalog() {
-  catalogCache = { mock: null, quiz: null, at: 0 };
+  catalogCache.mock = null;
+  catalogCache.quiz = null;
 }

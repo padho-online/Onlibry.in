@@ -79,3 +79,8 @@ The admin can delete unpublished posts after cancelling scheduled jobs or draini
 ## FileCollectionsX recovery (9 December 2026)
 
 Combined mode blocks manual and automatic individual Current Affairs entries in the queue and final publishing lock, including standalone jobs identified by their canonical source key. Uncertain or published records keep their history. The mode and publishing settings were inspected in code and the deterministic suite passed. Production publishing requires separate owner approval.
+
+
+## Production follow-through (9 December 2026)
+
+The owner skipped the upcoming 9 December 18:00 IST Current Affairs batch only. The production setting recorded that day as skipped before any combined parts existed. Combined publishing stays scheduled for 10 December 18:00 IST. The 18 source articles remain intact. The admin status reports a skipped slot and the next calendar slot.

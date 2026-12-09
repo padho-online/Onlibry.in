@@ -899,8 +899,21 @@ async function runTests() {
   scoped.run('collection-covered','collection-owner','read','file',collectionFiles[1],now-1000,now+600000,now,now,0,0);
   scoped.run('collection-owned','collection-owner','read','file',collectionFiles[2],now-1000,null,now,now,0,0);
   let changedPrice = false;
+  let failFulfillment = false;
   const collectionEnv = { ...env, SUBSCRIPTION_GATEWAY_SECRET:'fixture-collection-gateway',
     RAZORPAY_KEY_ID:'rzp_test_collection',RAZORPAY_KEY_SECRET:'fixture-payment-secret',
+    RAZORPAY_WEBHOOK_SECRET:'fixture-collection-webhook',RAZORPAY_DISABLE_MANUAL_CAPTURE:'true',
+    DB:{...db,prepare(query){
+      const statement=db.prepare(query);
+      if(!query.includes('INSERT INTO sub_entitlements') || !query.includes('json_each')) return statement;
+      return {bind(...args){
+        const bound=statement.bind(...args);
+        return {...bound,run(){
+          if(failFulfillment) throw Error('Simulated interruption before file grants');
+          return bound.run();
+        }};
+      }};
+    }},
     CATALOG_SERVICE:{fetch: async request => {
       assert.equal(new URL(request.url).pathname,'/api/collections/fixture');
       return Response.json({eligible:true,collection:{id:'fixture-id',name:'Fixture',free:2},
@@ -930,6 +943,7 @@ async function runTests() {
   const restoreFetch = globalThis.fetch;
   let gatewayOrders = 0;
   let paidAmount = 3125;
+  let paymentStatus = 'captured';
   globalThis.fetch = async (url,init) => {
     const pathname = new URL(url).pathname;
     if (pathname === '/v1/orders') {
@@ -938,7 +952,12 @@ async function runTests() {
       return Response.json({id:'order_collection_fixture'});
     }
     assert.equal(pathname,'/v1/payments/pay_collection_fixture');
-    return Response.json({id:'pay_collection_fixture',order_id:'order_collection_fixture',amount:paidAmount,currency:'INR',status:'captured'});
+    return Response.json({id:'pay_collection_fixture',order_id:'order_collection_fixture',amount:paidAmount,currency:'INR',status:paymentStatus});
+  };
+  const collectionWebhook=async (event,entity)=>{
+    const body=JSON.stringify({event,payload:{payment:{entity}}});
+    return worker.fetch(new Request('https://fixture/?action=razorpay_webhook',{method:'POST',
+      headers:{'X-Razorpay-Signature':await hmacSha256Hex(collectionEnv.RAZORPAY_WEBHOOK_SECRET,body)},body}),collectionEnv);
   };
   try {
     const order = await collectionCall('create_order',options);
@@ -950,12 +969,35 @@ async function runTests() {
       razorpayPaymentId:'pay_collection_fixture',
       razorpaySignature:await hmacSha256Hex(collectionEnv.RAZORPAY_KEY_SECRET,'order_collection_fixture|pay_collection_fixture')};
     assert.equal((await collectionCall('verify_payment',verification,'other-owner')).status,403);
+    assert.equal((await collectionCall('verify_payment',{...verification,razorpaySignature:'0'.repeat(64)})).status,400);
+    paymentStatus='authorized';
+    assert.equal((await collectionCall('verify_payment',verification)).status,409);
+    paymentStatus='captured';
+    const failed={id:'pay_collection_failed',order_id:'order_collection_fixture',amount:3125,currency:'INR',status:'failed'};
+    assert.equal((await collectionWebhook('payment.failed',failed)).status,200);
+    assert.equal((await collectionWebhook('payment.failed',failed)).status,200);
+    assert.equal(sql.prepare('SELECT status FROM sub_orders WHERE id=?').get(order.data.order.id).status,'failed');
+    assert.equal((await collectionCall('create_order',options)).data.order.id,order.data.order.id);
+    assert.equal(gatewayOrders,1);
     paidAmount++;
     assert.equal((await collectionCall('verify_payment',verification)).status,409);
     assert.equal((await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]})).allowed,false);
     paidAmount--;
+    failFulfillment=true;
+    assert.equal((await collectionCall('verify_payment',verification)).status,500);
+    assert.equal(sql.prepare('SELECT status FROM sub_orders WHERE id=?').get(order.data.order.id).status,'failed');
+    assert.equal((await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]})).allowed,false);
+    failFulfillment=false;
+    const captured={...failed,id:'pay_collection_fixture',status:'captured'};
+    const [callback,webhook]=await Promise.all([collectionCall('verify_payment',verification),collectionWebhook('payment.captured',captured)]);
+    assert.equal(callback.status,200);
+    assert.equal(webhook.status,200);
+    assert.equal((await collectionWebhook('payment.captured',captured)).status,200);
     assert.equal((await collectionCall('verify_payment',verification)).status,200);
-    assert.equal((await collectionCall('verify_payment',verification)).status,200);
+    assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sub_payments WHERE razorpay_payment_id='pay_collection_fixture'").get().n,1);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sub_entitlements WHERE order_id=?').get(order.data.order.id).n,2);
+    assert.equal((await collectionCall('collection_quote',collectionInput)).data.amountPaise,0);
+    assert.equal((await collectionCall('collection_quote',collectionInput)).data.files.find(file=>file.id===collectionFiles[3]).state,'owned');
     const entitlement = await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]});
     assert.equal(entitlement.allowed,true);
     assert.equal(entitlement.expiresAt,null);

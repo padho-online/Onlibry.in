@@ -15,6 +15,8 @@ function MockTestsPage() {
 
   const [papers, setPapers] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loadCount, setLoadCount] = useState(0);
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') || '');
   const [selectedCategory, setSelectedCategory] = useState(searchParams.get('category') || 'all');
   const [selectedSubCategory, setSelectedSubCategory] = useState(searchParams.get('subcategory') || 'all');
@@ -25,20 +27,18 @@ function MockTestsPage() {
   const categorizedPapers = useMemo(() => papers.map(categorizePaper), [papers]);
 
   useEffect(() => {
-    const loadData = async () => {
-      setLoading(true);
-      try {
-        const allPapers = await getAllPapers();
-        setPapers(allPapers);
-
-      } catch (error) {
-        console.error('Error loading mock tests:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadData();
-  }, []);
+    let active = true;
+    setLoading(true);
+    setLoadError(false);
+    getAllPapers().then(items => {
+      if (active) setPapers(items);
+    }).catch(() => {
+      if (active) setLoadError(true);
+    }).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [loadCount]);
 
   useEffect(() => {
     const params = {};
@@ -85,6 +85,16 @@ function MockTestsPage() {
 
   if (loading) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
+  }
+
+  if (loadError) {
+    return (
+      <section className="mx-auto my-12 max-w-lg rounded-xl border border-slate-200 p-6 text-center">
+        <p role="alert">Could not load mock tests. Please try again.</p>
+        <button type="button" onClick={() => setLoadCount(count => count + 1)}
+          className="mt-3 rounded-lg bg-emerald-700 px-4 py-2 text-white">Retry</button>
+      </section>
+    );
   }
 
   return (

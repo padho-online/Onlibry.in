@@ -1,5 +1,14 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Production follow-through (9 December 2026)
+
+- Exam gateway hotfix `f707f4e` restored both live catalogs after a 503 from an undefined endpoint-check variable. Public reconciliation found 27 mocks and 64 quizzes, with all 87 active legacy entries present and all 32 retired IDs absent. Four additional mocks use separately published versions. The local browser suite now injects a valid disposable Firebase credential and verifies owner-scoped paid start, failure and retry, autosave, Worker rollback, resume and submission. The release preserves the existing student routes and environment settings.
+- FileCollectionsX reviewed every outstanding draft. Published 26 additional collections after exact production membership checks. CPGET Mathematics and Psychology use verified exact-title CPGET file IDs plus the dynamic rule. R24 Year 1 Semester 2 uses the existing combined tag. Production has 39 published collections and 3 pending classification: TU, BTech Year 1 Semester 1 and BTech Year 1 Semester 2.
+- The newly authorized MBA PDF Pass is public at ₹99 for 30 days. Its hidden static package permits reading 53 verified MBA PDFs, including 34 paid PDFs. Exact ID overlap covered four cross-listed CPGET PDFs and none in the tested BTech and TG ICET collections. Existing file prices, account grants and payment switches were preserved.
+- Bulk payment fixtures cover actual quoted amounts, stale pricing, one Razorpay order, signature and capture enforcement, failed payments and same-order retry, concurrent callback/webhook replay, partial fulfillment recovery, immediate per-file access, prior ownership and subscription isolation, and a zero remaining locked total after settlement. Live Razorpay verification is pending explicit authorization for a dedicated test account.
+- Skipped only the 9 December 18:00 IST Combined Post slot, with 18 eligible articles and no queued parts. Combined mode remains enabled for the next normal slot. Source articles and historical PDFs are preserved. The owner confirmed the historical PDF verification is complete.
+
+
 ## FileCollectionsX and production recovery checkpoint (9 December 2026)
 
 - Base verified against GitHub and Vercel: `4beae7d`, prior deployment `dpl_8HSiCZpfkkua1uc1Mc58d6Zm1KS1`. Production returned 27 ExamEngineX mock tests and 23 legacy mocks. Preserve the inherited student configuration. The ExamEngineX endpoint change, both candidate list pages and exam client retry work remain local under the student release guard.

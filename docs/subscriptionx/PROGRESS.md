@@ -489,3 +489,8 @@ PDF editor follow-up: configurable strip dimensions, strip/text alignment, opaci
 ## FileCollectionsX recovery (9 December 2026)
 
 FileCollectionsX uses SubscriptionX for quotes, actual plan coverage, checkout, permanent file grants, saved collections and LoggerX. Mocked verification covered multi-file amounts, changed prices, ownership, card verification and replay. See the FileCollectionsX progress file for deployment evidence and signed-in acceptance.
+
+
+## Production follow-through (9 December 2026)
+
+The authorized public MBA PDF Pass costs ₹99 for 30 days and links a hidden static reading package of 53 MBA PDFs. Verified exact coverage and exclusions through live quotes. SubscriptionX settlement now handles duplicate provider arrivals idempotently and reuses a recoverable failed collection order. Fixtures cover interrupted settlement recovery and recalculation after grants. Live Razorpay payment verification remains pending explicit authorization. Existing payment settings were preserved.
