@@ -6,7 +6,7 @@ Catalog Worker routes are in `catalog-api/file-collections.js`. The additive mig
 
 SubscriptionX migration `0013_file_collections.sql` adds per-account saved collections and projects collection activity through LoggerX. Quotes use fresh catalog data, sale eligibility and existing entitlement rules. Snapshot-priced orders use the existing Razorpay callback, webhook and reconciliation. Verified bulk checkout grants each file individually for reading. Active access is excluded by default and can be included explicitly. Previously purchased files are excluded.
 
-Public library and collection detail, authenticated admin management, XLSX/CSV/TSV/JSON intake, pagination, saved collections, shared recommendation settings, activity and sitemap integration are under `src/pages/FileCollections.jsx`, `src/pages/admin/FileCollectionsAdmin.jsx`, and the existing gateway. Import batches are restricted to ten rows, and a composite order supports up to 100 paid files.
+Public library and collection detail, authenticated admin management, XLSX/CSV/TSV/JSON intake, pagination, saved collections, shared recommendation settings, activity and sitemap integration are under `src/pages/FileCollections.jsx`, `src/pages/admin/FileCollectionsAdmin.jsx`, and the existing gateway. Import batches are restricted to ten rows, and a composite order supports up to 1,000 paid files.
 
 Run `node catalog-api/file-collections.test.mjs`, `node subscriptionx/test.js`, `node algorithmx/algorithmx.test.js`, `node lib/currentaffairs-combined.test.mjs` and `npm run build`. The browser fixture is `node algorithmx/browser-test.js` with `ALGORITHMX_TEST_BROWSER` pointing at a local Chromium browser. Additional ExamEngineX, AdsManagerX, catalog query cost, secure PDF delivery, Current Affairs generation and retention, and settlement suites passed.
 
@@ -18,4 +18,14 @@ Apply the catalog migration with `wrangler d1 execute onlibry_main_db --remote -
 
 ## Remaining acceptance
 
-Verify live signed-in saves and quotes, worker polling and admin analytics. Obtain approved original source PDFs before replacing files with embedded legacy branding. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
+Complete the signed-in save/restore check and compare Worker and D1 usage at comparable traffic. Obtain approved original source PDFs before replacing files with embedded legacy branding. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
+
+## Production release evidence
+
+The initial application release is `40b1f2a`, Vercel deployment `dpl_BW4rvfswZp7WSLLuWiAg22Ni2c3d`. Catalog Worker `4726daaf-5605-480a-a08e-cd8c6ac09fb1`, SubscriptionX `a05c28e4-15cf-4eb8-b046-6cb3ccd5a114` and Blog API `4c291454-2b82-462d-98a1-101120c7ed64` received the updates. Vercel retained 12 API functions. Catalog migration verification found the same 834 visible files.
+
+Validated and seeded 42 rows through the authenticated admin gateway. Thirteen collections were published from clear rules with file matches. The remaining 29 are drafts, including all seven combined-tag suggestions. Each published collection count was matched against its public detail. A mixed collection returned 39 eligible paid files in both guest and signed-in quotes. Production `sub_plans` returned zero rows, so Suggested Plans has no live offers. A local fixture verified exact scoped coverage of two out of four files. Configure plans only with approved prices and coverage.
+
+The signed-in CurrentAffairsX and AutoBlogX read checks returned HTTP 200 after release. Unauthenticated checks returned 401. Signed-in saved collection lookup and collection activity reporting returned HTTP 200. The live ExamEngineX API returned 27 mock tests and 64 quizzes. The guarded student-facing error-state and cache edits remain local.
+
+The prior file price flag discrepancy was confirmed by comparing the stored CUET source metadata with public output. The files Worker now returns an effective zero price when the free flag is authoritative. Original PDF text and dimensions were preserved in a two-page watermark-only upload fixture. Existing storage was not rewritten.

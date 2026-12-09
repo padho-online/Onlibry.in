@@ -104,5 +104,8 @@ const validBulk = [bulk[0],{...bulk[1],include_ids:'d'}];
 assert.equal((await bulkCall(validBulk)).rows[0].free,1);
 assert.equal((await bulkCall(validBulk,true)).saved,2);
 assert.equal((await request(publicPath+'?view=sitemap')).collections.length,3);
+assert.deepEqual((await request(publicPath+'?view=categories')).categories.map(row => row.name),['Competitive Exams']);
+assert.equal((await request(adminPath+'/category',{ method:'POST',admin:true,body:{from:'Competitive Exams',to:'Exam Preparation'} })).updated,1);
+assert.equal((await request(publicPath+'/cpget')).collection.category,'Exam Preparation');
 
 console.log('FileCollectionsX authorization, membership, pricing, exclusions, updates and visibility passed');

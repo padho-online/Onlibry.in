@@ -904,7 +904,8 @@ async function runTests() {
     CATALOG_SERVICE:{fetch: async request => {
       assert.equal(new URL(request.url).pathname,'/api/collections/fixture');
       return Response.json({eligible:true,collection:{id:'fixture-id',name:'Fixture',free:2},
-        files:collectionFiles.map((id,i) => ({ id,name:id,price:prices[i]+(i===0 && changedPrice ? 1 : 0),folders:[] }))});
+        files:collectionFiles.map((id,i) => ({ id,name:id,price:prices[i]+(i===0 && changedPrice ? 1 : 0),
+          folders:[],category:i<2?'Fixture science':'Another subject' }))});
     }}
   };
   async function collectionCall(action, body, uid = 'collection-owner') {
@@ -918,6 +919,8 @@ async function runTests() {
   assert.equal(quote.status,200,JSON.stringify(quote.data));
   assert.deepEqual(quote.data.files.map(file => file.state),['locked','covered','owned','owned']);
   assert.equal(quote.data.amountPaise,1125);
+  assert.deepEqual(quote.data.plans.filter(plan => plan.id.startsWith('fixture_')).map(plan => [plan.id,plan.covered,plan.paid]),
+    [['fixture_current',2,4]]);
   const permanentQuote = await collectionCall('collection_quote',{...collectionInput,permanentAccess:true});
   assert.equal(permanentQuote.data.amountPaise,3125);
   const options = {itemType:'collection',itemId:'fixture',quoteKey:permanentQuote.data.quoteKey,permanentAccess:true,legacyOwnedIds:collectionInput.legacyOwnedIds};

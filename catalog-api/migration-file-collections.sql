@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS file_collection_tags (
   kind TEXT NOT NULL CHECK (kind IN ('include','require','exclude')),
   PRIMARY KEY (collection_id,kind,tag)
 ) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS file_collection_tags_lookup ON file_collection_tags(tag,collection_id,kind);
 
 CREATE TABLE IF NOT EXISTS file_collection_tag_aliases (
   alias TEXT PRIMARY KEY,

@@ -94,7 +94,7 @@ function CollectionCarousel({ heading, items, seeAll }) {
   </section>;
 }
 
-function FilesList({ files }) {
+function FilesList({ files, accessStates }) {
   return <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
     {files.map(file => <li key={file.id}>
       <Link to={'/viewer/' + encodeURIComponent(file.id)} className="flex items-start justify-between gap-3 px-3 py-3 hover:bg-emerald-50">
@@ -103,7 +103,8 @@ function FilesList({ files }) {
           {file.tags && <div className="mt-1 truncate text-xs text-slate-500">{file.tags}</div>}
         </div>
         <span className="shrink-0 text-xs font-medium text-slate-700">
-          {file.price === null ? 'Price unavailable' : file.price === 0 ? 'Free' : inr.format(file.price)}
+          {accessStates?.[file.id] === 'owned' ? 'Owned' : accessStates?.[file.id] === 'covered' ? 'Access included' :
+            file.price === null ? 'Price unavailable' : file.price === 0 ? 'Free' : inr.format(file.price)}
         </span>
       </Link>
     </li>)}
@@ -119,7 +120,7 @@ function Pages({ page, next, onPage }) {
   </nav>;
 }
 
-function CollectionCommerce({ slug }) {
+function CollectionCommerce({ slug, onAccess }) {
   const { user, loading } = useAuth();
   const [permanentAccess, setPermanentAccess] = useState(false);
   const [quote, setQuote] = useState(null);
@@ -134,12 +135,15 @@ function CollectionCommerce({ slug }) {
     setQuote(null);
     setQuoteError('');
     fetchCollectionQuote(slug,permanentAccess).then(data => {
-      if (active) setQuote(data);
+      if (active) {
+        setQuote(data);
+        onAccess({slug,uid:user?.uid,files:Object.fromEntries(data.files.map(file => [file.id,file.state]))});
+      }
     }).catch(error => {
       if (active) setQuoteError(error.message);
     });
     return () => { active = false; };
-  }, [slug, user?.uid, permanentAccess, loading, refresh]);
+  }, [slug, user?.uid, permanentAccess, loading, refresh, onAccess]);
 
   async function checkout() {
     if (!quote || busy || !user) return;
@@ -341,6 +345,8 @@ function CollectionActions({ collection }) {
 
 export default function FileCollectionPage() {
   const { slug } = useParams();
+  const { user } = useAuth();
+  const [fileAccess, setFileAccess] = useState(null);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const access = params.get('access') || 'all';
@@ -387,7 +393,7 @@ export default function FileCollectionPage() {
         <p className="mt-1 text-sm text-slate-600">{collection.total} files · {collection.free} free · {collection.paid} paid</p>
         <CollectionActions collection={collection} />
       </header>
-      {collection.paid > 0 && <CollectionCommerce slug={slug} key={slug} />}
+      {collection.paid > 0 && <CollectionCommerce slug={slug} key={slug} onAccess={setFileAccess} />}
       <div className="flex flex-wrap gap-2">
         <form role="search" className="flex gap-2" onSubmit={event => {
           event.preventDefault();
@@ -405,7 +411,9 @@ export default function FileCollectionPage() {
           <option value="newest">Recently added</option><option value="price">Lowest price</option>
         </select>
       </div>
-      {data.files.length ? <FilesList files={data.files} /> : <p className="text-sm text-slate-600">No files match these filters.</p>}
+      {data.files.length ? <FilesList files={data.files}
+        accessStates={fileAccess?.slug === slug && fileAccess.uid === user?.uid ? fileAccess.files : null} /> :
+        <p className="text-sm text-slate-600">No files match these filters.</p>}
       <Pages page={data.page} next={data.next} onPage={value => filter('page',value)} />
       {!!data.related.length && <section className="space-y-2">
         <h2 className="font-bold">Related collections</h2>

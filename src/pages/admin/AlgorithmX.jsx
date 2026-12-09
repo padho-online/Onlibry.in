@@ -3,10 +3,9 @@ import { Link } from 'react-router-dom';
 import { defaults } from '../../../algorithmx/rank';
 import { requestAlgorithm, clearDiscovery } from '../../algorithmx/service';
 
-const features={enabled:'AlgorithmX',home:'Homepage',files:'Files discovery',viewer:'Related files in the PDF viewer',
+const features={enabled:'AlgorithmX',home:'Homepage',files:'Files discovery',
   reading:'Continue reading',recent:'Recently viewed',trending:'Trending'};
-const sectionLabels={learning:'Continue Learning',recent:'Recently Viewed',recommended:'Recommended for You',
-  trending:'Trending',interests:'Explore Your Interests',latest:'Latest Updates'};
+const sectionLabels={learning:'Continue Learning',recommended:'Recommended for You'};
 const profiles=[['','New visitor'],['ssc','SSC aspirant'],['university','University student'],['bank','Banking aspirant'],['education','General reader']];
 const field='block w-full rounded-md border border-slate-300 p-2';
 
@@ -55,16 +54,9 @@ export default function AlgorithmX() {
             value={config.category} onChange={e=>change('category',e.target.value)}/></label>}
           {config.mode==='manual'&&<Link className="self-end text-green-800 underline" to="/admin/home">Open Homepage Editor</Link>}
           <ol className="space-y-2 sm:col-span-3">
-            {config.homeSections.map((key,index)=><li key={key} className="flex flex-wrap items-center gap-2">
+            {Object.entries(sectionLabels).map(([key,label])=><li key={key} className="flex flex-wrap items-center gap-2">
               <label className="flex-1"><input type="checkbox" className="mr-2" checked={!config.hiddenSections.includes(key)}
-                onChange={e=>change('hiddenSections',e.target.checked?config.hiddenSections.filter(item=>item!==key):[...config.hiddenSections,key])}/>{sectionLabels[key]}</label>
-              {[-1,1].map(offset=><button type="button" key={offset} disabled={!config.homeSections[index+offset]}
-                className="rounded border px-2 disabled:opacity-40" aria-label={'Move '+sectionLabels[key]+(offset<0?' up':' down')}
-                onClick={()=>{
-                  const order=[...config.homeSections];
-                  [order[index],order[index+offset]]=[order[index+offset],order[index]];
-                  change('homeSections',order);
-                }}>{offset<0?'↑':'↓'}</button>)}
+                onChange={e=>change('hiddenSections',e.target.checked?config.hiddenSections.filter(item=>item!==key):[...config.hiddenSections,key])}/>{label}</label>
             </li>)}
           </ol>
         </section>

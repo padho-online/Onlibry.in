@@ -271,8 +271,8 @@ async function detail(db, url, slug) {
       COALESCE((SELECT json_group_array(x.folder_id) FROM file_folder_membership x WHERE x.file_id=f.id),'[]') AS folders
       FROM members m JOIN files f ON f.id=m.file_id
       WHERE f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real')
-      ORDER BY f.id LIMIT 101`,slug);
-    return { collection: publicCollection(collection), eligible: rows.length <= 100, files: rows.slice(0,100).map(row => ({
+      ORDER BY f.id LIMIT 1001`,slug);
+    return { collection: publicCollection(collection), eligible: rows.length <= 1000, files: rows.slice(0,1000).map(row => ({
       ...publicFile(row), folders: JSON.parse(row.folders)
     })) };
   }
@@ -287,9 +287,17 @@ async function detail(db, url, slug) {
         AND (? NOT IN ('free','paid') OR ?='free' AND f.is_premium=0
           OR ?='paid' AND f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real'))
       ORDER BY ${sort} LIMIT 25 OFFSET ?`,slug,q,q,access,access,access,(page-1)*24),
-    all(db,`SELECT slug,name,category FROM file_collections WHERE published=1 AND id<>?
-      AND ((category<>'' AND category=?) OR parent_id=? OR id=?) ORDER BY ${order} LIMIT 8`,
-      collection.id,collection.category,collection.id,collection.parent_id)
+    all(db,`WITH overlap AS (
+      SELECT other.collection_id,COUNT(DISTINCT other.tag) AS matches
+      FROM file_collection_tags own JOIN file_collection_tags other ON other.tag=own.tag
+      WHERE own.collection_id=? AND own.kind<>'exclude' AND other.kind<>'exclude'
+      GROUP BY other.collection_id
+    ) SELECT c.slug,c.name,c.category FROM file_collections c LEFT JOIN overlap o ON o.collection_id=c.id
+      WHERE c.published=1 AND c.id<>? AND
+        (o.matches>0 OR c.category<>'' AND c.category=? OR c.parent_id=? OR c.id=?)
+      ORDER BY (CASE WHEN c.parent_id=? OR c.id=? THEN 1 ELSE 0 END) DESC,
+        COALESCE(o.matches,0) DESC,c.pinned DESC,c.featured DESC,c.position,c.name COLLATE NOCASE,c.id LIMIT 8`,
+      collection.id,collection.id,collection.category,collection.id,collection.parent_id,collection.id,collection.parent_id)
   ]);
   return { collection: publicCollection(collection), files: files.slice(0,24).map(publicFile), related, page, next: files.length > 24 };
 }
@@ -307,6 +315,12 @@ export async function fileCollections(request, db, url, admin) {
       if (path === '/api/collections' && url.searchParams.get('view') === 'sitemap') {
         const collections = await all(db,'SELECT slug,updated_at FROM file_collections WHERE published=1 ORDER BY id LIMIT 5000');
         return respond({collections});
+      }
+      if (path.endsWith('/collections') && url.searchParams.get('view') === 'categories') {
+        const categories = await all(db,`SELECT category AS name,COUNT(*) AS total
+          FROM file_collections WHERE category<>'' AND (? OR published=1)
+          GROUP BY category ORDER BY category COLLATE NOCASE`,Number(privateRoute));
+        return respond({ categories });
       }
       if (path.endsWith('/collections')) return respond(await index(db,url,privateRoute));
       const key = decodeURIComponent(path.split('/').at(-1));
@@ -328,6 +342,14 @@ export async function fileCollections(request, db, url, admin) {
       if (!body || typeof body !== 'object') throw inputError('Invalid collection');
       if (path.endsWith('/preview')) return respond(await preview(db,await draftFrom(db,body)));
       if (path.endsWith('/bulk')) return respond(await bulk(db,body));
+      if (path.endsWith('/category')) {
+        const from = str(body.from,120);
+        const to = str(body.to,120);
+        if (!from || !to || from === to) throw inputError('Enter two different category names');
+        const result = await prepare(db,`UPDATE file_collections SET category=?,updated_at=?,revision=lower(hex(randomblob(16)))
+          WHERE category=?`,to,new Date().toISOString(),from).run();
+        return respond({ updated:result.meta?.changes || 0 });
+      }
       if (!path.endsWith('/collections')) throw inputError('Unknown collection action',404);
       return respond(await save(db,body));
     }

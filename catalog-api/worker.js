@@ -147,7 +147,7 @@ export default {
           
           return {
             success: true,
-            files: result.results,
+            files: result.results.map(file => file.is_premium === 0 ? {...file,price:0} : file),
             pagination: {
               page: page,
               limit: limit,
@@ -174,7 +174,7 @@ export default {
       };
       
       if(!search&&page<=3&&url.searchParams.get('fresh')!=='1'){
-        const key=`file-list-v2-${page}-${limit}`;
+        const key=`file-list-v3-${page}-${limit}`;
         const cacheUrl=new URL('/'+key,url.origin).href;
         // Only public catalog pages are cached. Errors and fresh admin reads bypass this path.
         const cached=await caches.default.match(cacheUrl).catch(()=>null);
@@ -418,7 +418,8 @@ export default {
       const userId = url.pathname.split('/api/saved/user/')[1];
       try {
         const result = await db.prepare(`
-          SELECT s.file_id, s.saved_at, s.action, f.name as file_name, f.price, f.is_premium, f.cloudflare_key
+          SELECT s.file_id, s.saved_at, s.action, f.name as file_name,
+            CASE WHEN f.is_premium=0 THEN 0 ELSE f.price END AS price, f.is_premium, f.cloudflare_key
           FROM user_saved s
           LEFT JOIN files f ON s.file_id = f.id OR s.file_id = f.cloudflare_key
           WHERE s.user_id = ? AND s.action = 'save'

@@ -687,6 +687,7 @@ async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, permanen
   const owned = new Set(Array.isArray(legacyOwnedIds) ? legacyOwnedIds : []);
   const files = catalog.files.map(file => {
     const resource = { type:'file', id:file.id, title:file.name, category:file.category, folders:file.folders,
+      year:file.createdAt ? String(file.createdAt).slice(0,4) : null,
       free:false, tags:String(file.tags||'').split(',').map(tag => tag.trim()).filter(Boolean) };
     const direct = grants.filter(grant =>
       scopeMatches(resource,[{type:grant.resource_type,id:grant.resource_id}]) &&

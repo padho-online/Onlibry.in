@@ -31,6 +31,9 @@ export default function FileCollectionsAdmin() {
   const [importRows, setImportRows] = useState(null);
   const [importReport, setImportReport] = useState(null);
   const [analytics, setAnalytics] = useState(null);
+  const [categories, setCategories] = useState(null);
+  const [category, setCategory] = useState('');
+  const [categoryName, setCategoryName] = useState('');
 
   useEffect(() => {
     let current = true;
@@ -229,6 +232,36 @@ export default function FileCollectionsAdmin() {
         <li key={row.row} className={row.error ? 'text-red-800' : 'text-slate-800'}>
           Row {row.row} · {row.error || (importReport.saved ? row.slug : `${row.slug} · ${row.total} files · ${row.free} free · ${row.paid} paid · ${row.duplicates} duplicates · ${row.hidden} hidden`)}
         </li>)}</ul>}
+    </section>
+    <section className="space-y-3 rounded-xl border bg-white p-3 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-bold">Categories</h2>
+        <button className={button} disabled={busy} onClick={() => run(async () =>
+          setCategories((await collectionAdmin('?view=categories')).categories))}>Load categories</button>
+      </div>
+      {categories?.length ? <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+        event.preventDefault();
+        run(async () => {
+          const result = await collectionAdmin('/category',{method:'POST',body:{from:category,to:categoryName.trim()}});
+          setCategories((await collectionAdmin('?view=categories')).categories);
+          setCategory('');
+          setCategoryName('');
+          setPreview(null);
+          setMessage(`Updated ${result.updated} collections.`);
+          setRefresh(value => value + 1);
+        });
+      }}>
+        <label className="space-y-1 text-sm"><span>Existing category</span>
+          <select className={input} value={category} onChange={event => setCategory(event.target.value)}>
+            <option value="">Choose category</option>
+            {categories.map(row => <option key={row.name} value={row.name}>{row.name} ({row.total})</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-sm"><span>New category name</span>
+          <input className={input} value={categoryName} onChange={event => setCategoryName(event.target.value)} />
+        </label>
+        <button className={button} disabled={busy || !category || !categoryName.trim()}>Rename category</button>
+      </form> : categories && <p className="text-sm text-slate-600">Set a category on any collection to add it here.</p>}
     </section>
     <section className="space-y-3 rounded-xl border bg-white p-3 sm:p-4">
       <div className="flex flex-wrap justify-between gap-2">
