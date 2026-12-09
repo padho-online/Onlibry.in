@@ -611,3 +611,5 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 
 - Implemented catalog read indexes and counts, published exam counts, bounded AlgorithmX maintenance, and Current Affairs query and retention changes. The Vercel application accepts both CurrentAffairsX Worker response formats.
 - Production D1 rejected queries with error 7500. Apply migrations, deploy Workers, and measure a comparable 24-hour window after the quota reset. See HANDOVER.md for inventory, rollout, and rollback. Database consolidation and permanent cross-provider deletion still require dependency and ownership verification.
+
+- D1 reset continuation applied the catalog, Current Affairs and ExamEngineX migrations and deployed the prepared Worker changes. Production catalog checks matched 834 visible files and measured 20 reads for the first 20 rows and one for the maintained count. Cross-system consolidation and deletion remain open.

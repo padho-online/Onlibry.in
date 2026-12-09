@@ -590,6 +590,9 @@ export default {
     if (!isAdminRequest(request, env)) {
       return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: CORS_HEADERS });
     }
+    if(method==='GET'&&url.pathname==='/api/admin/health')
+      return Response.json({authorized:true},{headers:{'Cache-Control':'no-store'}});
+
     
     // ADMIN GET ALL ENDPOINTS
     if (method === 'GET' && url.pathname === '/api/admin/quick-access/all') {

@@ -1,8 +1,8 @@
+import {catalogAdminFetch} from './catalogAdminService';
 // src/services/notificationService.js
 // Notification Service - With Admin CRUD
 
 const API_URL = import.meta.env.VITE_NOTIFICATION_API_URL;
-const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY;
 
 // ============================================
 // PUBLIC APIs
@@ -67,9 +67,8 @@ export async function getNotificationById(id) {
 // Get all notifications (including drafts) for admin
 export async function getAllNotificationsAdmin() {
   try {
-    const response = await fetch(`${API_URL}/api/admin/notifications/all`, {
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+    const response = await catalogAdminFetch(`/api/admin/notifications/all`, {
+});
     const data = await response.json();
     return data.success ? data.data : [];
   } catch (error) {
@@ -81,11 +80,10 @@ export async function getAllNotificationsAdmin() {
 // Create new notification
 export async function createNotification(notificationData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/notifications`, {
+    const response = await catalogAdminFetch(`/api/admin/notifications`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(notificationData)
     });
@@ -101,11 +99,10 @@ export async function createNotification(notificationData) {
 // Update existing notification
 export async function updateNotification(id, notificationData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/notifications/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/notifications/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(notificationData)
     });
@@ -121,10 +118,9 @@ export async function updateNotification(id, notificationData) {
 // Delete notification
 export async function deleteNotification(id) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/notifications/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/notifications/${id}`, {
       method: 'DELETE',
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+});
     
     const data = await response.json();
     return data;

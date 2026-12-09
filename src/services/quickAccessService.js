@@ -1,8 +1,8 @@
+import {catalogAdminFetch} from './catalogAdminService';
 // src/services/quickAccessService.js
 // Quick Access Buttons Service - With Admin CRUD + Reorder
 
 const API_URL = import.meta.env.VITE_NOTIFICATION_API_URL;
-const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY;
 
 // Cache
 let cachedButtons = null;
@@ -52,9 +52,8 @@ export async function getQuickAccessButtons(forceRefresh = false) {
 // Get all buttons (including inactive) for admin
 export async function getAllButtonsAdmin() {
   try {
-    const response = await fetch(`${API_URL}/api/admin/quick-access/all`, {
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+    const response = await catalogAdminFetch(`/api/admin/quick-access/all`, {
+});
     const data = await response.json();
     return data.success ? data.data : [];
   } catch (error) {
@@ -66,11 +65,10 @@ export async function getAllButtonsAdmin() {
 // Add new button
 export async function addQuickAccessButton(buttonData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/quick-access`, {
+    const response = await catalogAdminFetch(`/api/admin/quick-access`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(buttonData)
     });
@@ -88,11 +86,10 @@ export async function addQuickAccessButton(buttonData) {
 // Update button
 export async function updateQuickAccessButton(id, buttonData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/quick-access/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/quick-access/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(buttonData)
     });
@@ -110,10 +107,9 @@ export async function updateQuickAccessButton(id, buttonData) {
 // Delete button
 export async function deleteQuickAccessButton(id) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/quick-access/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/quick-access/${id}`, {
       method: 'DELETE',
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+});
     const data = await response.json();
     if (data.success) {
       cachedButtons = null;
@@ -128,11 +124,10 @@ export async function deleteQuickAccessButton(id) {
 // Reorder buttons - NEW
 export async function reorderQuickAccessButtons(buttons) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/quick-access/reorder`, {
+    const response = await catalogAdminFetch(`/api/admin/quick-access/reorder`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify({ buttons })
     });

@@ -12,6 +12,10 @@ import {
 const DOMAIN = 'https://onlibry.in';
 
 export default async function handler(req, res) {
+  if (req.query?.engine === 'catalog-admin') {
+    const {default: catalogAdmin} = await import('../lib/catalog-admin.js');
+    return catalogAdmin(req, res);
+  }
   if (req.query?.engine === 'activity') {
     const { default: activityIngest } = await import('../lib/activity-ingest.js');
     return activityIngest(req, res);

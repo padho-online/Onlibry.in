@@ -30,8 +30,6 @@ import { BANNER_TEMPLATES, bannerTemplateValue, getBannerTemplate } from '../../
 const CLOUDINARY_CLOUD_NAME = 'djnwoi3hk';
 const CLOUDINARY_UPLOAD_PRESET = 'onlibry_blog';
 
-// Get admin key from env
-const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY || 'HabibulAdmin@2025';
 
 function HomeEditor() {
   const [activeTab, setActiveTab] = useState('buttons');
@@ -121,22 +119,22 @@ function HomeEditor() {
   };
 
   const loadButtons = async () => {
-    const data = await getAllQuickAccessAdminFromD1(ADMIN_KEY);
+    const data = await getAllQuickAccessAdminFromD1();
     setButtons(data);
   };
 
   const loadCategories = async () => {
-    const data = await getAllCategoriesAdminFromD1(ADMIN_KEY);
+    const data = await getAllCategoriesAdminFromD1();
     setCategories(data);
   };
 
   const loadNotifications = async () => {
-    const data = await getAllNotificationsAdminFromD1(ADMIN_KEY);
+    const data = await getAllNotificationsAdminFromD1();
     setNotifications(data);
   };
 
   const loadSliderCards = async () => {
-    const data = await getAllSliderCardsAdminFromD1(ADMIN_KEY);
+    const data = await getAllSliderCardsAdminFromD1();
     setSliderCards(data);
   };
 
@@ -170,8 +168,8 @@ function HomeEditor() {
     }
     const payload = { ...buttonForm, label, path, icon: isCompact ? '__compact_link__' : buttonForm.icon };
     const result = editingButton
-      ? await updateQuickAccessButtonInD1(editingButton.id, payload, ADMIN_KEY)
-      : await addQuickAccessButtonToD1(payload, ADMIN_KEY);
+      ? await updateQuickAccessButtonInD1(editingButton.id, payload)
+      : await addQuickAccessButtonToD1(payload);
     if (!result?.success) { alert('Unable to save button.'); return; }
     setEditingButton(null);
     setButtonForm({ label: '', icon: 'Folder', path: '', order: 0 });
@@ -180,7 +178,7 @@ function HomeEditor() {
 
   const handleDeleteButton = async (id) => {
     if (window.confirm('Delete this button?')) {
-      await deleteQuickAccessButtonFromD1(id, ADMIN_KEY);
+      await deleteQuickAccessButtonFromD1(id);
       await loadButtons();
     }
   };
@@ -203,7 +201,7 @@ function HomeEditor() {
     const updated = reordered.map((btn, idx) => ({ ...btn, order: idx + 1 }));
     setReordering(true);
     try {
-      await reorderQuickAccessButtonsInD1(updated, ADMIN_KEY);
+      await reorderQuickAccessButtonsInD1(updated);
       await loadButtons();
     } catch { alert('Unable to save order.'); }
     finally { setReordering(false); }
@@ -223,9 +221,9 @@ function HomeEditor() {
   
   const handleSaveCategory = async () => {
     if (editingCategory) {
-      await updateCategoryInD1(editingCategory.id, categoryForm, ADMIN_KEY);
+      await updateCategoryInD1(editingCategory.id, categoryForm);
     } else {
-      await addCategoryToD1(categoryForm, ADMIN_KEY);
+      await addCategoryToD1(categoryForm);
     }
     setEditingCategory(null);
     setCategoryForm({ name: '', slug: '', color: 'gray', icon: 'Bell', order: 0 });
@@ -234,7 +232,7 @@ function HomeEditor() {
 
   const handleDeleteCategory = async (id) => {
     if (window.confirm('Delete this category? All notifications in this category will be affected.')) {
-      await deleteCategoryFromD1(id, ADMIN_KEY);
+      await deleteCategoryFromD1(id);
       await loadCategories();
     }
   };
@@ -256,9 +254,9 @@ function HomeEditor() {
   
   const handleSaveNotification = async () => {
     if (editingNotification) {
-      await updateNotificationInD1(editingNotification.id, notificationForm, ADMIN_KEY);
+      await updateNotificationInD1(editingNotification.id, notificationForm);
     } else {
-      await createNotificationInD1(notificationForm, ADMIN_KEY);
+      await createNotificationInD1(notificationForm);
     }
     setEditingNotification(null);
     setShowNotifModal(false);
@@ -268,7 +266,7 @@ function HomeEditor() {
 
   const handleDeleteNotification = async (id) => {
     if (window.confirm('Delete this notification?')) {
-      await deleteNotificationFromD1(id, ADMIN_KEY);
+      await deleteNotificationFromD1(id);
       await loadNotifications();
     }
   };
@@ -293,9 +291,9 @@ function HomeEditor() {
   
   const handleSaveCard = async () => {
     if (editingCard) {
-      await updateSliderCardInD1(editingCard.id, cardForm, ADMIN_KEY);
+      await updateSliderCardInD1(editingCard.id, cardForm);
     } else {
-      await addSliderCardToD1(cardForm, ADMIN_KEY);
+      await addSliderCardToD1(cardForm);
     }
     setEditingCard(null);
     setShowCardModal(false);
@@ -305,7 +303,7 @@ function HomeEditor() {
 
   const handleDeleteCard = async (id) => {
     if (window.confirm('Delete this slider card?')) {
-      await deleteSliderCardFromD1(id, ADMIN_KEY);
+      await deleteSliderCardFromD1(id);
       await loadSliderCards();
     }
   };
@@ -334,7 +332,7 @@ function HomeEditor() {
     
     const updatedCards = newCards.map((card, idx) => ({ ...card, order: idx + 1 }));
     setSliderCards(updatedCards);
-    await reorderSliderCardsInD1(updatedCards, ADMIN_KEY);
+    await reorderSliderCardsInD1(updatedCards);
   };
 
   // Color options for categories

@@ -1,3 +1,4 @@
+import {verifyIndexXAdmin} from '../lib/indexx-auth.js';
 // api/sync-users.js - Using Firestore SDK (No Admin SDK required)
 // This fetches users from Firestore and syncs to D1
 
@@ -15,7 +16,7 @@ const firebaseConfig = {
 };
 
 const D1_API_URL = 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
-const ADMIN_KEY = process.env.VITE_NOTIFICATION_ADMIN_KEY || 'HabibulAdmin@2025';
+const ADMIN_KEY = process.env.CATALOG_ADMIN_SECRET;
 
 // Initialize Firebase (for client-side SDK)
 let firebaseApp = null;
@@ -44,9 +45,9 @@ export default async function handler(req, res) {
   }
   
   // Verify admin key
-  const adminKey = req.headers['x-admin-key'];
-  if (adminKey !== ADMIN_KEY) {
-    return res.status(401).json({ error: 'Unauthorized' });
+  const admin = await verifyIndexXAdmin(req);
+  if (!admin.allowed) {
+    return res.status(admin.status).json({ error: 'Unauthorized' });
   }
   
   try {

@@ -1,8 +1,8 @@
+import {catalogAdminFetch} from './catalogAdminService';
 // src/services/sliderService.js
 // Slider Cards Service - With Admin CRUD
 
 const API_URL = import.meta.env.VITE_NOTIFICATION_API_URL;
-const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY;
 
 // Cache
 let cachedCards = null;
@@ -52,9 +52,8 @@ export async function getSliderCards(forceRefresh = false) {
 // Get all slider cards (including inactive) for admin
 export async function getAllSliderCardsAdmin() {
   try {
-    const response = await fetch(`${API_URL}/api/admin/slider-cards/all`, {
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+    const response = await catalogAdminFetch(`/api/admin/slider-cards/all`, {
+});
     const data = await response.json();
     return data.success ? data.data : [];
   } catch (error) {
@@ -66,11 +65,10 @@ export async function getAllSliderCardsAdmin() {
 // Add new slider card
 export async function addSliderCard(cardData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/slider-cards`, {
+    const response = await catalogAdminFetch(`/api/admin/slider-cards`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(cardData)
     });
@@ -88,11 +86,10 @@ export async function addSliderCard(cardData) {
 // Update slider card
 export async function updateSliderCard(id, cardData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/slider-cards/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/slider-cards/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(cardData)
     });
@@ -110,10 +107,9 @@ export async function updateSliderCard(id, cardData) {
 // Delete slider card
 export async function deleteSliderCard(id) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/slider-cards/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/slider-cards/${id}`, {
       method: 'DELETE',
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+});
     const data = await response.json();
     if (data.success) {
       cachedCards = null;
@@ -128,11 +124,10 @@ export async function deleteSliderCard(id) {
 // Reorder slider cards
 export async function reorderSliderCards(cards) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/slider-cards/reorder`, {
+    const response = await catalogAdminFetch(`/api/admin/slider-cards/reorder`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify({ cards })
     });

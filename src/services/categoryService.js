@@ -1,8 +1,8 @@
+import {catalogAdminFetch} from './catalogAdminService';
 // src/services/categoryService.js
 // Category Service - With Admin CRUD
 
 const API_URL = import.meta.env.VITE_NOTIFICATION_API_URL;
-const ADMIN_KEY = import.meta.env.VITE_NOTIFICATION_ADMIN_KEY;
 
 // Cache
 let cachedCategories = null;
@@ -74,9 +74,8 @@ export function getCategoryColorClass(color) {
 // Get all categories (including inactive) for admin
 export async function getAllCategoriesAdmin() {
   try {
-    const response = await fetch(`${API_URL}/api/admin/categories/all`, {
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+    const response = await catalogAdminFetch(`/api/admin/categories/all`, {
+});
     const data = await response.json();
     return data.success ? data.data : [];
   } catch (error) {
@@ -88,11 +87,10 @@ export async function getAllCategoriesAdmin() {
 // Add new category
 export async function addCategory(categoryData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/categories`, {
+    const response = await catalogAdminFetch(`/api/admin/categories`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(categoryData)
     });
@@ -110,11 +108,10 @@ export async function addCategory(categoryData) {
 // Update category
 export async function updateCategory(id, categoryData) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/categories/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/categories/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
-        'X-Admin-Key': ADMIN_KEY
       },
       body: JSON.stringify(categoryData)
     });
@@ -132,10 +129,9 @@ export async function updateCategory(id, categoryData) {
 // Delete category
 export async function deleteCategory(id) {
   try {
-    const response = await fetch(`${API_URL}/api/admin/categories/${id}`, {
+    const response = await catalogAdminFetch(`/api/admin/categories/${id}`, {
       method: 'DELETE',
-      headers: { 'X-Admin-Key': ADMIN_KEY }
-    });
+});
     const data = await response.json();
     if (data.success) {
       cachedCategories = null;

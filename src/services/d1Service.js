@@ -1,3 +1,4 @@
+import {catalogAdminFetch} from './catalogAdminService';
 // src/services/d1Service.js
 // D1 Database API Service - WITH FRONTEND CACHING & RETRY LOGIC
 // UPDATED: Files, Categories, Notifications, QuickAccess, SliderCards, MockTests, Quizzes have caching
@@ -18,7 +19,8 @@ async function callAPI(endpoint, options = {}, retryCount = 0) {
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
     
-    const response = await fetch(`${D1_API_URL}${endpoint}`, {
+    const admin = endpoint.startsWith('/api/admin/') || endpoint.startsWith('/api/sync/');
+    const response = await (admin?catalogAdminFetch:fetch)(admin?endpoint:`${D1_API_URL}${endpoint}`, {
       ...options,
       headers: {
         'Content-Type': 'application/json',
@@ -182,7 +184,6 @@ export async function getNotificationByIdFromD1(id) {
 // Admin APIs
 export async function getAllNotificationsAdminFromD1(adminKey) {
   const result = await callAPI('/api/admin/notifications/all', {
-    headers: { 'X-Admin-Key': adminKey }
   });
   return result.success ? result.notifications : [];
 }
@@ -190,7 +191,6 @@ export async function getAllNotificationsAdminFromD1(adminKey) {
 export async function createNotificationInD1(data, adminKey) {
   const result = await callAPI('/api/admin/notifications', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('notifications');
@@ -201,7 +201,6 @@ export async function createNotificationInD1(data, adminKey) {
 export async function updateNotificationInD1(id, data, adminKey) {
   const result = await callAPI(`/api/admin/notifications/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('notifications');
@@ -212,7 +211,6 @@ export async function updateNotificationInD1(id, data, adminKey) {
 export async function deleteNotificationFromD1(id, adminKey) {
   const result = await callAPI(`/api/admin/notifications/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': adminKey },
   });
   clearCache('notifications');
   clearCache('notifications_latest');
@@ -233,7 +231,6 @@ export async function getQuickAccessFromD1(forceRefresh = false) {
 // Admin APIs
 export async function getAllQuickAccessAdminFromD1(adminKey) {
   const result = await callAPI('/api/admin/quick-access/all', {
-    headers: { 'X-Admin-Key': adminKey }
   });
   return result.success ? result.buttons : [];
 }
@@ -241,7 +238,6 @@ export async function getAllQuickAccessAdminFromD1(adminKey) {
 export async function addQuickAccessButtonToD1(data, adminKey) {
   const result = await callAPI('/api/admin/quick-access', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('quickAccess');
@@ -251,7 +247,6 @@ export async function addQuickAccessButtonToD1(data, adminKey) {
 export async function updateQuickAccessButtonInD1(id, data, adminKey) {
   const result = await callAPI(`/api/admin/quick-access/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('quickAccess');
@@ -261,7 +256,6 @@ export async function updateQuickAccessButtonInD1(id, data, adminKey) {
 export async function deleteQuickAccessButtonFromD1(id, adminKey) {
   const result = await callAPI(`/api/admin/quick-access/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': adminKey },
   });
   clearCache('quickAccess');
   return result;
@@ -270,7 +264,6 @@ export async function deleteQuickAccessButtonFromD1(id, adminKey) {
 export async function reorderQuickAccessButtonsInD1(buttons, adminKey) {
   const result = await callAPI('/api/admin/quick-access/reorder', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify({ buttons }),
   });
   clearCache('quickAccess');
@@ -291,7 +284,6 @@ export async function getSliderCardsFromD1(forceRefresh = false) {
 // Admin APIs
 export async function getAllSliderCardsAdminFromD1(adminKey) {
   const result = await callAPI('/api/admin/slider-cards/all', {
-    headers: { 'X-Admin-Key': adminKey }
   });
   return result.success ? result.cards : [];
 }
@@ -299,7 +291,6 @@ export async function getAllSliderCardsAdminFromD1(adminKey) {
 export async function addSliderCardToD1(data, adminKey) {
   const result = await callAPI('/api/admin/slider-cards', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('sliderCards');
@@ -309,7 +300,6 @@ export async function addSliderCardToD1(data, adminKey) {
 export async function updateSliderCardInD1(id, data, adminKey) {
   const result = await callAPI(`/api/admin/slider-cards/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('sliderCards');
@@ -319,7 +309,6 @@ export async function updateSliderCardInD1(id, data, adminKey) {
 export async function deleteSliderCardFromD1(id, adminKey) {
   const result = await callAPI(`/api/admin/slider-cards/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': adminKey },
   });
   clearCache('sliderCards');
   return result;
@@ -328,7 +317,6 @@ export async function deleteSliderCardFromD1(id, adminKey) {
 export async function reorderSliderCardsInD1(cards, adminKey) {
   const result = await callAPI('/api/admin/slider-cards/reorder', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify({ cards }),
   });
   clearCache('sliderCards');
@@ -341,7 +329,6 @@ export async function reorderSliderCardsInD1(cards, adminKey) {
 
 export async function getAllCategoriesAdminFromD1(adminKey) {
   const result = await callAPI('/api/admin/categories/all', {
-    headers: { 'X-Admin-Key': adminKey }
   });
   return result.success ? result.categories : [];
 }
@@ -349,7 +336,6 @@ export async function getAllCategoriesAdminFromD1(adminKey) {
 export async function addCategoryToD1(data, adminKey) {
   const result = await callAPI('/api/admin/categories', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('categories');
@@ -359,7 +345,6 @@ export async function addCategoryToD1(data, adminKey) {
 export async function updateCategoryInD1(id, data, adminKey) {
   const result = await callAPI(`/api/admin/categories/${encodeURIComponent(id)}`, {
     method: 'PUT',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify(data),
   });
   clearCache('categories');
@@ -369,7 +354,6 @@ export async function updateCategoryInD1(id, data, adminKey) {
 export async function deleteCategoryFromD1(id, adminKey) {
   const result = await callAPI(`/api/admin/categories/${encodeURIComponent(id)}`, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': adminKey },
   });
   clearCache('categories');
   return result;
@@ -390,7 +374,6 @@ export async function deleteCategoryFromD1(id, adminKey) {
 export async function syncFilesToD1(files, adminKey) {
   return await callAPI('/api/sync/files', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify({ files }),
   });
 }
@@ -398,7 +381,6 @@ export async function syncFilesToD1(files, adminKey) {
 export async function syncUsersToD1(users, adminKey) {
   return await callAPI('/api/sync/users', {
     method: 'POST',
-    headers: { 'X-Admin-Key': adminKey },
     body: JSON.stringify({ users }),
   });
 }
@@ -410,20 +392,17 @@ export async function getUsersFromD1(adminKey, page = 1, limit = 100, search = '
   if (search) params.append('search', search);
   
   return await callAPI(`/api/admin/users?${params.toString()}`, {
-    headers: { 'X-Admin-Key': adminKey }
   });
 }
 
 export async function getPaymentLogsFromD1(adminKey, limit = 200) {
   return await callAPI(`/api/admin/payment-logs?limit=${limit}`, {
-    headers: { 'X-Admin-Key': adminKey }
   });
 }
 
 export async function deleteFileFromD1(fileId, adminKey) {
   return await callAPI(`/api/admin/files/${encodeURIComponent(fileId)}`, {
     method: 'DELETE',
-    headers: { 'X-Admin-Key': adminKey }
   });
 }
 
