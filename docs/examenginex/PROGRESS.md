@@ -8,6 +8,8 @@ The staging and verification Workers, the `examenginex-staging` D1, its R2 bucke
 
 Migrations 0009 and 0010 are live. Migration 0010 supports permanent removal of eligible mock and quiz drafts through the authenticated admin gateway. It protects publications, attempts, active explanation work and attached source assets, and stores only an identifier to block draft recreation. Worker version `a6c7b2a9-292b-43e1-abd5-2dad0b0db9ef`. Keep the production student cutover unset.
 
+ExamEngineX Worker `9421ac71-10f6-4242-953a-9534db451523` includes the legacy activity admin endpoints. Vercel is blocked by the team's fair-use limit. Production student cutover settings and routes were preserved.
+
 ## Completed
 
 - Phase 0 audit of routes, data shape, Apps Script dependencies, existing purchases/subscriptions, ads, logging, and scoring. Production reads verified 39 mocks and 80 quizzes with question samples of 100 and 60.

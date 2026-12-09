@@ -8,6 +8,8 @@
 - User Activities reads LoggerX and filters visits, searches, results and file reads. Single and confirmed filtered bulk deletion operate on activity rows in the existing D1 database. Existing attempts and entitlement records stay in their own systems. LoggerX Worker version `67f58ee0-4852-47ff-8802-15b5115b902e`. The 143 earlier supported activity rows remain available through the separate legacy source selector.
 - Live Razorpay verification remains PENDING, awaiting explicit authorization. Replacing a template on an already published PDF requires its original source and a reversible file-version workflow.
 
+- Release `4b08186` is on `origin/main` and the feature branch. Vercel blocked production deployment with “Your Team exceeded our fair use limits and has been blocked.” Live Onlibry entry, Library, exam listings and Current Affairs all return HTTP 402 `DEPLOYMENT_DISABLED`. Cloudflare's Current Affairs public feed and catalog collection API returned HTTP 200. Restore Vercel team access, deploy `4b08186`, then verify production routes and authenticated admin read APIs. No production activity deletions were exercised.
+
 ## Production follow-through (9 December 2026)
 
 - Exam gateway hotfix `f707f4e` restored both live catalogs after a 503 from an undefined endpoint-check variable. Public reconciliation found 27 mocks and 64 quizzes, with all 87 active legacy entries present and all 32 retired IDs absent. Four additional mocks use separately published versions. The local browser suite now injects a valid disposable Firebase credential and verifies owner-scoped paid start, failure and retry, autosave, Worker rollback, resume and submission. The release preserves the existing student routes and environment settings.
