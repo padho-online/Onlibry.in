@@ -1,5 +1,15 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Infrastructure consolidation completed — 2026-12-09 (OpenCode)
+
+- Final hosting state: **4 D1 databases** (`onlibry_main_db`, `onlibry-blog-db`, `examenginex`, `onlibry-subscriptionx-db`) and **6 Workers** (`examenginex`, `onlibry-main-api`, `onlibry-blog-api`, `onlibry-subscriptionx`, `onlibry`, `onlibry-schedulerx`).
+- Retired databases: `examenginex-staging` (exported to `%LOCALAPPDATA%\Onlibry\infra-recovery\retire-20261209`), `onlibry-commerce-fresh` (synthetic/unpaid verification data).
+- Retired Workers: `mastercronx` (ported to SchedulerX), `onlibry-currentaffairsx` and `onlibry-recruitfetchx-ai` (merged into `onlibry-blog-api`), `examenginex-staging`, `examenginex-verification`, `onlibry-subscriptionx-fresh`, `onlibry-file-verification`.
+- Removed staging queue consumers and the `examenginex-staging` queues and R2 bucket (146 objects deleted).
+- Files and folders now have guarded permanent deletion with purchase protection and Sheets re-sync suppression. Current Affairs unpublish now enables a real permanent deletion; other existing guarded deletions remain.
+- Bounded orphan cleanup removed 19 orphaned cart rows; no other deletable orphans found in checked tables.
+- Remaining owner action: verify `EXAM_ENGINE_URL` before any future Exam student cutover. Google Sheets credentials stay owner-managed.
+
 ## Infrastructure continuation from fa3c933 — 2026-12-09
 
 - Retired two hosted fixture Workers and their D1 databases. Actual counts are 13 Workers and 6 databases. Local SubscriptionX and AlgorithmX fixtures passed.

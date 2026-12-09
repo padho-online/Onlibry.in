@@ -1,5 +1,7 @@
 import {cleanupSlide} from './instagram-cleanup.js';
 import {deleteBlogDraft} from './draft-deletion.js';
+import currentAffairs from '../../currentaffairsx/worker.js';
+import recruit from '../../recruitfetchx/worker.js';
 // blog-api/src/index.js
 // Onlibry Blog API with Cloudflare D1 + Cloudinary
 
@@ -40,11 +42,22 @@ async function uploadToCloudinary(fileData, cloudName, apiKey, apiSecret) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     const method = request.method;
     if(url.pathname==='/internal/instagram-slide')return cleanupSlide(request,env);
     if(url.pathname==='/internal/blog-draft')return deleteBlogDraft(request,env);
+
+    // RecruitFetchX shares this Worker and the same content database.
+    // It is mounted under /recruit so the public and health routes of
+    // CurrentAffairsX keep their original paths.
+    if(url.pathname==='/recruit'||url.pathname.startsWith('/recruit/'))
+      return recruit.fetch(new Request(new URL(url.pathname.slice(8)||'/',url),request),env,ctx);
+
+    // CurrentAffairsX shares this Worker and the same content database.
+    // Its public, health and authenticated admin routes are kept unchanged.
+    if(url.pathname==='/public'||url.pathname==='/health'||url.pathname==='/admin')
+      return currentAffairs.fetch(request,env,ctx);
     
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });
@@ -406,5 +419,11 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       status: 404,
       headers: { ...corsHeaders, 'Content-Type': 'application/json' }
     });
+  },
+  async scheduled(event, env, ctx) {
+    // The consolidated content cron keeps retention, source-date verification
+    // and automatic generation on the shared content Worker.
+    if (event?.cron === '*/5 * * * *') return recruit.scheduled(event, env, ctx);
+    return currentAffairs.scheduled(event, env, ctx);
   }
 };

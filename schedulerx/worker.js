@@ -1,2 +1,16 @@
 import {facebookRequest} from './facebook.js';
-export default {async fetch(request,env){if(new URL(request.url).pathname==='/facebook')return facebookRequest(request,env);return new Response(null,{status:404});},async scheduled(event,env,ctx){ctx.waitUntil((async()=>{const headers={'x-scheduler-secret':env.SCHEDULERX_SECRET};if(env.VERCEL_BYPASS_SECRET)headers['x-vercel-protection-bypass']=env.VERCEL_BYPASS_SECRET;for(let i=0;i<4;i++){const r=await fetch(`${env.SCHEDULERX_URL}/api/instagram-scheduler?action=tick`,{method:'POST',headers});if(!r.ok)throw Error(`Scheduler HTTP ${r.status}`);const j=await r.json();if(j.data?.idle||j.data?.failed||j.data?.skipped||j.data?.blocked)break;}})());}};
+import {executeMaster, masterHealth} from './mastercron.js';
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname === '/facebook') return facebookRequest(request, env);
+    if (request.method === 'GET' && url.pathname === '/health') return Response.json(masterHealth());
+    return new Response(null, { status: 404 });
+  },
+  async scheduled(event, env, ctx) {
+    // One consolidated trigger drives detection, rendering, composition and publishing.
+    ctx.waitUntil(executeMaster(event, env).catch(error => {
+      console.error('[SchedulerX] Execution error:', error?.message || String(error));
+    }));
+  }
+};

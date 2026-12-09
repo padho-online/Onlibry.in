@@ -1,3 +1,21 @@
+# Onlibry.in recovery and release handover
+
+## Database and Worker consolidation — 2026-12-09 (OpenCode)
+
+Consolidated the remaining hosting to **4 D1 databases** and **6 Workers** without creating new hosted resources.
+
+- D1: `onlibry_main_db`, `onlibry-blog-db`, `examenginex`, `onlibry-subscriptionx-db`. Retired `examenginex-staging` and `onlibry-commerce-fresh` after exporting both to `%LOCALAPPDATA%\Onlibry\infra-recovery\retire-20261209` and confirming no production consumer. The Commerce Fresh records were synthetic verification plans/packages and one unpaid verification order with no payment or entitlement.
+- Workers: `examenginex`, `onlibry-main-api`, `onlibry-blog-api`, `onlibry-subscriptionx`, `onlibry`, `onlibry-schedulerx`. Retired `mastercronx`, `onlibry-currentaffairsx`, `onlibry-recruitfetchx-ai`, `examenginex-staging`, `examenginex-verification`, `onlibry-subscriptionx-fresh`, `onlibry-file-verification`.
+- CurrentAffairsX is dispatched from `onlibry-blog-api` on its unchanged `/public`, `/health` and `/admin` routes with the `*/15 * * * *` trigger. RecruitFetchX/Recruit worker routes are mounted at `/recruit/*` on the same Worker with the `*/5 * * * *` trigger; `lib/recruitfetchx-core.js` and `lib/recruitfetchx-public.js` point at the consolidated host.
+- MasterCronX automation is ported to `schedulerx/mastercron.js` and runs from `onlibry-schedulerx` on `*/2 * * * *`. SchedulerX owns the only new trigger; the four remaining triggers are the merged content crons.
+- Retired staging-only configuration files (`examenginex/wrangler.toml`, `examenginex/wrangler.verification.toml`, `file-worker/wrangler.verification.toml`, `subscriptionx/wrangler.fresh.toml`, `currentaffairsx/wrangler.toml`, `recruitfetchx/wrangler.toml`). Production deploy configs remain `examenginex/wrangler.production.toml` and the other production manifests.
+- Removed the `examenginex-verification`, `onlibry-file-verification` and `onlibry-subscriptionx-fresh` special cases from `lib/subscriptionx-core.js`, `lib/examenginex-public.js` and `lib/payment-core.js`. Exam and file delivery now use the production Worker and production gateway secrets only.
+- Exam helper scripts `examenginex/crop-source.js` and `examenginex/inspect-marked-pdf.js` now target the production Worker host instead of the retired staging host. `examenginex/phase1-browser.test.mjs` and `subscriptionx/individual-gateway.test.mjs` use production hostnames with local fixtures.
+- Storage cleanup: deleted the `examenginex-staging` R2 bucket after removing its 146 objects with a temporary account-scoped cleanup Worker, deleted queues `examenginex-staging` and `examenginex-staging-dlq`, and removed the temporary Worker. `buck` and `examenginex` remain.
+- Permanent deletion: Files `DELETE /api/admin/files/:id` now rejects records attached to purchases, removes saved/cart/membership rows, removes cached pages and writes a `catalog_deleted_files` suppression marker that the Sheets sync honours. Folders have a guarded delete with a clear nested/member dependency error and a `catalog_deleted_folders` suppression marker. Migration `catalog-api/migration-deletion-suppression.sql` is applied to `onlibry_main_db`. Current Affairs unpublish now permits a subsequent permanent deletion of the draft; PIB media ownership and generation leases are still verified. Existing guarded Blog, Recruitment, Exam and InstaPublishX deletion remains in place.
+- Bounded cleanup removed 19 orphaned `cart_logs` rows whose file no longer exists. Blog, subscription and remaining catalog orphan checks returned zero deletable rows.
+- Owner-managed configuration still required: confirm `EXAM_ENGINE_URL` points at `https://examenginex.mdhabibul12212141.workers.dev` before any future Exam student cutover, and keep `CAX_WORKER_URL` on the consolidated Blog Worker. Google Sheets credentials remain owner-managed.
+
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
 ## Hosted fixture retirement and social record deletion — 2026-12-09

@@ -1,4 +1,4 @@
-import {readFile,mkdtemp,rm} from 'node:fs/promises';
+﻿import {readFile,mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -7,9 +7,9 @@ import {PDFDocument} from 'pdf-lib';
 import dotenv from 'dotenv';
 
 const [file,pageValue,x,y,w,h,url]=process.argv.slice(2);
-if(!file||!url)throw Error('Usage: node examenginex/crop-source.js <original.pdf> <page> <x> <y> <width> <height> <staging-url>. Coordinates are normalized from the top left.');
+if(!file||!url)throw Error('Usage: node examenginex/crop-source.js <original.pdf> <page> <x> <y> <width> <height> <worker-url>. Coordinates are normalized from the top left.');
 const base=new URL(url);
-if(base.protocol!=='https:'||base.username||base.password||base.port||!/^examenginex-staging\.[a-z0-9-]+\.workers\.dev$/.test(base.hostname))throw Error('Use the staging Worker');
+if(base.protocol!=='https:'||base.username||base.password||base.port||!/^examenginex\.[a-z0-9-]+\.workers\.dev$/.test(base.hostname))throw Error('Use the ExamEngineX Worker');
 const page=Number(pageValue),box=[x,y,w,h].map(Number);
 if(!Number.isInteger(page)||page<1||box.some(n=>!Number.isFinite(n)||n<0||n>1)||box[2]<=0||box[3]<=0||box[0]+box[2]>1||box[1]+box[3]>1)throw Error('Invalid crop coordinates');
 const original=await readFile(file);

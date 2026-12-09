@@ -5,7 +5,7 @@
 - **Vercel API Layer:** `api/` (12-function Hobby cap). Shared router `api/indexx.js` dispatches `examenginex`, `examenginex-public`, `currentaffairsx`, `adsmanagerx`, and `recruitfetchx` via `vercel.json` rewrites.
 - **Auth & Client DB:** Firebase Auth + Firestore (`src/config/firebase.js`, `lib/firebase-admin.js`).
 - **Main Cloudflare Worker & D1:** `onlibry-main-api` serves `/api/mock-tests`, `/api/quizzes`, `/api/files`, and `/api/purchase/*` (`src/services/d1Service.js`).
-- **ExamEngineX Staging Worker:** `examenginex/` (`examenginex-staging` Worker, D1 `examenginex-staging`, R2 `examenginex-staging`, Queue `examenginex-staging`).
+- **ExamEngineX Production Worker:** `examenginex/` (`examenginex` Worker, D1 `examenginex`, R2 `examenginex`, Queue `examenginex-prod`). Deploy with `examenginex/wrangler.production.toml`. The former `examenginex-staging`/`examenginex-verification` Workers, D1, R2 and queues are retired.
 
 ## Key Modules
 - **ExamEngineX (`examenginex/`, `lib/examenginex-admin.js`, `lib/examenginex-public.js`, `src/pages/admin/ExamEngineX.jsx`):**

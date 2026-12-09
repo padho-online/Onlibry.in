@@ -27,7 +27,7 @@ export async function deleteUnpublishedRelease(db,id,now=Date.now()){
   const [marked]=await db.batch([
     db.prepare(`INSERT OR IGNORE INTO cax_expired_release_ids(id)
       SELECT r.id FROM releases r LEFT JOIN articles a USING(id) LEFT JOIN cax_auto_generation g USING(id)
-      WHERE r.id=? AND (a.id IS NULL OR (a.status='draft' AND a.published IS NULL))
+      WHERE r.id=? AND (a.id IS NULL OR a.status='draft')
         AND COALESCE(g.lease_until,0)<=?
         AND COALESCE((SELECT images FROM release_images WHERE id=r.id),'[]')=?`).bind(id,now,images),
     ...purgeStatements(db,JSON.stringify([id]))

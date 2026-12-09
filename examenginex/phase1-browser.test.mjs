@@ -23,9 +23,9 @@ const db = {prepare:query=>({bind:(...params)=>({
 }};
 const secret='browser-local-fixture-000000000000';
 const env={EXAMS:db,EXAM_GATEWAY_SECRET:secret};
-const host='https://examenginex-verification.mdhabibul12212141.workers.dev';
-Object.assign(process.env,{VERCEL_ENV:'preview',ONLIBRY_FRESH_COMMERCIAL:'true',
- EXAM_ENGINE_URL:host,VERIFICATION_EXAM_GATEWAY_SECRET:secret});
+const host='https://examenginex.mdhabibul12212141.workers.dev';
+Object.assign(process.env,{EXAM_STUDENT_CUTOVER:'true',
+ EXAM_ENGINE_URL:host,EXAM_GATEWAY_SECRET:secret});
 const {default:gateway}=await import('../lib/examenginex-public.js');
 let active=candidate;
 globalThis.fetch=async(url,init)=>{

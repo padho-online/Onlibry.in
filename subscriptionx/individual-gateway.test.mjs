@@ -4,7 +4,7 @@ import {auth,firestore} from '../lib/firebase-admin.js';
 const suffix=randomUUID().replaceAll('-','');
 const uid='phase1-fixture-'+suffix, orderId='order_'+suffix, paymentId='pay_'+suffix;
 Object.assign(process.env,{ONLIBRY_FRESH_COMMERCIAL:'true',ONLIBRY_PUBLIC_CHECKOUT_PAUSED:'true',
-  SUBSCRIPTION_WORKER_URL:'https://onlibry-subscriptionx-fresh.mdhabibul12212141.workers.dev',
+  SUBSCRIPTION_WORKER_URL:'https://onlibry-subscriptionx.mdhabibul12212141.workers.dev',
   SUBSCRIPTION_GATEWAY_SECRET:'fixture-gateway',RAZORPAY_KEY_ID:'fixture',RAZORPAY_KEY_SECRET:'fixture-secret'});
 const {paymentCollections,razorpaySignature}=await import('../lib/payment-rules.js');
 const {default:payments,settleOrderPayment}=await import('../lib/payment-core.js');

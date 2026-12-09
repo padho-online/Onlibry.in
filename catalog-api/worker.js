@@ -1,4 +1,4 @@
-// ============================================
+﻿// ============================================
 // ONLIBRY MAIN API WORKER - WITH D1 CACHING & DELETE SYNC
 // Files, Notifications, Quick Access, Slider, Categories, Logs, Purchases, CART
 // IMPROVED: Sub-batch processing for large syncs
@@ -44,11 +44,11 @@ async function getCachedResponse(cacheKey, ttlSeconds, fetchFunction) {
   const cachedResponse = await cache.match(cacheUrl);
   
   if (cachedResponse) {
-    console.log(`📦 Cache HIT: ${cacheKey}`);
+    console.log(`ðŸ“¦ Cache HIT: ${cacheKey}`);
     return cachedResponse;
   }
   
-  console.log(`💾 Cache MISS: ${cacheKey}, fetching from DB...`);
+  console.log(`ðŸ’¾ Cache MISS: ${cacheKey}, fetching from DB...`);
   
   const data = await fetchFunction();
   
@@ -69,7 +69,7 @@ async function invalidateCache(cacheKey) {
   const cache = caches.default;
   const cacheUrl = new URL(`https://cache.onlibry.com/${cacheKey}`);
   await cache.delete(cacheUrl);
-  console.log(`🗑️ Cache invalidated: ${cacheKey}`);
+  console.log(`ðŸ—‘ï¸ Cache invalidated: ${cacheKey}`);
 }
 
 async function invalidateMultipleCaches(keys) {
@@ -151,7 +151,7 @@ export default {
             }
           };
         } catch (error) {
-          console.error('❌ Files fetch error:', error);
+          console.error('âŒ Files fetch error:', error);
           return {
             success: false,
             error: error.message,
@@ -442,7 +442,7 @@ export default {
           ORDER BY created_at DESC
         `).bind(userId).all();
         
-        console.log(`📦 Cart loaded for ${userId}: ${result.results.length} items`);
+        console.log(`ðŸ“¦ Cart loaded for ${userId}: ${result.results.length} items`);
         
         return new Response(JSON.stringify({ success: true, cart: result.results }), { headers: CORS_HEADERS });
       } catch (error) {
@@ -452,16 +452,16 @@ export default {
     }
     
     if (method === 'POST' && url.pathname === '/api/cart/add') {
-      console.log('🔍 Cart Add Request Received');
+      console.log('ðŸ” Cart Add Request Received');
       
       try {
         const body = await request.json();
-        console.log('📦 Request Body:', body);
+        console.log('ðŸ“¦ Request Body:', body);
         
         const { userId, fileId, fileName, price, itemType, action = 'add_to_cart' } = body;
         
         if (!userId || !fileId) {
-          console.log('❌ Missing userId or fileId');
+          console.log('âŒ Missing userId or fileId');
           return new Response(JSON.stringify({ success: false, error: 'userId and fileId required' }), { status: 400, headers: CORS_HEADERS });
         }
         
@@ -478,11 +478,11 @@ export default {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(id, userId, fileId, fileName || '', price || 0, itemType || 'file', action, 'active', now).run();
         
-        console.log('✅ Cart item inserted');
+        console.log('âœ… Cart item inserted');
         
         return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
       } catch (error) {
-        console.error('❌ Cart Add Error:', error);
+        console.error('âŒ Cart Add Error:', error);
         return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
       }
     }
@@ -508,7 +508,7 @@ export default {
           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(generateId(), userId, fileId, fileName || '', price || 0, 'remove_from_cart', 'inactive', now).run();
         
-        console.log('✅ Cart item removed');
+        console.log('âœ… Cart item removed');
         
         return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
       } catch (error) {
@@ -532,7 +532,7 @@ export default {
           WHERE user_id = ? AND status = 'active'
         `).bind(now, userId).run();
         
-        console.log('✅ Cart cleared for user:', userId);
+        console.log('âœ… Cart cleared for user:', userId);
         
         return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
       } catch (error) {
@@ -551,7 +551,7 @@ export default {
         const id = generateId();
         const now = new Date().toISOString();
         
-        console.log('💰 Payment log received:', {
+        console.log('ðŸ’° Payment log received:', {
           event: body.event,
           userId: body.userId,
           amount: body.amount,
@@ -575,10 +575,10 @@ export default {
           now
         ).run();
         
-        console.log('✅ Payment log saved to D1');
+        console.log('âœ… Payment log saved to D1');
         return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
       } catch (error) {
-        console.error('❌ Payment log error:', error);
+        console.error('âŒ Payment log error:', error);
         return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
       }
     }
@@ -767,8 +767,13 @@ export default {
       let synced = 0;
       let updated = 0;
       const now = new Date().toISOString();
+      let suppressed = new Set();
+      try {
+        suppressed = new Set((await db.prepare('SELECT id FROM catalog_deleted_files').all()).results.map(row => row.id));
+      } catch { /* Suppression table is added by the deletion migration. */ }
+      let skipped = 0;
       
-      console.log(`📦 Received ${files.length} files to sync`);
+      console.log(`ðŸ“¦ Received ${files.length} files to sync`);
       
       // Process in sub-batches of 100 for better performance
       const SUB_BATCH_SIZE = 100;
@@ -778,10 +783,11 @@ export default {
         const batchNum = Math.floor(i / SUB_BATCH_SIZE) + 1;
         const totalBatches = Math.ceil(files.length / SUB_BATCH_SIZE);
         
-        console.log(`📦 Processing sub-batch ${batchNum}/${totalBatches}: ${subBatch.length} files`);
+        console.log(`ðŸ“¦ Processing sub-batch ${batchNum}/${totalBatches}: ${subBatch.length} files`);
         
         for (const file of subBatch) {
           if (!file.id) continue;
+          if (suppressed.has(file.id)) { skipped++; continue; }
           
           try {
             const existing = await db.prepare(`SELECT id FROM files WHERE id = ?`).bind(file.id).first();
@@ -829,12 +835,12 @@ export default {
             }
             acceptedIds.push(file.id);
           } catch (fileError) {
-            console.error(`❌ Error processing file ${file.id}: ${fileError.message}`);
+            console.error(`âŒ Error processing file ${file.id}: ${fileError.message}`);
             // Continue with next file
           }
         }
         
-        console.log(`✅ Sub-batch ${batchNum}/${totalBatches} complete: +${synced} new, ~${updated} updated so far`);
+        console.log(`âœ… Sub-batch ${batchNum}/${totalBatches} complete: +${synced} new, ~${updated} updated so far`);
         
         // Small delay between sub-batches
         if (i + SUB_BATCH_SIZE < files.length) {
@@ -847,12 +853,13 @@ export default {
       await invalidateCache('files_page2');
       await invalidateCache('files_page3');
       
-      console.log(`✅ Sync complete: +${synced} new, ~${updated} updated, total: ${files.length}`);
+      console.log(`âœ… Sync complete: +${synced} new, ~${updated} updated, total: ${files.length}`);
       
       return new Response(JSON.stringify({ 
         success: true, 
         synced: synced, 
         updated: updated, 
+        skipped,
         acceptedIds,
         total: files.length 
       }), { headers: CORS_HEADERS });
@@ -878,7 +885,7 @@ export default {
       for (const idToDelete of idsToDelete) {
         await db.prepare(`DELETE FROM mock_tests_config WHERE id = ?`).bind(idToDelete).run();
         deleted++;
-        console.log(`🗑️ Deleted mock test: ${idToDelete}`);
+        console.log(`ðŸ—‘ï¸ Deleted mock test: ${idToDelete}`);
       }
       
       for (const test of tests) {
@@ -906,7 +913,7 @@ export default {
       }
       
       await invalidateCache('mock_tests_all');
-      console.log(`✅ Mock tests sync: +${synced} new, ~${updated} updated, -${deleted} deleted`);
+      console.log(`âœ… Mock tests sync: +${synced} new, ~${updated} updated, -${deleted} deleted`);
       
       return new Response(JSON.stringify({ 
         success: true, 
@@ -937,7 +944,7 @@ export default {
       for (const idToDelete of idsToDelete) {
         await db.prepare(`DELETE FROM quizzes_config WHERE id = ?`).bind(idToDelete).run();
         deleted++;
-        console.log(`🗑️ Deleted quiz: ${idToDelete}`);
+        console.log(`ðŸ—‘ï¸ Deleted quiz: ${idToDelete}`);
       }
       
       for (const quiz of quizzes) {
@@ -965,7 +972,7 @@ export default {
       }
       
       await invalidateCache('quizzes_all');
-      console.log(`✅ Quizzes sync: +${synced} new, ~${updated} updated, -${deleted} deleted`);
+      console.log(`âœ… Quizzes sync: +${synced} new, ~${updated} updated, -${deleted} deleted`);
       
       return new Response(JSON.stringify({ 
         success: true, 
@@ -1047,50 +1054,75 @@ export default {
       if (!fileId) {
         return new Response(JSON.stringify({ success: false, error: 'File ID required' }), { status: 400, headers: CORS_HEADERS });
       }
-      
+
       try {
-        const existing = await db.prepare(`SELECT id, name FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).first();
-        
+        const existing = await db.prepare(`SELECT id, name, cloudflare_key FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).first();
         if (!existing) {
-          return new Response(JSON.stringify({ 
-            success: true, 
-            deleted: false, 
-            message: 'File not found in D1' 
-          }), { headers: CORS_HEADERS });
+          return new Response(JSON.stringify({ success: true, deleted: false, message: 'File not found in D1' }), { headers: CORS_HEADERS });
         }
-        
-        const result = await db.prepare(`DELETE FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).run();
-        
-        if ((result.meta?.changes ?? result.changes) > 0) {
-          console.log(`✅ File deleted from D1: ${fileId} (${existing.name || 'unknown'})`);
-          await invalidateCache('files_page1');
-          await invalidateCache('files_page2');
-          await invalidateCache('files_page3');
-          
-          return new Response(JSON.stringify({ 
-            success: true, 
-            deleted: true, 
-            fileId: fileId,
-            changes: result.changes 
-          }), { headers: CORS_HEADERS });
-        } else {
-          return new Response(JSON.stringify({ 
-            success: true, 
-            deleted: false, 
-            message: 'File exists but could not be deleted' 
-          }), { headers: CORS_HEADERS });
+
+        const objectKey = existing.cloudflare_key || existing.id;
+        const purchases = await db.prepare(`SELECT COUNT(*) AS total FROM user_purchases WHERE file_id IN (?, ?)`).bind(existing.id, objectKey).first();
+        if ((purchases?.total || 0) > 0) {
+          return new Response(JSON.stringify({
+            success: false,
+            error: 'This file is attached to purchase records. Preserve the financial evidence and revoke access through reconciliation before permanent deletion.'
+          }), { status: 409, headers: CORS_HEADERS });
         }
+
+        await db.batch([
+          db.prepare(`DELETE FROM user_saved WHERE file_id IN (?, ?)`).bind(existing.id, objectKey),
+          db.prepare(`DELETE FROM cart_logs WHERE file_id IN (?, ?)`).bind(existing.id, objectKey),
+          db.prepare(`DELETE FROM file_folder_membership WHERE file_id = ?`).bind(existing.id),
+          db.prepare(`INSERT OR REPLACE INTO catalog_deleted_files (id, cloudflare_key, deleted_at, reason) VALUES (?, ?, ?, ?)`).bind(existing.id, objectKey, new Date().toISOString(), 'admin_permanent_delete'),
+          db.prepare(`DELETE FROM files WHERE id = ?`).bind(existing.id)
+        ]);
+
+        await invalidateCache('files_page1');
+        await invalidateCache('files_page2');
+        await invalidateCache('files_page3');
+        console.log('File permanently deleted from D1:', existing.id);
+        return new Response(JSON.stringify({
+          success: true, deleted: true, fileId: existing.id, cloudflareKey: objectKey
+        }), { headers: CORS_HEADERS });
       } catch (error) {
-        console.error('❌ D1 delete error:', error);
-        return new Response(JSON.stringify({ 
-          success: false, 
-          error: error.message,
-          fileId: fileId 
-        }), { status: 500, headers: CORS_HEADERS });
+        console.error('D1 delete error:', error);
+        return new Response(JSON.stringify({ success: false, error: error.message, fileId }), { status: 500, headers: CORS_HEADERS });
       }
     }
-    
-    // 404
+
+    if (method === 'DELETE' && url.pathname.startsWith('/api/admin/folders/')) {
+      const folderId = decodeURIComponent(url.pathname.split('/api/admin/folders/')[1]);
+      if (!folderId) {
+        return new Response(JSON.stringify({ success: false, error: 'Folder ID required' }), { status: 400, headers: CORS_HEADERS });
+      }
+      try {
+        const folder = await db.prepare(`SELECT id, source_path FROM content_folders WHERE id = ?`).bind(folderId).first();
+        if (!folder) {
+          return new Response(JSON.stringify({ success: true, deleted: false, message: 'Folder not found' }), { headers: CORS_HEADERS });
+        }
+        const children = await db.prepare(`SELECT COUNT(*) AS total FROM content_folders WHERE parent_id = ?`).bind(folder.id).first();
+        const members = await db.prepare(`SELECT COUNT(*) AS total FROM file_folder_membership WHERE folder_id = ?`).bind(folder.id).first();
+        if ((children?.total || 0) > 0 || (members?.total || 0) > 0) {
+          return new Response(JSON.stringify({
+            success: false,
+            error: 'Move or delete nested folders and member files first. The folder hierarchy is never changed implicitly.'
+          }), { status: 409, headers: CORS_HEADERS });
+        }
+        await db.batch([
+          db.prepare(`INSERT OR REPLACE INTO catalog_deleted_folders (id, source_path, deleted_at, reason) VALUES (?, ?, ?, ?)`).bind(folder.id, folder.source_path || '', new Date().toISOString(), 'admin_permanent_delete'),
+          db.prepare(`DELETE FROM content_folders WHERE id = ?`).bind(folder.id)
+        ]);
+        await invalidateCache('files_page1');
+        await invalidateCache('files_page2');
+        await invalidateCache('files_page3');
+        return new Response(JSON.stringify({ success: true, deleted: true, folderId: folder.id }), { headers: CORS_HEADERS });
+      } catch (error) {
+        console.error('Folder delete error:', error);
+        return new Response(JSON.stringify({ success: false, error: error.message, folderId }), { status: 500, headers: CORS_HEADERS });
+      }
+    }
+
     return new Response(JSON.stringify({ error: 'Not found' }), { status: 404, headers: CORS_HEADERS });
   }
 };

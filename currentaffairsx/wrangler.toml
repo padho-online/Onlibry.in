@@ -1,9 +1,0 @@
-name = "onlibry-currentaffairsx"
-main = "worker.js"
-compatibility_date = "2026-12-05"
-keep_vars = true
-
-[[d1_databases]]
-binding = "DB"
-database_name = "onlibry-blog-db"
-database_id = "78d44019-0c84-4a3b-ab94-f5ba355f1c95"
