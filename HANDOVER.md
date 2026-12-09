@@ -1,5 +1,13 @@
 # Recovery and production deployment — 7 December 2026 IST (OpenCode)
 
+## Hosted fixture retirement and social record deletion — 2026-12-09
+
+From `fa3c933`, retired `onlibry-subscriptionx-phase1-staging` and `onlibry-algorithmx-staging` Workers and their same-named D1 databases. Phase 1 held default settings and migration rows. AlgorithmX held configuration, migrations and 50 rows from documented synthetic accounts. Neither Worker had a cron or a production consumer. Use `node subscriptionx/test.js`, `node file-worker/delivery.test.js`, and `node --test algorithmx/algorithmx.test.js` locally. Cloudflare confirmed 13 Workers, 6 D1 databases and 22,810,624 D1 bytes.
+
+InstaPublishX can remove an internal published record after all publication and media cleanup checks pass. The transaction preserves platform IDs and Instagram evidence and removes linked operational records. Combined batches and uncertain, partial, scheduled or active publishing require reconciliation. Roll back this application change with a Git revert or the previous Vercel deployment. Keep the hosted fixtures retired.
+
+Current Affairs retention ran on December 9 with 73 verified dates, 263 unresolved and zero suppression rows. Bounded checks found zero orphan versions, date checks and inactive generation records tied to confirmed deletions. Matched Cloudflare 09:55–10:05 IST samples show 50,934 to 11,415 reads, 337 to 22 writes, 417 to 400 read queries, 335 to 9 write queries and 87 to 44 Worker invocations. Traffic and the short observation window prevent attributing a daily saving to this release.
+
 ## Recruitment cutover and draft deletion — 2026-12-09
 
 From `f5241d0`, moved the six Recruitment and AutoBlogX tables to `onlibry-blog-db`. Recruitment uses `recruit_settings` and retains its own Worker and five-minute trigger. Validated table, row and foreign-key equivalence, a production settings write, all 15 Worker bindings, and public endpoints. Retired `onlibry-recruitfetchx-db` and verified eight remaining databases. The production staging and verification candidates still received traffic. Preserve MasterCronX and the Facebook bridge.

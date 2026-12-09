@@ -1,5 +1,9 @@
 ## Current Affairs Combined Mode Guard, Reconciliation and Admin Redesign — 2026-12-08
 
+## Published record deletion — 2026-12-09
+
+The published detail view lets production administrators remove an Onlibry publishing record after each part and its media cleanup are confirmed. The endpoint preserves minimal platform evidence, rejects uncertain, active and combined publishing, and suppresses rediscovery after deletion.
+
 - **Server-Side Publishing Guard:** Fixed live individual publishing bug in Combined Mode. In `lib/currentaffairs-guard.js`, `lib/currentaffairs-plan.js`, `lib/scheduler-core.js`, and `lib/autopublish-core.js`, an authoritative transactional check at the publishing lock cancels automatic individual Current Affairs jobs and releases article claims to future combined batches. Manual publishing remains available unless claimed by a combined part.
 - **Production Database Reconciliation:** Ran `reconcileIndividualCurrentAffairs()` against production Firestore: stopped 1 legacy queue job, released 40 article claims for combined aggregation, safely held 61 previously published jobs.
 - **Permanent Post Deletion:** Added secure deletion for Cancelled, Needs Attention, and failed unpublished posts in `lib/instagram-post-deletion.js` and `src/pages/admin/PostCentricX.jsx` with `Trash2` icon, permanence confirmation dialog, exclusive Cloudinary cleanup, and minimal suppression marker.

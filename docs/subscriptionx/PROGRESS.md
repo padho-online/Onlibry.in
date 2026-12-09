@@ -1,5 +1,7 @@
 ﻿# SubscriptionX - Progress Tracking
 
+The Phase 1 staging Worker and D1 were retired on 9 December 2026 after verifying their settings and migration metadata. Use `node subscriptionx/test.js` and `node file-worker/delivery.test.js` locally. Commerce Fresh and its verification order remain separate.
+
 ## Verification-order reconciliation - 7 December 2026 IST (read-only)
 
 - Fresh D1 `onlibry-commerce-fresh` holds 3 hidden verification plans,

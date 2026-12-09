@@ -20,11 +20,13 @@ if(req.query.action==='attention-count'){
   if(req.method!=='GET')return res.status(405).end();
   return res.json({data:await dashboardAttentionCount()});
 }
-if(['delete-post','reconcile-post'].includes(req.query.action)){
+if(['delete-post','delete-published-record','reconcile-post'].includes(req.query.action)){
   if(req.method!=='POST')return res.status(405).end();
   const reconcile=req.query.action==='reconcile-post';
+  const removePublished=req.query.action==='delete-published-record';
   if(reconcile&&req.body?.confirmedUnpublished!==true)return res.status(400).json({error:'Confirm that you checked Instagram and Facebook history'});
-  const data=await deletePendingPost(req.body?.id,{reconcile,uid:admin.uid});
+  if(removePublished&&req.body?.confirmedInternalDeletion!==true)return res.status(400).json({error:'Confirm permanent deletion of the Onlibry record'});
+  const data=await deletePendingPost(req.body?.id,{reconcile,removePublished,uid:admin.uid});
   invalidateDashboard();
   return res.json({data});
 }

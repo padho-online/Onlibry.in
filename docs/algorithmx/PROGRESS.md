@@ -20,6 +20,8 @@ AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. Log
 - Shared staging and signed-in production end-to-end acceptance require authenticated test accounts. Public smoke and authorization checks are part of rollout. No real purchase or social publish is needed.
 - V1 limitations: bounded public catalog pools, no materialized interest profile, no authenticated admin preview of private user histories, and no new publication/purchase telemetry. Guest progress is per tab. Ranking reuses available LoggerX events and cannot infer interests for categories absent from the public candidate pools.
 
+The hosted AlgorithmX fixture Worker and D1 were retired on 9 December 2026 after verifying synthetic records. Run `node --test algorithmx/algorithmx.test.js` for local recommendation and checkpoint tests. The historical authenticated checks remain recorded in `ACCEPTANCE.md`.
+
 ## Production release
 
 - Implementation commit 553efa4 on main. GitHub rollback tag backup/algorithmx-prerelease-20261208 points to 209c8bd.

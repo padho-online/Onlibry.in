@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Infrastructure continuation from fa3c933 — 2026-12-09
+
+- Retired two hosted fixture Workers and their D1 databases. Actual counts are 13 Workers and 6 databases. Local SubscriptionX and AlgorithmX fixtures passed.
+- Added permanent internal deletion of fully reconciled social publishing records with confirmed media cleanup and publication evidence.
+- Pending work includes moving the scheduler and Facebook bridge with their isolated credentials, reconciling Exam verification and Commerce Fresh dependencies, and protecting purchases, student results and shared media in broader content deletion and provider cleanup.
+
 ## Infrastructure continuation — 2026-12-09
 
 - Consolidated Recruitment and AutoBlogX into the shared content D1 with `recruit_settings`. Retired the verified source database. D1 count is 8 and Worker count is 15.
