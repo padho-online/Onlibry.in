@@ -493,4 +493,4 @@ FileCollectionsX uses SubscriptionX for quotes, actual plan coverage, checkout, 
 
 ## Production follow-through (9 December 2026)
 
-The authorized public MBA PDF Pass costs ₹99 for 30 days and links a hidden static reading package of 53 MBA PDFs. Verified exact coverage and exclusions through live quotes. SubscriptionX settlement now handles duplicate provider arrivals idempotently and reuses a recoverable failed collection order. Fixtures cover interrupted settlement recovery and recalculation after grants. Live Razorpay payment verification remains pending explicit authorization. Existing payment settings were preserved.
+The authorized public MBA PDF Pass costs ₹19 for 30 days and links a hidden static reading package of 53 MBA PDFs. Verified exact coverage and exclusions through live quotes. SubscriptionX settlement now handles duplicate provider arrivals idempotently and reuses a recoverable failed collection order. Fixtures cover interrupted settlement recovery and recalculation after grants. Live Razorpay payment verification is PENDING — awaiting explicit authorization. Existing payment settings were preserved.

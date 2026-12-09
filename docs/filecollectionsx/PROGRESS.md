@@ -37,4 +37,9 @@ See the follow-through below for the MBA plan, draft review and student catalog 
 
 ## Production follow-through (9 December 2026)
 
-Published 26 validated drafts for 39 total. TU and the two BTech Year 1 semester collections remain unpublished because the university or matching file membership has no reliable source metadata. The MBA PDF Pass is available at ₹99 for 30 days and covers the present 53 MBA PDFs. The release keeps existing file prices. Historical PDF verification is closed per owner instruction.
+Published 26 validated drafts for 39 total. TU and the two BTech Year 1 semester collections remain unpublished because the university or matching file membership has no reliable source metadata. The MBA PDF Pass is available at ₹19 for 30 days and covers the present 53 MBA PDFs. The release keeps existing file prices. Historical PDF verification is closed per owner instruction.
+
+
+The verified production commit is `7a83af4`, Vercel `dpl_Ghyx5BypyDEzZ8yiQx955vz1yRaa`, and SubscriptionX Worker `59af89e2-8e9c-46fb-a9d2-f9cfe506cb91`. If needed, roll Vercel back to the working gateway release `dpl_Fvm1aPwjqBDAXXSYDn7cQgnBgJ4C` and SubscriptionX to `a05c28e4-15cf-4eb8-b046-6cb3ccd5a114`. Preserve the MBA plan, published collections, and skipped-slot state during a code rollback. Live checks confirmed 27 mocks, 64 quizzes, 39 sitemap collections, ₹19 MBA plan, and the next combined slot at 18:00 IST on 10 December.
+
+The latest sampled catalog D1 hour reported 13,145 reads across nine executions for its highest-read query, with a mean query duration of about 2 ms. The sample includes the release and collection review. Use comparable traffic windows for a sustained comparison.
