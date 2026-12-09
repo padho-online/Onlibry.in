@@ -1,5 +1,4 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import PdfPageFrame, {usePdfBranding} from './PdfPageFrame';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import {pdfAdAfter} from '../adsmanagerx/config';
 import * as pdfjs from 'pdfjs-dist';
@@ -11,9 +10,8 @@ function ToolIcon({name}) {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, preview, retryKey, branding, title, total }) {
+function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, retryKey, onRendered }) {
   const host = useRef(null), canvas = useRef(null);
-  const layout=branding?(branding.renderingMode||'frame'):'plain';
   const [near, setNear] = useState(false), [size, setSize] = useState({width:595,height:842}), [error, setError] = useState(false);
   useEffect(() => {
     const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '500px 0px' });
@@ -34,27 +32,20 @@ function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, pr
       target.width = Math.ceil(viewport.width); target.height = Math.ceil(viewport.height);
       task = page.render({ canvasContext: target.getContext('2d', { alpha: false }), viewport });
       await task.promise;
+      if (!stopped) onRendered?.();
     })().catch(e => { if (!stopped && e.name !== 'RenderingCancelledException') setError(true); });
     return () => { stopped = true; task?.cancel(); if (target) { target.width = 0; target.height = 0; } };
-  }, [doc, number, near, locked, width, zoom, rotation, retryKey, layout]);
-  const framed=layout==='frame';
-  const frameWidth=framed?branding.marginLeft+branding.marginRight+2*branding.contentSpacing+
-    (branding.leftStrip?branding.leftStripWidth:0)+(branding.rightStrip?branding.rightStripWidth:0)+
-    (branding.pageBorder?2*branding.pageBorderWidth:0):0;
+  }, [doc, number, near, locked, width, zoom, rotation, retryKey, onRendered]);
   return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{width: width * zoom, maxWidth: 'none'}}>
     <div className="text-center text-xs mb-2 text-slate-600">Page {number}</div>
-    <PdfPageFrame design={locked?null:branding} {...{title,number,total,rotation}}
-      pageRatio={size.width/size.height} scale={width*zoom/(size.width+frameWidth)}>
     <div className="relative bg-white text-slate-900 border border-slate-200 shadow-sm" style={{aspectRatio: size.width / size.height}}>
       {locked ? <div className="absolute inset-0 overflow-auto bg-slate-50 p-3 text-center text-slate-900 sm:p-5">
         {near && (renderLockedPage?.(number) || <p>Page {number} is locked</p>)}
-      </div> : <><canvas ref={canvas} className="absolute inset-0 block w-full h-full" aria-label={`PDF page ${number}`} />{preview && <span className="absolute bottom-8 left-1/2 z-20 -translate-x-1/2 text-slate-500/40 font-bold pointer-events-none">Onlibry.in</span>}{error && <div className="absolute inset-0 z-20 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
+      </div> : <><canvas ref={canvas} className="absolute inset-0 block w-full h-full" aria-label={`PDF page ${number}`} />{error && <div className="absolute inset-0 z-20 grid place-items-center bg-white">Page could not render. Use Retry pages.</div>}</>}
     </div>
-    </PdfPageFrame>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, initialPage, onClose, brandingOverride, previewFirstPage=false}) {
-  const branding=usePdfBranding(brandingOverride,fileId);
+export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, onRendered, initialPage, onClose}) {
   const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);
@@ -111,7 +102,7 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Do
       <div className={compact?(menuOpen?'absolute right-2 top-full z-50 bg-white border rounded shadow-lg p-2 flex flex-wrap gap-1 max-w-[calc(100vw-16px)]':'hidden'):'flex items-center gap-1 whitespace-nowrap'}> {tools} {!preview&&canDownload&&onDownload&&<button className={btn} onClick={onDownload} aria-label="Download" title="Download"><ToolIcon name="download"/><span className="hidden sm:inline">Download</span></button>}</div>
       {onClose&&<button className={btn} onClick={onClose} aria-label="Close viewer" title="Close viewer">✕</button>}
     </div>
-    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:previewFirstPage?1:pageCount},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i>=Math.min(3,doc.numPages)} renderLockedPage={renderLockedPage} preview={preview} retryKey={pageRetry} branding={branding} title={fileName} total={pageCount}/>{!preview && pdfAdAfter(i+1,pageCount,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>
+    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:pageCount},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i>=Math.min(3,doc.numPages)} renderLockedPage={renderLockedPage} retryKey={pageRetry} onRendered={onRendered}/>{!preview && pdfAdAfter(i+1,pageCount,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>
     <div className="shrink-0 px-3 py-1 text-xs">Page {current} / {pageCount}<progress className="w-full block" value={current} max={pageCount||1}/></div>
   </div>;
 }

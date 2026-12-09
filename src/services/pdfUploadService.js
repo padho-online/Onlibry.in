@@ -1,93 +1,95 @@
-import { PDFDocument, rgb, StandardFonts } from 'pdf-lib';
-
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 const ADMIN_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY;
+const SHEET_URL = import.meta.env.VITE_SHEET_API_URL;
+const sessions = new WeakMap();
+const report = () => {};
 
-export async function addWatermarkToPDF(fileBuffer) {
-  const pdfDoc = await PDFDocument.load(fileBuffer);
-  const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-  for (const page of pdfDoc.getPages()) {
-    const { x, y, width, height } = page.getCropBox();
-    // 2. CENTRE WATERMARK - NON-CLICKABLE
-    // ============================================
-    const watermarkText = 'ONLIBRY';
-    const watermarkFontSize = 48;
-    const watermarkWidth = boldFont.widthOfTextAtSize(watermarkText, watermarkFontSize);
-    
-    page.drawText(watermarkText, {
-      x: x + (width - watermarkWidth) / 2,
-      y: y + height / 2 + 15,
-      size: watermarkFontSize,
-      font: boldFont,
-      color: rgb(0.9, 0.3, 0.2),
-      opacity: 0.12
-    });
-    
-    // Centre URL text - NON-CLICKABLE (plain text only, no link annotation)
-    // Removed https:// to make it non-clickable in most PDF viewers
-    const urlText = 'Onlibry .in';
-    const urlFontSize = 14;
-    const urlWidth = boldFont.widthOfTextAtSize(urlText, urlFontSize);
-    
-    page.drawText(urlText, {
-      x: x + (width - urlWidth) / 2,
-      y: y + height / 2 - 20,
-      size: urlFontSize,
-      font: boldFont,
-      color: rgb(0.2, 0.6, 0.3),
-      opacity: 0.18
-    });
-    
-  }
-  return pdfDoc.save();
-}
-
-async function uploadToR2(fileId, pdfBuffer) {
-  const formData = new FormData();
-  formData.append('file', new Blob([pdfBuffer], { type: 'application/pdf' }), `${fileId}.pdf`);
-  formData.append('fileId', fileId);
-  
-  const response = await fetch(`${WORKER_URL}/upload`, {
-    method: 'POST',
-    headers: { 'X-Admin-Key': ADMIN_KEY },
-    body: formData
-  });
-  
-  const result = await response.json();
-  return result;
-}
-
-// ============================================
-// Main Export Function - Single Version
-// ============================================
-export async function uploadPDFWithWatermark(file) {
-  try {
-    const fileBuffer = await file.arrayBuffer();
-    const timestamp = Date.now();
-    const randomId = Math.random().toString(36).substring(2, 8);
-    const cleanFileName = file.name.replace(/\s+/g, '_').replace('.pdf', '');
-    const fileId = `${timestamp}_${randomId}_${cleanFileName}`;
-    
-    // Add watermark to PDF
-    const watermarkedPdf = await addWatermarkToPDF(fileBuffer);
-    
-    // Upload single file to Cloudflare
-    const uploadResult = await uploadToR2(fileId, watermarkedPdf);
-    
-    if (!uploadResult.success) {
-      throw new Error(uploadResult.error || 'Upload failed');
+function processPdf(bytes, template, title, onProgress, signal) {
+  signal?.throwIfAborted();
+  return new Promise((resolve, reject) => {
+    const worker = new Worker(new URL('./pdfTemplateWorker.js', import.meta.url), { type: 'module' });
+    function finish(value, error) {
+      signal?.removeEventListener('abort', cancel);
+      worker.terminate();
+      if (error) reject(error);
+      else resolve(value);
     }
-    
-    return {
-      success: true,
-      fileId: fileId,
-      viewUrl: `${WORKER_URL}/view/${fileId}`,
-      downloadUrl: `${WORKER_URL}/download/${fileId}`,
-      ...uploadResult
+    function cancel() { finish(null, signal.reason); }
+    signal?.addEventListener('abort', cancel, { once: true });
+    worker.onmessage = ({ data }) => {
+      if (data.error) finish(null, new Error(data.error));
+      else if (data.result) finish(data.result);
+      else onProgress(data.stage, data.current, data.total);
     };
-    
-  } catch (error) {
-    console.error('❌ Upload error:', error);
-    return { success: false, error: error.message };
+    worker.onerror = () => finish(null, new Error('PDF processor could not start.'));
+    worker.onmessageerror = () => finish(null, new Error('PDF processor returned an invalid response.'));
+    worker.postMessage({ bytes, template, title }, [bytes]);
+  });
+}
+
+export async function preparePdf(file, template, title, onProgress = report, signal) {
+  onProgress('Preparing PDF');
+  const bytes = await file.arrayBuffer();
+  const result = await processPdf(bytes, template, title, onProgress, signal);
+  return new Blob([result], { type: 'application/pdf' });
+}
+
+export function isPdf(file) {
+  return file?.type === 'application/pdf' || /\.pdf$/i.test(file?.name || '');
+}
+
+export async function uploadDocument(file, { template = null, title = file.name, onProgress = report } = {}) {
+  const key = JSON.stringify([template, title]);
+  let session = sessions.get(file);
+  if (!session || session.key !== key) {
+    const name = file.name.replace(/\.[^.]+$/, '').replace(/[^a-z0-9_-]+/gi, '_').slice(0, 75);
+    session = { key, fileId: Date.now() + '_' + crypto.randomUUID() + '_' + name };
+    sessions.set(file, session);
   }
+  if (session.result) return session.result;
+  if (session.uploading) return session.uploading;
+  session.uploading = (async () => {
+    session.blob ||= isPdf(file) ? await preparePdf(file, template, title, onProgress) : file;
+    onProgress('Uploading');
+    const form = new FormData();
+    form.append('file', session.blob, file.name);
+    form.append('fileId', session.fileId);
+    form.append('fileName', title);
+    const response = await fetch(WORKER_URL + '/upload', {
+      method: 'POST', headers: { 'X-Admin-Key': ADMIN_KEY }, body: form
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Upload failed.');
+    session.result = { ...result, fileId: result.fileId || session.fileId, fileSize: session.blob.size, mimeType: session.blob.type };
+    session.blob = null;
+    return session.result;
+  })();
+  try { return await session.uploading; }
+  finally { session.uploading = null; }
+}
+
+export async function publishUploadedDocument(file, record) {
+  const session = sessions.get(file);
+  if (session?.result?.fileId !== record.fileId) throw new Error('Upload must complete before the file record can be saved.');
+  if (session.published) return;
+  if (session.publishing) return session.publishing;
+  session.publishing = (async () => {
+    if (session.publishAttempted) {
+      const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ admin: 'true' }), { cache: 'no-store' });
+      const listing = await response.json();
+      if (!response.ok || !listing.success || !Array.isArray(listing.files))
+        throw new Error('Could not check whether the previous attempt saved the file. Retry once the catalog responds.');
+      if (listing.files.some(item => item.id === record.fileId && item.cloudflareKey === record.cloudflareKey)) {
+        session.published = true;
+        return;
+      }
+    }
+    session.publishAttempted = true;
+    const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ ...record, action: 'add' }), { cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file.');
+    session.published = true;
+  })();
+  try { await session.publishing; }
+  finally { session.publishing = null; }
 }

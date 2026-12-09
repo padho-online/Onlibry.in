@@ -2,108 +2,170 @@ import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
 const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
-const columns = [
-  ['Time', 'w-[16%]'],
-  ['Type', 'w-[10%]'],
-  ['Page', 'w-[17%]'],
-  ['Details', 'w-[23%]'],
-  ['User ID', 'w-[21%]'],
-  ['Name', 'w-[13%]'],
-];
-const cell = 'px-3 py-3 align-top [overflow-wrap:anywhere]';
-const dateFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' });
-const timeFormat = new Intl.DateTimeFormat(undefined, { timeStyle: 'medium' });
+const danger = control + ' border-red-300 text-red-700 hover:bg-red-50';
+const columns = ['Time (IST)', 'Activity', 'Page', 'Details', 'User', 'Actions'];
+const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'File read' };
+const time = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+const initial = { source: 'logger', kind: '', uid: '', auth: '', q: '', from: '', to: '' };
+
+function range(filters) {
+  return {
+    ...filters, uid: filters.uid.trim(), q: filters.q.trim(),
+    from: filters.from ? Date.parse(filters.from + 'T00:00:00+05:30') : '',
+    to: filters.to ? Date.parse(filters.to + 'T23:59:59.999+05:30') : ''
+  };
+}
 
 export default function UserActivity() {
   const { user } = useAuth();
-  const [kind,setKind] = useState('');
-  const [uid,setUid] = useState('');
-  const [items,setItems] = useState([]);
-  const [before,setBefore] = useState(null);
-  const [busy,setBusy] = useState(true);
-  const [error,setError] = useState('');
+  const [draft, setDraft] = useState(initial);
+  const [applied, setApplied] = useState(initial);
+  const [items, setItems] = useState([]);
+  const [next, setNext] = useState(null);
+  const [snapshot, setSnapshot] = useState(0);
+  const [total, setTotal] = useState(0);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [confirmation, setConfirmation] = useState(null);
+  const [phrase, setPhrase] = useState('');
+
+  const request = useCallback(async (action, { source, ...query }, body) => {
+    const token = await user.getIdToken();
+    const legacy = source === 'legacy';
+    const payload = legacy ? { action: 'legacyActivity', data: body ? { ...body, delete: true } : query } : body;
+    const response = await fetch(legacy ? '/api/examenginex' : '/api/loggerx?' + new URLSearchParams({ action, ...query }), {
+      method: payload ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      ...(payload ? { body: JSON.stringify(payload) } : {})
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.error || 'Activity request failed');
+    return result;
+  }, [user]);
 
   const load = useCallback(async (filters, cursor) => {
     setBusy(true);
     setError('');
     try {
-      const token = await user.getIdToken();
-      const response = await fetch('/api/indexx?engine=examenginex', {
-        method:'POST', headers:{ Authorization:'Bearer '+token,'Content-Type':'application/json' },
-        body:JSON.stringify({action:'activity',data:{...filters,before:cursor || undefined}})
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Could not load logs');
-      setItems(previous => cursor ? [...previous,...result.items] : result.items);
-      setBefore(result.before);
+      const result = await request('admin_user_activity', { ...filters, ...cursor });
+      setItems(prev => cursor ? [...prev, ...result.items] : result.items);
+      setNext(result.next);
+      setSnapshot(result.snapshot);
+      if (!cursor) setTotal(result.total);
     } catch (failure) {
       setError(failure.message);
     } finally {
       setBusy(false);
     }
-  }, [user]);
+  }, [request]);
 
-  useEffect(() => { if (user) void load({kind:'',uid:''}); }, [load,user]);
-  const [applied,setApplied] = useState({kind:'',uid:''});
+  useEffect(() => { if (user) void load(initial); }, [load, user]);
 
-  return (
-    <section className="min-w-0 space-y-4">
-      <h1 className="text-xl font-bold">User activity</h1>
-      <form className="flex flex-wrap gap-2" onSubmit={event => {
-        event.preventDefault();
-        const filters = {kind,uid:uid.trim()};
-        setApplied(filters);
-        setItems([]);
-        setBefore(null);
-        void load(filters);
-      }}>
-        <select aria-label="Activity type" value={kind} onChange={event => setKind(event.target.value)} className={control}>
-          <option value="">All activity</option><option value="visit">Page visits</option><option value="search">Searches</option>
-          <option value="save">Saved files</option><option value="unsave">Unsaved files</option>
-          <option value="file_read">File reads</option><option value="result">Exam results</option>
+  function apply(event) {
+    event.preventDefault();
+    const filters = range(draft);
+    setApplied(filters);
+    setConfirmation(null);
+    setItems([]);
+    setNext(null);
+    setTotal(0);
+    setMessage('');
+    void load(filters);
+  }
+
+  async function erase() {
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      const body = confirmation.id ? { id: confirmation.id } :
+        { filters: applied, snapshot, confirm: phrase };
+      const result = await request('admin_delete_user_activity', { source: applied.source }, body);
+      setConfirmation(null);
+      setItems([]);
+      setNext(null);
+      setMessage(result.deleted + (result.deleted === 1 ? ' activity log deleted.' : ' activity logs deleted.'));
+      await load(applied);
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = name => ({
+    value: draft[name], onChange: event => setDraft(previous => ({ ...previous, [name]: event.target.value }))
+  });
+  const filtered = Object.entries(applied).some(([name, value]) => name !== 'source' && value !== '');
+
+  return <section className="min-w-0 space-y-4">
+    <h1 className="text-xl font-bold">User activities</h1>
+    <form onSubmit={apply} className="flex flex-wrap items-end gap-2">
+      <label className="grid gap-1 text-xs">Log source
+        <select {...field('source')} className={control}>
+          <option value="logger">LoggerX</option><option value="legacy">Earlier activity logs</option>
         </select>
-        <input aria-label="Firebase UID" placeholder="Filter by Firebase UID" value={uid} onChange={event => setUid(event.target.value)} className={control} />
-        <button disabled={busy} className={control}>Apply filters</button>
-      </form>
-      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      <div role="region" aria-label="User activity table" tabIndex={0}
-        className="max-w-full overflow-x-auto rounded-lg border border-slate-200 focus-visible:outline-2 focus-visible:outline-sky-600">
-        <table className="w-full min-w-[54rem] table-fixed border-collapse text-left text-sm leading-5">
-          <colgroup>{columns.map(([label, width]) => <col key={label} className={width} />)}</colgroup>
-          <thead className="border-b border-slate-200 bg-slate-50 text-slate-700">
-            <tr>{columns.map(([label]) => (
-              <th key={label} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">{label}</th>
-            ))}</tr>
-          </thead>
-          <tbody className="divide-y divide-slate-200 bg-white">
-            {items.map(item => (
-              <tr key={item.id} className="hover:bg-slate-50">
-                <td className={cell + ' tabular-nums'}>
-                  <time dateTime={new Date(item.createdAt).toISOString()} className="block whitespace-nowrap">
-                    {dateFormat.format(item.createdAt)}
-                    <span className="block text-xs text-slate-600">{timeFormat.format(item.createdAt)}</span>
-                  </time>
-                </td>
-                <td className={cell + ' capitalize'}>{item.kind.replace('_',' ')}</td>
-                <td className={cell}>{item.path}</td>
-                <td className={cell}>
-                  {item.detail}
-                  {item.score && <p className="text-slate-600">{item.score.score} / {item.score.maxMarks} marks</p>}
-                  {item.value != null && <p className="text-slate-600">{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}
-                </td>
-                <td className={cell + ' font-mono text-xs text-slate-600'}>{item.userId || '—'}</td>
-                <td className={cell}>{item.guest ? 'Guest' : item.name || 'Unavailable'}</td>
-              </tr>
-            ))}
-            {(busy || (!error && !items.length)) && (
-              <tr><td colSpan={columns.length} className="px-3 py-4 text-slate-600">
-                {busy ? <span role="status">Loading logs…</span> : 'No activity found.'}
-              </td></tr>
-            )}
-          </tbody>
-        </table>
+      </label>
+      <label className="grid gap-1 text-xs">Activity type
+        <select {...field('kind')} className={control}>
+          <option value="">All tracked types</option>
+          {Object.entries(names).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+        </select>
+      </label>
+      <label className="grid gap-1 text-xs">Account
+        <select {...field('auth')} className={control}>
+          <option value="">All accounts</option><option value="signed-in">Signed in</option><option value="guest">Guest</option>
+        </select>
+      </label>
+      <label className="grid gap-1 text-xs">Firebase UID<input {...field('uid')} maxLength={128} className={control}/></label>
+      <label className="grid gap-1 text-xs">Search details<input {...field('q')} type="search" maxLength={120} className={control}/></label>
+      <label className="grid gap-1 text-xs">From (IST)<input {...field('from')} type="date" className={control}/></label>
+      <label className="grid gap-1 text-xs">Through (IST)<input {...field('to')} min={draft.from} type="date" className={control}/></label>
+      <button disabled={busy} className={control}>Apply filters</button>
+    </form>
+    <div className="flex flex-wrap items-center gap-3 text-sm">
+      <p>{total.toLocaleString('en-IN')} matching logs</p>
+      <button type="button" className={danger} disabled={busy || !filtered || !total}
+        onClick={() => { setPhrase(''); setConfirmation({ count: total }); }}>Delete filtered logs</button>
+    </div>
+    {confirmation && <section className="space-y-2 rounded-lg border border-red-200 p-3" aria-label="Confirm permanent deletion">
+      <p className="text-sm">
+        {confirmation.id ? 'Permanently delete this activity log?' : 'Permanently delete the ' + confirmation.count + ' logs matching the applied filters?'}
+      </p>
+      {!confirmation.id && <label className="flex flex-wrap items-center gap-2 text-sm">Type DELETE to confirm
+        <input autoFocus className={control} value={phrase} onChange={event => setPhrase(event.target.value)}/>
+      </label>}
+      <div className="flex gap-2">
+        <button type="button" className={danger} disabled={busy || (!confirmation.id && phrase !== 'DELETE')} onClick={erase}>Delete permanently</button>
+        <button type="button" className={control} disabled={busy} onClick={() => setConfirmation(null)}>Cancel</button>
       </div>
-      {before && <button type="button" disabled={busy} className={control} onClick={() => void load(applied,before)}>Load more</button>}
-    </section>
-  );
+    </section>}
+    {message && <p role="status" className="text-sm text-green-800">{message}</p>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <div role="region" aria-label="User activity table" tabIndex={0} className="max-w-full overflow-x-auto rounded-lg border border-slate-200">
+      <table className="min-w-[53rem] w-full text-left text-sm">
+        <thead className="bg-slate-50">
+          <tr>{columns.map(name => <th key={name} scope="col" className="px-3 py-2">{name}</th>)}</tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200">
+          {items.map(item => <tr key={item.id} className="align-top hover:bg-slate-50">
+            <td className="whitespace-nowrap px-3 py-2"><time dateTime={new Date(item.createdAt).toISOString()}>{time.format(item.createdAt)}</time></td>
+            <td className="whitespace-nowrap px-3 py-2">{names[item.kind]}</td>
+            <td className="px-3 py-2 break-all">{item.path}</td>
+            <td className="px-3 py-2 break-words">
+              {item.detail}
+              {item.score && <p>{item.score.score}{item.score.maxMarks != null && ' / ' + item.score.maxMarks} marks</p>}
+              {item.value != null && <p>{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}
+            </td>
+            <td className="px-3 py-2 break-all">{item.guest ? 'Guest' : <>{item.name || 'Signed in'}<p className="font-mono text-xs text-slate-600">{item.userId}</p></>}</td>
+            <td className="px-3 py-2"><button type="button" disabled={busy} className={danger} onClick={() => setConfirmation(item)}>Delete</button></td>
+          </tr>)}
+          {(busy || (!error && !items.length)) && <tr><td colSpan={columns.length} className="p-3">
+            <span role="status">{busy ? 'Loading logs…' : 'No matching activity.'}</span>
+          </td></tr>}
+        </tbody>
+      </table>
+    </div>
+    {next && <button type="button" className={control} disabled={busy} onClick={() => void load(applied, { ...next, snapshot })}>Load more</button>}
+  </section>;
 }

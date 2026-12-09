@@ -1,4 +1,5 @@
-﻿import { addWatermarkToPDF } from '../../services/pdfUploadService';
+﻿import { isPdf, publishUploadedDocument, uploadDocument } from '../../services/pdfUploadService';
+import { PdfTemplatePicker, PdfUploadPreview, resolvePdfTemplate, usePdfTemplates } from './PdfTemplatePicker';
 import { contentPrice, filePremiumMark } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
@@ -27,6 +28,9 @@ function FilesManager() {
   const [editingFile, setEditingFile] = useState(null);
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const pdfTemplates = usePdfTemplates();
+  const [pdfTemplate, setPdfTemplate] = useState('default');
+  const [preview, setPreview] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [bulkUpdating, setBulkUpdating] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -355,36 +359,21 @@ function FilesManager() {
     setMessage({ type: 'info', text: 'Uploading to Cloudflare...' });
 
     try {
-      const formData = new FormData();
-      if (selectedFile.type === 'application/pdf' || /\.pdf$/i.test(selectedFile.name)) {
-        const bytes = await addWatermarkToPDF(await selectedFile.arrayBuffer());
-        formData.append('file', new Blob([bytes], {type: 'application/pdf'}), selectedFile.name);
-      } else {
-        formData.append('file', selectedFile);
-      }
-      formData.append('fileName', editForm.name || selectedFile.name);
-
       if (editForm.isPremium && contentPrice(editForm.price) === null) throw new Error('Enter a valid file price');
-      const uploadRes = await fetch(`${WORKER_URL}/upload`, {
-        method: 'POST',
-        headers: { 'X-Admin-Key': ADMIN_SECRET_KEY },
-        body: formData
-      });
-
-      const uploadResult = await uploadRes.json();
-
-      if (!uploadResult.success) {
-        throw new Error(uploadResult.error);
-      }
+      const title = editForm.name || selectedFile.name;
+      const template = isPdf(selectedFile) ? resolvePdfTemplate(pdfTemplates.studio, pdfTemplate) : null;
+      const uploadResult = await uploadDocument(selectedFile, { title, template, onProgress: (stage, current, total) => {
+        setMessage({ type: 'info', text: total ? stage + ' ' + current + ' / ' + total : stage });
+      } });
+      setMessage({ type: 'info', text: 'Saving file record…' });
 
       const userIp = await getClientIP();
       
-      await sendToSheetGet({
-        action: 'add',
+      await publishUploadedDocument(selectedFile, {
         fileId: uploadResult.fileId,
         fileName: editForm.name || selectedFile.name,
-        fileSize: selectedFile.size,
-        mimeType: selectedFile.type,
+        fileSize: uploadResult.fileSize,
+        mimeType: uploadResult.mimeType,
         price: editForm.isPremium ? editForm.price : 0,
         isPremium: editForm.isPremium ? 'true' : 'false',
         showOnWebsite: editForm.showOnWebsite ? 'true' : 'false',
@@ -399,6 +388,7 @@ function FilesManager() {
       setMessage({ type: 'success', text: 'âœ… File uploaded successfully!' });
       
       setSelectedFile(null);
+      setPreview(null);
       setEditForm({ name: '', price: '', isPremium: true, showOnWebsite: true, tags: '' });
       setShowUploadModal(false);
       loadFiles();
@@ -780,12 +770,24 @@ function FilesManager() {
                 <input
                   type="file"
                   accept=".pdf"
-                  onChange={(e) => setSelectedFile(e.target.files[0])}
+                  onChange={(e) => { setSelectedFile(e.target.files[0]); setPreview(null); }}
                   className="w-full p-2 border rounded"
                 />
               </div>
 
-              <div>
+              {isPdf(selectedFile) && <div className="space-y-2">
+              <PdfTemplatePicker library={pdfTemplates} value={pdfTemplate} disabled={uploading}
+                onChange={value => { setPdfTemplate(value); setPreview(null); }}/>
+              <button type="button" disabled={uploading} className="text-sm font-semibold text-green-700 underline"
+                onClick={() => {
+                  try {
+                    setPreview({ key: crypto.randomUUID(), file: selectedFile, title: editForm.name || selectedFile.name,
+                      template: resolvePdfTemplate(pdfTemplates.studio, pdfTemplate) });
+                  } catch (error) { setMessage({ type: 'error', text: error.message }); }
+                }}>Preview PDF</button>
+              {preview && <PdfUploadPreview key={preview.key} file={preview.file} title={preview.title} template={preview.template}/>}
+            </div>}
+            <div>
                 <label className="block text-sm font-medium mb-1">Display Name:</label>
                 <input
                   type="text"

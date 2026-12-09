@@ -25,12 +25,6 @@ function studioFrom(config){
 
 export async function readBrandingStudio(){return studioFrom(await read());}
 
-export async function readActiveBranding(){
-  const {studio}=await read();
-  const active=studio?.templates?.[studio.active];
-  return active?normalizeDesign(active.design):null;
-}
-
 export async function saveBrandingStudio(revision,{id,name,design,action}){
   return runTransaction(db,async tx=>{
     const ref=reference();

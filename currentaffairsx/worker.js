@@ -1,6 +1,6 @@
 import {deleteUnpublishedRelease,expireCurrentAffairs,reviewSourceDates} from './retention.js';
 import {publicArticles} from './public.js';
-import {dailyLimit,finishAutomatic,generationStatus,istWindow,pibPublicationTime,releaseAutomatic,reserveAutomatic} from './daily-generation.js';
+import {dailyLimit,finishAutomatic,generationBatch,generationStatus,istWindow,pibPublicationTime,releaseAutomatic,reserveAutomatic} from './daily-generation.js';
 function parseModelJSON(raw){
  if(typeof raw!=='string'||!raw.trim())throw Error('Empty Gemini response');
  const text=raw.trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
@@ -11,7 +11,40 @@ function parseModelJSON(raw){
  }
 }
 function imageURLs(html,base){const out=[];for(const m of html.matchAll(/<img\b[^>]*>/gi)){const src=m[0].match(/\b(?:src|data-src)\s*=\s*["']([^"']+)["']/i)?.[1];if(!src)continue;try{const u=new URL(src.replace(/&amp;/g,'&'),base);if(u.protocol==='https:'&&['pib.gov.in','www.pib.gov.in','static.pib.gov.in'].includes(u.hostname)&&!u.username&&!u.password&&!u.port&&!/logo|azadi|amrit|icon|banner|emblem|spacer/i.test(u.pathname+' '+m[0])&&/\.(jpg|jpeg|png|webp)$/i.test(u.pathname)&&!out.includes(u.href))out.push(u.href);}catch{}}return out.slice(0,8);}
-async function adminRead(e,u){const view=u.searchParams.get('view')||'active',page=Math.max(0,Math.min(100000,Number(u.searchParams.get('page'))||0)),search='%'+(u.searchParams.get('search')||'').slice(0,200)+'%';const where=view==='published'?"a.status='published'":view==='skipped'?"r.status='ignored' AND a.id IS NULL":"r.status!='ignored' AND (a.status IS NULL OR a.status!='published')";const from=' FROM releases r LEFT JOIN articles a ON a.id=r.id LEFT JOIN release_images i ON i.id=r.id WHERE '+where+' AND COALESCE(a.title,r.title) LIKE ?';const counts=await all(e,"SELECT COUNT(*) AS total FROM releases r LEFT JOIN articles a ON a.id=r.id WHERE r.status!='ignored' AND (a.status IS NULL OR a.status!='published')");const published=await all(e,"SELECT COUNT(*) AS total FROM articles WHERE status='published'");if(view==='detail'){const [article]=await all(e,'SELECT a.*,i.images FROM articles a LEFT JOIN release_images i ON i.id=a.id WHERE a.id=?',u.searchParams.get('id'));return {article};}const config=await settings(e);return {settings:config,...(view==='automation'?{generation:await generationStatus(e.DB,config)}:{}),counts:{active:counts[0].total,published:published[0].total},total:(await all(e,'SELECT COUNT(*) AS total'+from,search))[0].total,items:await all(e,'SELECT r.id,r.url,r.created,r.status AS release_status,length(r.body) AS extracted,COALESCE(a.title,r.title) AS title,a.status AS article_status,a.slug,a.category,a.scheduled,a.published,i.images'+from+' ORDER BY COALESCE(a.updated,r.created) DESC,r.id LIMIT 20 OFFSET ?',search,page*20),logs:view==='logs'?await all(e,'SELECT * FROM logs ORDER BY id DESC LIMIT 20 OFFSET ?',page*20):[]};}
+async function adminRead(e,u){
+  const view=u.searchParams.get('view')||'active';
+  const page=Math.max(0,Math.min(100000,Number(u.searchParams.get('page'))||0));
+  const search='%'+(u.searchParams.get('search')||'').slice(0,200)+'%';
+  if(view==='detail'){
+    const [article]=await all(e,'SELECT a.*,i.images FROM articles a LEFT JOIN release_images i ON i.id=a.id WHERE a.id=?',u.searchParams.get('id'));
+    return {article};
+  }
+  const filters={
+    active:"a.status IN ('draft','approved','scheduled')",
+    discovered:"r.status='new' AND a.id IS NULL",
+    skipped:"r.status='ignored' AND a.id IS NULL",
+    published:"a.status='published'"
+  };
+  const join=' FROM releases r LEFT JOIN articles a ON a.id=r.id';
+  const [config,[counts]]=await Promise.all([
+    settings(e),
+    all(e,"SELECT COUNT(CASE WHEN a.status IN ('draft','approved','scheduled') THEN 1 END) AS active,"
+      +"COUNT(CASE WHEN r.status='new' AND a.id IS NULL THEN 1 END) AS discovered,"
+      +"COUNT(CASE WHEN a.status='published' THEN 1 END) AS published"+join)
+  ]);
+  if(!Object.hasOwn(filters,view)){
+    return {settings:config,counts,total:0,items:[],
+      generation:view==='automation'?await generationStatus(e.DB,config):undefined,
+      logs:view==='logs'?await all(e,'SELECT * FROM logs ORDER BY id DESC LIMIT 20 OFFSET ?',page*20):[]};
+  }
+  const where=' WHERE '+filters[view]+' AND COALESCE(a.title,r.title) LIKE ?';
+  const [[{total}],items]=await Promise.all([
+    all(e,'SELECT COUNT(*) AS total'+join+where,search),
+    all(e,'SELECT r.id,r.url,r.created,r.status AS release_status,length(r.body) AS extracted,COALESCE(a.title,r.title) AS title,a.status AS article_status,a.slug,a.category,a.scheduled,a.published,i.images'
+      +join+' LEFT JOIN release_images i ON i.id=r.id'+where+' ORDER BY COALESCE(a.updated,r.created) DESC,r.id LIMIT 20 OFFSET ?',search,page*20)
+  ]);
+  return {settings:config,counts,total,items,logs:[]};
+}
 const json=(x,status=200)=>Response.json(x,{status});
 const clean=s=>String(s||'').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/<[^>]*>/g,' ').replace(/&(?:nbsp|rsquo|lsquo|rdquo|ldquo|ndash|mdash);/g,x=>({'&nbsp;':' ','&rsquo;':'’','&lsquo;':'‘','&rdquo;':'”','&ldquo;':'“','&ndash;':'–','&mdash;':'—'}[x])).replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/\s+/g,' ').trim();
 const official=s=>{const u=new URL(s);if(u.protocol!=='https:'||!['pib.gov.in','www.pib.gov.in'].includes(u.hostname)||u.username||u.password||u.port)throw Error('Only official PIB HTTPS URLs allowed');return u.href};
@@ -73,29 +106,49 @@ async function generate(e,id,regenerate=false,reservation=null){const [r]=await 
 await run(e,'INSERT INTO logs(message) VALUES(?)',(regenerate?'Manual regeneration: ':'Manual generation: ')+id);
 return true;}
 async function publish(e,id){await run(e,"UPDATE articles SET status='published',published=COALESCE(published,CURRENT_TIMESTAMP),updated=CURRENT_TIMESTAMP WHERE id=? AND status IN ('approved','scheduled')",id);}
-export default {async fetch(req,e,ctx){try{const u=new URL(req.url),p=u.pathname;if(req.method==='GET'&&p==='/public')return await publicArticles(u,e.DB,ctx);if(req.method==='GET'&&p==='/health')return json({ok:true,engine:'CurrentAffairsX',version:'5.0.3',redirectMode:'manual'});if(!e.ADMIN_SECRET||req.headers.get('Authorization')!=='Bearer '+e.ADMIN_SECRET)return json({error:'Unauthorized'},401);if(req.method==='GET'&&u.searchParams.has('view'))return json(await adminRead(e,u));if(req.method==='GET')return json({settings:await settings(e),releases:await all(e,'SELECT id,title,url,status,created FROM releases ORDER BY created DESC LIMIT 5000'),articles:await all(e,'SELECT * FROM articles ORDER BY updated DESC LIMIT 1000'),logs:await all(e,'SELECT * FROM logs ORDER BY id DESC LIMIT 50')});if(req.method!=='POST')return json({error:'Method'},405);const a=await req.json();switch(a.action){case 'settings':if('daily_generation_limit' in a){const limit=dailyLimit(a.daily_generation_limit);await run(e,"INSERT INTO settings(key,value) VALUES('daily_generation_limit',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(limit));}for(const k of ['engine','feed','model','auto_publish'])if(k in a){if(k==='feed'&&a[k])official(a[k]);await run(e,'UPDATE settings SET value=? WHERE key=?',String(a[k]),k);}break;case 'delete_draft':await deleteUnpublishedRelease(e.DB,String(a.id??''));break;case 'ignore':await run(e,"UPDATE releases SET status='ignored' WHERE id=? AND status='new'",a.id);break;case 'retry':await run(e,"UPDATE releases SET status='new' WHERE id=? AND status='ignored'",a.id);break;case 'images':{const [r]=await all(e,'SELECT url FROM releases WHERE id=?',a.id);if(!r)throw Error('Release not found');const html=extractPIB(await fetchPIB(r.url));await run(e,'INSERT OR REPLACE INTO release_images(id,images) SELECT id,? FROM releases WHERE id=?',JSON.stringify(imageURLs(html,r.url)),a.id);break;}case 'discover':await discover(e);break;case 'generate':await generate(e,a.id);break;case 'regenerate':await generate(e,a.id,true);break;case 'save':{const [old]=await all(e,'SELECT * FROM articles WHERE id=?',a.id);if(!old)throw Error('Article not found');if(!a.title?.trim()||!a.body?.trim()||!a.description?.trim())throw Error('Required fields');const questions=JSON.parse(a.mcqs);if(!Array.isArray(questions)||!questions.every(q=>q&&typeof q.question==='string'&&Array.isArray(q.options)&&q.options.length===4&&q.options.every(x=>typeof x==='string')&&new Set(q.options).size===4&&q.options.includes(q.answer)&&typeof q.explanation==='string'))throw Error('Invalid MCQs: check questions, four distinct options, answer and explanation');await e.DB.batch([e.DB.prepare('INSERT INTO versions(article_id,snapshot) SELECT id,? FROM articles WHERE id=?').bind(JSON.stringify(old),a.id),e.DB.prepare("UPDATE articles SET title=?,description=?,category=?,body=?,mcqs=?,status='draft',updated=CURRENT_TIMESTAMP WHERE id=?").bind(a.title,a.description,a.category,a.body,JSON.stringify(questions),a.id)]);break;}case 'restore':{const [v]=await all(e,'SELECT snapshot FROM versions WHERE article_id=? ORDER BY id DESC LIMIT 1',a.id);if(!v)throw Error('No saved version');const x=JSON.parse(v.snapshot);await run(e,"UPDATE articles SET title=?,description=?,category=?,body=?,mcqs=?,status='draft',updated=CURRENT_TIMESTAMP WHERE id=?",x.title,x.description,x.category,x.body,x.mcqs,a.id);break;}case 'approve':await run(e,"UPDATE articles SET status='approved' WHERE id=? AND status='draft'",a.id);break;case 'publish':await publish(e,a.id);break;case 'unpublish':await run(e,"UPDATE articles SET status='draft' WHERE id=?",a.id);break;case 'schedule':{const d=new Date(a.date);if(!Number.isFinite(+d)||+d<=Date.now())throw Error('Invalid future date');await run(e,"UPDATE articles SET status='scheduled',scheduled=? WHERE id=? AND status='approved'",d.toISOString(),a.id);break;}default:throw Error('Unknown action');}return json({ok:true});}catch(err){return json({error:err.message},400)}},async scheduled(event,e,ctx){ctx.waitUntil((async()=>{try{
-    await expireCurrentAffairs(e.DB);
-    await reviewSourceDates(e.DB,fetchPIB);
-  }catch(err){console.error('Current Affairs retention:',err.message);}
-  try{const s=await settings(e);if(s.engine!=='true')return;try{
-  const limit=dailyLimit(s.daily_generation_limit??10);
-  const cutoff=Math.min(istWindow().resetAt,Date.now()+4*60000);
-  await discover(e,{syncDates:limit>0});
-  while(limit>0&&Date.now()<cutoff){
-    const reservation=await reserveAutomatic(e.DB);
-    if(!reservation)break;
-    try{
-      const generated=await generate(e,reservation.id,false,reservation);
-      if(generated&&(await settings(e)).auto_publish==='true'){
-        await run(e,"UPDATE articles SET status='approved' WHERE id=? AND status='draft'",reservation.id);
-        await publish(e,reservation.id);
+export default {async fetch(req,e,ctx){try{const u=new URL(req.url),p=u.pathname;if(req.method==='GET'&&p==='/public')return await publicArticles(u,e.DB,ctx);if(req.method==='GET'&&p==='/health')return json({ok:true,engine:'CurrentAffairsX',version:'5.0.4',redirectMode:'manual'});if(!e.ADMIN_SECRET||req.headers.get('Authorization')!=='Bearer '+e.ADMIN_SECRET)return json({error:'Unauthorized'},401);if(req.method==='GET'&&u.searchParams.has('view'))return json(await adminRead(e,u));if(req.method==='GET')return json({settings:await settings(e),releases:await all(e,'SELECT id,title,url,status,created FROM releases ORDER BY created DESC LIMIT 5000'),articles:await all(e,'SELECT * FROM articles ORDER BY updated DESC LIMIT 1000'),logs:await all(e,'SELECT * FROM logs ORDER BY id DESC LIMIT 50')});if(req.method!=='POST')return json({error:'Method'},405);const a=await req.json();switch(a.action){case 'settings':if('daily_generation_limit' in a){const limit=dailyLimit(a.daily_generation_limit);await run(e,"INSERT INTO settings(key,value) VALUES('daily_generation_limit',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",String(limit));}for(const k of ['engine','feed','model','auto_publish'])if(k in a){if(k==='feed'&&a[k])official(a[k]);await run(e,'UPDATE settings SET value=? WHERE key=?',String(a[k]),k);}break;case 'delete_draft':await deleteUnpublishedRelease(e.DB,String(a.id??''));break;case 'ignore':await run(e,"UPDATE releases SET status='ignored' WHERE id=? AND status='new'",a.id);break;case 'retry':await run(e,"UPDATE releases SET status='new' WHERE id=? AND status='ignored'",a.id);break;case 'images':{const [r]=await all(e,'SELECT url FROM releases WHERE id=?',a.id);if(!r)throw Error('Release not found');const html=extractPIB(await fetchPIB(r.url));await run(e,'INSERT OR REPLACE INTO release_images(id,images) SELECT id,? FROM releases WHERE id=?',JSON.stringify(imageURLs(html,r.url)),a.id);break;}case 'discover':await discover(e);break;case 'generate':await generate(e,a.id);break;case 'regenerate':await generate(e,a.id,true);break;case 'save':{const [old]=await all(e,'SELECT * FROM articles WHERE id=?',a.id);if(!old)throw Error('Article not found');if(!a.title?.trim()||!a.body?.trim()||!a.description?.trim())throw Error('Required fields');const questions=JSON.parse(a.mcqs);if(!Array.isArray(questions)||!questions.every(q=>q&&typeof q.question==='string'&&Array.isArray(q.options)&&q.options.length===4&&q.options.every(x=>typeof x==='string')&&new Set(q.options).size===4&&q.options.includes(q.answer)&&typeof q.explanation==='string'))throw Error('Invalid MCQs: check questions, four distinct options, answer and explanation');await e.DB.batch([e.DB.prepare('INSERT INTO versions(article_id,snapshot) SELECT id,? FROM articles WHERE id=?').bind(JSON.stringify(old),a.id),e.DB.prepare("UPDATE articles SET title=?,description=?,category=?,body=?,mcqs=?,status='draft',updated=CURRENT_TIMESTAMP WHERE id=?").bind(a.title,a.description,a.category,a.body,JSON.stringify(questions),a.id)]);break;}case 'restore':{const [v]=await all(e,'SELECT snapshot FROM versions WHERE article_id=? ORDER BY id DESC LIMIT 1',a.id);if(!v)throw Error('No saved version');const x=JSON.parse(v.snapshot);await run(e,"UPDATE articles SET title=?,description=?,category=?,body=?,mcqs=?,status='draft',updated=CURRENT_TIMESTAMP WHERE id=?",x.title,x.description,x.category,x.body,x.mcqs,a.id);break;}case 'approve':await run(e,"UPDATE articles SET status='approved' WHERE id=? AND status='draft'",a.id);break;case 'publish':await publish(e,a.id);break;case 'unpublish':await run(e,"UPDATE articles SET status='draft' WHERE id=?",a.id);break;case 'schedule':{const d=new Date(a.date);if(!Number.isFinite(+d)||+d<=Date.now())throw Error('Invalid future date');await run(e,"UPDATE articles SET status='scheduled',scheduled=? WHERE id=? AND status='approved'",d.toISOString(),a.id);break;}default:throw Error('Unknown action');}return json({ok:true});}catch(err){return json({error:err.message},400)}},scheduled(event,e,ctx){
+  ctx.waitUntil((async()=>{
+    const batch=generationBatch(event.scheduledTime);
+    const generateBatch=async()=>{
+      const config=await settings(e);
+      if(config.engine!=='true'||dailyLimit(config.daily_generation_limit??10)===0||!batch)return;
+      try{await discover(e,{syncDates:true});}
+      catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Daily batch discovery: '+err.message);}
+      async function generateReserved(){
+        while(Date.now()<batch.cutoff){
+          const reservation=await reserveAutomatic(e.DB);
+          if(!reservation)return;
+          try{
+            const generated=await generate(e,reservation.id,false,reservation);
+            if(generated&&(await settings(e)).auto_publish==='true'){
+              await run(e,"UPDATE articles SET status='approved' WHERE id=? AND status='draft'",reservation.id);
+              await publish(e,reservation.id);
+            }
+            if(generated===false)return;
+          }catch(err){
+            await run(e,'INSERT INTO logs(message) VALUES(?)','Automatic generation '+reservation.id+': '+err.message);
+          }finally{
+            await releaseAutomatic(e.DB,reservation);
+          }
+        }
       }
-      if(generated===false)break;
-    }catch(err){
-      await run(e,'INSERT INTO logs(message) VALUES(?)','Automatic generation '+reservation.id+': '+err.message);
-    }finally{
-      await releaseAutomatic(e.DB,reservation);
-    }
-  }
-}catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Automatic cycle: '+err.message);}
-for(const r of await all(e,"SELECT id FROM articles WHERE status='scheduled' AND scheduled<=?",new Date().toISOString()))await publish(e,r.id);}catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)',err.message);}})());}};
+      const results=await Promise.allSettled(Array.from({length:3},generateReserved));
+      for(const result of results)if(result.status==='rejected')
+        await run(e,'INSERT INTO logs(message) VALUES(?)','Daily batch: '+result.reason.message);
+    };
+    const maintenance=async()=>{
+      await expireCurrentAffairs(e.DB);
+      await reviewSourceDates(e.DB,fetchPIB);
+      if((await settings(e)).engine!=='true')return;
+      for(const r of await all(e,"SELECT id FROM articles WHERE status='scheduled' AND scheduled<=?",new Date().toISOString()))await publish(e,r.id);
+    };
+    const tasks=[maintenance()];
+    if(batch)tasks.push(generateBatch());
+    else tasks.push((async()=>{
+      const config=await settings(e);
+      if(config.engine==='true')await discover(e,{syncDates:dailyLimit(config.daily_generation_limit??10)>0});
+    })());
+    for(const result of await Promise.allSettled(tasks))if(result.status==='rejected')
+      await run(e,'INSERT INTO logs(message) VALUES(?)','Current Affairs schedule: '+result.reason.message);
+  })());
+}};

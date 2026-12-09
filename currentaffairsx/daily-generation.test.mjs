@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {dailyLimit,finishAutomatic,generationStatus,istWindow,pibPublicationTime,releaseAutomatic,reserveAutomatic} from './daily-generation.js';
+import {dailyLimit,finishAutomatic,generationBatch,generationStatus,istWindow,pibPublicationTime,releaseAutomatic,reserveAutomatic} from './daily-generation.js';
 
 const sql=new DatabaseSync(':memory:');
 for(const file of ['schema.sql','migration-daily-generation.sql'])
@@ -26,6 +26,12 @@ const db={
 };
 const now=Date.parse('2026-12-08T22:30:00+05:30');
 const {start,resetAt}=istWindow(now);
+const batchTime=Date.parse('2026-12-08T17:00:00+05:30');
+assert.deepEqual(generationBatch(batchTime,batchTime+60_000),{runAt:batchTime,cutoff:batchTime+14*60_000});
+assert.equal(generationBatch(batchTime,batchTime-1),null);
+assert.equal(generationBatch(batchTime,batchTime+14*60_000),null);
+assert.equal(generationBatch(batchTime+15*60_000,batchTime+15*60_000),null);
+assert.equal(generationBatch(batchTime-15*60_000,batchTime-15*60_000),null);
 assert.equal(resetAt,Date.parse('2026-12-09T00:00:00+05:30'));
 assert.equal(pibPublicationTime('<div id="PrDateTime">Posted On: 08 DEC 2026 2:38PM by PIB Delhi</div>'),
   Date.parse('2026-12-08T14:38:00+05:30'));

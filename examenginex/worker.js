@@ -8,7 +8,7 @@ import {sourceDifferences} from './source-audit.js';
 import {consumeSources,processingStatus,readFinalKey,readSourceInventory,registerSource,saveSourceAudit,storeFinalKey} from './mockcreator.js';
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 import {auditPaper} from './audit-rules.js';
-import {readActivity,writeActivity} from './activity.js';
+import {deleteLegacyActivity,legacyActivityPage,readActivity,writeActivity} from './activity.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
@@ -339,6 +339,11 @@ export default {
       if(method==='POST'&&pathname==='/admin/activity'){
         const page=await readActivity(db,await readBody(request));
         return page ? json(page) : json({error:'Invalid activity filter'},400);
+      }
+      if(method==='POST'&&pathname==='/admin/activity/legacy'){
+        const input=await readBody(request);
+        const result=input.delete===true?await deleteLegacyActivity(db,input):await legacyActivityPage(db,input);
+        return result?json(result):json({error:'Invalid legacy activity request'},400);
       }
       if(method==='GET'&&pathname==='/admin/explanations'){
         const version=new URL(request.url).searchParams.get('version')||'';

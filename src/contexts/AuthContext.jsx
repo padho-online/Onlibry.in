@@ -278,10 +278,13 @@ export function AuthProvider({ children }) {
           try { sessionStorage.setItem(AUTH_SESSION_KEY, currentUser.uid); } catch { /* ignore */ }
         }
 
-        const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
-        if (userDoc.exists()) {
-          const userData = userDoc.data();
-          setSavedFiles(userData.savedFiles || []);
+        try {
+          const userDoc = await getDoc(doc(db, 'users', currentUser.uid));
+          if (auth.currentUser?.uid !== currentUser.uid) return;
+          setSavedFiles(userDoc.exists() ? userDoc.data().savedFiles || [] : []);
+        } catch {
+          if (auth.currentUser?.uid !== currentUser.uid) return;
+          setSavedFiles([]);
         }
 
         await checkUserSubscription(currentUser.uid);

@@ -85,7 +85,7 @@ function Header() {
       <Link
         to={to}
         onClick={onClick}
-        className={`nav-link flex shrink-0 whitespace-nowrap items-center gap-2 transition py-2 px-3 rounded-lg hover:bg-gray-100 ${
+        className={`nav-link flex shrink-0 whitespace-nowrap items-center gap-2 transition py-2 px-2 text-sm rounded-lg hover:bg-gray-100 ${
           active ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:text-green-600 hover:bg-gray-100'
         }`}
       >
@@ -111,7 +111,7 @@ function Header() {
           </div>
 
           {/* DESKTOP NAVIGATION */}
-          <nav className="hidden md:flex min-w-0 items-center gap-1 overflow-x-auto mx-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto mx-2 xl:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <NavLink to="/blog" icon={Globe} label="Posts" />
             <NavLink to="/current-affairs" icon={Newspaper} label="Current Affairs" />
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
@@ -121,14 +121,13 @@ function Header() {
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
             <NavLink to="/pricing" icon={CreditCard} label="Pricing" />
             <NavLink to="/subscriptionx" icon={Crown} label="Plans" />
-            {user && <NavLink to="/my-subscriptions" icon={Crown} label="My Plan" />}
           </nav>
 
           {/* RIGHT SECTION */}
-          <div className="flex min-w-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
 
             {/* MOBILE QUICK NAV ICONS */}
-            <div className="ol-header-quick md:hidden flex items-center gap-0 sm:gap-0.5">
+            <div className="ol-header-quick xl:hidden flex items-center gap-0 sm:gap-0.5">
               <Link
                 to="/blog"
                 aria-label="Posts"
@@ -200,13 +199,13 @@ function Header() {
 
             {/* PRO BADGE */}
             {isSubscribed && (
-              <span className="hidden md:inline-block px-2 py-1 text-xs font-semibold text-white bg-gradient-to-r from-green-500 to-green-600 rounded-full">
+              <span className="hidden xl:inline-block px-2 py-1 text-xs font-semibold text-white bg-gradient-to-r from-green-500 to-green-600 rounded-full">
                 PRO
               </span>
             )}
 
             {/* DESKTOP AUTH & ACCOUNT MENU */}
-            <div className="hidden md:flex items-center gap-2 relative">
+            <div className="hidden xl:flex items-center gap-2 relative">
               {user ? (
                 <div className="relative">
                   <button
@@ -279,7 +278,7 @@ function Header() {
               aria-label="Main menu"
               aria-expanded={mobileMenuOpen}
               onClick={() => { setMobileMenuOpen(!mobileMenuOpen); setCartOpen(false); setAccountOpen(false); }}
-              className="md:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
+              className="xl:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -288,7 +287,7 @@ function Header() {
 
         {/* MOBILE MENU */}
         {mobileMenuOpen && (
-          <div className="md:hidden mt-4 pt-4 border-t border-gray-200">
+          <div className="xl:hidden mt-4 pt-4 border-t border-gray-200">
             <nav className="flex flex-col gap-1">
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />

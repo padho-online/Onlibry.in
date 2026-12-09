@@ -1,5 +1,9 @@
 # ExamEngineX progress
 
+## Legacy activity history (9 December 2026)
+
+The User Activities screen can load the existing legacy visit, search and file-read records through the authorized admin gateway. Both deletion modes constrain the legacy scope to activity rows. The dated filter and bulk snapshot preserve newer rows. The source table contained 143 historical rows before release. Exam attempts and saved-item activity continue to use their existing routes and storage. Run `node subscriptionx/user-activity.test.mjs` and `node examenginex/smoke.test.js`.
+
 The staging and verification Workers, the `examenginex-staging` D1, its R2 bucket and its queues were retired on 9 December 2026. Production now runs only the `examenginex` Worker, D1 and R2 through `examenginex/wrangler.production.toml`. Local fixtures replace the former staging dependencies. Keep the production student cutover unset until reconciliation.
 
 Migrations 0009 and 0010 are live. Migration 0010 supports permanent removal of eligible mock and quiz drafts through the authenticated admin gateway. It protects publications, attempts, active explanation work and attached source assets, and stores only an identifier to block draft recreation. Worker version `a6c7b2a9-292b-43e1-abd5-2dad0b0db9ef`. Keep the production student cutover unset.

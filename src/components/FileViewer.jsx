@@ -1,6 +1,5 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
-import { sendToLoggerX } from '../services/loggerService';
-import { useMeaningfulActivity } from '../algorithmx/activity';
+import { logFileRead, sendToLoggerX } from '../services/loggerService';
 import { useReadingCheckpoint } from '../algorithmx/reading';
 import PageSkeleton from './PageSkeleton';
 import FileUnlockBanner from './FileUnlockBanner';
@@ -10,6 +9,7 @@ import FileUnlockBanner from './FileUnlockBanner';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { auth } from '../config/firebase';
 import { useCart } from '../contexts/CartContext';
 import PdfViewer from '../viewer/PdfViewer';
 import PatternPdfPreview from '../viewer/PatternPdfPreview';
@@ -60,7 +60,36 @@ function FileViewer() {
   const actualFileId = fileId || searchParams.get('fileId');
   const reading = useReadingCheckpoint(actualFileId, Boolean(pdfUrl && !sampleInfo));
   const openedId=pdfUrl ? actualFileId : null;
-  useMeaningfulActivity('file',sampleInfo?null:openedId,'file_read');
+  const [renderedPdf, setRenderedPdf] = useState(null);
+  const onPdfRendered = useCallback(() => {
+    if (!sampleInfo && openedId) setRenderedPdf(previous => previous?.id === openedId ? previous : {
+      id: openedId, name: file?.name, category: file?.category, uid: user?.uid
+    });
+  }, [sampleInfo, openedId, file?.name, file?.category, user?.uid]);
+  useEffect(() => {
+    if (!renderedPdf) return;
+    let visible = 0;
+    let logged = false;
+    function finish() {
+      if (logged) return;
+      logged = true;
+      if (auth.currentUser?.uid === renderedPdf.uid)
+        logFileRead(renderedPdf.id, renderedPdf.name, renderedPdf.category, visible);
+    }
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      visible += 5;
+      if (visible < 30) return;
+      finish();
+      clearInterval(timer);
+    }, 5000);
+    window.addEventListener('pagehide', finish);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener('pagehide', finish);
+      finish();
+    };
+  }, [renderedPdf]);
   useEffect(()=>{
     if (openedId) sendToLoggerX('file_view','files',{resource_type:'file',resource_id:openedId});
   },[openedId]);
@@ -435,6 +464,7 @@ function FileViewer() {
             )}
             userEmail={user?.email}
             onDownload={handleDownload}
+            onRendered={onPdfRendered}
             initialPage={reading.initialPage}
             onPageChange={reading.checkpoint}
             onClose={() => {reading.flush();handleGoBack();}}

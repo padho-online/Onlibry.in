@@ -17,6 +17,7 @@ const MAX_QUEUE = 200;
 const MAX_BATCH = 20;
 const FLUSH_DELAY_MS = 2500;
 const MAX_RETRY_DELAY_MS = 60000;
+const QUEUE_KEY = 'onlibry:loggerx:pending';
 
 // Pages that would create noise (admin tooling, auth hand-off, error pages).
 const IGNORED_PATH_PREFIXES = ['/admin', '/login', '/register', '/reset-password'];
@@ -29,6 +30,11 @@ let currentOwner;
 const startedSessions = new Set();
 
 let queue = [];
+try {
+  const stored = JSON.parse(sessionStorage.getItem(QUEUE_KEY) || '[]');
+  if (Array.isArray(stored)) queue = stored.filter(item => item?.event?.event_id).slice(-MAX_QUEUE);
+} catch { /* storage can be disabled */ }
+let sending = [];
 let flushTimer = null;
 let flushing = false;
 let retryCount = 0;
@@ -78,6 +84,13 @@ function scheduleFlush(delay = FLUSH_DELAY_MS) {
   }, delay);
 }
 
+function persistQueue() {
+  try {
+    if (sending.length || queue.length) sessionStorage.setItem(QUEUE_KEY, JSON.stringify([...sending, ...queue].slice(0, MAX_QUEUE)));
+    else sessionStorage.removeItem(QUEUE_KEY);
+  } catch { /* the in-memory queue remains available */ }
+}
+
 function enqueueEvent(eventType, module, data = {}) {
   if (!eventType || !module) return;
   const path = data.page_path || currentPagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
@@ -113,6 +126,7 @@ function enqueueEvent(eventType, module, data = {}) {
   if (queue.length > MAX_QUEUE) {
     queue = queue.slice(queue.length - MAX_QUEUE);
   }
+  persistQueue();
   if (queue.length >= MAX_BATCH) flushQueue();
   else scheduleFlush();
 }
@@ -124,7 +138,9 @@ async function flushQueue({ keepalive = false } = {}) {
   // Discard queued events after account changes rather than attribute them to another account.
   queue=queue.filter(item=>item.owner===owner);
   const batch = queue.splice(0, MAX_BATCH);
-  if (!batch.length) {flushing=false;return;}
+  if (!batch.length) { persistQueue(); flushing=false; return; }
+  sending = batch;
+  persistQueue();
 
   try {
     const token = owner ? await auth.currentUser?.getIdToken() : null;
@@ -150,6 +166,8 @@ async function flushQueue({ keepalive = false } = {}) {
     const backoff = Math.min(MAX_RETRY_DELAY_MS, FLUSH_DELAY_MS * 2 ** retryCount);
     scheduleFlush(backoff);
   } finally {
+    sending = [];
+    persistQueue();
     flushing = false;
     if (queue.length && retryCount === 0) scheduleFlush();
   }
@@ -244,10 +262,10 @@ export function logSearch(query, resultCount, pagePath = '', searchMode = 'basic
       resource_id: safeQuery,
       resource_name: safeQuery,
       search_query: safeQuery,
-      result_count: Number(resultCount) || 0,
+      result_count: resultCount == null ? null : Number(resultCount) || 0,
       search_mode: searchMode,
       page_path: pagePath || window.location.pathname,
-      status: Number(resultCount) > 0 ? 'success' : 'no_results'
+      status: resultCount == null || Number(resultCount) > 0 ? 'success' : 'no_results'
     });
   } catch {
     // ignore
@@ -311,6 +329,7 @@ export function logFileViewClose() {
 
 export function logFileRead(fileId, fileName, category, timeSpentSeconds = 0) {
   enqueueEvent('file_read', 'files', {
+    page_path: '/viewer/' + encodeURIComponent(fileId),
     resource_type: 'file',
     resource_id: fileId,
     resource_name: fileName || 'File',

@@ -47,7 +47,7 @@ function QuizzesPage() {
     if (selectedSubCategory && selectedSubCategory !== 'all') params.subcategory = selectedSubCategory;
     setSearchParams(params, { replace: true });
 
-    if (searchQuery.trim() && user) {
+    if (searchQuery.trim()) {
       if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
       const q = searchQuery.trim().toLowerCase();
       const matchCount = categorizedPapers.filter((p) =>
@@ -61,7 +61,7 @@ function QuizzesPage() {
         }
       }, 800);
     }
-  }, [selectedCategory, selectedSubCategory, searchQuery, categorizedPapers, user, location.pathname]);
+  }, [selectedCategory, selectedSubCategory, searchQuery, categorizedPapers, location.pathname]);
 
   useEffect(() => {
     return () => {

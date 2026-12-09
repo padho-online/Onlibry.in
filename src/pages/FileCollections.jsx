@@ -1,6 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowRight, ChevronLeft, ChevronRight, LibraryBig } from 'lucide-react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { ArrowRight, Bookmark, BookOpen, ChevronLeft, ChevronRight, ClipboardList, FileText, GraduationCap, Layers, LibraryBig, Share2, Trash2 } from 'lucide-react';
+import { getUserSavedFromD1, removeSavedFileFromD1, saveFileToD1 } from '../services/d1Service';
+import { logSavedFile, logSearch, syncSingleSavedFileState } from '../services/loggerService';
+import './Library.css';
 import { collectionsRequest } from '../services/fileCollectionsService';
 import { sendToLoggerX } from '../services/loggerService';
 import { useMeaningfulActivity } from '../algorithmx/activity';
@@ -18,6 +21,22 @@ function readGuestSaves() {
   catch { return []; }
 }
 
+async function loadCollection(slug, params, signal) {
+  const { states, ...query } = params;
+  if (query.access !== 'locked' && query.access !== 'unlocked') return collectionsRequest(slug, query, signal);
+  const first = await collectionsRequest(slug, { ...query, access: '', page: 1 }, signal);
+  const matching = [];
+  const limit = query.page * 24;
+  let data = first;
+  for (let page = 1; ; page++) {
+    matching.push(...data.files.filter(file => query.access === 'locked' ? states[file.id] === 'locked' :
+      file.access === 'free' || ['owned','covered'].includes(states[file.id])));
+    if (!data.next || matching.length > limit) break;
+    data = await collectionsRequest(slug, { ...query, access: '', page: page + 1 }, signal);
+  }
+  return { ...first, files: matching.slice(limit - 24, limit), page: query.page, next: matching.length > limit };
+}
+
 function useCollections(slug, query) {
   const [state, setState] = useState({});
   const [retry, setRetry] = useState(0);
@@ -26,7 +45,7 @@ function useCollections(slug, query) {
     const controller = new AbortController();
     const params = JSON.parse(query);
     if (params.skip) return;
-    collectionsRequest(slug, params, controller.signal).then(data => {
+    loadCollection(slug, params, controller.signal).then(data => {
       if (!controller.signal.aborted) setState({ key, data });
     }).catch(error => {
       if (!controller.signal.aborted) setState({ key, error });
@@ -44,21 +63,38 @@ function Status({ error, reload }) {
   </div>;
 }
 
-function CollectionCard({ collection }) {
-  return <Link to={'/files/collections/' + collection.slug}
-    onClick={() => sendToLoggerX('recommendation_click','algorithmx',{
-      resource_type:'collection',resource_id:collection.id,recommendation_source:'library'
-    })}
-    className="flex h-full w-60 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 hover:border-emerald-500">
-    {collection.thumbnail ? <img src={collection.thumbnail} loading="lazy" alt="" referrerPolicy="no-referrer"
-      className="h-18 w-full rounded-lg object-cover" /> : <LibraryBig size={22} className="text-emerald-700" />}
-    {collection.category && <span className="truncate text-xs text-slate-500">{collection.category}</span>}
-    <h3 className="line-clamp-2 font-semibold leading-tight text-slate-900">{collection.name}</h3>
-    <div className="mt-auto flex flex-wrap gap-x-2 pt-1 text-xs text-slate-600">
-      <span>{collection.total} files</span><span>{collection.free} free</span><span>{collection.paid} paid</span>
-    </div>
-    <span className="flex items-center gap-1 text-sm font-semibold text-emerald-700">Explore <ArrowRight size={14} /></span>
-  </Link>;
+export function CollectionCover({ collection }) {
+  const [failed, setFailed] = useState('');
+  const category = String(collection.category || collection.name || '').toLowerCase();
+  const [kind, Icon] = /exam|pyq|question paper|mock|ssc|competitive/.test(category) ? ['exam', ClipboardList] :
+    /notes|study material|syllabus/.test(category) ? ['notes', Layers] :
+    /book|reference|textbook/.test(category) ? ['books', BookOpen] :
+    /practice|worksheet|mcq/.test(category) ? ['practice', FileText] :
+    /mba|university|semester|academic|degree|college/.test(category) ? ['academic', GraduationCap] : ['general', LibraryBig];
+  return <div className="collection-cover" data-kind={kind}>
+    <Icon size={36} aria-hidden="true" />
+    {collection.thumbnail && failed !== collection.thumbnail && <img src={collection.thumbnail} loading="lazy" alt=""
+      referrerPolicy="no-referrer" onError={() => setFailed(collection.thumbnail)} />}
+  </div>;
+}
+
+export function CollectionCard({ collection, onRemove, removing }) {
+  return <article className="collection-card">
+    <Link to={'/files/collections/' + collection.slug}
+      onClick={() => sendToLoggerX('recommendation_click', 'algorithmx', {
+        resource_type: 'collection', resource_id: collection.id, recommendation_source: 'library'
+      })}>
+      <CollectionCover collection={collection} />
+      {collection.category && <p className="truncate text-xs font-medium text-slate-600">{collection.category}</p>}
+      <h3 className="line-clamp-2 font-semibold" title={collection.name}>{collection.name}</h3>
+      {collection.total != null && <div className="mt-auto flex flex-wrap gap-x-2 text-xs text-slate-600">
+        <span>{collection.total} files</span><span>{collection.free} free</span><span>{collection.paid} paid</span>
+      </div>}
+      <span className="flex items-center gap-1 text-sm font-semibold text-emerald-700">Explore <ArrowRight size={14} /></span>
+    </Link>
+    {onRemove && <button type="button" className="collection-card-action disabled:opacity-50" disabled={removing}
+      aria-label={'Remove ' + collection.name + ' from saved collections'} onClick={() => onRemove(collection)}><Trash2 size={17} /></button>}
+  </article>;
 }
 
 function CollectionCarousel({ heading, items, seeAll }) {
@@ -79,36 +115,94 @@ function CollectionCarousel({ heading, items, seeAll }) {
   const move = direction => listRef.current?.scrollBy({left:direction*listRef.current.clientWidth,behavior:'smooth'});
   return <section>
     <div className="mb-2 flex items-center justify-between gap-3">
-      <h2 className="font-bold text-slate-900">{heading}</h2>
+      <h2 className="library-section-heading">{heading}</h2>
       <div className="flex items-center gap-2">
-        {seeAll && <button onClick={seeAll} className="text-xs font-semibold text-emerald-700">See all</button>}
+        {seeAll && <Link to={seeAll} aria-label={`See all ${heading}`} className="whitespace-nowrap text-sm font-semibold text-emerald-700">See all</Link>}
         {(edges.left || edges.right) && <div className="hidden gap-1 sm:flex">
           <button disabled={!edges.left} aria-label={`Previous ${heading}`} onClick={() => move(-1)} className="rounded border p-1 disabled:opacity-30"><ChevronLeft size={15} /></button>
           <button disabled={!edges.right} aria-label={`Next ${heading}`} onClick={() => move(1)} className="rounded border p-1 disabled:opacity-30"><ChevronRight size={15} /></button>
         </div>}
       </div>
     </div>
-    <ul ref={listRef} aria-label={heading} className="flex snap-x gap-3 overflow-x-auto pb-2">
-      {items.map(collection => <li className="shrink-0 snap-start" key={collection.id}><CollectionCard collection={collection} /></li>)}
+    <ul ref={listRef} aria-label={heading} className="library-rail">
+      {items.map(collection => <li key={collection.id}><CollectionCard collection={collection} /></li>)}
     </ul>
   </section>;
 }
 
 function FilesList({ files, accessStates }) {
-  return <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 bg-white">
-    {files.map(file => <li key={file.id}>
-      <Link to={'/viewer/' + encodeURIComponent(file.id)} className="flex items-start justify-between gap-3 px-3 py-3 hover:bg-emerald-50">
-        <div className="min-w-0">
-          <div className="break-words text-sm font-semibold text-slate-900">{file.name}</div>
-          {file.tags && <div className="mt-1 truncate text-xs text-slate-500">{file.tags}</div>}
-        </div>
-        <span className="shrink-0 text-xs font-medium text-slate-700">
-          {accessStates?.[file.id] === 'owned' ? 'Owned' : accessStates?.[file.id] === 'covered' ? 'Access included' :
-            file.price === null ? 'Price unavailable' : file.price === 0 ? 'Free' : inr.format(file.price)}
-        </span>
-      </Link>
-    </li>)}
-  </ul>;
+  const location = useLocation();
+  const { user } = useAuth();
+  const [state, setState] = useState(null);
+  const [saving, setSaving] = useState(null);
+  const [error, setError] = useState('');
+  const uid = user?.uid;
+  useEffect(() => {
+    if (!uid) return;
+    let current = true;
+    getUserSavedFromD1(uid).then(result => {
+      if (!result.success) throw new Error(result.error || 'Could not load saved files.');
+      if (current) setState({ uid, ids: new Set(result.saved.map(item => item.file_id)) });
+    }).catch(reason => { if (current) setError(reason.message); });
+    return () => { current = false; };
+  }, [uid]);
+  const saved = state?.uid === uid ? state?.ids : null;
+  async function toggle(file) {
+    setError('');
+    setSaving(file.id);
+    const isSaved = saved.has(file.id);
+    try {
+      const result = await (isSaved ? removeSavedFileFromD1 : saveFileToD1)(uid, file.id, file.name);
+      if (!result.success) throw new Error(result.error || 'Could not update this saved file.');
+      setState(previous => {
+        if (previous?.uid !== uid) return previous;
+        const ids = new Set(previous.ids);
+        if (isSaved) ids.delete(file.id);
+        else ids.add(file.id);
+        return { uid, ids };
+      });
+      const resource = { fileId: file.id, fileName: file.name, category: file.category };
+      logSavedFile(resource, isSaved ? 'unsaved' : 'saved');
+      syncSingleSavedFileState({ ...resource, isSaved: !isSaved });
+    } catch (reason) { setError(reason.message); }
+    finally { setSaving(null); }
+  }
+  return <>
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    <ul className="collection-file-list">
+      {files.map(file => {
+        const state = accessStates?.[file.id];
+        const free = file.access === 'free' || file.price === 0;
+        const status = state === 'owned' ? 'Purchased' : state === 'covered' ? 'Subscription access' :
+          free ? 'Free' : file.price == null ? 'Price unavailable' : 'Paid · ' + inr.format(file.price);
+        const tags = [file.category, ...String(file.tags || '').split(',').map(tag => tag.trim())].filter(Boolean);
+        const path = '/viewer/' + encodeURIComponent(file.id);
+        const label = 'Save ' + file.name;
+        return <li key={file.id}>
+          <span className="collection-file-icon"><FileText aria-hidden="true" size={19} /></span>
+          <div className="min-w-0">
+            <Link to={path} className="line-clamp-2 break-words text-sm font-semibold" title={file.name}>{file.name}</Link>
+            {tags.length > 0 && <p className="mt-1 truncate text-xs text-slate-600" title={tags.join(' · ')}>
+              {[...new Set(tags)].join(' · ')}
+            </p>}
+          </div>
+          <div className="file-actions flex flex-wrap items-center gap-2 text-xs">
+            <span className="collection-status">{status}</span>
+            {uid ? <button type="button" aria-label={saved?.has(file.id) ? 'Remove ' + file.name + ' from saved files' : label}
+              aria-pressed={Boolean(saved?.has(file.id))} disabled={!saved || saving !== null}
+              className="rounded border border-slate-200 p-2 text-emerald-700 disabled:opacity-40" onClick={() => toggle(file)}>
+              <Bookmark size={15} fill={saved?.has(file.id) ? 'currentColor' : 'none'} />
+            </button> : <Link to="/login" state={{ from: { pathname: location.pathname, search: location.search } }}
+              aria-label={label} className="rounded border border-slate-200 p-2 text-emerald-700"><Bookmark size={15}/></Link>}
+            <Link to={path} aria-label={(free || state === 'owned' || state === 'covered' ? 'Read ' : 'View ') + file.name}
+              className="rounded border border-slate-200 px-2.5 py-2 font-semibold text-emerald-700">
+              {free || state === 'owned' || state === 'covered' ? 'Read' : 'View'}
+            </Link>
+          </div>
+        </li>;
+      })}
+    </ul>
+  </>;
 }
 
 function Pages({ page, next, onPage }) {
@@ -189,9 +283,20 @@ function CollectionCommerce({ slug, onAccess }) {
   const covered = quote.files.filter(file => file.state === 'covered').length;
   const owned = quote.files.filter(file => file.state === 'owned').length;
   const unavailable = quote.files.filter(file => !file.sellable).length;
-  return <section className="grid gap-3 sm:grid-cols-2">
-    <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-      <h2 className="font-bold">Buy paid files</h2>
+  const locked = quote.files.length - owned - covered;
+  if (!locked) return <p role="status" className="rounded-xl border border-slate-200 p-4 font-semibold text-emerald-700">All priced files are unlocked.</p>;
+  return <section className="collection-commerce">
+    {!!quote.plans.length && <div className="space-y-2">
+      <h2 className="library-section-heading">Suggested Plans</h2>
+      <ul className="divide-y divide-slate-200">{quote.plans.map(plan => <li key={plan.id} className="py-2 text-sm">
+        <p className="font-semibold">{plan.name} · {inr.format(plan.price)}</p>
+        <p className="text-xs text-slate-600">{plan.validity} · {plan.covered} of {plan.paid} paid files ({Math.round(plan.covered * 100 / plan.paid)}%)</p>
+        {plan.newlyUnlocked != null && <p className="text-xs text-slate-600">{plan.newlyUnlocked} newly unlocked</p>}
+      </li>)}</ul>
+      <Link to="/subscriptionx" className="text-sm font-semibold text-emerald-700">View plans</Link>
+    </div>}
+    <div className="space-y-2">
+      <h2 className="library-section-heading">Buy All Paid Files</h2>
       <p className="text-sm text-slate-700">{quote.items.length} eligible files · {total} · Permanent reading access</p>
       {(owned > 0 || covered > 0 || unavailable > 0) && <p className="text-xs text-slate-600">
         {owned} owned · {covered} covered by active access · {unavailable} unavailable for individual sale
@@ -213,18 +318,10 @@ function CollectionCommerce({ slug, onAccess }) {
       {!quote.available && <p className="text-sm text-slate-600">Collection checkout is currently unavailable.</p>}
       {paymentMessage && <p role="status" className="text-sm">{paymentMessage} <Link className="underline" to="/my-subscriptions">My Plans</Link></p>}
     </div>
-    {!!quote.plans.length && <div className="space-y-2 rounded-xl border border-slate-200 p-3">
-      <h2 className="font-bold">Suggested Subscription Plans</h2>
-      <ul className="divide-y divide-slate-200">{quote.plans.map(plan => <li key={plan.id} className="py-2 text-sm">
-        <p className="font-semibold">{plan.name} · {inr.format(plan.price)}</p>
-        <p className="text-xs text-slate-600">{plan.covered} of {plan.paid} paid files · {plan.validity}</p>
-      </li>)}</ul>
-      <Link to="/subscriptionx" className="text-sm font-semibold text-emerald-700">Compare plans</Link>
-    </div>}
   </section>;
 }
 
-export function CollectionsShelf({ algorithm, personalized = false, openCollections, savedOnly = false }) {
+export function CollectionsShelf({ algorithm, personalized = false, section = '', savedOnly = false, refresh = 0 }) {
   const { user, loading } = useAuth();
   const [draft, setDraft] = useState('');
   const [search, setSearch] = useState('');
@@ -232,9 +329,17 @@ export function CollectionsShelf({ algorithm, personalized = false, openCollecti
   const [saved, setSaved] = useState(null);
   const [savedError, setSavedError] = useState(null);
   const [retry, setRetry] = useState(0);
-  const { data, error, reload } = useCollections('', JSON.stringify({ q: search, page, skip:savedOnly }));
+  const [removing, setRemoving] = useState(null);
+  const [removeError, setRemoveError] = useState('');
+  const ranked = section === 'Recommended for you' ? algorithm?.collections : section === 'Trending collections' ? algorithm?.collectionTrending : null;
+  const rankingSection = ['Recommended for you','Trending collections'].includes(section);
+  const category = section && !rankingSection && section !== 'Featured collections' && section !== 'Collections' ? section : '';
+  const { data, error, reload } = useCollections('', JSON.stringify({
+    q: search, page, category: search ? '' : category, ids: !search && ranked?.length ? ranked.join(',') : '',
+    skip:savedOnly
+  }));
   useEffect(() => {
-    if (!savedOnly || loading) return;
+    if (!savedOnly || loading || !user) return;
     let active = true;
     setSaved(null);
     setSavedError(null);
@@ -247,7 +352,18 @@ export function CollectionsShelf({ algorithm, personalized = false, openCollecti
       if (active) setSaved({collections:catalog.collections,page,next:result.next});
     }).catch(reason => { if (active) setSavedError(reason); });
     return () => { active = false; };
-  }, [savedOnly,user,loading,page,retry]);
+  }, [savedOnly,user,loading,page,retry,refresh]);
+  async function remove(collection) {
+    setRemoving(collection.id);
+    setRemoveError('');
+    try {
+      await setSavedCollection(collection.id, collection.slug, false);
+      clearDiscovery();
+      if (page > 1 && saved.collections.length === 1) setPage(page - 1);
+      else setRetry(value => value + 1);
+    } catch (reason) { setRemoveError(reason.message); }
+    finally { setRemoving(null); }
+  }
   const source = savedOnly ? saved : data;
   const groups = new Map();
   const lookup = new Map((source?.collections || []).map(collection => [collection.id,collection]));
@@ -266,22 +382,36 @@ export function CollectionsShelf({ algorithm, personalized = false, openCollecti
     if (!groups.has(title)) groups.set(title, []);
     groups.get(title).push(collection);
   }
+  const selected = !section || search ? null : rankingSection ? (ranked || []).filter(id => lookup.has(id) && !hidden.has(id)).map(id => lookup.get(id)) :
+    (source?.collections || []).filter(item => section === 'Featured collections' ? item.featured : section === 'Collections' ? !item.category && !item.featured : !item.featured);
   const changeSearch = event => {
     event.preventDefault();
-    setSearch(draft.trim());
+    const query = draft.trim();
+    setSearch(query);
+    if (query) logSearch(query, null, '/files');
     setPage(1);
   };
-  return <section className="min-w-0 space-y-4">
-    {!savedOnly && <form role="search" className="flex items-center gap-2" onSubmit={changeSearch}>
+  return <section className="min-w-0 space-y-6">
+    {removeError && <p role="alert" className="text-sm text-red-700">{removeError}</p>}
+    {!savedOnly && <form role="search" className="library-search max-w-2xl" onSubmit={changeSearch}>
       <input type="search" value={draft} onChange={event => setDraft(event.target.value)}
-        aria-label="Search library" placeholder="Search collections and files" className={input + ' w-full max-w-lg min-w-0'} />
+        aria-label="Search library" placeholder="Search by title, category or tag" className={input} />
       <button className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Search</button>
     </form>}
     {!source ? <Status error={savedOnly ? savedError : error} reload={savedOnly ? () => setRetry(value => value + 1) : reload} /> : <>
-      {groups.size === 0 && <p className="text-sm text-slate-600">{savedOnly ? 'No saved collections.' : search ? 'No matching collections.' : 'No collections to explore.'}</p>}
-      {[...groups].map(([title, collections]) => <CollectionCarousel key={title} heading={title} items={collections}
-        seeAll={personalized && !search ? openCollections : undefined} />)}
-      <Pages page={source.page} next={source.next} onPage={setPage} />
+      {savedOnly || search || selected ? <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="library-section-heading">{savedOnly ? 'Saved collections' : search ? 'Matching collections' : section}</h2>
+          {section && <Link to="/files?tab=collections" className="text-sm font-semibold text-emerald-700">Browse all collections</Link>}
+        </div>
+        {(selected || source.collections).length ? <ul className="library-grid">
+          {(selected || source.collections).map(collection => <li key={collection.id}>
+            <CollectionCard collection={collection} onRemove={savedOnly ? remove : undefined} removing={removing !== null} />
+          </li>)}
+        </ul> : <p className="text-sm text-slate-600">{savedOnly ? 'No saved collections yet.' : 'No matching collections.'}</p>}
+      </> : [...groups].map(([title, collections]) => <CollectionCarousel key={title} heading={title} items={collections}
+        seeAll={'/files?' + new URLSearchParams({ tab: 'collections', section: title })} />)}
+      {!rankingSection && <Pages page={source.page} next={source.next} onPage={setPage} />}
       {search && <>
         {!!data.standalone?.length && <section className="space-y-2"><h2 className="font-bold">Individual files</h2><FilesList files={data.standalone} /></section>}
         <Link to={'/files/search/basic/' + encodeURIComponent(search)} className="inline-flex font-semibold text-emerald-700">
@@ -323,6 +453,18 @@ function CollectionActions({ collection }) {
     } catch (error) { setMessage(error.message); }
     finally { setBusy(false); }
   }
+  async function share() {
+    try {
+      const url = new URL('/files/collections/' + slug, window.location.origin).href;
+      if (navigator.share) await navigator.share({ title: name, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        setMessage('Collection link copied.');
+      }
+    } catch (error) {
+      if (error.name !== 'AbortError') setMessage(error.message);
+    }
+  }
   async function dismiss() {
     setBusy(true);
     setMessage('');
@@ -338,6 +480,7 @@ function CollectionActions({ collection }) {
     <button disabled={busy || saved===null} className="rounded-lg border px-3 py-1.5 font-medium disabled:opacity-40" onClick={toggleSave}>
       {saved ? 'Remove from saved' : 'Save collection'}
     </button>
+    <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5" onClick={share}><Share2 size={15}/> Share</button>
     <button disabled={busy || loading} className="text-slate-600 underline" onClick={dismiss}>Not interested</button>
     {message && <span role="status">{message}</span>}
   </div>;
@@ -345,15 +488,24 @@ function CollectionActions({ collection }) {
 
 export default function FileCollectionPage() {
   const { slug } = useParams();
-  const { user } = useAuth();
+  const location = useLocation();
+  const { user, loading } = useAuth();
   const [fileAccess, setFileAccess] = useState(null);
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const access = params.get('access') || 'all';
   const sort = params.get('sort') || 'manual';
-  const page = Number(params.get('page')) || 1;
-  const { data, error, reload } = useCollections(slug, JSON.stringify({ q, access, sort, page }));
+  const page = Math.max(1, Math.min(1000, Number.parseInt(params.get('page'), 10) || 1));
+  const accessStates = !loading && fileAccess?.slug === slug && fileAccess.uid === user?.uid ? fileAccess.files : null;
+  const scoped = access === 'locked' || access === 'unlocked';
+  const { data, error, reload } = useCollections(slug, JSON.stringify({
+    q, access: scoped ? 'all' : access, sort, page: scoped ? 1 : page
+  }));
   const collection = data?.collection;
+  const filtered = useCollections(slug, JSON.stringify({
+    q, access, sort, page, states: accessStates || {}, skip: !scoped || !collection || collection.paid > 0 && !accessStates
+  }));
+  const listing = scoped ? filtered.data : data;
   const collectionId = collection?.id;
   useMeaningfulActivity('collection', collectionId, 'collection_read');
   useEffect(() => {
@@ -379,42 +531,69 @@ export default function FileCollectionPage() {
       return next;
     }, { replace: key === 'q' });
   }
-  return <main className="mx-auto max-w-5xl space-y-4 px-3 py-5 md:px-6">
+  const accessList = Object.values(accessStates || {});
+  const counts = collection ? [
+    ['Total files', collection.total],
+    ['Free', collection.free],
+    ['Paid', collection.paid],
+    ['Purchased', accessStates ? accessList.filter(state => state === 'owned').length : collection.paid ? null : 0],
+    ['Accessible', accessStates ? collection.free + accessList.filter(state => state === 'owned' || state === 'covered').length : collection.paid ? null : collection.free],
+    ['Locked', accessStates ? accessList.filter(state => state === 'locked').length : collection.paid ? null : 0]
+  ] : [];
+  return <section className="library-surface space-y-5 px-1 md:px-3">
     {collection ? <>
       <title>{collection.seo_title || collection.name + ' | Onlibry Library'}</title>
       <meta name="description" content={collection.seo_description || (collection.description || collection.name).slice(0,160)} />
     </> : error?.status === 404 ? <meta name="robots" content="noindex" /> : null}
-    <Link to="/files" className="text-sm font-semibold text-emerald-700">Back to Files</Link>
+    <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm">
+      <Link to="/files" className="font-semibold text-emerald-700">Library</Link><ChevronRight size={14} aria-hidden="true"/>
+      <Link to="/files?tab=collections" className="font-semibold text-emerald-700">Collections</Link>
+      {collection && <><ChevronRight size={14} aria-hidden="true"/><span aria-current="page">{collection.name}</span></>}
+    </nav>
     {!data ? <Status error={error} reload={reload} /> : <>
-      <header>
-        {collection.category && <p className="text-xs text-slate-600">{collection.category}</p>}
-        <h1 className="text-2xl font-bold text-slate-900">{collection.name}</h1>
-        {collection.description && <p className="my-2 text-sm text-slate-700">{collection.description}</p>}
-        <p className="mt-1 text-sm text-slate-600">{collection.total} files · {collection.free} free · {collection.paid} paid</p>
-        <CollectionActions collection={collection} />
+      <header className="library-header collection-hero">
+        <CollectionCover collection={collection}/>
+        <div className="min-w-0 space-y-2">
+          {collection.category && <p className="text-sm font-semibold text-emerald-700">{collection.category}</p>}
+          <h1>{collection.name}</h1>
+          {collection.description && <p className="max-w-3xl break-words text-sm text-slate-700">{collection.description}</p>}
+          <dl className="collection-stats">{counts.map(([label, count]) => <div key={label}>
+            <dt>{label}</dt><dd>{count ?? <span aria-label="Access unavailable">—</span>}</dd>
+          </div>)}</dl>
+          <CollectionActions key={collection.id} collection={collection}/>
+        </div>
       </header>
       {collection.paid > 0 && <CollectionCommerce slug={slug} key={slug} onAccess={setFileAccess} />}
+      {collection.total === collection.free && <p className="rounded-xl border border-slate-200 p-4 font-semibold text-emerald-700">All files are available to read.</p>}
+      <section aria-labelledby="collection-files-heading" className="space-y-3">
+      <h2 id="collection-files-heading" className="library-section-heading">Files in this collection</h2>
       <div className="flex flex-wrap gap-2">
-        <form role="search" className="flex gap-2" onSubmit={event => {
+        <form role="search" className="library-search w-full sm:w-auto sm:flex-1" onSubmit={event => {
           event.preventDefault();
-          filter('q', new FormData(event.currentTarget).get('q')?.trim() || '');
+          const query = new FormData(event.currentTarget).get('q')?.trim() || '';
+          if (query) logSearch(query, null, location.pathname);
+          filter('q', query);
         }}>
           <input aria-label="Search this collection" placeholder="Search this collection" className={input}
-            type="search" name="q" defaultValue={q} />
+            type="search" name="q" key={q} defaultValue={q} />
           <button className="font-semibold text-emerald-700">Search</button>
         </form>
-        <select aria-label="File access" className={input} value={access} onChange={event => filter('access',event.target.value)}>
+        <select aria-label="File access" className={input + " max-w-full"} value={access} onChange={event => filter('access',event.target.value)}>
           <option value="all">All files</option><option value="free">Free</option><option value="paid">Paid</option>
+          <option value="unlocked" disabled={collection.paid > 0 && !accessStates}>Unlocked</option>
+          <option value="locked" disabled={collection.paid > 0 && !accessStates}>Locked</option>
         </select>
         <select aria-label="Sort files" className={input} value={sort} onChange={event => filter('sort',event.target.value)}>
           <option value="manual">Collection order</option><option value="name">Name</option>
           <option value="newest">Recently added</option><option value="price">Lowest price</option>
         </select>
       </div>
-      {data.files.length ? <FilesList files={data.files}
-        accessStates={fileAccess?.slug === slug && fileAccess.uid === user?.uid ? fileAccess.files : null} /> :
-        <p className="text-sm text-slate-600">No files match these filters.</p>}
-      <Pages page={data.page} next={data.next} onPage={value => filter('page',value)} />
+      {!listing ? <Status error={filtered.error} reload={filtered.reload}/> : <>
+        {listing.files.length ? <FilesList files={listing.files} accessStates={accessStates}/> :
+          <p className="text-sm text-slate-600">No files match these filters.</p>}
+        <Pages page={listing.page} next={listing.next} onPage={value => filter('page',value)} />
+      </>}
+      </section>
       {!!data.related.length && <section className="space-y-2">
         <h2 className="font-bold">Related collections</h2>
         <ul className="flex flex-wrap gap-2">{data.related.map(item => <li key={item.slug}>
@@ -422,5 +601,5 @@ export default function FileCollectionPage() {
         </li>)}</ul>
       </section>}
     </>}
-  </main>;
+  </section>;
 }

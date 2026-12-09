@@ -1,10 +1,4 @@
-export const overlayFileLimit = 50;
-export const overlayOffsetLimit = 180;
-
 export const brandingDefaults = {
-  renderingMode:'frame', overlayFileIds:[],
-  headerOffsetX:0, headerOffsetY:0, footerOffsetX:0, footerOffsetY:0,
-  leftStripOffsetX:0, leftStripOffsetY:0, rightStripOffsetX:0, rightStripOffsetY:0,
   leftStripGradient:false, leftStripGradientColor:'#065f46',
   rightStripGradient:false, rightStripGradientColor:'#065f46',
   headerEnabled:true, headerHeight:28, headerWidth:100, headerAlign:'left',
@@ -20,6 +14,7 @@ export const brandingDefaults = {
   footerLogo:false, footerLogoSize:15, footerLogoAlign:'left', footerPadding:6,
   footerBorder:false, footerBorderColor:'#34d399', footerBorderWidth:1,
   websiteUrl:'https://onlibry.in', pageNumbers:true, pageFormat:'{page} / {pages}',
+  watermarkEnabled:false, watermarkText:'{website}', watermarkColor:'#047857', watermarkSize:18, watermarkOpacity:35,
   linkedMargins:true, marginTop:12, marginRight:12, marginBottom:12, marginLeft:12,
   leftStrip:false, leftStripWidth:4, leftStripColor:'#047857', leftStripOpacity:100,
   rightStrip:false, rightStripWidth:4, rightStripColor:'#047857', rightStripOpacity:100,
@@ -47,13 +42,8 @@ export function brandingText(text, {title,number,total,url}){
 export function normalizeDesign(input={}){
   return Object.fromEntries(Object.entries(brandingDefaults).map(([key,fallback])=>{
     const value=input[key];
-    if(key==='renderingMode')return [key,value==='overlay'?'overlay':'frame'];
-    if(key==='overlayFileIds')return [key,Array.isArray(value)?
-      [...new Set(value.filter(id=>typeof id==='string'&&id.length>0&&id.length<=120))].slice(0,overlayFileLimit):[]];
     if(typeof fallback==='boolean')return [key,typeof value==='boolean'?value:fallback];
     if(typeof fallback==='number'){
-      if(/Offset[XY]$/.test(key))return [key,Number.isFinite(value)?
-        Math.min(overlayOffsetLimit,Math.max(-overlayOffsetLimit,value)):fallback];
       const max=key.endsWith('Opacity')||key.endsWith('Width')&&['headerWidth','footerWidth'].includes(key)?100:180;
       return [key,typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(0,value)):fallback];
     }
@@ -63,18 +53,4 @@ export function normalizeDesign(input={}){
     if(key.endsWith('Weight'))return [key,value==='bold'?'bold':'normal'];
     return [key,typeof value==='string'?value.slice(0,180):fallback];
   }));
-}
-
-export function brandingForFile(design,fileId){
-  if(design?.renderingMode!=='overlay'||(fileId&&design.overlayFileIds?.includes(String(fileId))))return design;
-  return {...design,renderingMode:'frame'};
-}
-
-export function overlayRotationStyle(rotation,pageRatio){
-  const sideways=rotation%180!==0;
-  return {
-    width:sideways?100/pageRatio+'%':'100%',
-    height:sideways?100*pageRatio+'%':'100%',
-    transform:`translate(-50%, -50%) rotate(${rotation}deg)`
-  };
 }

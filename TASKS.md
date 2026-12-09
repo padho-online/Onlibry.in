@@ -1,5 +1,13 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Library, current affairs automation and activity logs (9 December 2026)
+
+- Library shelves, section links, collection details and all-file results use responsive layouts. Saved Collections lives under My Library with a legacy route redirect. Existing saved collection records and purchase records are preserved. Suggested Plans reports newly unlocked paid files from the server quote.
+- The PDF Template Studio and both admin upload flows use the existing pdf-lib dependency in a browser worker. The selected template is embedded into each source page before storage. Reader-side template decorations have been removed. Existing catalog PDFs were left untouched. An isolated 82-page fixture passed page count, rotation, selectable text, page numbering, preview and reliable upload retry checks.
+- Current Affairs production showed 10 generated articles and 44 discovered sources. The existing Blog Worker starts one automatic generation batch at 17:00 IST. Discovery and publishing retain their existing schedules. Worker version `a285c760-467b-4954-a64e-95db229a9d6f`. Confirm the first scheduled production batch after 17:00 IST on 10 December.
+- User Activities reads LoggerX and filters visits, searches, results and file reads. Single and confirmed filtered bulk deletion operate on activity rows in the existing D1 database. Existing attempts and entitlement records stay in their own systems. LoggerX Worker version `67f58ee0-4852-47ff-8802-15b5115b902e`. The 143 earlier supported activity rows remain available through the separate legacy source selector.
+- Live Razorpay verification remains PENDING, awaiting explicit authorization. Replacing a template on an already published PDF requires its original source and a reversible file-version workflow.
+
 ## Production follow-through (9 December 2026)
 
 - Exam gateway hotfix `f707f4e` restored both live catalogs after a 503 from an undefined endpoint-check variable. Public reconciliation found 27 mocks and 64 quizzes, with all 87 active legacy entries present and all 32 retired IDs absent. Four additional mocks use separately published versions. The local browser suite now injects a valid disposable Firebase credential and verifies owner-scoped paid start, failure and retry, autosave, Worker rollback, resume and submission. The release preserves the existing student routes and environment settings.

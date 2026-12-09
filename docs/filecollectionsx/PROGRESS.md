@@ -1,5 +1,11 @@
 # FileCollectionsX
 
+## Library and upload refinement (9 December 2026)
+
+Library, collection search, See All, detail lists and Saved Collections share responsive library styles and cards. The old Saved Collections URL redirects to the authenticated Saved Files page. File access badges and paid-file counts use the collection catalog and server quote. Subscription recommendations report newly unlocked paid files. Existing checkout and fulfillment paths are reused.
+
+PDF templates now use the same deterministic browser-worker processor for preview and upload. The processor reserves page margins, applies supported elements, validates page count and leaves the original vector and text streams in place. The original catalog has no bulk reprocessing path. Use an original source PDF for a future reversible version workflow. An 82-page isolated fixture verified page count, all rotations, original text, page numbers and storage retry. Live Razorpay verification is PENDING.
+
 ## Architecture and local verification
 
 Catalog Worker routes are in `catalog-api/file-collections.js`. The additive migration creates collection metadata, indexed normalized tags and file references in the existing catalog database. Membership always joins live files, excludes hidden and inactive files and resolves public prices using the existing shared resolver. Edit revisions prevent lost updates. Catalog deletion cascades membership references.

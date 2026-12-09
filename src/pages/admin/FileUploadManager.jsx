@@ -2,18 +2,19 @@ import { Link } from 'react-router-dom';
 import { contentPrice } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FileUploadManager.jsx
-// UPDATED - Single file upload WITH watermark (using pdfUploadService)
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { uploadPDFWithWatermark } from '../../services/pdfUploadService';
-
-// Google Sheet API URL
-const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
+import { isPdf, publishUploadedDocument, uploadDocument } from '../../services/pdfUploadService';
+import { PdfTemplatePicker, PdfUploadPreview, resolvePdfTemplate, usePdfTemplates } from './PdfTemplatePicker';
 
 function FileUploadManager() {
   const { user } = useAuth();
   const [filesList, setFilesList] = useState([]);
+  const library = usePdfTemplates();
+  const [defaultTemplate, setDefaultTemplate] = useState('default');
+  const [preview, setPreview] = useState(null);
+  const uploadLock = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({});
   const [message, setMessage] = useState({ type: '', text: '' });
@@ -36,6 +37,7 @@ function FileUploadManager() {
       size: file.size,
       type: file.type,
       status: 'pending',
+      template: defaultTemplate,
       metadata: { ...defaultMetadata }
     }));
     
@@ -91,27 +93,15 @@ function FileUploadManager() {
     }
   };
 
-  // Send to Google Sheet
-  const sendToSheet = async (data) => {
-    const params = new URLSearchParams(data);
-    const response = await fetch(SHEET_API_URL + '?' + params);
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file');
+  const changeTemplate = (id, template) => {
+    setPreview(null);
+    setFilesList(previous => previous.map(item => item.id === id ? { ...item, template } : item));
   };
 
-  // 🔥 Upload single file with watermark
-  const uploadSingleFile = async (fileItem) => {
-    const result = await uploadPDFWithWatermark(fileItem.file, fileItem.metadata);
-    return result;
-  };
-
-  // Upload all files
   const handleUploadAll = async () => {
-    if (filesList.length === 0) {
-      setMessage({ type: 'error', text: 'No files to upload' });
-      return;
-    }
-
+    if (uploadLock.current) return;
+    uploadLock.current = true;
+    setPreview(null);
     setUploading(true);
     const userIp = await getClientIP();
     let successCount = 0;
@@ -119,34 +109,32 @@ function FileUploadManager() {
 
     for (let i = 0; i < filesList.length; i++) {
       const fileItem = filesList[i];
+      if (fileItem.status === 'success') continue;
       
       setFilesList(prev => prev.map(f => 
         f.id === fileItem.id ? { ...f, status: 'uploading' } : f
       ));
-      setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', progress: 30 } }));
+      setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', stage: 'Preparing PDF' } }));
       
       try {
         const price = fileItem.metadata.isPremium ? contentPrice(fileItem.metadata.price) : 0;
         if (price === null) throw new Error('Enter a valid file price');
-        // 🔥 Upload to Cloudflare with watermark
-        const uploadResult = await uploadSingleFile(fileItem);
-        
-        if (!uploadResult.success) {
-          throw new Error(uploadResult.error || 'Upload failed');
-        }
-        
-        setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'uploading', progress: 70 } }));
-        
+        const title = fileItem.metadata.name || fileItem.file.name;
+        const template = isPdf(fileItem.file) ? resolvePdfTemplate(library.studio, fileItem.template) : null;
+        const uploadResult = await uploadDocument(fileItem.file, { template, title, onProgress: (stage, current, total) => {
+          setUploadProgress(previous => ({ ...previous, [fileItem.id]: { status: 'uploading', stage, current, total } }));
+        } });
+        setUploadProgress(previous => ({ ...previous, [fileItem.id]: { status: 'uploading', stage: 'Saving file record' } }));
+
         // Add to Google Sheet
 
         const showOnWebsiteValue = fileItem.metadata.showOnWebsite === true;
         
         const sheetData = {
-          action: 'add',
           fileId: uploadResult.fileId,
           fileName: fileItem.metadata.name || fileItem.file.name,
-          fileSize: fileItem.file.size,
-          mimeType: fileItem.file.type,
+          fileSize: uploadResult.fileSize,
+          mimeType: uploadResult.mimeType,
           price,
           isPremium: fileItem.metadata.isPremium,
           showOnWebsite: showOnWebsiteValue,
@@ -158,7 +146,7 @@ function FileUploadManager() {
           userAgent: navigator.userAgent
         };
         
-        await sendToSheet(sheetData);
+        await publishUploadedDocument(fileItem.file, sheetData);
         
         setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'success', progress: 100 } }));
         setFilesList(prev => prev.map(f => 
@@ -177,6 +165,7 @@ function FileUploadManager() {
       }
     }
 
+    uploadLock.current = false;
     setUploading(false);
     setMessage({ type: 'success', text: `Upload complete! ${successCount} succeeded, ${failCount} failed.` });
     
@@ -226,7 +215,7 @@ function FileUploadManager() {
           📤 Multiple Files Upload
         </h2>
         <div className="flex flex-wrap gap-2">
-          <Link to="/admin/pdf-branding" className="text-green-700 underline">PDF header and footer</Link>
+          <Link to="/admin/pdf-branding" className="text-green-700 underline">PDF templates</Link>
           {filesList.length > 0 && !uploading && (
             <>
               <button
@@ -252,6 +241,11 @@ function FileUploadManager() {
         </div>
       </div>
 
+      <PdfTemplatePicker library={library} value={defaultTemplate} onChange={setDefaultTemplate} disabled={uploading}/>
+      {preview && <section className="my-4 space-y-2">
+        <button type="button" className="underline" onClick={() => setPreview(null)}>Close PDF preview</button>
+        <PdfUploadPreview key={preview.key} file={preview.file} title={preview.title} template={preview.template}/>
+      </section>}
       {/* Message */}
       {message.text && (
         <div className={`mb-4 p-3 rounded-lg ${
@@ -345,6 +339,18 @@ function FileUploadManager() {
                     <div className="break-words" title={fileItem.name}>
                       {fileItem.name}
                     </div>
+                    {isPdf(fileItem.file) && fileItem.status !== 'success' && <>
+                      <PdfTemplatePicker library={library} value={fileItem.template} disabled={uploading}
+                        onChange={value => changeTemplate(fileItem.id, value)}/>
+                      <button type="button" className="text-sm font-semibold text-green-700 underline" disabled={uploading}
+                        onClick={() => {
+                          try {
+                            setPreview({ key: crypto.randomUUID(), file: fileItem.file, title: fileItem.metadata.name || fileItem.file.name,
+                              template: resolvePdfTemplate(library.studio, fileItem.template) });
+                          } catch (error) { setMessage({ type: 'error', text: error.message }); }
+                        }}>Preview PDF</button>
+                    </>}
+
                   </td>
                   <td data-label="Size" className="p-2 text-gray-500 text-xs">{formatFileSize(fileItem.size)}</td>
                   <td data-label="Price" className="p-2">
@@ -386,14 +392,10 @@ function FileUploadManager() {
                   </td>
                   <td data-label="Status" className="p-2">
                     {getStatusBadge(fileItem)}
-                    {uploadProgress[fileItem.id]?.progress > 0 && uploadProgress[fileItem.id]?.progress < 100 && (
-                      <div className="w-16 h-1 bg-gray-200 rounded-full mt-1 overflow-hidden">
-                        <div 
-                          className="h-full bg-blue-500 rounded-full transition-all"
-                          style={{ width: `${uploadProgress[fileItem.id]?.progress || 0}%` }}
-                        ></div>
-                      </div>
-                    )}
+                    {uploadProgress[fileItem.id]?.stage && <p role="status" className="text-xs">
+                      {uploadProgress[fileItem.id].stage}
+                      {uploadProgress[fileItem.id].total && ' ' + uploadProgress[fileItem.id].current + ' / ' + uploadProgress[fileItem.id].total}
+                    </p>}
                    </td>
                   <td data-label="Actions" className="p-2">
                     {!uploading && fileItem.status !== 'success' && (

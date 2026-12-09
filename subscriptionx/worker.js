@@ -1,4 +1,5 @@
 import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
+import { activityPage, deleteActivity } from './user-activity.js';
 // subscriptionx/worker.js
 // Cloudflare Worker for SubscriptionX: plans, packages, entitlement engine,
 // Razorpay lifecycle, LoggerX, CRMX, analytics, recommendations and notifications.
@@ -723,10 +724,12 @@ async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, permanen
         continue;
       }
       const included = links.filter(link => link.plan_id === plan.id).map(link => byPackage.get(link.package_id)).filter(Boolean);
-      const covered = files.filter(({resource}) => ['complete','all_website'].includes(plan.plan_type) ||
+      const coveredFiles = files.filter(({resource}) => ['complete','all_website'].includes(plan.plan_type) ||
         plan.plan_type === 'category' && plan.category && plan.category.toLowerCase() === String(resource.category).toLowerCase() ||
-        included.some(pkg => filePackageCovers(pkg,resource))).length;
+        included.some(pkg => filePackageCovers(pkg,resource)));
+      const covered = coveredFiles.length;
       if (covered) plans.push({ id:plan.id, name:plan.name, price:Number(plan.selling_price), covered, paid:files.length,
+        newlyUnlocked:coveredFiles.filter(file => file.state === 'locked').length,
         validity:bool(plan.is_lifetime) ? 'Lifetime' : `${plan.validity_duration} ${plan.validity_unit}` });
     }
     plans.sort((a,b) => b.covered-a.covered || a.price/a.covered-b.price/b.covered || a.id.localeCompare(b.id));
@@ -2722,10 +2725,15 @@ async function handleRequest(request, env) {
       const ids=Array.isArray(body.ids)?[...new Set(body.ids.filter(id=>typeof id==='string'&&id.length>0&&id.length<=160))].slice(0,40):[];
       const event={file:'file_purchased',mock:'mock_result_verified',quiz:'quiz_result_verified'}[body.type];
       if (!['file','mock','quiz'].includes(body.type)||!/^[a-f0-9]{64}$/.test(body.receipt || '')||!ids.length) return json({error:'Invalid receipt'},400);
+      const metadata=JSON.stringify({
+        score:Number.isFinite(body.score?.score)?body.score.score:undefined,
+        max_marks:Number.isFinite(body.score?.maxMarks)?body.score.maxMarks:undefined
+      });
       await db.batch(ids.map(id=>db.prepare(`INSERT INTO sub_activity_events
-        (id,event_type,user_id,resource_type,resource_id,module,source,status,timestamp,event_key)
-        VALUES (?,?,?,?,?,'algorithmx','server','success',?,?)
-        ON CONFLICT(event_key) DO NOTHING`).bind(newId('evt_'),event,userId,body.type,id,Date.now(),
+        (id,event_type,user_id,resource_type,resource_id,resource_name,metadata,module,source,status,timestamp,event_key)
+        VALUES (?,?,?,?,?,?,?,'algorithmx','server','success',?,?)
+        ON CONFLICT(event_key) DO NOTHING`).bind(newId('evt_'),event,userId,body.type,id,
+          typeof body.title==='string'?body.title.slice(0,300):null,metadata,Date.now(),
           'ax_verified_'+hashKey(JSON.stringify([userId,body.type,body.receipt,id])))));
       return json({success:true});
     }
@@ -3617,6 +3625,18 @@ async function handleRequest(request, env) {
     // ------------------------------------------------------------------
     if (action.startsWith('admin_')) {
       const admin = requireAdmin(adminId);
+      if (action === 'admin_user_activity' && method === 'GET') {
+        if (!env.SUBSCRIPTION_GATEWAY_SECRET) throw new RequestError('Activity gateway unavailable', 503);
+        const result = await activityPage(db, Object.fromEntries(url.searchParams));
+        if (!result) throw new RequestError('Invalid activity filters');
+        return json(result);
+      }
+      if (action === 'admin_delete_user_activity' && method === 'POST') {
+        if (!env.SUBSCRIPTION_GATEWAY_SECRET) throw new RequestError('Activity gateway unavailable', 503);
+        const result = await deleteActivity(db, body);
+        if (!result) throw new RequestError('Select an activity record or confirm a filtered deletion');
+        return json(result);
+      }
 
       if (action === 'admin_file_access_requests' && method === 'GET') {
         const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;

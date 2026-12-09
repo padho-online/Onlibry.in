@@ -1,5 +1,6 @@
 const DAY_MS=86400000;
 const IST_OFFSET=19800000;
+const DAILY_START=17*60*60000;
 const MAX_ATTEMPTS=3;
 const LEASE_MS=10*60000;
 const MONTHS='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
@@ -12,6 +13,13 @@ export function istWindow(now=Date.now()){
   const day=new Date(now+IST_OFFSET).toISOString().slice(0,10);
   const start=Date.parse(day+'T00:00:00+05:30');
   return {day,start,resetAt:start+DAY_MS};
+}
+
+export function generationBatch(scheduledTime,now=Date.now()){
+  const {start}=istWindow(scheduledTime);
+  const runAt=start+DAILY_START;
+  const cutoff=runAt+14*60000;
+  return scheduledTime===runAt&&now>=runAt&&now<cutoff?{runAt,cutoff}:null;
 }
 
 export function pibPublicationTime(html){
@@ -44,9 +52,11 @@ export async function generationStatus(db,settings,now=Date.now()){
     LEFT JOIN articles a USING(id) LEFT JOIN cax_auto_generation g USING(id)
     WHERE ${ELIGIBLE} LIMIT 1`).bind(start,now,now).first();
   const remaining=Math.max(0,limit-counts.generated);
+  const runAt=start+DAILY_START;
   const status=settings.engine!=='true'||limit===0?'Automatic generation paused':
-    counts.active?'Generating':remaining===0?'Daily limit reached':candidate?'Ready':'No eligible releases today';
-  return {limit,generated:counts.generated,remaining,resetAt,status};
+    counts.active?'Generating':remaining===0?'Daily limit reached':now<runAt?'Waiting for the 5:00 PM IST batch':
+    now<runAt+14*60000&&candidate?'Batch window open':'Waiting for the next daily batch';
+  return {limit,generated:counts.generated,remaining,resetAt,runAt,status};
 }
 
 export async function reserveAutomatic(db,now=Date.now()){

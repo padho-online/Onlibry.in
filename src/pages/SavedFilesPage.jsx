@@ -1,7 +1,8 @@
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/SavedFilesPage.jsx - Complete with responsive grid
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { CollectionsShelf } from './FileCollections';
 import { useAuth } from '../contexts/AuthContext';
 import { logSavedFile, syncSingleSavedFileState } from '../services/loggerService';
 import { db } from '../config/firebase';
@@ -9,12 +10,14 @@ import { doc, getDoc } from 'firebase/firestore';
 import { getAllFilesFromSheet } from '../services/cloudflareFileService';
 import { getAllPapers as getAllMockTests } from '../services/mockTestService';
 import { getAllPapers as getAllQuizzes } from '../services/quizService';
-import { Bookmark, FileText, ClipboardList, Brain, Trash2, Eye, ShoppingBag, RefreshCw } from 'lucide-react';
+import { Bookmark, Layers, FileText, ClipboardList, Brain, Trash2, Eye, ShoppingBag, RefreshCw } from 'lucide-react';
 
 function SavedFilesPage() {
   const { user, isSubscribed } = useAuth();
   const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState('saved');
+  const [params, setParams] = useSearchParams();
+  const activeTab = params.get('tab') === 'collections' ? 'collections' : 'saved';
+  const [collectionsRefresh, setCollectionsRefresh] = useState(0);
   const [savedFiles, setSavedFiles] = useState([]);
   const [loadingSaved, setLoadingSaved] = useState(true);
   const [purchasedFiles, setPurchasedFiles] = useState([]);
@@ -301,46 +304,26 @@ function SavedFilesPage() {
   const totalPurchased = purchasedFiles.length + purchasedMockTests.length + purchasedQuizzes.length;
 
   return (
-    <div className="py-3 md:py-6">
-      {/* Header with Refresh Button */}
-      <div className="flex justify-between items-center mb-4 md:mb-6">
-        <h1 className="text-xl md:text-3xl font-bold text-gray-800">My Library</h1>
-        <button 
-          onClick={handleRefresh}
-          disabled={refreshing}
-          className="flex items-center gap-2 px-3 py-2 bg-blue-500 text-white rounded-lg text-sm hover:bg-blue-600 transition disabled:opacity-50"
-        >
-          <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-          <span className="hidden sm:inline">Refresh</span>
+    <div className="library-surface space-y-4 px-1 md:px-3">
+      <header className="library-header">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h1>My Library</h1>
+          <button type="button" disabled={refreshing}
+            onClick={() => activeTab === 'collections' ? setCollectionsRefresh(count => count + 1) : handleRefresh()}
+            className="inline-flex items-center gap-2 rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-emerald-700">
+            <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} /> Refresh
+          </button>
+        </div>
+      </header>
+      <nav aria-label="Saved items" className="library-tabs">
+        <button type="button" aria-pressed={activeTab === 'saved'} onClick={() => setParams({})}>
+          <span className="inline-flex items-center gap-2"><Bookmark size={16}/> Saved Files</span>
         </button>
-      </div>
-      
-      {/* Tab Switcher */}
-      <div className="flex gap-4 md:gap-6 mb-4 md:mb-6 border-b border-gray-200">
-        <button 
-          onClick={() => setActiveTab('saved')} 
-          className={`pb-2 text-sm md:text-base font-medium flex items-center gap-1 md:gap-2 transition ${
-            activeTab === 'saved' 
-              ? 'text-green-600 border-b-2 border-green-600' 
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          <Bookmark size={16} />
-          <span>Saved ({savedFiles.length})</span>
+        <button type="button" aria-pressed={activeTab === 'collections'} onClick={() => setParams({ tab: 'collections' })}>
+          <span className="inline-flex items-center gap-2"><Layers size={16}/> Saved Collections</span>
         </button>
-        <button 
-          onClick={() => setActiveTab('purchased')} 
-          className={`pb-2 text-sm md:text-base font-medium flex items-center gap-1 md:gap-2 transition ${
-            activeTab === 'purchased' 
-              ? 'text-green-600 border-b-2 border-green-600' 
-              : 'text-gray-500 hover:text-gray-700'
-          }`}
-        >
-          <ShoppingBag size={16} />
-          <span>Purchased ({totalPurchased})</span>
-        </button>
-      </div>
-
+      </nav>
+      {activeTab === 'collections' && <CollectionsShelf savedOnly refresh={collectionsRefresh}/>}
       {/* Saved Files Tab */}
       {activeTab === 'saved' && (
         <>
@@ -364,9 +347,8 @@ function SavedFilesPage() {
         </>
       )}
 
-      {/* Purchased Items Tab */}
-      {activeTab === 'purchased' && (
-        <>
+      {activeTab === 'saved' && <details className="space-y-3 rounded-xl border border-slate-200 p-4">
+          <summary className="cursor-pointer font-semibold">Purchased items ({totalPurchased})</summary>
           {loadingPurchased ? (
             <div className="flex justify-center py-12">
               <PageSkeleton />
@@ -430,8 +412,7 @@ function SavedFilesPage() {
               </div>
             </div>
           )}
-        </>
-      )}
+      </details>}
     </div>
   );
 }

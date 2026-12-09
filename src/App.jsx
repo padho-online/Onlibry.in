@@ -10,6 +10,7 @@ import {
   BrowserRouter as Router,
   Routes,
   Route,
+  Navigate,
   useLocation
 } from 'react-router-dom';
 
@@ -104,7 +105,7 @@ function RouteChangeTracker() {
 
   useEffect(() => {
     const path = location.pathname;
-    if (!user || /^\/(?:admin|files|mock-tests|quizzes)(?:\/|$)/.test(path)) return;
+    if (loading || /^\/(?:admin|files|mock-tests|quizzes)(?:\/|$)/.test(path)) return;
     let timer;
     function onSearch(event) {
       const field = event.target;
@@ -119,7 +120,7 @@ function RouteChangeTracker() {
       document.removeEventListener('input', onSearch);
       clearTimeout(timer);
     };
-  }, [location.pathname, user]);
+  }, [location.pathname, loading]);
 
   return null;
 }
@@ -332,6 +333,7 @@ function App() {
                     PROTECTED USER ROUTES
                 ========================= */}
 
+                <Route path="/saved-collections" element={<Navigate to="/saved-files?tab=collections" replace />} />
                 <Route
                   path="/saved-files"
                   element={

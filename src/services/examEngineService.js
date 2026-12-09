@@ -4,6 +4,7 @@ import { contentPrice } from '../../lib/content-price.js';
 // The browser never receives correct answers before submission, and never sees
 // the Gemini key. Explanations are requested on demand and reused for everyone.
 import { auth } from '../config/firebase';
+import { sendToLoggerX } from './loggerService';
 
 const ENDPOINT = '/api/exam-engine';
 const GUEST_KEY = 'onlibry_exam_guest';
@@ -156,7 +157,17 @@ export async function saveAttemptAnswers(attemptId, revision, answers) {
 }
 
 export async function submitAttempt(attemptId, revision, answers) {
-  return call({ action: 'submit', id: attemptId, data: { revision, answers } });
+  const guest = !auth.currentUser;
+  const result = await call({ action: 'submit', id: attemptId, data: { revision, answers } });
+  const kind = result.exam?.kind;
+  if (guest && !auth.currentUser && result.submittedAt && ['mock','quiz'].includes(kind)) {
+    sendToLoggerX(kind + '_complete', 'exams', {
+      resource_type:kind, resource_id:result.exam.slug, resource_name:result.title,
+      page_path:kind === 'mock' ? '/mock-test-results' : '/quiz-results',
+      score:result.score?.score, max_marks:result.score?.maxMarks, status:'completed'
+    });
+  }
+  return result;
 }
 
 export async function requestExplanation(attemptId, questionId, language = 'en') {

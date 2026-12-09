@@ -5,13 +5,12 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import FileCard from '../components/FileCard';
 import { getFilesFromD1 } from '../services/d1Service';
 import { logSearch } from '../services/loggerService';
-import { useAuth } from '../contexts/AuthContext';
 import { Search, X, ChevronLeft, ChevronRight } from 'lucide-react';
 
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
+import './Library.css';
 
 function FilesPage() {
-  const { user } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const { mode: urlMode, query: urlQuery } = useParams();
@@ -164,7 +163,7 @@ function FilesPage() {
     }));
     
     // Log search
-    if (activeSearchQuery.trim() && user) {
+    if (activeSearchQuery.trim()) {
       if (debounceTimerRef.current) {
         clearTimeout(debounceTimerRef.current);
       }
@@ -179,7 +178,7 @@ function FilesPage() {
     }
     
     setLoading(false);
-  }, [allFiles, activeSearchQuery, searchMode, pagination.page, pagination.limit, filterBasicMatch, filterExactMatch, subpageFilteredFiles, user, location.pathname]);
+  }, [allFiles, activeSearchQuery, searchMode, pagination.page, pagination.limit, filterBasicMatch, filterExactMatch, subpageFilteredFiles, location.pathname]);
 
   // Load all files on mount
   useEffect(() => {
@@ -213,7 +212,7 @@ function FilesPage() {
     e.preventDefault();
     
     if (!searchInputValue.trim()) {
-      navigate('/files');
+      navigate('/files?tab=all');
       setActiveSearchQuery('');
       setSearchInputValue('');
       setSubpageFilteredFiles([]);
@@ -224,7 +223,7 @@ function FilesPage() {
     const { mode, query } = detectModeFromInput(searchInputValue);
     
     if (!query) {
-      navigate('/files');
+      navigate('/files?tab=all');
       setActiveSearchQuery('');
       setSubpageFilteredFiles([]);
       setPagination(prev => ({ ...prev, page: 1 }));
@@ -265,7 +264,7 @@ function FilesPage() {
     setActiveSearchQuery('');
     setSearchMode('basic');
     setSubpageFilteredFiles([]);
-    navigate('/files');
+    navigate('/files?tab=all');
     setPagination(prev => ({ ...prev, page: 1 }));
     lastLoggedQueryRef.current = '';
   };
@@ -295,8 +294,8 @@ function FilesPage() {
   const formSubmitHandler = searchMode === 'subpage' ? handleSubpageNestedSearch : handleSearch;
 
   const library = <>
-<form onSubmit={formSubmitHandler} className="flex gap-2 mb-4 md:mb-6">
-        <div className="flex-1 relative">
+<form onSubmit={formSubmitHandler} className="library-search max-w-2xl mb-4 md:mb-6">
+        <div className="min-w-0 flex-1 relative">
           <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
           <input
             value={searchInputValue}
@@ -304,7 +303,7 @@ function FilesPage() {
             aria-label="Search files"
             type="search"
             placeholder={getPlaceholder()}
-            className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
+            className="w-full bg-white pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
           />
         </div>
         <button type="submit" className="px-4 py-2 bg-green-600 text-white rounded-lg text-sm font-medium">
@@ -397,14 +396,11 @@ function FilesPage() {
         </div>
       )}
   </>;
-  return (
-    <div className="py-3 md:py-6">
-      <h1 className="text-xl md:text-3xl font-bold text-gray-800 mb-1 md:mb-2">Resources</h1>
-      <p className="text-xs md:text-sm text-gray-500 mb-4 md:mb-6">Books, PYQs, notes & more</p>
-
-      {library}
-    </div>
-  );
+  if (location.pathname === '/files') return library;
+  return <section className="library-surface space-y-4 px-1 md:px-3">
+    <header className="library-header"><h1>Library search</h1></header>
+    {library}
+  </section>;
 }
 
 export default FilesPage;
