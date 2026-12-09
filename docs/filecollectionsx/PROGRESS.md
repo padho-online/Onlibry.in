@@ -18,7 +18,7 @@ Apply the catalog migration with `wrangler d1 execute onlibry_main_db --remote -
 
 ## Remaining acceptance
 
-Complete the signed-in save/restore check and compare Worker and D1 usage at comparable traffic. Obtain approved original source PDFs before replacing files with embedded legacy branding. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
+Compare Worker and D1 usage at comparable traffic. Obtain approved original source PDFs before replacing files with embedded legacy branding. Run authenticated exam attempt recovery, reconciliation and rollback with founder approval before staging the local candidate changes. A real collection payment and social post remain outside this verification. Measure production D1 and Worker usage after a comparable traffic window.
 
 ## Production release evidence
 
@@ -29,3 +29,7 @@ Validated and seeded 42 rows through the authenticated admin gateway. Thirteen c
 The signed-in CurrentAffairsX and AutoBlogX read checks returned HTTP 200 after release. Unauthenticated checks returned 401. Signed-in saved collection lookup and collection activity reporting returned HTTP 200. The live ExamEngineX API returned 27 mock tests and 64 quizzes. The guarded student-facing error-state and cache edits remain local.
 
 The prior file price flag discrepancy was confirmed by comparing the stored CUET source metadata with public output. The files Worker now returns an effective zero price when the free flag is authoritative. Original PDF text and dimensions were preserved in a two-page watermark-only upload fixture. Existing storage was not rewritten.
+
+Final frontend commit `7682819` is live on `onlibry.in` and `www.onlibry.in` through Vercel deployment `dpl_8KmQu15banqi3Vd4CaprX7MmW8GS`. Live browser checks passed at 390px and 1366px for the homepage, library and collection detail. Production confirmed the CUET file's effective ₹0 price and public view grant, rejected a guest paid-file view with 401, and included CPGET in the files sitemap. Signed-in collection saving and restoration passed, and the save appeared in the authenticated LoggerX report. The InstaPublishX mode status returned successfully. Production EXPLAIN confirmed a covering index lookup for the CPGET tag. The free CUET PDF rendered on production with zero reader recommendation requests.
+
+Continue by configuring approved SubscriptionX plans if plans are required, reviewing the 29 draft collections, sampling the post-release D1/Worker load, and comparing historical PDF originals before replacing any stored files. Keep the local candidate exam paths out of production until the founder-approved release checks are complete.
