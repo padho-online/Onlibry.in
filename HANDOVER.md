@@ -1,5 +1,10 @@
 # Onlibry.in recovery and release handover
 
+## Cloudflare hosting checkpoint (10 December 2026)
+
+- Baseline `cecbfed`. `onlibry-web` is the one authorized Static Assets preview. Source files are `cloudflare/`, `wrangler.jsonc`, the shared `lib/renderx-pages.js`, and the existing SEO adapters. Onlibry's published DNS and backend deployment configuration are untouched.
+- Run `npm run build:cloudflare` then `node cloudflare/check-preview.mjs <url>` against a Wrangler preview. The [migration report](docs/CLOUDFLARE_MIGRATION.md) records the feature and SEO inventory, test matrix, free-tier CPU estimate, Name.com rollback values, and required next steps. Resume with renderer portability and secure gateway secrets, then verify private API and authentication, commerce and scheduler contracts before requesting DNS approval.
+
 ## Vercel production recovery (10 December 2026)
 
 Verified the Admin User Manual working tree on `afe2c25` for release to main. The existing Vercel production deployment `dpl_Ghyx5BypyDEzZ8yiQx955vz1yRaa` reports READY, but its static URL and `onlibry.in/robots.txt` return HTTP 402 `DEPLOYMENT_DISABLED` even after the supported project resume request. Check the existing Vercel team's restriction and then verify static serving before deploying the current main. Preserve the production student cutover guard and do not replay December 7 unfinished/recovery snapshots. No D1 inspection or migration was performed.

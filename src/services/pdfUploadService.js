@@ -1,5 +1,4 @@
-const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
-const ADMIN_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY;
+import { requestFileAdmin } from './fileAdminTransport';
 const SHEET_URL = import.meta.env.VITE_SHEET_API_URL;
 const sessions = new WeakMap();
 const report = () => {};
@@ -55,8 +54,8 @@ export async function uploadDocument(file, { template = null, title = file.name,
     form.append('file', session.blob, file.name);
     form.append('fileId', session.fileId);
     form.append('fileName', title);
-    const response = await fetch(WORKER_URL + '/upload', {
-      method: 'POST', headers: { 'X-Admin-Key': ADMIN_KEY }, body: form
+    const response = await requestFileAdmin('/upload', {
+      method: 'POST', body: form
     });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.error || 'Upload failed.');

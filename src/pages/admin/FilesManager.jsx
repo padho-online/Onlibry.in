@@ -10,10 +10,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { catalogAdminFetch } from '../../services/catalogAdminService';
+import { requestFileAdmin } from '../../services/fileAdminTransport';
 
 // Cloudflare Worker Config
 const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
-const ADMIN_SECRET_KEY = import.meta.env.VITE_CLOUDFLARE_ADMIN_KEY;
 
 // Google Sheet API URL
 const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
@@ -144,9 +144,8 @@ function FilesManager() {
     
     try {
       console.log(`ðŸ—‘ï¸ Deleting from Cloudflare R2: ${fileId}`);
-      const response = await fetch(`${WORKER_URL}/delete/${encodeURIComponent(fileId)}`, {
-        method: 'DELETE',
-        headers: { 'X-Admin-Key': ADMIN_SECRET_KEY }
+      const response = await requestFileAdmin(`/delete/${encodeURIComponent(fileId)}`, {
+        method: 'DELETE'
       });
       const result = await response.json();
       console.log(`Delete response:`, result);

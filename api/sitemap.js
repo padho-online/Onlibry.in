@@ -15,10 +15,10 @@ function date(value){
   return Number.isFinite(parsed.getTime())?parsed.toISOString():'';
 }
 
-async function feed(base,path){
+async function feed(base,path,fetchPublic){
   const url=new URL(path,base);
   if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Invalid public feed configuration');
-  const response=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
+  const response=await fetchPublic(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
   if(!response.ok)throw Error('Public feed status '+response.status);
   return response.json();
 }
@@ -51,13 +51,13 @@ function posts(rows,prefix){
   });
 }
 
-async function blog(){
-  const data=await feed(process.env.VITE_BLOG_API_URL,'/api/sitemap');
+async function blog(req,fetchPublic){
+  const data=await feed(req.blogOrigin || process.env.VITE_BLOG_API_URL,'/api/sitemap',fetchPublic);
   if(data.success!==true)throw Error('Blog sitemap unavailable');
   return posts(data.posts,'/blog/');
 }
-async function currentAffairs(){
-  const rows=await feed(process.env.CAX_WORKER_URL,'/public');
+async function currentAffairs(req,fetchPublic){
+  const rows=await feed(req.currentAffairsOrigin || process.env.CAX_WORKER_URL,'/public',fetchPublic);
   return [...posts(rows,'/current-affairs/article/'), ...categories(rows).map(category=>({
     path:'/current-affairs/category/'+encodeURIComponent(category),images:[]
   }))];
@@ -75,18 +75,19 @@ export default async function handler(req,res){
   if(!['GET','HEAD'].includes(req.method))return res.status(405).end();
   try{
     const section=req.query?.section;
+    const fetchPublic=req.fetchPublic || fetch;
     let xml;
     if(!section){
       xml='<sitemapindex xmlns="'+namespace+'">'+sections.map(name=>'<sitemap><loc>'+DOMAIN+'/sitemap-'+name+'.xml</loc></sitemap>').join('')+'</sitemapindex>';
     }else if(section==='pages')xml=urlset(pages.map(path=>({path})),false);
-    else if(section==='blogs')xml=urlset(await blog(),false);
-    else if(section==='current-affairs')xml=urlset(await currentAffairs(),false);
-    else if(section==='images')xml=urlset((await Promise.all([blog(),currentAffairs()])).flat().filter(row=>row.images.length),true);
+    else if(section==='blogs')xml=urlset(await blog(req,fetchPublic),false);
+    else if(section==='current-affairs')xml=urlset(await currentAffairs(req,fetchPublic),false);
+    else if(section==='images')xml=urlset((await Promise.all([blog(req,fetchPublic),currentAffairs(req,fetchPublic)])).flat().filter(row=>row.images.length),true);
     else if(section==='exams'||section==='files'){
-      const rows=section==='exams'?await publicExams():(await Promise.all([publicFiles(),publicCollections()])).flat();
+      const rows=section==='exams'?await publicExams(fetchPublic):(await Promise.all([publicFiles(undefined,fetchPublic),publicCollections(fetchPublic)])).flat();
       xml=urlset(rows.map(row=>({path:row.path,modified:date(row.updated)})),false);
     }else if(section==='categories'){
-      const rows=(await Promise.all([publicExams(),publicFiles()])).flat();
+      const rows=(await Promise.all([publicExams(fetchPublic),publicFiles(undefined,fetchPublic)])).flat();
       xml=urlset(catalogCategories(rows),false);
     }
     else return res.status(404).end();

@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT.md — Onlibry.in Architecture Overview
 
+Cloudflare staging uses Workers Static Assets and the existing Vite frontend. Production remains on the Vercel configuration pending the release gates in [Cloudflare migration](docs/CLOUDFLARE_MIGRATION.md).
+
 ## Stack & Deployment
 - **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 (`src/`), deployed on Vercel.
 - **Vercel API Layer:** `api/` (12-function Hobby cap). Shared router `api/indexx.js` dispatches `examenginex`, `examenginex-public`, `currentaffairsx`, `adsmanagerx`, and `recruitfetchx` via `vercel.json` rewrites.

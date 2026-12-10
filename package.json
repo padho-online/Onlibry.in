@@ -7,7 +7,8 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:cloudflare": "node cloudflare/build.js"
   },
   "dependencies": {
     "@napi-rs/canvas": "^1.2.1",

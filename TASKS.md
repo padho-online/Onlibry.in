@@ -1,5 +1,10 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare hosting migration preview (10 December 2026)
+
+- Added `wrangler.jsonc` and `cloudflare/` for the Workers Static Assets preview. Fixed RenderX HTML and the static XML sitemaps are generated at build time. Dynamic SEO uses synthetic data and the shared handlers. The actual HTML, links, structured data, HTTP statuses, indexed path exclusions and login views are checked by `cloudflare/check-preview.mjs`.
+- Production is NO-GO. Native Canvas fails to bundle, protected APIs and Firebase/Razorpay flows still need fixture verification, and a subset of production server secrets requires recovery. Keep existing production DNS, jobs and Vercel rollback configuration. The [migration checklist](docs/CLOUDFLARE_MIGRATION.md) tracks route-by-route compatibility and continuation steps.
+
 ## Vercel production recovery (10 December 2026)
 
 - Verified the pending Admin User Manual release with the production build, local desktop/mobile route and PDF download, and ExamEngineX, AdsManagerX, commerce, catalog, activity, Current Affairs and PDF regressions. Release baseline is `afe2c25`. The older unfinished and recovery snapshots contain protected student and database changes and are outside this release.

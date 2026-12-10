@@ -1,5 +1,9 @@
 # FileCollectionsX
 
+## Cloudflare hosting preview (10 December 2026)
+
+The existing library and collection routes are present in the Cloudflare Static Assets preview. Local collection authorization, membership, price and visibility tests pass, and the fixture files sitemap omits paid records. Signed-in saved collections, real quotes and checkout remain staging gates. The preview has no D1 bindings and uses fixture-only SEO data. See the [migration report](../CLOUDFLARE_MIGRATION.md) for the NO-GO decision and continuation steps.
+
 ## Deployment check (10 December 2026)
 
 FileCollectionsX and the verified Admin User Manual were regression tested locally for the main release. Live Vercel verification is blocked at a static route by HTTP 402 `DEPLOYMENT_DISABLED`. No D1 reads or production catalog scans were performed.
