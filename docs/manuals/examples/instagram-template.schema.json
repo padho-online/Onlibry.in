@@ -1,0 +1,390 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Onlibry TemplateStudioX display pack",
+  "type": "object",
+  "required": [
+    "name",
+    "maxSlides",
+    "slides"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 100
+    },
+    "maxSlides": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "slides": {
+      "type": "object",
+      "required": [
+        "cover",
+        "overview",
+        "eligibility",
+        "dates",
+        "fees",
+        "content",
+        "closing"
+      ],
+      "properties": {
+        "cover": {
+          "$ref": "#/$defs/slide"
+        },
+        "overview": {
+          "$ref": "#/$defs/slide"
+        },
+        "eligibility": {
+          "$ref": "#/$defs/slide"
+        },
+        "dates": {
+          "$ref": "#/$defs/slide"
+        },
+        "fees": {
+          "$ref": "#/$defs/slide"
+        },
+        "content": {
+          "$ref": "#/$defs/slide"
+        },
+        "closing": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:title": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:description": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:article-image": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:overview": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:important-dates": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:application-fees": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:eligibility": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:age-limit": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:educational-qualifications": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:vacancy-details": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:selection-process": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:salary": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:application-process": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:important-links": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:key-highlights": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:current-affairs": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:current-affairs-mock-test": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:faqs": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:conclusion": {
+          "$ref": "#/$defs/slide"
+        },
+        "section:other-content-sections": {
+          "$ref": "#/$defs/slide"
+        }
+      }
+    },
+    "sections": {
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "boolean"
+        },
+        "article-image": {
+          "type": "boolean"
+        },
+        "overview": {
+          "type": "boolean"
+        },
+        "important-dates": {
+          "type": "boolean"
+        },
+        "application-fees": {
+          "type": "boolean"
+        },
+        "eligibility": {
+          "type": "boolean"
+        },
+        "age-limit": {
+          "type": "boolean"
+        },
+        "educational-qualifications": {
+          "type": "boolean"
+        },
+        "vacancy-details": {
+          "type": "boolean"
+        },
+        "selection-process": {
+          "type": "boolean"
+        },
+        "salary": {
+          "type": "boolean"
+        },
+        "application-process": {
+          "type": "boolean"
+        },
+        "important-links": {
+          "type": "boolean"
+        },
+        "key-highlights": {
+          "type": "boolean"
+        },
+        "current-affairs": {
+          "type": "boolean"
+        },
+        "current-affairs-mock-test": {
+          "type": "boolean"
+        },
+        "faqs": {
+          "type": "boolean"
+        },
+        "conclusion": {
+          "type": "boolean"
+        },
+        "other-content-sections": {
+          "type": "boolean"
+        }
+      }
+    },
+    "visibility": {
+      "type": "object",
+      "properties": {
+        "article_image": {
+          "type": "boolean"
+        },
+        "logo": {
+          "type": "boolean"
+        },
+        "website": {
+          "type": "boolean"
+        },
+        "category": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "boolean"
+        },
+        "heading": {
+          "type": "boolean"
+        },
+        "description": {
+          "type": "boolean"
+        },
+        "slide_number": {
+          "type": "boolean"
+        },
+        "total_slides": {
+          "type": "boolean"
+        },
+        "footer": {
+          "type": "boolean"
+        },
+        "content": {
+          "type": "boolean"
+        },
+        "date": {
+          "type": "boolean"
+        },
+        "source": {
+          "type": "boolean"
+        },
+        "organization": {
+          "type": "boolean"
+        },
+        "vacancies": {
+          "type": "boolean"
+        },
+        "last_date": {
+          "type": "boolean"
+        },
+        "qr_code": {
+          "type": "boolean"
+        }
+      }
+    },
+    "layout": {
+      "type": "object",
+      "properties": {
+        "cover": {
+          "type": "boolean",
+          "default": true
+        },
+        "closing": {
+          "type": "boolean",
+          "default": true
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slide": {
+      "type": "object",
+      "required": [
+        "background",
+        "layers"
+      ],
+      "properties": {
+        "background": {
+          "type": "string",
+          "pattern": "^#[a-fA-F0-9]{6}$"
+        },
+        "gradient": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^#[a-fA-F0-9]{6}$"
+            },
+            {
+              "const": ""
+            }
+          ]
+        },
+        "layers": {
+          "type": "array",
+          "maxItems": 24,
+          "items": {
+            "type": "object",
+            "required": [
+              "type",
+              "label",
+              "color",
+              "x",
+              "y",
+              "w",
+              "h"
+            ],
+            "properties": {
+              "type": {
+                "enum": [
+                  "text",
+                  "shape",
+                  "image"
+                ]
+              },
+              "label": {
+                "type": "string",
+                "maxLength": 80
+              },
+              "x": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1080
+              },
+              "y": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1350
+              },
+              "w": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1080
+              },
+              "h": {
+                "type": "number",
+                "minimum": 1,
+                "maximum": 1350
+              },
+              "color": {
+                "type": "string",
+                "pattern": "^#[a-fA-F0-9]{6}$"
+              },
+              "rotation": {
+                "type": "number",
+                "minimum": -360,
+                "maximum": 360
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 1000
+              },
+              "fallback": {
+                "type": "string",
+                "maxLength": 400
+              },
+              "size": {
+                "type": "integer",
+                "minimum": 12,
+                "maximum": 200
+              },
+              "align": {
+                "enum": [
+                  "left",
+                  "center",
+                  "right"
+                ]
+              },
+              "font": {
+                "enum": [
+                  "sans-serif",
+                  "serif"
+                ]
+              },
+              "bold": {
+                "description": "default false",
+                "type": "boolean"
+              },
+              "hidden": {
+                "description": "default false",
+                "type": "boolean"
+              },
+              "locked": {
+                "description": "default false",
+                "type": "boolean"
+              },
+              "fit": {
+                "enum": [
+                  "contain",
+                  "cover",
+                  "fill"
+                ]
+              },
+              "opacity": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 1
+              },
+              "radius": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 540
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

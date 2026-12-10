@@ -1,0 +1,6 @@
+{
+  "footerLogo": true,
+  "pageFormat": "Page {page} of {pages}",
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

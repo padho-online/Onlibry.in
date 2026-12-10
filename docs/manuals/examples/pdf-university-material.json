@@ -1,0 +1,9 @@
+{
+  "headerColor": "#172554",
+  "footerColor": "#f1f5f9",
+  "footerTextColor": "#172554",
+  "headerFont": "Serif",
+  "pageBorder": true,
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

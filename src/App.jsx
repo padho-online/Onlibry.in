@@ -68,6 +68,7 @@ const InfoHub = lazy(() => import('./Info/InfoHub'));
 
 // Admin Pages
 const AdminDashboard = lazy(() => import('./pages/admin/AdminDashboard'));
+const AdminUserManual = lazy(() => import('./pages/admin/AdminUserManual'));
 const UsersManager = lazy(() => import('./pages/admin/UsersManager'));
 const UserActivity = lazy(() => import('./pages/admin/UserActivity'));
 const IndexXDashboard = lazy(() => import('./pages/admin/IndexXDashboard'));
@@ -405,6 +406,7 @@ function App() {
                   <Route path="examenginex" element={<ExamEngineX />} />
                   <Route path="subscriptionx" element={<SubscriptionManager />} />
                   <Route path="notice-feedback" element={<NoticeFeedback />} />
+                  <Route path="user-manual" element={<AdminUserManual />} />
 
                 </Route>
 

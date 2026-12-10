@@ -1,0 +1,17 @@
+{
+  "headerColor": "#10182c",
+  "footerColor": "#10182c",
+  "headerTextColor": "#f5d88a",
+  "footerTextColor": "#f5d88a",
+  "headerFont": "Serif",
+  "footerFont": "Serif",
+  "pageBorder": true,
+  "pageBorderColor": "#c09538",
+  "pageBorderWidth": 2,
+  "leftStrip": true,
+  "rightStrip": true,
+  "leftStripColor": "#c09538",
+  "rightStripColor": "#c09538",
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

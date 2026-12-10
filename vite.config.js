@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { renameSync } from 'node:fs'
 import { resolve } from 'node:path'
+import { adminManual } from './docs/manuals/source/vite-manual.mjs'
 
 function renderXTemplate() {
   return {
@@ -28,6 +29,7 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
+    adminManual(),
     renderXTemplate()
   ],
 

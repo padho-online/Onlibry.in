@@ -1,0 +1,7 @@
+{
+  "headerText": "{title}",
+  "footerText": "{website}",
+  "pageFormat": "{page} / {pages}",
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

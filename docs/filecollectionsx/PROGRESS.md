@@ -1,5 +1,17 @@
 # FileCollectionsX
 
+## Deployment check (10 December 2026)
+
+FileCollectionsX and the verified Admin User Manual were regression tested locally for the main release. Live Vercel verification is blocked at a static route by HTTP 402 `DEPLOYMENT_DISABLED`. No D1 reads or production catalog scans were performed.
+
+## Admin handbook integration (9 December 2026)
+
+The owner handbook is available in the local app through **Admin Panel → User Manual**. Update the FileCollectionsX or PDF upload chapter in `docs/manuals/source/handbook.md` when a corresponding admin workflow changes. The HTML route consumes this source and provides a downloadable PDF snapshot.
+
+## Owner documentation (9 December 2026)
+
+The FileCollectionsX and PDF upload chapters are in the consolidated owner manual `docs/manuals/Onlibry_Complete_Admin_User_Manual.pdf`. It includes locally validated collection input and PDF design examples. Runtime and production status were not changed.
+
 ## Library and upload refinement (9 December 2026)
 
 Library, collection search, See All, detail lists and Saved Collections share responsive library styles and cards. The old Saved Collections URL redirects to the authenticated Saved Files page. File access badges and paid-file counts use the collection catalog and server quote. Subscription recommendations report newly unlocked paid files. Existing checkout and fulfillment paths are reused.

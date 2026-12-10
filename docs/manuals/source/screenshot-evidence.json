@@ -1,0 +1,215 @@
+[
+  {
+    "id": "collection",
+    "markers": [
+      "Admin navigation",
+      "FileCollectionsX",
+      "Visible settings form"
+    ]
+  },
+  {
+    "id": "current",
+    "markers": [
+      "Admin navigation",
+      "CurrentAffairsX V5.0"
+    ]
+  },
+  {
+    "id": "current-automation",
+    "markers": [
+      "Admin navigation",
+      "CurrentAffairsX V5.0",
+      "Visible settings form"
+    ]
+  },
+  {
+    "id": "recruit",
+    "markers": [
+      "Admin navigation",
+      "AutoBlogX"
+    ]
+  },
+  {
+    "id": "insta",
+    "markers": [
+      "Admin navigation",
+      "InstaPublishX V6.1"
+    ]
+  },
+  {
+    "id": "ads",
+    "markers": [
+      "Admin navigation",
+      "AdsManagerX V1.2"
+    ]
+  },
+  {
+    "id": "notice",
+    "markers": [
+      "Admin navigation",
+      "Notice & Feedback"
+    ]
+  },
+  {
+    "id": "blog",
+    "markers": [
+      "Admin navigation",
+      "Blog Dashboard"
+    ]
+  },
+  {
+    "id": "files",
+    "markers": [
+      "Admin navigation",
+      "ðŸ“ Files Manager"
+    ]
+  },
+  {
+    "id": "pdf",
+    "markers": [
+      "Admin navigation",
+      "PDF Branding Template Studio"
+    ]
+  },
+  {
+    "id": "pdf-properties",
+    "markers": [
+      "Admin navigation",
+      "PDF Branding Template Studio"
+    ]
+  },
+  {
+    "id": "studio",
+    "markers": [
+      "Admin navigation",
+      "TemplateStudioX"
+    ]
+  },
+  {
+    "id": "studio-editor",
+    "markers": [
+      "Admin navigation",
+      "TemplateStudioX"
+    ]
+  },
+  {
+    "id": "index",
+    "markers": [
+      "Admin navigation",
+      "IndexXV1.0"
+    ]
+  },
+  {
+    "id": "upload",
+    "markers": [
+      "Admin navigation",
+      "📤 Multiple Files Upload"
+    ]
+  },
+  {
+    "id": "algorithm",
+    "markers": [
+      "Admin navigation",
+      "AlgorithmX"
+    ]
+  },
+  {
+    "id": "users",
+    "markers": [
+      "Admin navigation",
+      "Users",
+      "Visible settings form"
+    ]
+  },
+  {
+    "id": "blog-create",
+    "markers": [
+      "Admin navigation",
+      "Create New Post"
+    ]
+  },
+  {
+    "id": "exam",
+    "markers": [
+      "Admin navigation",
+      "ExamEngineX"
+    ]
+  },
+  {
+    "id": "exam-create",
+    "markers": [
+      "Admin navigation",
+      "ExamEngineX"
+    ]
+  },
+  {
+    "id": "subscription",
+    "markers": [
+      "Admin navigation",
+      "SubscriptionX"
+    ]
+  },
+  {
+    "id": "subscription-plans",
+    "markers": [
+      "Admin navigation",
+      "SubscriptionX"
+    ]
+  },
+  {
+    "id": "activity",
+    "markers": [
+      "Admin navigation",
+      "User activities",
+      "Visible settings form"
+    ]
+  },
+  {
+    "id": "activity-confirm",
+    "markers": [
+      "Admin navigation",
+      "User activities",
+      "Visible settings form"
+    ]
+  },
+  {
+    "id": "post-centric",
+    "markers": [
+      "Admin navigation",
+      "InstaPublishX V6.1"
+    ]
+  },
+  {
+    "id": "insta-automation",
+    "markers": [
+      "Admin navigation",
+      "InstaPublishX V6.1"
+    ]
+  },
+  {
+    "id": "home",
+    "markers": [
+      "Admin navigation"
+    ]
+  },
+  {
+    "id": "home-slider",
+    "markers": [
+      "Admin navigation"
+    ]
+  },
+  {
+    "id": "manual",
+    "markers": [
+      "Admin navigation",
+      "User Manual"
+    ]
+  },
+  {
+    "id": "manual-mobile",
+    "markers": [
+      "Admin navigation",
+      "Admin Panel"
+    ]
+  }
+]

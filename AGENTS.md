@@ -15,6 +15,7 @@
 ## Verification & Handover Rules
 - Always run relevant unit tests (`node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`) and `npm run build` before finishing.
 - Update `TASKS.md`, `HANDOVER.md`, and module `PROGRESS.md` with completed work, pending tasks, blockers, modified files, verified commit, and exact continuation steps.
+- When an admin workflow, control, or template changes, update `docs/manuals/source/handbook.md` and any affected examples in the same change. The Admin User Manual page uses that source directly. Refresh the control inventory and downloadable PDF with the commands in `docs/manuals/README.md`.
 
 ## On-demand explanation release guard
 - Only stage verified ExamEngineX backend/admin changes. Keep the candidate student route files local until reconciliation, entitlement verification, active-attempt recovery and a rollback drill pass.

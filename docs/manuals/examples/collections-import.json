@@ -1,0 +1,10 @@
+[
+  {
+    "name": "Fixture BTech Mathematics",
+    "slug": "fixture-btech-mathematics",
+    "mode": "dynamic",
+    "include_tags": "BTech, Mathematics",
+    "match_mode": "all",
+    "published": false
+  }
+]

@@ -1,0 +1,78 @@
+{
+  "name": "Public recruitment notice",
+  "maxSlides": 10,
+  "slides": {
+    "cover": {
+      "background": "#e8f2ff",
+      "layers": [
+        {
+          "type": "shape",
+          "label": "Accent",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 26,
+          "color": "#12498a"
+        },
+        {
+          "type": "text",
+          "label": "Headline",
+          "x": 82,
+          "y": 200,
+          "w": 912,
+          "h": 260,
+          "size": 76,
+          "color": "#102f54",
+          "value": "{{title}}",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "label": "Body",
+          "x": 82,
+          "y": 520,
+          "w": 912,
+          "h": 570,
+          "size": 52,
+          "color": "#183954",
+          "value": "{{content}}"
+        },
+        {
+          "type": "text",
+          "label": "Footer",
+          "x": 82,
+          "y": 1230,
+          "w": 912,
+          "h": 65,
+          "size": 32,
+          "color": "#12498a",
+          "value": "{{website}} | {{slide_number}} / {{total_slides}}"
+        }
+      ]
+    },
+    "overview": {
+      "background": "#e8f2ff",
+      "layers": []
+    },
+    "eligibility": {
+      "background": "#e8f2ff",
+      "layers": []
+    },
+    "dates": {
+      "background": "#e8f2ff",
+      "layers": []
+    },
+    "fees": {
+      "background": "#e8f2ff",
+      "layers": []
+    },
+    "content": {
+      "background": "#e8f2ff",
+      "layers": []
+    },
+    "closing": {
+      "background": "#e8f2ff",
+      "layers": []
+    }
+  }
+}

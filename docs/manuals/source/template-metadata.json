@@ -1,0 +1,661 @@
+{
+  "brandingDefaults": {
+    "leftStripGradient": false,
+    "leftStripGradientColor": "#065f46",
+    "rightStripGradient": false,
+    "rightStripGradientColor": "#065f46",
+    "headerEnabled": true,
+    "headerHeight": 28,
+    "headerWidth": 100,
+    "headerAlign": "left",
+    "headerTextAlign": "left",
+    "headerOpacity": 100,
+    "headerText": "{title}",
+    "headerColor": "#047857",
+    "headerGradient": false,
+    "headerGradientColor": "#065f46",
+    "headerTextColor": "#ffffff",
+    "headerFont": "Sans serif",
+    "headerSize": 12,
+    "headerWeight": "bold",
+    "headerLogo": true,
+    "headerLogoSize": 17,
+    "headerLogoAlign": "left",
+    "headerPadding": 8,
+    "headerBorder": false,
+    "headerBorderColor": "#34d399",
+    "headerBorderWidth": 1,
+    "footerEnabled": true,
+    "footerHeight": 24,
+    "footerWidth": 100,
+    "footerAlign": "center",
+    "footerTextAlign": "center",
+    "footerOpacity": 100,
+    "footerText": "{website}",
+    "footerColor": "#065f46",
+    "footerGradient": false,
+    "footerGradientColor": "#047857",
+    "footerTextColor": "#ffffff",
+    "footerFont": "Sans serif",
+    "footerSize": 9,
+    "footerWeight": "normal",
+    "footerLogo": false,
+    "footerLogoSize": 15,
+    "footerLogoAlign": "left",
+    "footerPadding": 6,
+    "footerBorder": false,
+    "footerBorderColor": "#34d399",
+    "footerBorderWidth": 1,
+    "websiteUrl": "https://onlibry.in",
+    "pageNumbers": true,
+    "pageFormat": "{page} / {pages}",
+    "watermarkEnabled": false,
+    "watermarkText": "{website}",
+    "watermarkColor": "#047857",
+    "watermarkSize": 18,
+    "watermarkOpacity": 35,
+    "linkedMargins": true,
+    "marginTop": 12,
+    "marginRight": 12,
+    "marginBottom": 12,
+    "marginLeft": 12,
+    "leftStrip": false,
+    "leftStripWidth": 4,
+    "leftStripColor": "#047857",
+    "leftStripOpacity": 100,
+    "rightStrip": false,
+    "rightStripWidth": 4,
+    "rightStripColor": "#047857",
+    "rightStripOpacity": 100,
+    "pageBorder": false,
+    "pageBorderColor": "#cbd5e1",
+    "pageBorderWidth": 1,
+    "pageBackground": "#ffffff",
+    "contentSpacing": 4
+  },
+  "placeholders": "{title}, {website}, {url}, {page}, {pages}",
+  "starters": [
+    {
+      "id": "classic",
+      "name": "Onlibry Classic"
+    },
+    {
+      "id": "academic",
+      "name": "Academic Professional"
+    },
+    {
+      "id": "emerald",
+      "name": "Emerald Modern"
+    },
+    {
+      "id": "minimal",
+      "name": "Minimal White"
+    },
+    {
+      "id": "royal",
+      "name": "Royal Premium"
+    },
+    {
+      "id": "exam",
+      "name": "Exam Preparation"
+    }
+  ],
+  "roles": [
+    "cover",
+    "overview",
+    "eligibility",
+    "dates",
+    "fees",
+    "content",
+    "closing"
+  ],
+  "variables": [
+    "title",
+    "description",
+    "category",
+    "date",
+    "source",
+    "vacancies",
+    "last_date",
+    "organization",
+    "article_image",
+    "article_featured_image",
+    "article_thumbnail",
+    "article_original_image",
+    "pib_image",
+    "website",
+    "logo",
+    "slide_number",
+    "total_slides",
+    "content",
+    "qr_code",
+    "heading"
+  ],
+  "categories": {
+    "blog": "Recruitment / Blogger",
+    "currentaffairs": "Current Affairs",
+    "exam": "University Notices",
+    "quiz": "Mock Tests & Quizzes",
+    "manual": "Manual"
+  },
+  "stock": [
+    {
+      "id": "stock-1",
+      "name": "Modern Minimal"
+    },
+    {
+      "id": "stock-2",
+      "name": "Dark Premium"
+    },
+    {
+      "id": "stock-3",
+      "name": "Breaking News"
+    },
+    {
+      "id": "stock-4",
+      "name": "Corporate Blue"
+    },
+    {
+      "id": "stock-5",
+      "name": "Editorial"
+    },
+    {
+      "id": "stock-6",
+      "name": "Education Pro"
+    },
+    {
+      "id": "stock-7",
+      "name": "Green Insight"
+    },
+    {
+      "id": "stock-8",
+      "name": "Bold Typography"
+    },
+    {
+      "id": "stock-9",
+      "name": "Purple Gradient"
+    },
+    {
+      "id": "stock-10",
+      "name": "Newspaper"
+    },
+    {
+      "id": "stock-11",
+      "name": "Information Card"
+    },
+    {
+      "id": "stock-12",
+      "name": "Midnight Tech"
+    },
+    {
+      "id": "stock-13",
+      "name": "Field Notes"
+    },
+    {
+      "id": "stock-14",
+      "name": "Press Brief"
+    },
+    {
+      "id": "stock-15",
+      "name": "Monograph"
+    },
+    {
+      "id": "stock-16",
+      "name": "Studio Grid"
+    },
+    {
+      "id": "stock-17",
+      "name": "Sunrise"
+    },
+    {
+      "id": "stock-18",
+      "name": "Blueprint"
+    },
+    {
+      "id": "stock-19",
+      "name": "Research Digest"
+    },
+    {
+      "id": "stock-20",
+      "name": "Sage Journal"
+    },
+    {
+      "id": "stock-21",
+      "name": "Signal"
+    },
+    {
+      "id": "stock-22",
+      "name": "Paper Cut"
+    },
+    {
+      "id": "stock-23",
+      "name": "Campus Weekly"
+    },
+    {
+      "id": "stock-24",
+      "name": "Quartz"
+    },
+    {
+      "id": "stock-25",
+      "name": "Metro Bulletin"
+    },
+    {
+      "id": "stock-26",
+      "name": "Cobalt Ledger"
+    },
+    {
+      "id": "stock-27",
+      "name": "Night Edition"
+    },
+    {
+      "id": "stock-28",
+      "name": "Citrus"
+    },
+    {
+      "id": "stock-29",
+      "name": "Exam Desk"
+    },
+    {
+      "id": "stock-30",
+      "name": "Daily Quiz Modern"
+    }
+  ],
+  "contentSections": [
+    {
+      "id": "title",
+      "label": "Title"
+    },
+    {
+      "id": "description",
+      "label": "Description"
+    },
+    {
+      "id": "article-image",
+      "label": "Article Image"
+    },
+    {
+      "id": "overview",
+      "label": "Overview"
+    },
+    {
+      "id": "important-dates",
+      "label": "Important Dates"
+    },
+    {
+      "id": "application-fees",
+      "label": "Application Fees"
+    },
+    {
+      "id": "eligibility",
+      "label": "Eligibility"
+    },
+    {
+      "id": "age-limit",
+      "label": "Age Limit"
+    },
+    {
+      "id": "educational-qualifications",
+      "label": "Educational Qualifications"
+    },
+    {
+      "id": "vacancy-details",
+      "label": "Vacancy Details"
+    },
+    {
+      "id": "selection-process",
+      "label": "Selection Process"
+    },
+    {
+      "id": "salary",
+      "label": "Salary"
+    },
+    {
+      "id": "application-process",
+      "label": "Application Process"
+    },
+    {
+      "id": "important-links",
+      "label": "Important Links"
+    },
+    {
+      "id": "key-highlights",
+      "label": "Key Highlights"
+    },
+    {
+      "id": "current-affairs",
+      "label": "Current Affairs Content"
+    },
+    {
+      "id": "current-affairs-mock-test",
+      "label": "Current Affairs Mock Test"
+    },
+    {
+      "id": "faqs",
+      "label": "FAQs"
+    },
+    {
+      "id": "conclusion",
+      "label": "Conclusion"
+    },
+    {
+      "id": "other-content-sections",
+      "label": "Other Content Sections"
+    }
+  ],
+  "layerFields": {
+    "article_image": "Article image",
+    "logo": "Logo",
+    "website": "Website name",
+    "category": "Category",
+    "title": "Main heading",
+    "heading": "Section heading",
+    "description": "Description",
+    "slide_number": "Page number",
+    "total_slides": "Total slides",
+    "footer": "Footer",
+    "content": "Section body",
+    "date": "Publication date",
+    "source": "Source",
+    "organization": "Organization",
+    "vacancies": "Vacancies",
+    "last_date": "Last date",
+    "qr_code": "QR code"
+  },
+  "banners": [
+    {
+      "key": "emerald",
+      "label": "Emerald"
+    },
+    {
+      "key": "orange",
+      "label": "Sunset"
+    },
+    {
+      "key": "blue",
+      "label": "Ocean"
+    },
+    {
+      "key": "purple",
+      "label": "Violet"
+    },
+    {
+      "key": "rose",
+      "label": "Rose"
+    },
+    {
+      "key": "slate",
+      "label": "Midnight"
+    }
+  ],
+  "defaults": {
+    "enabled": false,
+    "home": true,
+    "files": true,
+    "viewer": true,
+    "reading": true,
+    "recent": true,
+    "trending": true,
+    "homeSections": [
+      "learning",
+      "recent",
+      "recommended",
+      "trending",
+      "interests",
+      "latest"
+    ],
+    "hiddenSections": [],
+    "mode": "automatic",
+    "category": "",
+    "limit": 6,
+    "halfLife": 14,
+    "diversity": 2,
+    "cacheSeconds": 120,
+    "weights": {
+      "interest": 35,
+      "recent": 20,
+      "popularity": 15,
+      "freshness": 10,
+      "quality": 10,
+      "learning": 5,
+      "discovery": 5
+    },
+    "activity": {
+      "file_view": 2,
+      "file_read": 5,
+      "file_saved": 8,
+      "file_unsaved": -8,
+      "file_purchased": 12,
+      "mock_test_completed": 10,
+      "quiz_completed": 6,
+      "mock_start": 1,
+      "quiz_start": 1,
+      "blog_view": 2,
+      "current_affairs_view": 2,
+      "article_open": 2,
+      "article_read": 4,
+      "reading_progress": 1,
+      "category_explored": 2,
+      "category_search": 3,
+      "recommendation_click": 2,
+      "not_interested": -10,
+      "collection_open": 2,
+      "collection_revisit": 4,
+      "collection_read": 5,
+      "collection_saved": 8,
+      "collection_unsaved": -8
+    }
+  },
+  "ads": {
+    "placements": [
+      "homepage_top",
+      "homepage_middle",
+      "homepage_bottom",
+      "blog_top",
+      "blog_inline",
+      "blog_bottom",
+      "file_library",
+      "pdf_reader_inline",
+      "mock_test_start",
+      "mock_test_result",
+      "quiz_test_start",
+      "quiz_test_result",
+      "homepage_sidebar",
+      "blog_sidebar",
+      "blog_listing_sidebar",
+      "current_affairs_top",
+      "current_affairs_inline",
+      "current_affairs_bottom",
+      "current_affairs_sidebar",
+      "current_affairs_listing_sidebar"
+    ],
+    "config": {
+      "enabled": false,
+      "pdfInterval": 5,
+      "placements": {
+        "homepage_top": true,
+        "homepage_middle": true,
+        "homepage_bottom": true,
+        "blog_top": true,
+        "blog_inline": true,
+        "blog_bottom": true,
+        "file_library": true,
+        "pdf_reader_inline": true,
+        "mock_test_start": true,
+        "mock_test_result": true,
+        "quiz_test_start": true,
+        "quiz_test_result": true,
+        "homepage_sidebar": true,
+        "blog_sidebar": true,
+        "blog_listing_sidebar": true,
+        "current_affairs_top": false,
+        "current_affairs_inline": false,
+        "current_affairs_bottom": false,
+        "current_affairs_sidebar": false,
+        "current_affairs_listing_sidebar": false
+      }
+    }
+  },
+  "results": [
+    {
+      "id": "pdf-minimal-professional",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-onlibry-header-footer",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-logo-and-numbering",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-watermark",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-previous-year-paper",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-study-notes",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-premium-education",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-university-material",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "pdf-feature-rich",
+      "system": "PDF branding",
+      "rendered": true,
+      "importable": false,
+      "note": "normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein."
+    },
+    {
+      "id": "instagram-single-education",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-recruitment",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-current-affairs",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-exam-announcement",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-educational-info",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-multi-slide",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-cover-slide",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-content-slide",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-final-slide",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "instagram-feature-rich",
+      "system": "TemplateStudioX",
+      "rendered": true,
+      "importable": true,
+      "note": "Template store validator aur actual paintSlide renderer strict mode."
+    },
+    {
+      "id": "exam-import",
+      "system": "ExamEngineX input",
+      "rendered": false,
+      "importable": true,
+      "note": "parseExamFile accepted one question. Use Import, then review the mapped answer."
+    },
+    {
+      "id": "exam-full-draft",
+      "system": "ExamEngineX full draft",
+      "rendered": false,
+      "importable": true,
+      "note": "Local parser output plus validateExamDraft. Understand scheme/marks before raw draft import."
+    },
+    {
+      "id": "collections-import",
+      "system": "FileCollectionsX input",
+      "rendered": false,
+      "importable": true,
+      "note": "parseCollectionImport accepted one draft row. Live catalog matching needs real tags."
+    },
+    {
+      "id": "home-banner-record",
+      "system": "Home Editor storage reference",
+      "rendered": false,
+      "importable": false,
+      "note": "getBannerTemplate resolved Ocean. UI mein gradient select karein."
+    }
+  ]
+}

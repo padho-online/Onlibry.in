@@ -1,0 +1,12 @@
+{
+  "headerColor": "#ffffff",
+  "headerTextColor": "#1e293b",
+  "footerColor": "#ffffff",
+  "footerTextColor": "#334155",
+  "headerBorder": true,
+  "footerBorder": true,
+  "headerLogo": false,
+  "contentSpacing": 0,
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

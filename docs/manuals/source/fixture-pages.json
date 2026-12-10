@@ -1,0 +1,23 @@
+{
+  "upload":["FileUploadManager","/admin/upload"],
+  "files":["FilesManager","/admin/files"],
+  "collection":["FileCollectionsAdmin","/admin/filecollectionsx"],
+  "algorithm":["AlgorithmX","/admin/algorithmx"],
+  "pdf":["PdfBrandingPage","/admin/pdf-branding"],
+  "exam":["ExamEngineX","/admin/examenginex"],
+  "subscription":["SubscriptionManager","/admin/subscriptionx"],
+  "users":["UsersManager","/admin/users"],
+  "activity":["UserActivity","/admin/user-activity"],
+  "current":["CurrentAffairsX","/admin/currentaffairsx"],
+  "recruit":["RecruitFetchX","/admin/recruitfetchx"],
+  "insta":["InstaPublishX","/admin/instagram"],
+  "studio":["TemplateStudioX","/admin/instagram"],
+  "post-centric":["PostCentricX","/admin/instagram"],
+  "home":["HomeEditor","/admin/home"],
+  "ads":["AdsManagerX","/admin/adsmanagerx"],
+  "index":["IndexXDashboard","/admin/seo"],
+  "notice":["NoticeFeedback","/admin/notice-feedback"],
+  "blog":["BlogDashboard","/blog/dashboard"],
+  "blog-create":["CreatePost","/blog/create"],
+  "manual":["AdminUserManual","/admin/user-manual"]
+}

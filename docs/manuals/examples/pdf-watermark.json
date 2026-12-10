@@ -1,0 +1,8 @@
+{
+  "watermarkEnabled": true,
+  "watermarkText": "ONLIBRY STUDY COPY",
+  "watermarkColor": "#047857",
+  "watermarkOpacity": 35,
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

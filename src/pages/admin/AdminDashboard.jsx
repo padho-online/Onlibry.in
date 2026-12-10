@@ -3,7 +3,8 @@ import React, { useState, useEffect } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminFetchInboxCount } from '../../services/subscriptionService';
-import { Bell, LayoutDashboard, Upload, Files, Calendar, Home, Menu, X, BarChart3, Users, Camera as Instagram, CreditCard } from 'lucide-react';
+import { Menu, X } from 'lucide-react';
+import { adminTabs } from './adminNavigation';
 
 function AdminDashboard() {
   const { user } = useAuth();
@@ -91,26 +92,8 @@ function AdminDashboard() {
   );
   const navBadges = { 'notice-feedback': inboxBadge, instagram: attentionBadge };
 
-  const tabs = [
-    { id: 'upload', name: 'Upload', icon: Upload, path: '/admin/upload' },
-    { id: 'notice-feedback', name: 'Notice & Feedback', icon: Bell, path: '/admin/notice-feedback' },
-    { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
-    { id: 'filecollectionsx', name: 'FileCollectionsX', icon: Files, path: '/admin/filecollectionsx' },
-    { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
-    { id: 'users', name: 'Users', icon: Users, path: '/admin/users' },
-    { id: 'algorithmx', name: 'AlgorithmX', icon: BarChart3, path: '/admin/algorithmx' },
-    { id: 'user-activity', name: 'User activity', icon: BarChart3, path: '/admin/user-activity' },
-    { id: 'seo', name: 'IndexX SEO', icon: BarChart3, path: '/admin/seo' },
-    { id: 'currentaffairsx', name: 'CurrentAffairsX', icon: Calendar, path: '/admin/currentaffairsx' },
-    { id: 'recruitfetchx', name: 'AutoBlogX', icon: Calendar, path: '/admin/recruitfetchx' },
-    { id: 'adsmanagerx', name: 'AdsManagerX', icon: LayoutDashboard, path: '/admin/adsmanagerx' },
-    { id: 'examenginex', name: 'ExamEngineX', icon: LayoutDashboard, path: '/admin/examenginex' },
-    { id: 'subscriptionx', name: 'SubscriptionX', icon: CreditCard, path: '/admin/subscriptionx' },
-    { id: 'instagram', name: 'InstaPublishX', icon: Instagram, path: '/admin/instagram' }
-  ];
-
   useEffect(() => {
-    const currentTab = tabs.find(tab => location.pathname === tab.path);
+    const currentTab = adminTabs.find(tab => location.pathname === tab.path);
     if (currentTab) setActiveTab(currentTab.id);
     else if (location.pathname === '/admin') setActiveTab('upload');
   }, [location.pathname]);
@@ -135,7 +118,7 @@ function AdminDashboard() {
               <p className="text-[10px] text-gray-500 mt-1 truncate">{user?.email}</p>
             </div>
             <nav className="p-2">
-              {tabs.map(tab => (
+              {adminTabs.map(tab => (
                 <Link
                   key={tab.id}
                   to={tab.path}
@@ -162,7 +145,7 @@ function AdminDashboard() {
               <p className="text-[11px] text-gray-500 mt-1 break-all">{user?.email}</p>
             </div>
             <nav className="space-y-1">
-              {tabs.map(tab => (
+              {adminTabs.map(tab => (
                 <Link
                   key={tab.id}
                   to={tab.path}

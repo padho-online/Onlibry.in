@@ -1,0 +1,297 @@
+{
+  "modules": 15,
+  "pages": 20,
+  "adminPages": 17,
+  "subsections": 102,
+  "tabs": 65,
+  "controls": 949,
+  "settings": 534,
+  "templates": 3,
+  "properties": 109,
+  "variables": 25,
+  "elementTypes": 3,
+  "structures": 23,
+  "examples": 23,
+  "validated": 23,
+  "rendered": 19,
+  "screenshots": 51,
+  "automation": 9,
+  "troubleshooting": 9,
+  "revision": "afe2c2579ccc9ef0eb9ce25c0481ad18a65641ad",
+  "chapterList": [
+    {
+      "n": 1,
+      "key": "chapter-1",
+      "name": "Admin Panel aur access",
+      "parts": [
+        "AdminDashboard"
+      ],
+      "routes": [
+        "/admin"
+      ],
+      "subsections": 2,
+      "tabs": 16,
+      "controls": 17,
+      "settings": 0
+    },
+    {
+      "n": 2,
+      "key": "chapter-2",
+      "name": "Files, Upload aur library",
+      "parts": [
+        "FileUploadManager",
+        "FilesManager",
+        "PdfTemplatePicker"
+      ],
+      "routes": [
+        "/admin/upload",
+        "/admin/files"
+      ],
+      "subsections": 5,
+      "tabs": 0,
+      "controls": 37,
+      "settings": 18
+    },
+    {
+      "n": 3,
+      "key": "chapter-3",
+      "name": "FileCollectionsX",
+      "parts": [
+        "FileCollectionsAdmin"
+      ],
+      "routes": [
+        "/admin/filecollectionsx"
+      ],
+      "subsections": 6,
+      "tabs": 0,
+      "controls": 25,
+      "settings": 9
+    },
+    {
+      "n": 4,
+      "key": "chapter-4",
+      "name": "AlgorithmX",
+      "parts": [
+        "AlgorithmX"
+      ],
+      "routes": [
+        "/admin/algorithmx"
+      ],
+      "subsections": 5,
+      "tabs": 0,
+      "controls": 42,
+      "settings": 37
+    },
+    {
+      "n": 5,
+      "key": "chapter-5",
+      "name": "PDF Branding Template Studio",
+      "parts": [
+        "PdfBrandingPage",
+        "PdfTemplatePicker"
+      ],
+      "routes": [
+        "/admin/pdf-branding"
+      ],
+      "subsections": 8,
+      "tabs": 0,
+      "controls": 90,
+      "settings": 82
+    },
+    {
+      "n": 6,
+      "key": "chapter-6",
+      "name": "ExamEngineX",
+      "parts": [
+        "ExamEngineX"
+      ],
+      "routes": [
+        "/admin/examenginex"
+      ],
+      "subsections": 7,
+      "tabs": 5,
+      "controls": 114,
+      "settings": 43
+    },
+    {
+      "n": 7,
+      "key": "chapter-7",
+      "name": "SubscriptionX",
+      "parts": [
+        "SubscriptionManager"
+      ],
+      "routes": [
+        "/admin/subscriptionx"
+      ],
+      "subsections": 23,
+      "tabs": 24,
+      "controls": 233,
+      "settings": 158
+    },
+    {
+      "n": 8,
+      "key": "chapter-8",
+      "name": "Users, User Activities aur LoggerX",
+      "parts": [
+        "UsersManager",
+        "UserActivity"
+      ],
+      "routes": [
+        "/admin/users",
+        "/admin/user-activity"
+      ],
+      "subsections": 2,
+      "tabs": 0,
+      "controls": 20,
+      "settings": 9
+    },
+    {
+      "n": 9,
+      "key": "chapter-9",
+      "name": "AutoBlogX aur editorial content",
+      "parts": [
+        "RecruitFetchX"
+      ],
+      "routes": [
+        "/admin/recruitfetchx"
+      ],
+      "subsections": 2,
+      "tabs": 0,
+      "controls": 15,
+      "settings": 6
+    },
+    {
+      "n": 10,
+      "key": "chapter-10",
+      "name": "CurrentAffairsX",
+      "parts": [
+        "CurrentAffairsX"
+      ],
+      "routes": [
+        "/admin/currentaffairsx"
+      ],
+      "subsections": 3,
+      "tabs": 7,
+      "controls": 34,
+      "settings": 6
+    },
+    {
+      "n": 11,
+      "key": "chapter-11",
+      "name": "InstaPublishX aur SchedulerX",
+      "parts": [
+        "InstaPublishX",
+        "PostCentricX",
+        "CurrentAffairsModeX",
+        "SchedulerX",
+        "AutoDetectX",
+        "AutoRenderX",
+        "AutoComposeX",
+        "ApprovalX",
+        "AutoPublishX",
+        "CarouselGenerator",
+        "BlogCarouselGenerator",
+        "CurrentAffairsCarousel"
+      ],
+      "routes": [
+        "/admin/instagram"
+      ],
+      "subsections": 20,
+      "tabs": 0,
+      "controls": 131,
+      "settings": 49
+    },
+    {
+      "n": 12,
+      "key": "chapter-12",
+      "name": "TemplateStudioX",
+      "parts": [
+        "TemplateStudioX"
+      ],
+      "routes": [
+        "/admin/instagram"
+      ],
+      "subsections": 6,
+      "tabs": 0,
+      "controls": 84,
+      "settings": 59
+    },
+    {
+      "n": 13,
+      "key": "chapter-13",
+      "name": "AdsManagerX",
+      "parts": [
+        "AdsManagerX"
+      ],
+      "routes": [
+        "/admin/adsmanagerx"
+      ],
+      "subsections": 1,
+      "tabs": 0,
+      "controls": 24,
+      "settings": 23
+    },
+    {
+      "n": 14,
+      "key": "chapter-14",
+      "name": "Home Editor, Notice & Feedback aur blog CMS",
+      "parts": [
+        "HomeEditor",
+        "NoticeFeedback",
+        "BlogDashboard",
+        "CreatePost",
+        "EditPost",
+        "HtmlEditor",
+        "PublishPanel"
+      ],
+      "routes": [
+        "/admin/home",
+        "/admin/notice-feedback",
+        "/blog/dashboard",
+        "/blog/create",
+        "/blog/edit/:id"
+      ],
+      "subsections": 11,
+      "tabs": 5,
+      "controls": 77,
+      "settings": 33
+    },
+    {
+      "n": 15,
+      "key": "chapter-15",
+      "name": "IndexX SEO aur sitemap",
+      "parts": [
+        "IndexXDashboard"
+      ],
+      "routes": [
+        "/admin/seo"
+      ],
+      "subsections": 1,
+      "tabs": 8,
+      "controls": 6,
+      "settings": 2
+    },
+    {
+      "n": 16,
+      "key": "chapter-16",
+      "name": "Automation schedules and operations",
+      "parts": [],
+      "routes": [],
+      "subsections": 0,
+      "tabs": 0,
+      "controls": 0,
+      "settings": 0
+    },
+    {
+      "n": 17,
+      "key": "chapter-17",
+      "name": "JSON aur template creation guide",
+      "parts": [],
+      "routes": [],
+      "subsections": 0,
+      "tabs": 0,
+      "controls": 0,
+      "settings": 0
+    }
+  ]
+}

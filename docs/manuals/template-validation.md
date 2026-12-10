@@ -1,0 +1,25 @@
+# Local template validation
+
+- pdf-minimal-professional — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-onlibry-header-footer — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-logo-and-numbering — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-watermark — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-previous-year-paper — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-study-notes — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-premium-education — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-university-material — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- pdf-feature-rich — normalizeDesign aur embedPdfTemplate, 2-page source. Studio UI mein properties apply karein. Rendered: yes. Direct UI JSON import: no.
+- instagram-single-education — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-recruitment — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-current-affairs — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-exam-announcement — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-educational-info — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-multi-slide — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-cover-slide — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-content-slide — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-final-slide — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- instagram-feature-rich — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
+- exam-import — parseExamFile accepted one question. Use Import, then review the mapped answer. Rendered: not a visual pack. Direct UI JSON import: yes.
+- exam-full-draft — Local parser output plus validateExamDraft. Understand scheme/marks before raw draft import. Rendered: not a visual pack. Direct UI JSON import: yes.
+- collections-import — parseCollectionImport accepted one draft row. Live catalog matching needs real tags. Rendered: not a visual pack. Direct UI JSON import: yes.
+- home-banner-record — getBannerTemplate resolved Ocean. UI mein gradient select karein. Rendered: not a visual pack. Direct UI JSON import: no.

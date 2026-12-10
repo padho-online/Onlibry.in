@@ -1,5 +1,18 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Vercel production recovery (10 December 2026)
+
+- Verified the pending Admin User Manual release with the production build, local desktop/mobile route and PDF download, and ExamEngineX, AdsManagerX, commerce, catalog, activity, Current Affairs and PDF regressions. Release baseline is `afe2c25`. The older unfinished and recovery snapshots contain protected student and database changes and are outside this release.
+- Vercel's production deployment metadata reports READY, but the project reports `live:false` and both the production domain and deployment URL return 402 `DEPLOYMENT_DISABLED` on `/robots.txt`. The documented project unpause call did not restore service. No production D1 queries or scans were used.
+
+## Admin User Manual page (9 December 2026)
+
+- Added the last desktop/mobile Admin Panel item, **User Manual**, at `/admin/user-manual`. The guarded lazy route displays the complete handbook and its chapter links, examples and screenshots. **Download PDF** serves the generated handbook. Vite rebuilds the web handbook from the editable source. Keep future admin changes and the handbook in the same change, then regenerate the downloadable PDF. No deployment or Git write was performed.
+
+## Admin handbook v1.0 (9 December 2026)
+
+- Generated and locally verified the consolidated 187-page Roman Hinglish admin and template manual at `docs/manuals/Onlibry_Complete_Admin_User_Manual.pdf` from `afe2c2579ccc9ef0eb9ce25c0481ad18a65641ad`. Editable chapters, source inventory, 23 validated JSON samples, 19 renderer-tested designs, fixture captures and verification results are retained under `docs/manuals`. Documentation only. No production operations, deployment, commit or push.
+
 ## Library, current affairs automation and activity logs (9 December 2026)
 
 - Library shelves, section links, collection details and all-file results use responsive layouts. Saved Collections lives under My Library with a legacy route redirect. Existing saved collection records and purchase records are preserved. Suggested Plans reports newly unlocked paid files from the server quote.

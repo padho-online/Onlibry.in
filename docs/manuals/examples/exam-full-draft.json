@@ -1,0 +1,54 @@
+{
+  "kind": "quiz",
+  "paperId": "sample",
+  "slug": "sample",
+  "title": "Sample arithmetic quiz",
+  "free": true,
+  "durationSeconds": 1800,
+  "expectedQuestions": 1,
+  "origin": "ai",
+  "scheme": {
+    "scoreFloor": "zero",
+    "sectionSelection": "all",
+    "default": {
+      "correct": 1,
+      "incorrect": 0,
+      "unanswered": 0
+    },
+    "sections": [
+      {
+        "id": "general",
+        "title": "General"
+      }
+    ]
+  },
+  "questions": [
+    {
+      "id": "q1",
+      "sectionId": "general",
+      "text": "What is 2 + 2?",
+      "options": [
+        {
+          "id": "1",
+          "text": "3"
+        },
+        {
+          "id": "2",
+          "text": "4"
+        },
+        {
+          "id": "3",
+          "text": "5"
+        },
+        {
+          "id": "4",
+          "text": "6"
+        }
+      ],
+      "correctOptionId": "2",
+      "explanation": "2 + 2 = 4.",
+      "reviewStatus": "approved",
+      "conflicts": []
+    }
+  ]
+}

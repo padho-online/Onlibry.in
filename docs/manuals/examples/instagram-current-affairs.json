@@ -1,0 +1,78 @@
+{
+  "name": "Water conservation update",
+  "maxSlides": 10,
+  "slides": {
+    "cover": {
+      "background": "#e2f7f0",
+      "layers": []
+    },
+    "overview": {
+      "background": "#e2f7f0",
+      "layers": []
+    },
+    "eligibility": {
+      "background": "#e2f7f0",
+      "layers": []
+    },
+    "dates": {
+      "background": "#e2f7f0",
+      "layers": []
+    },
+    "fees": {
+      "background": "#e2f7f0",
+      "layers": []
+    },
+    "content": {
+      "background": "#e2f7f0",
+      "layers": [
+        {
+          "type": "shape",
+          "label": "Accent",
+          "x": 0,
+          "y": 0,
+          "w": 1080,
+          "h": 26,
+          "color": "#12498a"
+        },
+        {
+          "type": "text",
+          "label": "Headline",
+          "x": 82,
+          "y": 200,
+          "w": 912,
+          "h": 260,
+          "size": 76,
+          "color": "#102f54",
+          "value": "{{title}}",
+          "bold": true
+        },
+        {
+          "type": "text",
+          "label": "Body",
+          "x": 82,
+          "y": 520,
+          "w": 912,
+          "h": 570,
+          "size": 52,
+          "color": "#183954",
+          "value": "{{content}}"
+        },
+        {
+          "type": "text",
+          "label": "Footer",
+          "x": 82,
+          "y": 1230,
+          "w": 912,
+          "h": 65,
+          "size": 32,
+          "color": "#12498a",
+          "value": "{{website}} | {{slide_number}} / {{total_slides}}"
+        }
+      ]
+    },
+    "closing": {
+      "background": "#e2f7f0",
+      "layers": []
+    }
+  }
+}

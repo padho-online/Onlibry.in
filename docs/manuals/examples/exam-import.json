@@ -1,0 +1,29 @@
+{
+  "title": "Sample arithmetic quiz",
+  "kind": "quiz",
+  "questions": [
+    {
+      "text": "What is 2 + 2?",
+      "options": [
+        {
+          "id": "1",
+          "text": "3"
+        },
+        {
+          "id": "2",
+          "text": "4"
+        },
+        {
+          "id": "3",
+          "text": "5"
+        },
+        {
+          "id": "4",
+          "text": "6"
+        }
+      ],
+      "answer": "B",
+      "explanation": "2 + 2 = 4."
+    }
+  ]
+}

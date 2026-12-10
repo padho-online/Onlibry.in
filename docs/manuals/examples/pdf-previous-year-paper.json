@@ -1,0 +1,10 @@
+{
+  "headerText": "{title}",
+  "headerColor": "#14532d",
+  "headerSize": 15,
+  "headerHeight": 36,
+  "footerText": "{url}",
+  "pageFormat": "Page {page} of {pages}",
+  "headerWeight": "bold",
+  "footerWeight": "normal"
+}

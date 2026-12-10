@@ -1,0 +1,281 @@
+# Admin Panel aur access
+@overview|AdminDashboard|/admin|upload
+
+Desktop par sidebar aur mobile par **Admin menu** se modules open karein. **/admin** ka first view **Upload** hai. Separate analytics homepage nahi hai. Business stats **SubscriptionX > Overview** mein hain. Notice aur Instagram badges unread aur attention counts dikhate hain.
+
+1. Onlibry account mein sign in karein aur Admin Panel open karein.
+2. Sidebar se module choose karein. Review aur Preview pehle, Save/Publish baad mein.
+3. Action dialog mein target ID, current state aur expected result verify karein.
+
+Sidebar ke end mein **User Manual** kholein. **Admin modules** se relevant chapter par jump karein. Upar **Download PDF** se handbook ki copy save kar sakte hain. Web edition editable handbook se banti hai. Download mein latest generated PDF milta hai.
+
+AdminGuard verified session aur user profile ka isAdmin check karta hai. Server operations applicable allowlist bhi enforce karte hain. Role assignment ka general UI nahi mila. Login ke baad 401 par session, 403 par permission check karein. **402 DEPLOYMENT_DISABLED** hosting/provider access issue hai. Prior handover mein Vercel fair-use block record hai. Is manual ke liye production recheck nahi hua.
+
+# Files, Upload aur library
+@overview|FileUploadManager,FilesManager,PdfTemplatePicker|/admin/upload,/admin/files|upload,files
+
+**Upload** new files queue karta hai. **Files** listing, details, updates, bulk operations aur single upload ke liye hai. Filename badalna file ID ya purchase owner badalna nahi hai.
+
+1. **Upload** > **Default Metadata** mein price, **Premium**, **Show on Website**, tags verify karein.
+2. PDFs select karein. Har queue row ka file, price aur visibility dobara check karein. **Apply Default to All** queued row metadata replace karta hai.
+3. **PDF template** mein **Default**, named template ya **No Template**. **Preview PDF** original se processed result generate karta hai. **Upload All** storage aur file record operations start karta hai.
+4. Processing status dekhein. Same queue aur same selection ka retry stable upload ID reuse karta hai. Agar storage complete hai aur Sheet acknowledgement missing hai toh retry first checks existing record.
+5. **Files > Details / Edit > Save** se existing metadata inspect/update karein. **+ Upload New File** single file path hai. **Bulk Update from Sheet** supplied edit fields apply karta hai. Exact IDs aur changed columns pehle check karein. **Clear Editor Sheet** temporary editor contents remove karta hai. Pending edits ka copy save karein.
+6. **Delete** permanent cleanup action hai. Purchased/protected references removal block kar sakti hain. **Refresh** read-only reload hai.
+
+Explicit premium flag and valid price se paid classification hoti hai. Unknown price ko free mat samjhein. Visibility catalog listing affect karti hai. Download aur viewing permissions separately evaluated hain. Tags example `subject:Maths, semester:1`. Existing original live PDF ko overwrite karne wala reversible template replacement control available nahi hai. File description editing ya standalone folder admin editor in routes mein verified nahi hua. **/folders** public browse link hai. Folder-based package rule actual membership data par depend karta hai.
+
+**Troubleshooting.** Invalid/locked source PDF ho toh unencrypted original select karein. Preview fail hone par unprocessed PDF silently store nahi hota. User access failure mein exact file ID, payment order and grants check karein. Duplicate charge ya blind deletion mat karein.
+
+# FileCollectionsX
+@overview|FileCollectionsAdmin|/admin/filecollectionsx|collection
+
+Collection library discovery aur files grouping ke liye hai. SubscriptionX package access rules ke liye. Public membership apne aap paid file unlock nahi karti.
+
+| Setting | Effect |
+|---|---|
+| Name, Slug, Description | Name se slug suggest hota hai; public link change cautiously. |
+| Category, Parent | Grouping aur hierarchy. Circular parent rejected. |
+| Mode | Manual exact IDs; Dynamic indexed tags; Hybrid IDs plus rules. |
+| Included / Excluded IDs | Comma-separated catalog IDs. Exclusion exact file remove karta hai. |
+| Include tags, Required tags, Exclude tags | Include group AND/OR; Required extra restriction; Exclude match suppress. |
+| Access filter | All, Free ya Paid. Uses actual file classification. |
+| Thumbnail, Icon, Accent | Metadata controls. Public cards thumbnail aur category icon fallback use karte hain. Har metadata field current card par visible ho, zaroori nahi. |
+| Position, Featured, Pinned | Ordering and promotion controls. Personalization may reorder. |
+| Published, SEO title, SEO description | Public eligibility and metadata. |
+
+1. **New collection**. Name, rules aur category enter karein.
+2. **Preview membership** se files and free/paid counts verify karein. **Save collection** with Published off for review.
+3. Ready hone par **Published** select karein aur save. **Edit**, **Duplicate**, **Delete**, **Previous**, **Next** from listing. Duplicate unpublished variant prepare karta hai. Delete removes collection reference; file binaries independent hain.
+4. **Validate import** then **Create collections**, up to ten rows. XLSX/CSV/TSV/JSON inputs supported. **Load categories > Rename category** affected collection labels change karta hai. **Load last 30 days** activity read karta hai.
+5. Public **For You**, **Collections**, **All Files**, **See all**, detail filters review karein. Saved items **My Library > Saved Collections** mein open/remove. Old route redirects.
+
+| Sample collection | Starting point |
+|---|---|
+| CPGET Mathematics | Manual exact verified IDs, then Hybrid with exact archive tag. |
+| MSc Psychology | Dynamic, include both actual MSc and Psychology tags using All. |
+| BTech notes | Hybrid with exact semester tag and manually reviewed PDFs. Exclude unrelated files. |
+| Previous Year Question Papers | Dynamic with actual PYQ plus exam-specific required tag. |
+| Manual reading list | Exact IDs, preview then publish. |
+| Dynamic custom collection | Indexed subject tag. Existing validation se case/matching review. |
+
+**Suggested Plans** actual covered/newly unlocked paid records and validity show karta hai. **Buy All Paid Files** remaining eligible paid files ka server quote banata hai; previously owned excluded. Covered files ko permanently buy karne wala opt-in conditionally appears. Purchase verified hone par relevant file grants separately settle. **Troubleshooting.** Unexpected result ho toh tags, Required/Exclude, visibility and access filter check karein. Save conflict par latest revision reload karein. Live Razorpay payment acceptance pending.
+
+# AlgorithmX
+@overview|AlgorithmX|/admin/algorithmx|algorithm
+
+**AlgorithmX** master default OFF. **Homepage**, **Files discovery**, **Continue reading**, **Recently viewed**, **Trending** scopes control karte hain. Public layout ki actual shelves availability config aur UI integration se decide hoti hai. Internal fields jinka screen control nahi hai unhe Admin editable na samjhein.
+
+| Setting | Default/range aur effect |
+|---|---|
+| Content selection | Automatic. Manual curated, Automatic ranking-led, Hybrid eligible category. |
+| Eligible category | Empty, max 80 characters. Hybrid applies exact category scope. |
+| Recommendations per shelf | 6, allowed 1–16. Increase se more items. |
+| Interest half-life (days) | 14, 1–90. Chhoti value older activity ko quickly downweight karti hai. |
+| Preferred items per category | 2, 1–16. Chhoti value diversity prefer karti hai. |
+| Catalog cache (seconds) | 120, 15–600. Increase se fewer fetches and slower catalog refresh. |
+| Ranking weights | 0–100 each. Higher value relative signal importance badhati hai. |
+| Activity weights | -20–100 each. Negative value activity-based suppression produce kar sakti hai. |
+
+**Test profile > Run preview**. One change at a time and compare. **Save settings** durable config, **Reset to defaults** replaces working form, **Refresh trends** rebuild is a resource-consuming request. Exact weights appendix mein hain. Deduplication canonical IDs, file/slug origin aur title in category se duplicates suppress karta hai. Catalog rows is ranking flow se delete nahi hote.
+
+# PDF Branding Template Studio
+@overview|PdfBrandingPage,PdfTemplatePicker|/admin/pdf-branding|pdf,pdf-properties
+
+1. Upload page ka **PDF templates** link open karein. **Template** dropdown se starter choose karein. **Create** ya **Duplicate** new working design.
+2. Name, Header, Footer, Side margins, Page design aur Watermark groups edit karein. **Original PDF > Generate preview**. First/last page, landscape and selectable content check karein.
+3. **Save template** library mein stores. **Save as upload default** subsequent upload selector change karta hai. **Reset design to default** working form resets. **Delete** unused designs ke liye with confirmation.
+4. Upload queue mein saved template choose karein. PDF branding source content ke bahar margin mein permanently embed hoti hai. Existing readers content directly render karte hain. Original selectable text preserved; template glyphs ka browser-rendered artwork fallback supported hai.
+
+No owner-facing Import JSON/Export JSON in this PDF Studio. Appendix JSON keys reference hain; values form mein set karein. Same processed PDF pe different template retry reject ho sakta hai. Original se process karein. Existing PDFs individually untouched by new default. Revision conflict ho toh reload and reapply.
+
+# ExamEngineX
+@overview|ExamEngineX|/admin/examenginex|exam,exam-create
+
+1. **Create manually**. Type mock/quiz, title, category, duration, visibility/price, sections and marks set karein. **Add Question**, correct option and translation controls use karein.
+2. **Save Draft** then **Preview questions**. **Start admin test attempt**, save answers and submit with fixture. Admin draft preview ko public student availability na assume karein.
+3. **Quality Audit** and source check first. **Run Gemini Verification** is optional paid AI action. Official final key verify karke **Attach verified official final answer key**. Unclear answer mein **Needs Review**. Check single correct option, source and marks.
+4. **Approve this question** after review. **Approve All Questions** applicable state mein only after full check. **Publish Exam** new publication; **Publish Update** version update. Prior attempts snapshot se linked rehte hain.
+5. **Edit**, **Preview**, **Duplicate**, **Archive**, **Restore**, **Unpublish**, eligible **Delete draft**. Publication/attempt dependencies block destructive cleanup.
+
+| Import format | Example shape aur workflow |
+|---|---|
+| CSV/TSV/XLSX/XLSM/supported XLS | First row has Section, Question, Option A, Option B, optional C/D/E, Correct, Explanation, Marks, Negative. **Sample Excel/CSV Template** then **Import** and **Open Questions in Editor**. |
+| Google Sheets | Applicable import handles sheet columns through service. Use the same logical question headers, verify access and preview. Live Sheet run not tested for this manual. |
+| JSON | Question array or questions/rows wrapper; option object IDs or named option columns. Draft accepts questions + scheme. Valid sample appendix. |
+| DOCX/TXT/MD | Q1., A), B), Answer: B, optional Explanation. Unstructured text may require queued extraction. |
+| PDF or image | Legible question source, queue through **Queue Gemini AI Extraction**. **Check job**, **Recent import jobs**, **Open Extracted Draft in Editor**. |
+
+**Browse & Edit Questions**, filters, **Add Question**, ordering, **Save Draft Changes**, **Full Review** form. **Advanced: Raw Exam JSON > Save Raw JSON Draft** advanced full draft only; keep backup and use parser example first. Marking question/section/paper precedence inspect karein. Bilingual controls applicable question ki translation update karte hain.
+
+### Exam workspace tabs
+
+- **Exams** summary, Category/Publication status, view/edit, duplicate, publish/archive controls.
+- **Create New Exam** internal MockCreatorX. **Google Sheet**, **PDF using AI**, **Excel or CSV**, and **Create manually**. Import fields and recent jobs depending on source. PDF mode exposes queued extraction and official source evidence. **Google Sheet URL or ID > Import**.
+- **Exam editor** (internal Review drafts): title/settings, sections, list of questions, preview and publication. Conditional **Preview original PDF region** compares extracted content with crop. **Hide Hindi** affects editor visibility. **Save Changes** and **Save Draft** persist the selected draft.
+- **Advanced question tools** (Question Bank): kind/state and search filters, **Refresh**, **Next Page**, **Open Full Paper Editor** and QA. Source quality issues can require explicit paid verification, not automatic approval.
+- **Test an attempt**: **Start admin test attempt**, **Resume saved attempt**, **Save answers**, **Submit**. Use a training draft, not a live student's record.
+
+### Explanations and audit
+
+From owned submitted result **ⓘ Explanation** is on demand. Admin per-question actions **Generate explanation**, **Generate**, **Regenerate**, **Retry**, **Approve**, **Invalidate**, **Save manual** current status ke hisaab se. Creation, import or publish does not bulk-generate explanations. **Retry extraction** / **Retry source checks and audit** last error and quota read karke run karein. Spreadsheet conversions, invalid options, mismatched languages, PDF crop sourcing and disputed keys pe specific review karein. Official results and timestamps read-only preserved except supported owner operations. Student traffic cutover authorized release gate mein hai.
+
+# SubscriptionX
+@overview|SubscriptionManager|/admin/subscriptionx|subscription,subscription-plans
+
+**Overview**, **Individual Pricing**, **Benefits**, **Plan Manager**, **Package Manager**, **Subscriptions**, **Customers**, **Payments**, **Refunds**, **Coupons**, **Access Control**, **File Requests**, **LoggerX**, CRM/Revenue/Content/Search/Exam/Funnel/Retention Analytics, **Recommendations**, **Notifications**, **Audit Logs**, **Settings**.
+
+1. **Package Manager** mein static exact items or dynamic rule scope. Files-only = file resources, mocks-only = mock resources, quizzes-only = quiz resources. Combined plan assign separate scoped packages. Per-exam plan exact content ID or verified category branch select karein.
+2. **Plan Manager** mein selling price, visibility/status, duration/unit and linked package review. Paid price koi client free checkbox se override nahi hota. Compare coverage preview and do not associate unrelated packages.
+3. **Customers / Access Control** se UID, expiration, one-time access, download, ad-free, explanations verify. Grants/revocations explicit write. **Benefits** independent feature permission. Resource scope isolation keep karein.
+4. **Individual Pricing** identifies sellable individual resources. Collection purchase amount tracked server quote. **File Requests** support queue is reader intent, automatic grant nahi.
+5. **Payments** and **Orders** reconcile capture, signature and fulfillment. **Refunds** irreversible money effect. Amount and provider reference review before **Create refund**. **Coupons** scope, dates, redemption rules. **Notifications** audience and content review karein. **Audit Logs** read after change.
+6. Live one-time purchase test pending. Existing subscriptions, Razorpay charge and verified ownership status change na karein for documentation/demo.
+
+**Troubleshooting.** Paid but locked: check exact payment/UID/item, captured status, grant scope, expiry and partial fulfillment. Replay should be idempotent. Second checkout mat open karein. Failed verification or webhook conflict provider record se reconcile. Refund and revoke different effects. Ad-free, download and reading separate permissions.
+
+# Users, User Activities aur LoggerX
+@overview|UsersManager,UserActivity|/admin/users,/admin/user-activity|users,activity,activity-confirm
+
+**Users > Search** UID/email related lookup; **All users**, **Load more** paginated. **Enable**, **Disable**, **Revoke sessions** selected account. Confirm target UID. Disabled/revoked account can require login again. Entitlement and role change separate procedures.
+
+**Log source** use **LoggerX** or **Earlier activity logs**. **Activity type**, **Account**, **Firebase UID**, **Search details**, **From (IST)**, **Through (IST)** and **Apply filters**. **Load more** snapshot pagination. Single **Delete > Delete permanently**. Bulk **Delete filtered logs > DELETE > Delete permanently**. Source, target count and filters check karein. Only supported activity records; official exam attempts, saves, purchases and unrelated audit history scope se bahar hain. Earlier result history depends on durable logged events.
+
+**SubscriptionX > LoggerX** broader activity, event filters and CSV export. Private exports safely retain karein. Activity on signed-in and guest sessions can be partial when browser transport is interrupted. Sensitive-looking search phrases filtered. **Refresh** before assuming missing event. Test permanent deletion only with isolated data.
+
+# AutoBlogX aur editorial content
+@overview|RecruitFetchX|/admin/recruitfetchx|recruit
+
+**Blogs** discovered/result items, drafts and published content. **Logs** includes **Manual logs**, **Automation logs**, **Unclassified history**, **All logs**. Discovered notice source input hai; generated row article output; draft editorial review pending; published public. Failed and duplicate states logs se read karein.
+
+1. **Automation settings · ON/OFF**, **Automatic research interval**, **Maximum blogs per cycle**, **Save schedule**. Source quality aur resource availability verify karke enable karein.
+2. Inspect pending/running job phase and counts. Queued job waits for scheduler. Use **Refresh** and logs. If interrupted, check whether output already exists before re-running.
+3. Pick **Blogs** filter. Edit related article in Blog Dashboard editor. Validate title/links and official dates. **Publish Now**, **Unpublish**, **Delete** according to row state.
+4. Daily routine: source and drafts review, no duplicates, check quality, publish only after confirmation, then inspect logs and public read when authorized.
+
+**Automatic research** controls source ingestion, **Automatic blog generation** handles eligible source-to-draft work, **Automatic publishing** handles publish policy. **Publish generated drafts even without independent verification** weakens review and has its own confirmation. Leave it OFF for a manual fact-check workflow. Research interval choices 30 min, 1/2/3/6/12/24 hours (default 6); cycle maximum 1/3/5/10 (default 1). Manual jobs may bypass research interval.
+
+Not all Worker prompts/model/sources are admin controls. User-facing configuration is in this chapter/appendix. Generate, re-render and retries can consume resources. Historical separate RecruitFetchX Worker retired; existing route name remains.
+
+# CurrentAffairsX
+@overview|CurrentAffairsX|/admin/currentaffairsx|current,current-automation
+
+**active** generated draft/approved/scheduled, **discovered** raw PIB source, **published** live, **skipped** ignored, **automation**, **logs**, **editions**. 44 discovered sources and 10 generated articles were different historical counters recorded in handover, not current live values.
+
+1. **automation** tab: **Scheduled discovery and generation**, **Automatic publishing**, model/**Save model**, **Daily Article Generation Limit**/**Save limit**. Non-negative integer; default 10, zero pauses automatic generation.
+2. Existing 15-minute Worker tick dispatches one daily **5:00 PM IST** generation batch. Inputs newest eligible releases published in same IST day, verified publish dates and duplicate guard. Insufficient sources/failure can yield fewer than cap. IST midnight reset. Existing scheduled publishing is independent.
+3. **Discover releases** then inspect **discovered**. **Generate** manual paid action, **Ignore** suppresses, **Retry** reactivates supported skipped record. **Refresh image** re-reads source image.
+4. **Edit** Title, Description, Category, Body, MCQs. **Save draft**, **Restore** previous version, **Regenerate** draft after confirmation. Body and MCQ facts verify against official source.
+5. **Approve**, then **Publish** or **Schedule** with valid future date, **Unpublish** public record to draft. **Delete permanently** eligible unpublished records only. Social generation mode is separate.
+
+Check **Generated today**, **Remaining today**, **Next reset**, **Status** and logs. Timeout, unresolved source date, parse/model failure or quota can pause progress. Quota unavailable ho toh subsequent scheduled cycle wait karein. Eligible duplicate and expired data skipped; retention uses six-month calendar cutoff with guarded unknown source dates. First live run under this schedule production verified nahi hai.
+
+# InstaPublishX aur SchedulerX
+@overview|InstaPublishX,PostCentricX,CurrentAffairsModeX,SchedulerX,AutoDetectX,AutoRenderX,AutoComposeX,ApprovalX,AutoPublishX,CarouselGenerator,BlogCarouselGenerator,CurrentAffairsCarousel|/admin/instagram|insta,post-centric,insta-automation
+
+Manual compose sources **Exam updates**, **Blog posts**, **Current affairs**. Select source, **Prepare media**, review caption/time, compose or **Publish now** only intentional public action. **Clear draft** working compose state. **Connect**, **Refresh**, **Publishing history** read/check platform controls.
+
+| Stage | Operator checklist |
+|---|---|
+| AutoDetectX | **Automatic content detection** plus University notices, Published blogs, Published current affairs. New eligible content after activation; disabled interval is not automatically backfilled. **Scan ... now** explicit read. |
+| AutoRenderX | **Render / retry** builds media, **Reset media** resets generated state. Inspect preview, parts and errors before retry. Supported university notice override upload/link/Drive max 2.5 MB upload. **Remove replacement** original source. |
+| AutoComposeX | **Generate captions** optionally replaces existing draft captions. Caption limit 2200 chars. Read link and content facts. |
+| ApprovalX | **Save edits**, approve/reject/revoke per part. Publishing time (IST) can be blank for auto. Deleting or rearranging slides may invalidate approval; **Delete Image** check resulting order. |
+| AutoPublishX | **Transfer approved** queues eligible part. Instagram/Facebook independent. **Verify Facebook connection** requires provider permission. Prior handover says Facebook unverified/disabled. |
+| SchedulerX | **Queue & activity**, state, due time and evidence. **Cancel job** eligible jobs. Turning automation off does not cancel scheduled jobs. |
+| Reconciliation | **Reconcile unpublished**, **Check Facebook history** for uncertain outcome and **Retry Facebook** when allowed. Avoid publishing a second copy while platform outcome uncertain. |
+
+**Automation settings** includes automatic rendering, composition, approval, queue transfer and platform switches. **Detection interval** 5/15/30/60 min. **Automatic publishing gap** 0/1/5/15/30/60. **Daily automatic publishing limit (parts)** 1–50. **Save settings** multi-step write. Automatic approval requires explicit confidence. Posts already manually reviewed can be excluded.
+
+**Current Affairs Publishing Mode**: Individual Post vs Combined Post. Saved IST time, pending count, Scheduler & Pipeline Status, Recent Combined Parts. Default cover/closing occupy two slots, ten-slide ceiling gives eight content slots. Bigger combined groups split; claims prevent duplicate individual automatic publishing. **Delete permanently** supported pending cases. Published **Delete Onlibry record permanently** only guarded post and media cleanup status. It removes admin record after checks; separately confirm platform publication with permalink.
+
+# TemplateStudioX
+@overview|TemplateStudioX|/admin/instagram|studio,studio-editor
+
+1. **New template**, or **Duplicate** existing. Set **Name**, slide limit. **Slides and visible layers**, **Content sections > Edit Design**.
+2. **Layer**, **Add**, **Copy layer**, **Delete layer**, **Undo**, **Redo** on working design. Position, size, rotation, opacity, fit, image fallback and typography check. Hidden excludes painting. Locked affects editor dragging.
+3. **Insert Field**, **Insert Article Image**, **Image source**, **Fit**, **Alignment**, **Font family**. **Live sample source**, **Sample item**, **Render all slides**. Missing source value can leave image blank or use configured fallback.
+4. **Save template**, **Export JSON**, **Import JSON**. Save after import and actual preview. **Archive/Unarchive**, **Reset original** stock designs, **Restore version**, custom **Delete** confirmation.
+5. **Template assignments** global/category/rotation with **Save assignments**. **Upload carousel & compose** uses media storage and compose workflow. Review before public publish.
+
+**Invalid template name or slide limit**, **Invalid typography**, **Invalid image styling**, **Text overflow in layer**: check inputs against schema, shorten text, expand box, adjust fonts and confirm preview. Template changed conflict: reload revision before retry. Render fitted text can shrink down to its minimum; strict render may stop when still overflowing.
+
+# AdsManagerX
+@overview|AdsManagerX|/admin/adsmanagerx|ads
+
+**Master advertisements** default false. Each placement checkbox separately controls render eligibility. **PDF interval** allowed 5, 10, 15, 20 pages, default 5. **Save settings** message indicates around one minute propagation. Premium/purchased/active exam protections apply through placement integration. Empty space can be inventory or eligibility, ad blocker, account scope, not necessarily failed save. **Settings unavailable. Reload after deployment.** means check existing config gateway first. Specific placement defaults in appendix.
+
+# Home Editor, Notice & Feedback aur blog CMS
+@overview|HomeEditor,NoticeFeedback,BlogDashboard,CreatePost,EditPost,HtmlEditor,PublishPanel|/admin/home,/admin/notice-feedback,/blog/dashboard,/blog/create,/blog/edit/:id|home,home-slider,notice,blog,blog-create
+
+**Quick Access Buttons**, **Small Links**, **Categories**, **Notifications**, **Slider Cards** are the Home Editor tabs. Select a tab, add/edit form, fill label/icon/URL/category/order as applicable, use **Add/Update/Create**, **Cancel** discards form. Move buttons/card reorder affects public order. Delete confirm exact row. Slider Cards support image upload/URL or gradient preset. **Remove template** clears selection. Notifications category, content, pin/publish state need review. **Notice & Feedback** type filter, **Refresh**, **Mark as read**, **Newest notices**/**Older notices**. Mark as read does not delete messages.
+
+**Blog Dashboard** is related signed-in workspace outside admin sidebar. **Create New Post**, **Edit Post**, title, metadata and asset inputs, HTML editor, preview and **Publish** panel. Save drafts and review source accuracy before publish. Status and owner permissions affect edit/unpublish/delete. **Post Not Found** check exact ID, authorization and record status. Blog CMS HTML layouts do not use Instagram JSON for article publication. Saved TemplateStudioX pack can render article as a social carousel later.
+
+# IndexX SEO aur sitemap
+@overview|IndexXDashboard|/admin/seo|index
+
+Tabs **Overview**, **Keywords**, **Pages**, **Daily**, **Devices**, **Countries**, **Sitemaps**, **URL Inspection**. Start date/property and source connection status check karein. Compare top pages and terms. Sitemap published routes vs submitted provider records distinguish karein. Inspect canonical public URL and verify indexing state in Search Console when authorised. Empty time series may be delayed, upstream unconfigured, or no results. 401/403 check user/allowlist/property. Public collection SEO metadata is edited in FileCollectionsX. No arbitrary user-facing server redirects/environment editor discovered.
+
+# Automation schedules and operations
+@overview|||
+
+| Workflow | Tick or trigger | Owner verification |
+|---|---|---|
+| Current Affairs discovery and retention | Blog Worker every 15 min UTC | Verify official PIB and logs. |
+| Current Affairs generation | Daily 17:00 IST in that tick | Limit and remaining, same-day PIB, completion. |
+| Article publication | Scheduled due work during maintenance | Approved article timestamp and publication state. |
+| RecruitFetchX / AutoBlogX | Blog Worker every 5 min, research schedule settings apply | Pending phases and cycle cap. |
+| InstaPublishX / SchedulerX | Production every 2 min, detection and publishing settings additionally gate | Queue due time and each platform outcome. |
+| Combined Current Affairs post | Saved IST cutoff, existing compose pipeline | Mode plus approved parts and state. |
+| AlgorithmX | SubscriptionX hourly minute 17 UTC | Trend status. Manual refresh is a separate operation. |
+| Exam extraction / explanations | Eligible queue request | Jobs, retries and specific needs-review. |
+| Razorpay settlement | Verified callback/webhook and reconciliation | Captured order and per-resource grants. |
+
+### Resource usage and normal operations
+
+Vercel serves React and authenticated gateway. Cloudflare Workers/D1 serve catalog, commerce, logging and automation; R2 stores PDFs/assets. Firebase Auth handles accounts and Firestore backs some config/records. Cloudinary hosts applicable rendered social media. Google and Meta service checks require their provider availability. Gemini extraction/generation/verification can consume paid credits. No single global quota-reset control is an admin feature. Use provider consoles to review usage.
+
+| Cadence | Checklist |
+|---|---|
+| Daily | Review Admin badges, notices, draft approval, 5 PM batch, pending payment issues and scheduled posts. |
+| Weekly | Review trends, search quality, SEO coverage, duplicate/failed jobs, activity logs and sampled access. |
+| Monthly | Reconcile subscription expiry, settings/backups, storage usage, retention and template versions. |
+| Low-resource | Keep manual approval, small imports, scoped filters, default cache, sampled render previews and targeted retries. Avoid repeated scans or unnecessary rebuilds. |
+
+### Emergency troubleshooting
+
+| Symptom | First action |
+|---|---|
+| Vercel HTTP 402 DEPLOYMENT_DISABLED | Team owner checks provider fair-use/billing. Do not bypass production restriction. Wait for documented restoration then verify own authorized routes. |
+| Missing sidebar or HTTP 401/403 | Confirm signed-in admin identity and allowlist. Retry only after account permission fixed. |
+| D1/AI quota exhausted | Stop repeated rechecks. Review provider quotas, then retry a single scoped eligible job. |
+| Duplicate content | Compare external source ID and existing publication evidence before creating another job. |
+| Publication uncertain | Look for actual platform permalink, reconcile before retry. |
+| Payment successful but locked | Capture and exact order-user-file check, confirm grant and expiry, never immediately charge again. |
+| Wrong exam key | Review official evidence, fix draft and publish a new version. Prior submissions remain version-scoped. |
+| PDF branding wrong | Check stored processed PDF preview and template default, rerun original in fixture. Old published binaries are left intact. |
+| Delete risk | Verify source/UID/filters/count and dependent records. Cancel if target uncertain. |
+
+[Onlibry](https://onlibry.in) · [Vercel](https://vercel.com/dashboard) · [Cloudflare](https://dash.cloudflare.com) · [Firebase](https://console.firebase.google.com) · [Razorpay](https://dashboard.razorpay.com) · [Search Console](https://search.google.com/search-console) · [Meta Business Suite](https://business.facebook.com)
+
+# JSON aur template creation guide
+@overview|||
+
+JSON mein keys aur strings double quotes mein, number aur boolean quotes ke bahar. Object curly braces, array square brackets. Comma items ke beech. Last item ke baad extra comma mat rakhein. PDF placeholder single braces **{title}**. Instagram double braces **{{title}}**. Placeholder string ke andar likhein.
+
+1. Desired system ke minimum working example se shuru karein.
+2. Insta template pack ki seven base role keys retain karein, even when background-only. One slide ke liye cover and closing configuration limit ke saath match karein. Multi-slide plans source and roles se build hote hain.
+3. Ek property change, actual local preview, then validate copy. **Import JSON** sirf TemplateStudioX ka visual-template route. PDF examples ko editor fields manually set karein.
+4. Set default/assign category after rendered sample and overflow check. Image missing check legitimate source entity data and fallback. Pack example mein site example URL, valid colors and size boundary keep karein.
+5. **Export JSON** se secure editable backup. Template revision conflict mein latest reload/restore. Legacy source data ko wipe karke template issue repair na karein.
+
+| System | Shape aur compatibility |
+|---|---|
+| Instagram | Pack > seven role slides > layers; optional sections/visibility/layout. Recruitment/blog, Current Affairs, university, quiz/mock and manual source supported according to fields available. |
+| PDF | Internal flat design object. Header/footer/logo/watermark, margins/borders and page variables. No JSON import/export UI. |
+| Homepage Slider | Existing record with image_url template:key. Six presets. No variable parser or arbitrary JSON pack upload. |
+| Blog/notice legacy helper | Built-in HTML/canvas layout utilities; current saved visual packs drive shared carousel path. No separate general-purpose JSON uploader. |
+| Exam/collection | Operational import JSON, distinct from template formats. |
+
+Template creation cheat sheet: **shape** fill rectangle, **text** wraps/fits inside its box, **image** URL/field with fit and optional rounded corners; bigger density reduces readable text. Headers, footers, logo, charts or images are render compositions; do not invent unsupported layer types. Full values and limits follow in JSON dictionaries.

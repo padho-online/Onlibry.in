@@ -1,4 +1,16 @@
-﻿# Onlibry.in recovery and release handover
+# Onlibry.in recovery and release handover
+
+## Vercel production recovery (10 December 2026)
+
+Verified the Admin User Manual working tree on `afe2c25` for release to main. The existing Vercel production deployment `dpl_Ghyx5BypyDEzZ8yiQx955vz1yRaa` reports READY, but its static URL and `onlibry.in/robots.txt` return HTTP 402 `DEPLOYMENT_DISABLED` even after the supported project resume request. Check the existing Vercel team's restriction and then verify static serving before deploying the current main. Preserve the production student cutover guard and do not replay December 7 unfinished/recovery snapshots. No D1 inspection or migration was performed.
+
+## Admin User Manual page (9 December 2026)
+
+The working tree based on `afe2c2579ccc9ef0eb9ce25c0481ad18a65641ad` adds `/admin/user-manual` inside the existing AdminGuard. `adminNavigation.js` supplies the sidebar and manual module index. `docs/manuals/source/render-manual.mjs` is the shared renderer for the Vite HTML view and PDF builder. Edit `handbook.md` and relevant examples for future admin changes, then regenerate the PDF using `docs/manuals/README.md`. Use `node docs/manuals/source/screenshots.mjs manual` to exercise the local page and compare the downloaded bytes. The integration is local and not deployed.
+
+## Admin handbook v1.0 (9 December 2026)
+
+The owner manual is `docs/manuals/Onlibry_Complete_Admin_User_Manual.pdf`. It covers the admin route inventory and template reference against `afe2c2579ccc9ef0eb9ce25c0481ad18a65641ad`. Rebuild and verification instructions are in `docs/manuals/README.md`. The 187-page PDF passed bookmark/link checks, visual rendering checks and copy validation against all 23 JSON examples. The handover retains previous production restrictions and pending verifications. No production settings or application source changed.
 
 ## Library, current affairs automation and activity release (9 December 2026)
 

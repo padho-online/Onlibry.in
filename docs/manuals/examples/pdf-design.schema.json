@@ -1,0 +1,487 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Onlibry PDF design normalized reference",
+  "type": "object",
+  "properties": {
+    "leftStripGradient": {
+      "type": "boolean",
+      "description": "Side strip — Switch for gradient fill.",
+      "default": false
+    },
+    "leftStripGradientColor": {
+      "type": "string",
+      "description": "Side strip — Gradient end colour.",
+      "default": "#065f46",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "rightStripGradient": {
+      "type": "boolean",
+      "description": "Side strip — Switch for gradient fill.",
+      "default": false
+    },
+    "rightStripGradientColor": {
+      "type": "string",
+      "description": "Side strip — Gradient end colour.",
+      "default": "#065f46",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "headerEnabled": {
+      "type": "boolean",
+      "description": "Header — Show/hide band or watermark.",
+      "default": true
+    },
+    "headerHeight": {
+      "type": "number",
+      "description": "Header — Reserved band height in points.",
+      "default": 28,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "headerWidth": {
+      "type": "number",
+      "description": "Header — Width; band width uses percentage, strip/border uses points.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "headerAlign": {
+      "type": "string",
+      "description": "Header — Placement within available space.",
+      "default": "left",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "headerTextAlign": {
+      "type": "string",
+      "description": "Header — Text alignment within band.",
+      "default": "left",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "headerOpacity": {
+      "type": "number",
+      "description": "Header — Transparency percentage.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "headerText": {
+      "type": "string",
+      "description": "Header — Copy, optionally with supported variables.",
+      "default": "{title}",
+      "maxLength": 180
+    },
+    "headerColor": {
+      "type": "string",
+      "description": "Header — Fill, strip, edge or watermark colour.",
+      "default": "#047857",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "headerGradient": {
+      "type": "boolean",
+      "description": "Header — Switch for gradient fill.",
+      "default": false
+    },
+    "headerGradientColor": {
+      "type": "string",
+      "description": "Header — Gradient end colour.",
+      "default": "#065f46",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "headerTextColor": {
+      "type": "string",
+      "description": "Header — Text ink colour.",
+      "default": "#ffffff",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "headerFont": {
+      "type": "string",
+      "description": "Header — Choose preset font family.",
+      "default": "Sans serif",
+      "enum": [
+        "Sans serif",
+        "Serif",
+        "Monospace"
+      ]
+    },
+    "headerSize": {
+      "type": "number",
+      "description": "Header — Text size in points.",
+      "default": 12,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "headerWeight": {
+      "type": "string",
+      "description": "Header — Regular or bold.",
+      "default": "normal",
+      "enum": [
+        "normal",
+        "bold"
+      ]
+    },
+    "headerLogo": {
+      "type": "boolean",
+      "description": "Header — Show Onlibry mark.",
+      "default": true
+    },
+    "headerLogoSize": {
+      "type": "number",
+      "description": "Header — Logo size in points.",
+      "default": 17,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "headerLogoAlign": {
+      "type": "string",
+      "description": "Header — Logo placement in band.",
+      "default": "left",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "headerPadding": {
+      "type": "number",
+      "description": "Header — Space inside band.",
+      "default": 8,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "headerBorder": {
+      "type": "boolean",
+      "description": "Header — Show band edge or page border.",
+      "default": false
+    },
+    "headerBorderColor": {
+      "type": "string",
+      "description": "Header — Colour of edge.",
+      "default": "#34d399",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "headerBorderWidth": {
+      "type": "number",
+      "description": "Header — Edge thickness in points.",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerEnabled": {
+      "type": "boolean",
+      "description": "Footer — Show/hide band or watermark.",
+      "default": true
+    },
+    "footerHeight": {
+      "type": "number",
+      "description": "Footer — Reserved band height in points.",
+      "default": 24,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerWidth": {
+      "type": "number",
+      "description": "Footer — Width; band width uses percentage, strip/border uses points.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "footerAlign": {
+      "type": "string",
+      "description": "Footer — Placement within available space.",
+      "default": "center",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "footerTextAlign": {
+      "type": "string",
+      "description": "Footer — Text alignment within band.",
+      "default": "center",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "footerOpacity": {
+      "type": "number",
+      "description": "Footer — Transparency percentage.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "footerText": {
+      "type": "string",
+      "description": "Footer — Copy, optionally with supported variables.",
+      "default": "{website}",
+      "maxLength": 180
+    },
+    "footerColor": {
+      "type": "string",
+      "description": "Footer — Fill, strip, edge or watermark colour.",
+      "default": "#065f46",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "footerGradient": {
+      "type": "boolean",
+      "description": "Footer — Switch for gradient fill.",
+      "default": false
+    },
+    "footerGradientColor": {
+      "type": "string",
+      "description": "Footer — Gradient end colour.",
+      "default": "#047857",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "footerTextColor": {
+      "type": "string",
+      "description": "Footer — Text ink colour.",
+      "default": "#ffffff",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "footerFont": {
+      "type": "string",
+      "description": "Footer — Choose preset font family.",
+      "default": "Sans serif",
+      "enum": [
+        "Sans serif",
+        "Serif",
+        "Monospace"
+      ]
+    },
+    "footerSize": {
+      "type": "number",
+      "description": "Footer — Text size in points.",
+      "default": 9,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerWeight": {
+      "type": "string",
+      "description": "Footer — Regular or bold.",
+      "default": "normal",
+      "enum": [
+        "normal",
+        "bold"
+      ]
+    },
+    "footerLogo": {
+      "type": "boolean",
+      "description": "Footer — Show Onlibry mark.",
+      "default": false
+    },
+    "footerLogoSize": {
+      "type": "number",
+      "description": "Footer — Logo size in points.",
+      "default": 15,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerLogoAlign": {
+      "type": "string",
+      "description": "Footer — Logo placement in band.",
+      "default": "left",
+      "enum": [
+        "left",
+        "center",
+        "right"
+      ]
+    },
+    "footerPadding": {
+      "type": "number",
+      "description": "Footer — Space inside band.",
+      "default": 6,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerBorder": {
+      "type": "boolean",
+      "description": "Footer — Show band edge or page border.",
+      "default": false
+    },
+    "footerBorderColor": {
+      "type": "string",
+      "description": "Footer — Colour of edge.",
+      "default": "#34d399",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "footerBorderWidth": {
+      "type": "number",
+      "description": "Footer — Edge thickness in points.",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "websiteUrl": {
+      "type": "string",
+      "description": "Page layout — Value for {url}.",
+      "default": "https://onlibry.in",
+      "maxLength": 180
+    },
+    "pageNumbers": {
+      "type": "boolean",
+      "description": "Page layout — Writes numbering in enabled footer.",
+      "default": true
+    },
+    "pageFormat": {
+      "type": "string",
+      "description": "Page layout — Numbering text pattern.",
+      "default": "{page} / {pages}",
+      "maxLength": 180
+    },
+    "watermarkEnabled": {
+      "type": "boolean",
+      "description": "Watermark — Show/hide band or watermark.",
+      "default": false
+    },
+    "watermarkText": {
+      "type": "string",
+      "description": "Watermark — Copy, optionally with supported variables.",
+      "default": "{website}",
+      "maxLength": 180
+    },
+    "watermarkColor": {
+      "type": "string",
+      "description": "Watermark — Fill, strip, edge or watermark colour.",
+      "default": "#047857",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "watermarkSize": {
+      "type": "number",
+      "description": "Watermark — Text size in points.",
+      "default": 18,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "watermarkOpacity": {
+      "type": "number",
+      "description": "Watermark — Transparency percentage.",
+      "default": 35,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "linkedMargins": {
+      "type": "boolean",
+      "description": "Page layout — Studio binds edits to all four margins.",
+      "default": true
+    },
+    "marginTop": {
+      "type": "number",
+      "description": "Page layout — Top margin in points.",
+      "default": 12,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "marginRight": {
+      "type": "number",
+      "description": "Page layout — Right margin in points.",
+      "default": 12,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "marginBottom": {
+      "type": "number",
+      "description": "Page layout — Bottom margin in points.",
+      "default": 12,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "marginLeft": {
+      "type": "number",
+      "description": "Page layout — Left margin in points.",
+      "default": 12,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "leftStrip": {
+      "type": "boolean",
+      "description": "Side strip — Show left edge strip.",
+      "default": false
+    },
+    "leftStripWidth": {
+      "type": "number",
+      "description": "Side strip — Width; band width uses percentage, strip/border uses points.",
+      "default": 4,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "leftStripColor": {
+      "type": "string",
+      "description": "Side strip — Fill, strip, edge or watermark colour.",
+      "default": "#047857",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "leftStripOpacity": {
+      "type": "number",
+      "description": "Side strip — Transparency percentage.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "rightStrip": {
+      "type": "boolean",
+      "description": "Side strip — Show right edge strip.",
+      "default": false
+    },
+    "rightStripWidth": {
+      "type": "number",
+      "description": "Side strip — Width; band width uses percentage, strip/border uses points.",
+      "default": 4,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "rightStripColor": {
+      "type": "string",
+      "description": "Side strip — Fill, strip, edge or watermark colour.",
+      "default": "#047857",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "rightStripOpacity": {
+      "type": "number",
+      "description": "Side strip — Transparency percentage.",
+      "default": 100,
+      "minimum": 0,
+      "maximum": 100
+    },
+    "pageBorder": {
+      "type": "boolean",
+      "description": "Page layout — Show band edge or page border.",
+      "default": false
+    },
+    "pageBorderColor": {
+      "type": "string",
+      "description": "Page layout — Colour of edge.",
+      "default": "#cbd5e1",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "pageBorderWidth": {
+      "type": "number",
+      "description": "Page layout — Edge thickness in points.",
+      "default": 1,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "pageBackground": {
+      "type": "string",
+      "description": "Page layout — Fill the outer page margins.",
+      "default": "#ffffff",
+      "pattern": "^#[a-fA-F0-9]{6}$"
+    },
+    "contentSpacing": {
+      "type": "number",
+      "description": "Page layout — Gutter around original content.",
+      "default": 4,
+      "minimum": 0,
+      "maximum": 180
+    }
+  }
+}
