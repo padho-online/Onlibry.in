@@ -1,10 +1,17 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Controlled production auth/SEO correction (10 December 2026)
+
+- Production browser showed a blank page before auth, with `auth/invalid-api-key` from the currently served bundle. The configured Firebase public web key was checked against `accounts:lookup` using an intentionally invalid ID token: Firebase accepted the key and rejected only the token (`INVALID_ID_TOKEN`). The production Cloudflare build bundles this configured key and now fails early if required Firebase client settings are absent.
+- Firebase `authDomain` is `edulibrary-9e42b.firebaseapp.com`; the redirect flow uses that project's Firebase handler and `getRedirectResult`. The actual Firebase Authorized Domains list and Google OAuth return trip still require confirmation in a real browser after deployment.
+- Production and workers.dev share the existing Worker with host-specific robots/header behavior. Static requests remain on Cloudflare's asset path; only `/api/*` and `/robots.txt` run Worker-first. Custom domains use the production crawlable build and scoped noindex paths; workers.dev gets `Disallow: /`, universal noindex/CSP, and stateful API refusal, including file administration.
+- The owner explicitly authorized a controlled corrective deployment. Build/tests passed; Cloudflare dry-run recognized the existing Worker, six existing service bindings, Browser Run, R2 and assets. Deploy/production browser verification are the next steps. Preserve rollback to the previously observed Worker version `d6be6093-6d32-4e46-9db6-a0f27e7a95fe`. This is not production GO; admin module acceptance remains pending.
+
 ## Google sign-in recovery (10 December 2026)
 
 - The owner retried Google sign-in on `onlibry-web.mdhabibul12212141.workers.dev/login` and still hit `auth/popup-closed-by-user`. Replaced the popup flow in `src/contexts/AuthContext.jsx` with Firebase redirect sign-in and callback handling; first-login Firestore profile initialization is retained. `src/pages/LoginPage.jsx` now surfaces redirect errors.
 - Passed: ExamEngineX smoke/parser, AdsManagerX config/GPT, Cloudflare route policy and HTTP-method checks, `npm run build`, and `npm run build:cloudflare:production`. The initial parallel build attempt hit a transient Windows `dist/ads.txt` file lock; sequential reruns passed. Production artifact has `Allow: /`, seven sitemap children and scoped noindex paths.
-- Live sign-in is **PENDING** because the current production hostname is attached to the same Worker and the release gate still requires an approved admin browser session. Do not claim the redirect callback is production-verified until the owner completes Google sign-in and the session is confirmed. Push source change to `main`; hold Worker deployment until admin acceptance gates pass. No account data or settings were changed.
+- At this checkpoint live sign-in was **PENDING** because the current hostname is attached to the same Worker. The owner has since authorized a controlled corrective deployment. Do not claim the redirect callback is production-verified until the owner completes Google sign-in and the session is confirmed. No account data or settings were changed.
 
 ## Admin route restoration audit (10 December 2026)
 

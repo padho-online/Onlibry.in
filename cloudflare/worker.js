@@ -7,6 +7,7 @@ import { hasRequestBody, parseLegacyBody, readRequestBodyText, responseAdapter }
 import { publicOrigins } from './public-origins.js';
 import { routeFileAdmin } from './file-admin.js';
 import { stagingConnectSrc } from './routes.js';
+import { isStagingHost, previewRobots, withHostHeaders } from './host-policy.js';
 import { renderStagedOg } from './blog-og.js';
 import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
 import { withRenderSession } from './render-session.js';
@@ -35,7 +36,7 @@ async function handler(request, env, context) {
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const query = Object.fromEntries(url.searchParams);
     const { res, response } = responseAdapter(request);
-    const staging = !['onlibry.in', 'www.onlibry.in'].includes(url.hostname);
+    const staging = isStagingHost(url.hostname);
     const isolatedPreview = env.ONLIBRY_READ_ONLY_PREVIEW === 'true' && env.ONLIBRY_DEPLOYMENT_ENV === 'preview' && Boolean(env.FIREBASE_PRIVATE_KEY);
     const origins = publicOrigins(env);
     const req = {
@@ -60,6 +61,13 @@ async function handler(request, env, context) {
     function unavailable() {
       res.setHeader('Cache-Control', 'private, no-store');
       return res.status(503).json({ error: 'This route is not enabled on the migration preview' });
+    }
+
+    if (staging && path === '/robots.txt') {
+      res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      return res.status(200).send(previewRobots);
     }
 
     const sitemapMatch = path.match(sitemap);
@@ -132,6 +140,7 @@ async function handler(request, env, context) {
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       await subscription(req, res);
     } else if (path.startsWith(fileAdminPrefix)) {
+      if (staging) return unavailable();
       return routeFileAdmin(request, env, {
         async verifyAdmin(input) {
           const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
@@ -157,10 +166,7 @@ async function handler(request, env, context) {
       query.path = path;
       await renderPage(req, res);
     } else {
-      if (/\.[a-z0-9]+$/i.test(path)) return res.status(404).send('Not found');
-      const template = await env.ASSETS.fetch(new URL('/renderx-template.html', url));
-      res.setHeader('Content-Type', 'text/html; charset=utf-8');
-      return res.status(404).send(template.body);
+      return withHostHeaders(await env.ASSETS.fetch(request), url.hostname, path);
     }
     return response();
 }

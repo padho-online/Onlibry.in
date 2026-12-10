@@ -1,6 +1,6 @@
 import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
-import { build } from 'vite';
+import { build, loadEnv } from 'vite';
 import renderPage, { PAGES } from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
 import { renderBlogOg } from '../lib/blog-og-image.js';
@@ -13,7 +13,14 @@ import { noIndex, securityHeaders, spaRewrites, stagingConnectSrc } from './rout
 
 // Deploying the default build target to the production custom domain would
 // ship preview robots/CSP headers. Require an explicit production build mode.
-if (process.argv.includes('--production')) process.env.ONLIBRY_BUILD_TARGET = 'production';
+const productionBuild = process.argv.includes('--production');
+if (productionBuild) {
+  process.env.ONLIBRY_BUILD_TARGET = 'production';
+  const clientEnv = loadEnv('production', process.cwd(), 'VITE_');
+  for (const key of ['VITE_FIREBASE_API_KEY', 'VITE_FIREBASE_AUTH_DOMAIN', 'VITE_FIREBASE_PROJECT_ID']) {
+    if (!clientEnv[key]?.trim()) throw new Error(`Production client configuration is missing ${key}`);
+  }
+}
 
 // Never include the existing upload key even if it is present in a local Vite env file.
 process.env.VITE_CLOUDFLARE_ADMIN_KEY = '';
@@ -137,5 +144,6 @@ if (staging) {
   await writeFile('dist/robots.txt', 'User-agent: *\nDisallow: /\n');
 } else {
   headers.push(...noIndex.map(path => `${path}\n  X-Robots-Tag: noindex, nofollow`));
+  headers.push(`https://:worker.:account.workers.dev/*\n  X-Robots-Tag: noindex, nofollow, noarchive\n  Content-Security-Policy: connect-src ${stagingConnectSrc}`);
 }
 await writeFile('dist/_headers', headers.join('\n\n') + '\n');
