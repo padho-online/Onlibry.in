@@ -3,7 +3,7 @@ import renderCurrentAffairs from '../lib/currentaffairs-public.js';
 import renderSitemap from '../api/sitemap.js';
 import examUpdates from '../api/exam-updates.js';
 import retiredOrder from '../api/create-order.js';
-import { parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
+import { hasRequestBody, parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
 import { publicOrigins } from './public-origins.js';
 import { routeFileAdmin } from './file-admin.js';
 import { stagingConnectSrc } from './routes.js';
@@ -118,7 +118,7 @@ async function handler(request, env, context) {
       const { default: autorender } = await import('../api/instagram-autorender.js');
       await withRenderSession(() => autorender(req, res));
     } else if (gatewayPaths.has(path)) {
-      if (request.method === 'POST') {
+      if (hasRequestBody(request.method)) {
         try {
           const text = await readRequestBodyText(request);
           req.body = text ? JSON.parse(text) : {};
@@ -143,7 +143,7 @@ async function handler(request, env, context) {
       // Production hostnames serve the same handlers the Vercel functions did.
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
       if (refusal) return unavailable();
-      if (request.method === 'POST') {
+      if (hasRequestBody(request.method)) {
         const text = await readRequestBodyText(request);
         req.body = parseLegacyBody(text);
       }
