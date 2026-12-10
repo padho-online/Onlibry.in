@@ -36,11 +36,11 @@ for (const path of sameOrigin) {
 }
 
 // 2. Every known route is reachable on a production hostname for every method.
-//    The scheduler renderer is a signed GET endpoint and stays GET-only.
+//    InstaPublishX admin POSTs are served in production; previews remain read-only.
 for (const path of sameOrigin) {
   for (const method of ['GET', 'POST', 'DELETE']) {
     const action = method === 'POST' ? 'my_subscriptions' : undefined;
-    const expected = path === '/api/instagram-autorender' && method !== 'GET' ? 'method' : null;
+    const expected = path === '/api/instagram-autorender' && method === 'DELETE' ? 'method' : null;
     assert.equal(apiRefusal({ path, method, action, ...production }), expected, `${method} ${path} refused in production`);
   }
 }
@@ -67,7 +67,7 @@ for (const path of legacyPaths) {
   assert.equal(apiRefusal({ path, method: 'GET', ...stagingOnly }), 'staging');
 }
 assert.equal(apiRefusal({ path: '/api/instagram-autorender', method: 'GET', ...stagingOnly }), 'staging');
-assert.equal(apiRefusal({ path: '/api/instagram-autorender', method: 'POST', ...stagingOnly }), 'method');
+assert.equal(apiRefusal({ path: '/api/instagram-autorender', method: 'POST', ...stagingOnly }), 'staging');
 
 // 6. Staging with an isolated account is read-only.
 const isolated = { staging: true, isolatedPreview: true, env: { SUBSCRIPTION_GATEWAY_SECRET: 'x'.repeat(40) } };
@@ -86,6 +86,7 @@ for (const path of legacyPaths) {
 }
 assert.equal(apiRefusal({ path: '/api/loggerx', method: 'POST', action: 'log', ...isolated }), 'staging-read-only');
 assert.equal(apiRefusal({ path: '/api/instagram-autorender', method: 'GET', ...isolated }), null);
+assert.equal(apiRefusal({ path: '/api/instagram-autorender', method: 'POST', ...isolated }), 'staging-read-only');
 
 // 7. A missing gateway binding never becomes an unauthenticated open proxy.
 assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'GET', action: 'public_settings', staging: false, isolatedPreview: false, env: {} }), 'unconfigured');

@@ -1,5 +1,63 @@
 # Onlibry Cloudflare migration
 
+## Admin route restoration audit (10 December 2026)
+
+### Finding and code correction
+
+The 503 text is intentionally emitted by the migration preview guard for stateful routes. `ONLIBRY_READ_ONLY_PREVIEW=true` is explicitly constrained to `ONLIBRY_DEPLOYMENT_ENV=preview`, and it is read-only. It must not be enabled as a production workaround. During route review, a separate defect was found: `/api/instagram-autorender` was rejected for every non-GET request, including legitimate production admin operations already implemented by the handler. The InstaPublishX UI sends POSTs for rendering configuration, approval, composition, publishing, templates and Current Affairs mode. The policy now routes production GET/POST to that handler; its Firebase admin verification and scheduler-secret verification remain authoritative. Preview POST remains refused, including isolated read-only preview. Other non-GET methods remain rejected.
+
+Changed files: `cloudflare/api-policy.js`, `cloudflare/api-policy.test.mjs`, `PROJECT_CONTEXT.md`, `TASKS.md`, `HANDOVER.md`, and this report. No runtime bindings, production records, DNS, Worker or domain settings were changed.
+
+### Verification performed
+
+| Check | Result |
+| --- | --- |
+| `node cloudflare/api-policy.test.mjs` | PASS: 12 same-origin routes, 14 legacy handlers, and preview-read policy (13 allowed reads); production InstaPublishX POST and preview write refusal asserted |
+| Required ExamEngineX smoke/parser tests | PASS |
+| Required AdsManagerX config/GPT tests | PASS |
+| `npm run build` | PASS; existing large-chunk and ineffective dynamic-import warnings |
+| Live signed-in admin browser, existing record reads and persistence | PENDING: approved authenticated admin session required |
+| Unauthorized admin rejection across modules | PENDING: broad live browser acceptance not performed |
+| Production hostname / Cloudflare Worker routing | PENDING: DNS/custom domain and deployment gates remain closed |
+
+### Admin module acceptance matrix
+
+Inventory source: `src/pages/admin/adminNavigation.js`, `src/App.jsx`/`cloudflare/routes.js`, and admin API calls. All page URLs below are the existing Onlibry routes. A policy fix is not evidence that each module's data and workflows have passed end-to-end acceptance.
+
+| Module / page | Data/API surface | Read/write, auth, persistence, browser status |
+| --- | --- | --- |
+| Admin Dashboard `/admin` | Instagram dashboard, Firebase admin | PENDING; browser and real data not checked |
+| Files Management `/admin/files` | Catalog/API, Google Apps Script and Sheets | PENDING; project has pre-existing dirty UI/service files; no changes made |
+| Folder Management `/admin/folders` | Catalog/Firestore | PENDING; route not separately present in `adminTabs`; app route and controls require audit |
+| FileCollectionsX `/admin/filecollectionsx` | Catalog D1 and SubscriptionX | PENDING; no signed-in browser acceptance |
+| Upload `/admin/upload` | Firebase Storage/Cloudinary/catalog | PENDING |
+| Homepage Management `/admin/home` | Firestore/Cloudinary | PENDING |
+| User Management `/admin/users` | Firebase Auth/Firestore via IndexX | PENDING |
+| User Activities `/admin/user-activity` | LoggerX and ExamEngineX | PENDING |
+| ExamEngineX `/admin/examenginex` | ExamEngineX D1/R2/Queue | PENDING; local engine suites pass, live admin workflow not exercised |
+| Mock Tests Management | ExamEngineX admin APIs / existing student catalog | PENDING; preserve existing production student routes |
+| Quiz Management | ExamEngineX admin APIs / existing student catalog | PENDING; preserve existing production student routes |
+| SubscriptionX `/admin/subscriptionx` | Firestore and SubscriptionX D1 | PENDING |
+| Orders and Payments | Payments/Firestore/Razorpay | PENDING; checkout remains paused; no transactions run |
+| AlgorithmX `/admin/algorithmx` | AlgorithmX D1, Catalog and Blog services | PENDING |
+| IndexX `/admin/seo` | Firestore, Search Console integration | PENDING |
+| CurrentAffairsX `/admin/currentaffairsx` | Blog/Current Affairs D1, Gemini | PENDING; no publish/generation run |
+| AutoBlogX / RecruitFetchX `/admin/recruitfetchx` | RecruitFetchX and Blog D1, integrations | PENDING |
+| AdsManagerX `/admin/adsmanagerx` | Firestore/AdsManagerX | PENDING; local config/GPT tests pass |
+| InstaPublishX `/admin/instagram` | Firestore, SchedulerX, Instagram/Meta | ROUTE FIXED LOCALLY; functionality PENDING; no social publishing run |
+| TemplateStudioX (InstaPublishX tab) | Firestore templates, render service | PENDING |
+| PDF Template Builder `/admin/pdf-branding` | Firestore/Storage and PDF processor | PENDING |
+| SchedulerX (InstaPublishX/tab or controls) | SchedulerX/Firestore | PENDING; no trigger or job run |
+| Notifications | Firestore/LoggerX | PENDING; navigation and control inventory needed |
+| Website Settings | Firestore | PENDING; identify all entry points and persistence behavior |
+| Banners and Sliders | Firestore/Cloudinary | PENDING; Homepage editor entry points |
+| Quick Access Management | Firestore | PENDING; Homepage editor entry points |
+| Admin Manual `/admin/user-manual` | handbook source/PDF | PENDING browser render; no manual content changed |
+
+### Release status and continuation
+
+This audit does not meet the user's full acceptance criteria. Every operation-level capability (pagination/search, CRUD, publish toggles, templates, uploads, import/export, automation, analytics, and website synchronization) is still PENDING live browser review. Obtain an approved admin browser session as needed, use isolated disposable fixtures for any deletion/write, and avoid production mutations without explicit fixture boundaries. Preserve the production checkout pause and exam cutover settings. Domain delegation, SSL, Search Console confirmation, SEO production verification, Worker build authorization, and measured mixed render behavior remain separate cutover gates. Do not activate production routing until all critical checks pass.
+
 ## Phase 5 verification (10 December 2026)
 
 **Production decision: NO-GO.** Phase 5 removes the last runtime blocker between the Workers preview and production parity: Firebase Admin's Firestore client could not execute on Workers at all. It now has a Workers-native transport, the preview Worker holds the production runtime bindings it was missing, and the authenticated staging pass completed. Three release gates remain: Workers Builds authorization, the DNS/custom-domain step, and a measured mixed render day. Deployed staging revision is `83450689-bf70-4c8a-a9af-6083dd64f2ab` (`onlibry-web`); ExamEngineX is `0e94b431-cc8a-42d3-b1b9-97795da279e2`.

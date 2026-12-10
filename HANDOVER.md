@@ -1,5 +1,12 @@
 # Onlibry.in recovery and release handover
 
+## Admin route restoration audit — 10 December 2026
+
+- Fixed a production-only policy defect for InstaPublishX: `POST /api/instagram-autorender` had been refused before reaching its pre-existing Firebase admin and scheduler-secret checks. Production GET/POST now route; staging/isolated preview writes remain refused. DELETE and other methods are still rejected by this endpoint.
+- Verified: `node cloudflare/api-policy.test.mjs`; `node examenginex/smoke.test.js`; `node examenginex/parser.test.js`; `node src/adsmanagerx/config.test.mjs`; `node src/adsmanagerx/services/gptService.test.mjs`; `npm run build` (pass, with existing bundle warnings).
+- This change is local and not deployed. No live production data or settings changed. Full admin browser/functionality verification is pending a signed-in approved admin session; anonymous browser can only confirm the access guard. Production remains NO-GO.
+- Continue: use an approved admin identity on the current Cloudflare preview to verify reads and rejection first; use a production-authorized admin only for explicitly approved writes/isolated disposable fixtures. Audit every admin page listed in the [migration admin report](docs/CLOUDFLARE_MIGRATION.md#admin-route-restoration-audit-10-december-2026), then update this handover and module progress before release.
+
 ## Cloudflare Phase 5.1 — Complete Website Content & Route Restoration (10 December 2026)
 
 - **Production remains NO-GO pending domain nameserver delegation.** Revision `46793d1c-7215-4dd0-a2c8-6067a3ac5d44` (`onlibry-web`).

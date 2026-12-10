@@ -56,10 +56,13 @@ export function apiRefusal({ path, method, query, action, env = {}, staging, iso
   const previewOrReads = staging && isolatedPreview;
 
   if (path === '/api/instagram-autorender') {
-    // Rendering is only ever a signed scheduler GET. Staging additionally
-    // requires the isolated preview setting.
-    if (method !== 'GET') return 'method';
+    // Production serves the existing admin API as well as its signed scheduler
+    // GET. The handler independently verifies Firebase admin identity for
+    // admin actions and SCHEDULERX_SECRET for scheduled ticks. Preview remains
+    // read-only even when isolated preview reads are enabled.
+    if (!['GET', 'POST'].includes(method)) return 'method';
     if (preview) return 'staging';
+    if (previewOrReads && method !== 'GET') return 'staging-read-only';
     return null;
   }
 

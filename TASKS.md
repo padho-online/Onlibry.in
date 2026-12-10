@@ -1,5 +1,12 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Admin route restoration audit (10 December 2026)
+
+- Fixed `cloudflare/api-policy.js`: production `POST /api/instagram-autorender` now reaches its existing Firebase-admin-authorized controls (render, approval, compose, publish, template and Current Affairs actions). Signed scheduler actions still require `SCHEDULERX_SECRET` inside the handler. Preview continues to return 503 for stateful actions; isolated preview allows reads only.
+- `node cloudflare/api-policy.test.mjs`, required ExamEngineX and AdsManagerX test suites, and `npm run build` pass. The build reports existing chunk-size and ineffective dynamic-import warnings.
+- Admin feature parity is not yet accepted. Signed-in production admin browser verification, module read/write/persistence checks, auth rejection across every module, and website synchronization remain pending. No live records, settings, deletion, publishing, payments, or DNS were touched.
+- Do not deploy/cut over from this change until the remaining release gates and admin acceptance pass. See [migration admin audit](docs/CLOUDFLARE_MIGRATION.md#admin-route-restoration-audit-10-december-2026).
+
 ## Cloudflare Phase 5.1: Complete Website Content & Route Restoration (10 December 2026)
 
 - Restored complete website content across all pages and database connections:

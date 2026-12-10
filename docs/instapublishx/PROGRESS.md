@@ -1,3 +1,7 @@
+## Cloudflare admin route audit — 10 December 2026
+
+Found and corrected a local route-policy regression: the Cloudflare Worker policy refused all POST requests to `/api/instagram-autorender`, despite the existing admin interface using POST for render controls, approvals, composition, publishing, template changes and Current Affairs mode. Production now routes GET/POST into the existing API, which verifies Firebase admin access for admin operations and `SCHEDULERX_SECRET` for scheduled ticks. Preview mode still refuses writes even with isolated read-only access enabled. `node cloudflare/api-policy.test.mjs` and the full required repository tests/build passed. No runtime deployment, live setting, render, or social post was performed. Signed-in browser acceptance remains pending; see the [migration audit](../CLOUDFLARE_MIGRATION.md#admin-route-restoration-audit-10-december-2026).
+
 ## Cloudflare rendering Phase 3 — 2026-12-10
 
 AutoRenderX and combined Current Affairs persist backoff after a Browser Run capacity failure. The scheduler fixture published one synthetic carousel through the actual queue logic with mocked Meta, including overlapping callbacks and replay. The shared render coordinator batches work without adding an active cron or exposing production publishing tokens. Real staging inputs, downstream media storage and production throughput remain release gates. See the [Phase 3 report](../CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026).
