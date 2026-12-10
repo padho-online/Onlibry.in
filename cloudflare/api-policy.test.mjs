@@ -6,7 +6,7 @@
 // cannot silently turn a live endpoint into a 404 or a 503.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { apiRefusal, gatewayPaths, knownApiPath, legacyPaths, localPaths, previewReads } from './api-policy.js';
+import { apiRefusal, gatewayPaths, knownApiPath, legacyPaths, localPaths, previewAdminReads, previewReads } from './api-policy.js';
 import { engines } from './routes.js';
 
 const vercel = JSON.parse(fs.readFileSync(new URL('../vercel.json', import.meta.url), 'utf8'));
@@ -75,6 +75,12 @@ for (const action of previewReads) {
   assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'GET', action, ...isolated }), null, action);
   assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'POST', action, ...isolated }), null, action);
 }
+for (const action of previewAdminReads) {
+  assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'GET', action, ...isolated }), null, action);
+  assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'POST', action, ...isolated }), 'staging-read-only', action);
+}
+assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'GET', action: 'admin_unknown', ...isolated }), 'staging-read-only');
+assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'POST', action: 'admin_inbox_read', ...isolated }), 'staging-read-only');
 assert.equal(apiRefusal({ path: '/api/subscriptionx', method: 'POST', action: 'create_order', ...isolated }), 'staging-read-only');
 assert.equal(apiRefusal({ path: '/api/loggerx', method: 'DELETE', action: 'public_settings', ...isolated }), 'staging-read-only');
 // `/api/loggerx` is also a SubscriptionX engine, and the gateway takes

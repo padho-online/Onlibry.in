@@ -39,6 +39,17 @@ export const previewReads = new Set(['public_settings', 'plans', 'packages', 'be
   'my_subscriptions', 'my_purchases', 'my_notifications', 'unlock_options', 'evaluate_access',
   'file_delivery', 'algorithm_discover', 'algorithm_guest_discover', 'recommendations']);
 
+// Existing admin read endpoints are individually allowlisted for the isolated
+// preview. Their handlers still verify the Firebase admin identity. No admin
+// mutation is permitted through this preview policy.
+export const previewAdminReads = new Set([
+  'admin_settings', 'admin_analytics', 'admin_plans', 'admin_plan_versions',
+  'admin_packages', 'admin_package_versions', 'admin_benefits', 'admin_inbox',
+  'admin_inbox_count', 'admin_file_access_requests', 'admin_content_prices',
+  'admin_catalog', 'admin_subscriptions', 'admin_customers', 'admin_customer_profile',
+  'admin_payments', 'admin_refunds', 'admin_coupons', 'admin_entitlements', 'admin_events',
+]);
+
 export function knownApiPath(path) {
   return localPaths.has(path)
     || gatewayPaths.has(path)
@@ -69,7 +80,11 @@ export function apiRefusal({ path, method, query, action, env = {}, staging, iso
   if (gatewayPaths.has(path)) {
     if (!env.SUBSCRIPTION_GATEWAY_SECRET) return 'unconfigured';
     if (preview) return 'staging';
-    if (previewOrReads && (!previewReads.has(action) || !['GET', 'POST'].includes(method))) return 'staging-read-only';
+    if (previewOrReads) {
+      const allowedUserRead = previewReads.has(action) && ['GET', 'POST'].includes(method);
+      const allowedAdminRead = previewAdminReads.has(action) && method === 'GET';
+      if (!allowedUserRead && !allowedAdminRead) return 'staging-read-only';
+    }
     return null;
   }
 
