@@ -4,7 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import logo from '../assets/logo.png';
 
 function LoginPage() {
-  const { user, loginWithGoogle, loading } = useAuth();
+  const { user, loginWithGoogle, loading, authError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState('');
@@ -17,6 +17,13 @@ function LoginPage() {
       navigate(from, { replace: true });
     }
   }, [user, loading, navigate, location]);
+
+  useEffect(() => {
+    if (authError) {
+      setError(authError);
+      setIsLoading(false);
+    }
+  }, [authError]);
 
   const handleGoogleLogin = async () => {
     setIsLoading(true);

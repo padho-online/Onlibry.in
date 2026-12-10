@@ -2,7 +2,8 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { auth, db } from '../config/firebase';
 import {
-  signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
   GoogleAuthProvider,
   signOut,
   onAuthStateChanged,
@@ -25,6 +26,7 @@ export function AuthProvider({ children }) {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const [subscriptionType, setSubscriptionType] = useState(null);
   const [savedFiles, setSavedFiles] = useState([]);
+  const [authError, setAuthError] = useState('');
 
   const googleProvider = new GoogleAuthProvider();
 
@@ -93,11 +95,28 @@ export function AuthProvider({ children }) {
   // Google Sign In
   const loginWithGoogle = async () => {
     try {
-      const result = await signInWithPopup(auth, googleProvider);
-      const firebaseUser = result.user;
+      setAuthError('');
+      // Redirect avoids popup blockers and embedded browsers closing Google's
+      // auth window before Firebase can complete the callback.
+      await signInWithRedirect(auth, googleProvider);
+      return { success: true, redirecting: true };
+    } catch (error) {
+      console.error('Google sign-in error:', error);
+      setAuthError(error.message || 'Google sign-in failed. Please try again.');
+      return { success: false, error: error.message };
+    }
+  };
 
+  // Complete the Firebase redirect callback and preserve the existing
+  // first-login profile initialization behavior.
+  useEffect(() => {
+    let active = true;
+    getRedirectResult(auth).then(async (result) => {
+      if (!active || !result?.user) return;
+      const firebaseUser = result.user;
       const userDocRef = doc(db, 'users', firebaseUser.uid);
       const userDoc = await getDoc(userDocRef);
+      if (!active) return;
 
       if (!userDoc.exists()) {
         await setDoc(userDocRef, {
@@ -118,21 +137,17 @@ export function AuthProvider({ children }) {
         setSavedFiles([]);
         logUserRegistration(firebaseUser);
       } else {
-        const userData = userDoc.data();
-        setSavedFiles(userData.savedFiles || []);
+        setSavedFiles(userDoc.data().savedFiles || []);
       }
 
       await checkUserSubscription(firebaseUser.uid);
-      
-      // ❌ REMOVED: syncUserToSheet - No longer sync on every login
-      // Users will be synced via hourly bulk sync only
-
-      return { success: true, user: firebaseUser };
-    } catch (error) {
-      console.error('Google sign-in error:', error);
-      return { success: false, error: error.message };
-    }
-  };
+    }).catch((error) => {
+      if (!active) return;
+      console.error('Google redirect sign-in error:', error);
+      setAuthError(error.message || 'Google sign-in failed. Please try again.');
+    });
+    return () => { active = false; };
+  }, []);
 
   // Logout
   const logout = async () => {
@@ -330,6 +345,7 @@ export function AuthProvider({ children }) {
         savedFiles,
         setSavedFiles,
         loginWithGoogle,
+        authError,
         logout,
         checkSubscription: checkUserSubscription,
         updateSubscription,

@@ -1,5 +1,7 @@
 # PROJECT_CONTEXT.md — Onlibry.in Architecture Overview
 
+10 December 2026 sign-in recovery: Cloudflare login reproduced `auth/popup-closed-by-user`; the client now uses Firebase redirect auth and processes the redirect result while preserving first-login profile initialization. Local tests/builds pass. Live OAuth acceptance and Worker deployment remain pending until an approved admin session completes sign-in; production stays NO-GO. See `TASKS.md` and the latest `HANDOVER.md` section.
+
 Cloudflare staging uses Workers Static Assets and the existing Vite frontend. The staging Worker now owns the same-origin API surface in code (`cloudflare/api-policy.js`), so production routing no longer depends on a Vercel rewrite; production DNS still points at Vercel pending the release gates in [Cloudflare migration](docs/CLOUDFLARE_MIGRATION.md). The four frontend gateway credentials were rotated on 10 December 2026 using in-place overlap bindings, so each receiving Worker still accepts its previous value.
 
 10 December admin route audit found and fixed a production policy bug: `/api/instagram-autorender` had been GET-only even though authorized InstaPublishX controls use POST. Production now allows GET/POST to reach the existing handler authorization; migration preview remains read-only, including isolated preview mode. Commit `e12ac8c` is pushed to `main`, not deployed; Cloudflare production remains NO-GO pending full admin acceptance.

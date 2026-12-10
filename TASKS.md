@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Google sign-in recovery (10 December 2026)
+
+- The owner retried Google sign-in on `onlibry-web.mdhabibul12212141.workers.dev/login` and still hit `auth/popup-closed-by-user`. Replaced the popup flow in `src/contexts/AuthContext.jsx` with Firebase redirect sign-in and callback handling; first-login Firestore profile initialization is retained. `src/pages/LoginPage.jsx` now surfaces redirect errors.
+- Passed: ExamEngineX smoke/parser, AdsManagerX config/GPT, Cloudflare route policy and HTTP-method checks, `npm run build`, and `npm run build:cloudflare:production`. The initial parallel build attempt hit a transient Windows `dist/ads.txt` file lock; sequential reruns passed. Production artifact has `Allow: /`, seven sitemap children and scoped noindex paths.
+- Live sign-in is **PENDING** because the current production hostname is attached to the same Worker and the release gate still requires an approved admin browser session. Do not claim the redirect callback is production-verified until the owner completes Google sign-in and the session is confirmed. Push source change to `main`; hold Worker deployment until admin acceptance gates pass. No account data or settings were changed.
+
 ## Admin route restoration audit (10 December 2026)
 
 - Fixed `cloudflare/api-policy.js`: production `POST /api/instagram-autorender` now reaches its existing Firebase-admin-authorized controls (render, approval, compose, publish, template and Current Affairs actions). Signed scheduler actions still require `SCHEDULERX_SECRET` inside the handler. Preview continues to return 503 for stateful actions; isolated preview allows reads only.
