@@ -1,5 +1,21 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare Phase 5.1: Complete Website Content & Route Restoration (10 December 2026)
+
+- Restored complete website content across all pages and database connections:
+  - Homepage: Loaded dynamic admin banners, Quick Access buttons, "Continue Learning" with real file progress, "Recommended for You" with real collections and articles, recent posts, latest updates (414 notices), and recent current affairs (318 PIB articles).
+  - Mock Tests: Restored D1 mock tests catalog (`/mock-tests`: 23 active mock tests across CPGET and ICET categories, durations, positive/negative marks, and "Start Test").
+  - Quizzes: Restored D1 quizzes catalog (`/quizzes`: 64 quizzes across CPGET, Competitive, and GK categories, durations, positive/negative marks, and "Start Quiz").
+  - Onlibry Library & Files: Restored collections view (67 notes, 227 CPGET, 220 Previous Year Papers), All Files (834 files), and file search (41 math files, etc.).
+  - Blog & Posts: Restored 53 published blog posts with generated social cards and "Most viewed" sidebar.
+  - Current Affairs: Restored 318 articles from real PIB feed with photos/thumbnails, category filtering.
+  - Public Origins: Added `cloudflare/public-origins.js` to route server-side rendering and sitemaps directly to sibling backend Workers (`onlibry-blog-api`, `onlibry-main-api`) via internal service bindings, completely eliminating synthetic fixture data ("Migration fixture").
+  - Security & CSP: Expanded `stagingConnectSrc` in `cloudflare/routes.js` to authorize client-side cross-origin fetches to sibling backend Workers, Cloudinary, and Razorpay.
+  - AlgorithmX Discovery: Added `algorithm_discover`, `algorithm_guest_discover`, and `recommendations` to `previewReads` in `cloudflare/api-policy.js` so recommendation rails display.
+  - Social Covers & OG Rendering: Pre-rendered 60 social covers at build time and added fallback covers so cards render instantly without broken images.
+  - Web Stream Parsing: Replaced chunked body reader with `readRequestBodyText()` using standard `request.text()` in `cloudflare/http.js` and `cloudflare/worker.js`.
+  - Domain Cutover: Verified `onlibry.in` zone creation via API returned `Requires permission "com.cloudflare.api.account.zone.create"`. Wrangler OAuth token lacks zone creation scope. Detailed owner instructions provided in handover.
+
 ## Cloudflare Phase 5: Workers-native Firestore and runtime binding parity (10 December 2026)
 
 - Replaced the unusable `firebase-admin` Firestore path with `lib/firestore-rest.js`, a Workers-native Firestore REST client (`lib/firestore-sentinels.js` for `FieldValue`/`FieldPath`, `lib/firestore-fields.js` to keep one import site, selection in `lib/firebase-admin.js`). Node/Vercel keeps the official SDK. Root cause: google-gax's REST fallback compiles protobuf descriptors with `new Function`, which Workers rejects.

@@ -6,7 +6,8 @@ import renderSitemap from '../api/sitemap.js';
 import { renderBlogOg } from '../lib/blog-og-image.js';
 import { normalizeOgTitle } from '../lib/blog-og-layout.js';
 import { coverId } from './render-queue.js';
-import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
+import { publicOrigins } from './public-origins.js';
+import { isRecruitmentBlog } from '../src/blogger/utils/blogPresentation.js';
 import { responseAdapter } from './http.js';
 import { noIndex, securityHeaders, spaRewrites, stagingConnectSrc } from './routes.js';
 
@@ -67,22 +68,62 @@ for (const section of [undefined, 'pages']) {
 const headerLine = entries => Object.entries(entries).map(([key, value]) => `  ${key}: ${value}`).join('\n');
 const stageHeader = '  X-Robots-Tag: noindex, nofollow, noarchive';
 const staging = process.env.ONLIBRY_BUILD_TARGET !== 'production';
-if (staging) {
+const origins = publicOrigins(process.env);
+await mkdir('dist/render-assets/covers', { recursive: true });
+
+async function writeCover(title, category, name) {
+  const normalized = normalizeOgTitle(title);
+  if (!normalized) return false;
+  const { res, response } = responseAdapter(new Request('https://onlibry.in/api/render'));
+  await renderBlogOg({ query: { title: normalized, category } }, res);
+  if (response()?.status !== 200) throw Error('Static cover build failed');
+  const id = name || await coverId(normalized, category);
+  await writeFile(`dist/render-assets/covers/${id}.png`, new Uint8Array(await response().arrayBuffer()));
+  return true;
+}
+
+// A generic cover lets a card render immediately while its tailored cover is
+// still being generated, instead of showing a broken image.
+await writeCover('Onlibry', 'blog', 'fallback-blog');
+await writeCover('Onlibry Recruitment Update', 'recruitment', 'fallback-recruitment');
+await writeCover('Onlibry Current Affairs', 'currentaffairs', 'fallback-currentaffairs');
+
+if (origins.fixtures) {
+  // Synthetic set for tests and isolated previews.
   const [posts, articles] = await Promise.all([
-    fetchPublicFixture(blogOrigin + '/api/sitemap').then(response => response.json()),
-    fetchPublicFixture(currentAffairsOrigin + '/public').then(response => response.json()),
+    origins.fetchPublic(origins.blogOrigin + '/api/sitemap').then(response => response.json()),
+    origins.fetchPublic(origins.currentAffairsOrigin + '/public').then(response => response.json()),
   ]);
-  await mkdir('dist/render-assets/covers', { recursive: true });
   for (const [category, rows] of [['blog', posts.posts], ['currentaffairs', articles]]) {
-    for (const row of rows) {
-      const title = normalizeOgTitle(row.title);
-      if (!title) continue;
-      const { res, response } = responseAdapter(new Request('https://onlibry.in/api/render'));
-      await renderBlogOg({ query: { title, category } }, res);
-      if (response()?.status !== 200) throw Error('Static cover build failed');
-      const id = await coverId(title, category);
-      await writeFile(`dist/render-assets/covers/${id}.png`, new Uint8Array(await response().arrayBuffer()));
+    for (const row of rows) await writeCover(row.title, category);
+  }
+} else {
+  // Real content: pre-render the covers the homepage and blog index ask for, so
+  // the first visitor does not pay Browser Run latency for every card.
+  try {
+    const [posts, articles] = await Promise.all([
+      origins.fetchPublic(origins.blogOrigin + '/api/posts?limit=100&page=1').then(response => response.json()),
+      origins.fetchPublic(origins.currentAffairsOrigin + '/public?view=listing').then(response => response.json()),
+    ]);
+    let written = 0;
+    for (const post of posts?.posts || []) {
+      const title = Array.from(String(post.title || post.meta?.title || '').trim()).slice(0, 300).join('');
+      const category = isRecruitmentBlog(post) ? 'recruitment' : 'blog';
+      if (await writeCover(title, category)) written++;
     }
+    for (const article of Array.isArray(articles) ? articles.slice(0, 40) : []) {
+      // Articles with a published image use it directly and need no cover.
+      let images = article.images;
+      if (typeof images === 'string') {
+        try { images = JSON.parse(images); } catch { images = []; }
+      }
+      if (Array.isArray(images) && images.length) continue;
+      const title = Array.from(String(article.title || '').trim()).slice(0, 300).join('');
+      if (await writeCover(title, 'currentaffairs')) written++;
+    }
+    console.log(`Pre-rendered ${written} social covers`);
+  } catch (error) {
+    console.warn('Cover pre-render skipped:', error.message);
   }
 }
 const headers = ['/*\n' + headerLine(securityHeaders)];

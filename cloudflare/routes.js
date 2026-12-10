@@ -51,4 +51,16 @@ export const stagingConnectSrc = [
   'https://storage.googleapis.com',
   'https://edulibrary-9e42b.firebaseapp.com',
   'https://edulibrary-9e42b.web.app',
+  // The browser calls the catalog and blog Workers directly, exactly as it did
+  // on Vercel. They allow cross-origin reads, so staging only needs the CSP
+  // entry to show the same content the production site will show.
+  'https://onlibry-main-api.mdhabibul12212141.workers.dev',
+  'https://onlibry-blog-api.mdhabibul12212141.workers.dev',
+  'https://onlibry.mdhabibul12212141.workers.dev',
+  'https://onlibry-subscriptionx.mdhabibul12212141.workers.dev',
+  'https://onlibry-schedulerx.mdhabibul12212141.workers.dev',
+  'https://examenginex.mdhabibul12212141.workers.dev',
+  'https://res.cloudinary.com',
+  'https://checkout.razorpay.com',
+  'https://api.razorpay.com',
 ].join(' ');

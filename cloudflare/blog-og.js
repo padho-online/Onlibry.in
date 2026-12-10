@@ -61,6 +61,17 @@ export async function renderStagedOg(request, env, context, query, res, queueCov
     context.waitUntil(caches.default.put(cacheKey, response.clone()));
     return response;
   } catch (error) {
+    // Never break the card: serve a generic cover while the tailored one is
+    // generated, so a visitor sees artwork instead of a broken image.
+    const fallback = await env.ASSETS.fetch(
+      new URL('/render-assets/covers/fallback-' + category + '.png', env.RENDER_ASSET_ORIGIN),
+    ).catch(() => null);
+    if (fallback?.ok) {
+      res.setHeader('Content-Type', 'image/png');
+      res.setHeader('Cache-Control', 'public, max-age=300');
+      if (error?.status === 429) res.setHeader('Retry-After', '60');
+      return res.send(new Uint8Array(await fallback.arrayBuffer()));
+    }
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
     if (error?.status === 429) res.setHeader('Retry-After', String(Math.max(2, Math.ceil(((error.retryAt || Date.now() + 20_000) - Date.now()) / 1000))));

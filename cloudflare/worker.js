@@ -3,8 +3,8 @@ import renderCurrentAffairs from '../lib/currentaffairs-public.js';
 import renderSitemap from '../api/sitemap.js';
 import examUpdates from '../api/exam-updates.js';
 import retiredOrder from '../api/create-order.js';
-import { parseLegacyBody, responseAdapter } from './http.js';
-import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
+import { parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
+import { publicOrigins } from './public-origins.js';
 import { routeFileAdmin } from './file-admin.js';
 import { stagingConnectSrc } from './routes.js';
 import { renderStagedOg } from './blog-og.js';
@@ -37,14 +37,15 @@ async function handler(request, env, context) {
     const { res, response } = responseAdapter(request);
     const staging = !['onlibry.in', 'www.onlibry.in'].includes(url.hostname);
     const isolatedPreview = env.ONLIBRY_READ_ONLY_PREVIEW === 'true' && env.ONLIBRY_DEPLOYMENT_ENV === 'preview' && Boolean(env.FIREBASE_PRIVATE_KEY);
+    const origins = publicOrigins(env);
     const req = {
       method: request.method,
       url: url.pathname + url.search,
       headers: Object.fromEntries(request.headers),
       query,
-      blogOrigin,
-      currentAffairsOrigin,
-      fetchPublic: fetchPublicFixture,
+      blogOrigin: origins.blogOrigin,
+      currentAffairsOrigin: origins.currentAffairsOrigin,
+      fetchPublic: origins.fetchPublic,
       async loadRenderTemplate() {
         const template = await env.ASSETS.fetch(new URL('/renderx-template.html', url));
         if (!template.ok) throw new Error('RenderX template is missing');
@@ -108,9 +109,7 @@ async function handler(request, env, context) {
       // data, so it stays available on staging as well as production.
       res.setHeader('Cache-Control', 'private, no-store');
       if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
-      const body = await readWebhookBody(request.body);
-      if (body === null) return res.status(413).json({ error: 'Request too large' });
-      req.body = body.toString('utf8');
+      req.body = await readRequestBodyText(request);
       const { recruitPdfExtract } = await import('./recruit-pdf.js');
       return recruitPdfExtract(req, res, { env, origin: url.origin });
     } else if (path === '/api/instagram-autorender') {
@@ -121,9 +120,8 @@ async function handler(request, env, context) {
     } else if (gatewayPaths.has(path)) {
       if (request.method === 'POST') {
         try {
-          const body = await readWebhookBody(request.body);
-          if (body === null) return res.status(413).json({ error: 'Request too large' });
-          req.body = JSON.parse(body.toString('utf8'));
+          const text = await readRequestBodyText(request);
+          req.body = text ? JSON.parse(text) : {};
         } catch {
           return res.status(400).json({ error: 'Invalid JSON body' });
         }
@@ -146,9 +144,8 @@ async function handler(request, env, context) {
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
       if (refusal) return unavailable();
       if (request.method === 'POST') {
-        const body = await readWebhookBody(request.body);
-        if (body === null) return res.status(413).json({ error: 'Request too large' });
-        req.body = parseLegacyBody(body.toString('utf8'));
+        const text = await readRequestBodyText(request);
+        req.body = parseLegacyBody(text);
       }
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {

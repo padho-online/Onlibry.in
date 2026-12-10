@@ -1,5 +1,22 @@
 # Onlibry.in recovery and release handover
 
+## Cloudflare Phase 5.1 — Complete Website Content & Route Restoration (10 December 2026)
+
+- **Production remains NO-GO pending domain nameserver delegation.** Revision `46793d1c-7215-4dd0-a2c8-6067a3ac5d44` (`onlibry-web`).
+- **Complete Website & Database Content Restored:**
+  - **Homepage:** Restored dynamic admin banners, Quick Access buttons, "Continue Learning" with real file progress, "Recommended for You" with real collections and articles, recent posts, latest updates (414 notices), and recent current affairs (318 PIB articles).
+  - **Mock Tests:** Restored D1 mock tests catalog (`/mock-tests`: 23 active mock tests across CPGET and ICET categories, durations, positive/negative marks, and "Start Test").
+  - **Quizzes:** Restored D1 quizzes catalog (`/quizzes`: 64 quizzes across CPGET, Competitive, and GK categories, durations, positive/negative marks, and "Start Quiz").
+  - **Onlibry Library & Files:** Restored collections view (67 notes, 227 CPGET, 220 Previous Year Papers), All Files (834 files), and file search (41 math files, etc.).
+  - **Blog & Posts:** Restored 53 published blog posts with generated social cards and "Most viewed" sidebar.
+  - **Current Affairs:** Restored 318 articles from real PIB feed with photos/thumbnails, category filtering (Agriculture, Defence & Security, Economy, Environment & Energy, General Current Affairs, Government Schemes).
+  - **Public Origins:** Created `cloudflare/public-origins.js` to route server-side rendering and sitemaps directly to sibling backend Workers (`onlibry-blog-api`, `onlibry-main-api`) via internal service bindings, completely eliminating synthetic fixture data ("Migration fixture").
+  - **Security & CSP:** Expanded `stagingConnectSrc` in `cloudflare/routes.js` to authorize client-side cross-origin fetches to sibling backend Workers, Cloudinary, and Razorpay.
+  - **AlgorithmX Discovery:** Added `algorithm_discover`, `algorithm_guest_discover`, and `recommendations` to `previewReads` in `cloudflare/api-policy.js` so recommendation rails display.
+  - **Social Covers & OG Rendering:** Pre-rendered 60 social covers at build time and added fallback covers so cards render instantly without broken images.
+  - **Web Stream Parsing:** Replaced chunked body reader with `readRequestBodyText()` using standard `request.text()` in `cloudflare/http.js` and `cloudflare/worker.js`.
+  - **Domain Cutover:** Verified `onlibry.in` zone creation via API returned `Requires permission "com.cloudflare.api.account.zone.create"`. Wrangler OAuth token lacks zone creation scope. Detailed owner instructions provided below.
+
 ## Cloudflare Phase 5 checkpoint (10 December 2026)
 
 - **Production remains NO-GO.** Phase 5 fixed the blocker that made all Firestore-backed handlers fail on Workers and installed the runtime bindings the preview was missing. Baseline `a0bbfa0`; this checkpoint is the commit that contains this file. Deployed staging revision `83450689-bf70-4c8a-a9af-6083dd64f2ab` (`onlibry-web`), `examenginex` `0e94b431-cc8a-42d3-b1b9-97795da279e2`. Follow the [Phase 5 sign-off](docs/CLOUDFLARE_MIGRATION.md#phase-5-verification-10-december-2026).

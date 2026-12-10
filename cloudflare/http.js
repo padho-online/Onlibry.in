@@ -1,4 +1,13 @@
 import { securityHeaders } from './routes.js';
+import { readWebhookBody } from '../lib/razorpay-webhook.js';
+
+export async function readRequestBodyText(request) {
+  if (typeof request.text === 'function') {
+    return await request.text();
+  }
+  const body = await readWebhookBody(request.body);
+  return body ? body.toString('utf8') : '';
+}
 
 // Legacy API handlers expect a parsed object when the body is JSON, and some
 // still accept the raw string. `JSON.parse` first keeps both contracts working.

@@ -37,7 +37,7 @@ export const fileAdminPrefix = '/api/file-admin/';
 // Read-only SubscriptionX actions that a preview may call.
 export const previewReads = new Set(['public_settings', 'plans', 'packages', 'benefits',
   'my_subscriptions', 'my_purchases', 'my_notifications', 'unlock_options', 'evaluate_access',
-  'file_delivery']);
+  'file_delivery', 'algorithm_discover', 'algorithm_guest_discover', 'recommendations']);
 
 export function knownApiPath(path) {
   return localPaths.has(path)
