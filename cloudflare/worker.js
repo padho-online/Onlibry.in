@@ -3,7 +3,7 @@ import renderCurrentAffairs from '../lib/currentaffairs-public.js';
 import renderSitemap from '../api/sitemap.js';
 import examUpdates from '../api/exam-updates.js';
 import retiredOrder from '../api/create-order.js';
-import { responseAdapter } from './http.js';
+import { parseLegacyBody, responseAdapter } from './http.js';
 import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { routeFileAdmin } from './file-admin.js';
 import { stagingConnectSrc } from './routes.js';
@@ -14,6 +14,7 @@ import { drainCoverQueue, queueCoverImage } from './cover-queue.js';
 import { timingSafeEqual } from 'node:crypto';
 import { invokeLegacyRead, legacyApi } from './legacy-api.js';
 import { apiRefusal, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
+import { withUpstreams } from './upstreams.js';
 
 const handlers = {
   '/api/create-order': retiredOrder,
@@ -24,6 +25,12 @@ const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:cat
 
 export default {
   async fetch(request, env, context) {
+    // Route same-account backend hosts through service bindings; see upstreams.js.
+    return withUpstreams(env, () => handler(request, env, context));
+  },
+};
+
+async function handler(request, env, context) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const query = Object.fromEntries(url.searchParams);
@@ -84,7 +91,6 @@ export default {
         return res.status(503).json({ error: 'Queue unavailable' });
       }
     } else if (Object.hasOwn(handlers, path)) {
-      if (path === '/api/exam-updates' && query.feed === 'recruit') return unavailable();
       await handlers[path](req, res);
     } else if (path === '/api/razorpay-webhook') {
       if (request.method !== 'POST') {
@@ -96,6 +102,17 @@ export default {
         signature: request.headers.get('x-razorpay-signature'),
         secret: env.PREVIEW_WEBHOOK_FIXTURE_SECRET,
       }, res);
+    } else if (path === '/api/recruitfetchx' && query.pdfExtract === '1'
+      || path === '/api/indexx' && query.pdfExtract === '1') {
+      // Secret-gated extraction reads one public PDF and touches no Onlibry
+      // data, so it stays available on staging as well as production.
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+      const body = await readWebhookBody(request.body);
+      if (body === null) return res.status(413).json({ error: 'Request too large' });
+      req.body = body.toString('utf8');
+      const { recruitPdfExtract } = await import('./recruit-pdf.js');
+      return recruitPdfExtract(req, res, { env, origin: url.origin });
     } else if (path === '/api/instagram-autorender') {
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
       if (refusal) return unavailable();
@@ -128,6 +145,11 @@ export default {
       // Production hostnames serve the same handlers the Vercel functions did.
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
       if (refusal) return unavailable();
+      if (request.method === 'POST') {
+        const body = await readWebhookBody(request.body);
+        if (body === null) return res.status(413).json({ error: 'Request too large' });
+        req.body = parseLegacyBody(body.toString('utf8'));
+      }
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });
@@ -144,5 +166,4 @@ export default {
       return res.status(404).send(template.body);
     }
     return response();
-  },
-};
+}

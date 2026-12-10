@@ -12,6 +12,9 @@
 name = "examenginex"
 main = "worker.js"
 compatibility_date = "2026-12-06"
+# `official-evidence.js` downloads source PDFs with `redirect: 'error'`, which
+# Workers only supports when this flag is enabled (Vercel supported it natively).
+compatibility_flags = ["fetch_redirect_error"]
 workers_dev = true
 preview_urls = false
 

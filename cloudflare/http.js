@@ -1,5 +1,16 @@
 import { securityHeaders } from './routes.js';
 
+// Legacy API handlers expect a parsed object when the body is JSON, and some
+// still accept the raw string. `JSON.parse` first keeps both contracts working.
+export function parseLegacyBody(text) {
+  if (typeof text !== 'string' || text.length === 0) return undefined;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+}
+
 export function responseAdapter(request) {
   const headers = new Headers(securityHeaders);
   let status = 200;

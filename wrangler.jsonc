@@ -3,7 +3,10 @@
   "name": "onlibry-web",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-05-15",
-  "compatibility_flags": ["nodejs_compat"],
+  // `lib/*` and `api/*` were written for Vercel, which supports
+  // `fetch(url, { redirect: 'error' })`. Workers requires this flag for the same
+  // behaviour, otherwise every call throws "Invalid redirect value".
+  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
   "workers_dev": true,
   "preview_urls": false,
   "browser": { "binding": "RENDER_BROWSER" },
@@ -16,7 +19,8 @@
     { "binding": "SUBSCRIPTION_SERVICE", "service": "onlibry-subscriptionx" },
     { "binding": "CATALOG_SERVICE", "service": "onlibry-main-api" },
     { "binding": "FILE_SERVICE", "service": "onlibry" },
-    { "binding": "BLOG_SERVICE", "service": "onlibry-blog-api" }
+    { "binding": "BLOG_SERVICE", "service": "onlibry-blog-api" },
+    { "binding": "SCHEDULER_SERVICE", "service": "onlibry-schedulerx" }
   ],
   "vars": {
     "ONLIBRY_DEPLOYMENT_ENV": "preview",
