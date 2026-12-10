@@ -13,6 +13,16 @@ export const spaRewrites = [
   '/blog/dashboard', '/blog/create', '/blog/edit/:id',
 ];
 
+const spaRouteMatchers = spaRewrites.map(route => new RegExp(`^${route.split('/').map(segment => {
+  if (segment.startsWith(':')) return '[^/]+';
+  if (segment === '*') return '.*';
+  return segment.replace(/[.*+?^${}()|[\\]\\]/g, '\\$&');
+}).join('/')}\\/?$`));
+
+export function isSpaRoute(path) {
+  return spaRouteMatchers.some(route => route.test(path));
+}
+
 export const noIndex = [
   '/admin', '/admin/*', '/blog/dashboard', '/blog/create', '/blog/edit/*', '/login',
   '/saved-files', '/viewer', '/viewer/*', '/mock-test/*', '/mock-test-results', '/quiz/*',

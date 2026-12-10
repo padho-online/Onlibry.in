@@ -6,7 +6,7 @@ import retiredOrder from '../api/create-order.js';
 import { hasRequestBody, parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
 import { publicOrigins } from './public-origins.js';
 import { routeFileAdmin } from './file-admin.js';
-import { stagingConnectSrc } from './routes.js';
+import { isSpaRoute, stagingConnectSrc } from './routes.js';
 import { isStagingHost, previewRobots, withHostHeaders } from './host-policy.js';
 import { renderStagedOg } from './blog-og.js';
 import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
@@ -159,6 +159,12 @@ async function handler(request, env, context) {
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });
+    } else if (isSpaRoute(path)) {
+      // Static Asset _redirects rules do not run when this Worker handles an
+      // unmatched URL. Serve the application shell explicitly for known SPA
+      // routes so direct navigation and OAuth return URLs work on every host.
+      const shell = await env.ASSETS.fetch(new URL('/renderx-template.html', url));
+      return withHostHeaders(shell, url.hostname, path);
     } else if (path === '/current-affairs' || path.startsWith('/current-affairs/')) {
       query.path = path.slice('/current-affairs'.length + 1);
       await renderCurrentAffairs(req, res);
