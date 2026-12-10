@@ -35,3 +35,20 @@ export const securityHeaders = {
   'X-Frame-Options': 'DENY',
   'X-XSS-Protection': '1; mode=block',
 };
+
+// Staging keeps browser API traffic off the production Onlibry hosts so a
+// preview cannot read or write production data, but it must reach the Firebase
+// project's own endpoints so authenticated staging verification can run.
+// Advertising and analytics stay blocked on staging so previews never pollute
+// production measurements.
+export const stagingConnectSrc = [
+  "'self'",
+  'https://identitytoolkit.googleapis.com',
+  'https://securetoken.googleapis.com',
+  'https://www.googleapis.com',
+  'https://firestore.googleapis.com',
+  'https://firebasestorage.googleapis.com',
+  'https://storage.googleapis.com',
+  'https://edulibrary-9e42b.firebaseapp.com',
+  'https://edulibrary-9e42b.web.app',
+].join(' ');

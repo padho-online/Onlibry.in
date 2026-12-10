@@ -1,5 +1,16 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare Phase 4: credential rotation and Vercel decoupling (10 December 2026)
+
+- Rotated all four gateway callers under the in-place overlap procedure: `EXAM_GATEWAY_SECRET`, `SUBSCRIPTION_GATEWAY_SECRET`, `FILE_DELIVERY_SECRET` and `CATALOG_ADMIN_SECRET` on `onlibry-web` are new 64-character values, each receiver keeps its previous binding plus a deployed `*_NEXT` overlap binding, and `SUBSCRIPTION_INTERNAL_SECRET` was not touched. `POST /api/internal/credential-check` reports all four `accepted` with a rejected control. Generated values exist only in the per-user DPAPI store under `%LOCALAPPDATA%\Onlibry\WorkerCredentials`.
+- Added `cloudflare/api-policy.js`, which moves the staging-versus-production API decision into one place and removes the build-wide `unavailable()` production guard, so cutover no longer depends on a Vercel rewrite. `node cloudflare/api-policy.test.mjs` proves all 12 same-origin API routes from `vercel.json`, 14 legacy handlers and 10 preview reads are served in production while staging keeps its current refusals.
+- Fixed staging Google OAuth: the Firebase project already authorized the staging hostname, and the failure was the staging `connect-src 'self'` policy. The Google consent screen now opens from the staging Worker. Measured one render pair at 8.8 s cold and 0.86 s cache `HIT`.
+- Production remains **NO-GO**. Outstanding: Workers Builds authorization (still HTTP 403), one signed-in staging pass, `/api/exam-updates?feed=recruit` (RecruitFetchX PDF text extraction), the `onlibry.in`/`www` Custom Domains plus the Name.com export, and one measured mixed render day. See the [Phase 4 matrix](docs/CLOUDFLARE_MIGRATION.md#phase-4-verification-10-december-2026).
+
+## Gateway credential recovery (10 December 2026)
+
+- Confirmed the four live receiver binding names and prepared the [overlap and rollback plan](docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan). Valid credential recovery or owner approval for rotation remains pending. Local ExamEngineX, SubscriptionX and protected PDF tests pass. Production remains NO-GO.
+
 ## Cloudflare migration Phase 3 (10 December 2026)
 
 - Added bounded durable rendering on existing R2, reused one browser across queued work, and prebuilt fixture cover images. Concurrent cold staging requests, duplicate/cache checks, signed fixture webhooks, the signed drain, and mocked concurrent Instagram scheduler callbacks passed.

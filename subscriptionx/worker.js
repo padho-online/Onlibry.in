@@ -284,15 +284,28 @@ export async function verifyWebhookSignature({ body, signature, secret }) {
   return timingSafeEqual(expected, signature);
 }
 
+// The caller credential is rotated in place. Both the existing binding and the
+// overlap binding authenticate the gateway so a caller can move before the
+// previous value is retired. See
+// docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan.
+function gatewaySecrets(env) {
+  const primary = env.SUBSCRIPTION_GATEWAY_SECRET;
+  const overlap = env.SUBSCRIPTION_GATEWAY_SECRET_NEXT;
+  return [
+    ...(typeof primary === 'string' && primary ? [primary] : []),
+    ...(typeof overlap === 'string' && overlap.length >= 32 ? [overlap] : []),
+  ];
+}
+
 function verifyGateway(request, env) {
-  const secret = env.SUBSCRIPTION_GATEWAY_SECRET;
-  if (!secret) return env.REQUIRE_GATEWAY !== 'true';
+  const secrets = gatewaySecrets(env);
+  if (!secrets.length) return env.REQUIRE_GATEWAY !== 'true';
   const authHeader = request.headers.get('Authorization') || '';
-  return timingSafeEqual(authHeader, 'Bearer ' + secret);
+  return secrets.some(secret => timingSafeEqual(authHeader, 'Bearer ' + secret));
 }
 
 function actorIds(request, env, body, url) {
-  const trustedOnly = Boolean(env.SUBSCRIPTION_GATEWAY_SECRET);
+  const trustedOnly = gatewaySecrets(env).length > 0;
   const userId = request.headers.get('X-User-Id') ||
     (trustedOnly ? null : (body?.userId || url.searchParams.get('userId')));
   const adminId = request.headers.get('X-Admin-Id') ||
@@ -304,7 +317,7 @@ function actorIds(request, env, body, url) {
 // display name and email. Client-supplied names/emails are ignored whenever the
 // shared gateway secret is configured, so a browser cannot impersonate a user.
 function trustedIdentity(request, env, ev) {
-  const trustedOnly = Boolean(env.SUBSCRIPTION_GATEWAY_SECRET);
+  const trustedOnly = gatewaySecrets(env).length > 0;
   const rawName = request.headers.get('X-User-Name') || (trustedOnly ? null : ev?.user_name);
   const rawEmail = request.headers.get('X-User-Email') || (trustedOnly ? null : ev?.user_email);
   return {

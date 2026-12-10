@@ -6,12 +6,14 @@ import retiredOrder from '../api/create-order.js';
 import { responseAdapter } from './http.js';
 import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { routeFileAdmin } from './file-admin.js';
+import { stagingConnectSrc } from './routes.js';
 import { renderStagedOg } from './blog-og.js';
 import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
 import { withRenderSession } from './render-session.js';
 import { drainCoverQueue, queueCoverImage } from './cover-queue.js';
 import { timingSafeEqual } from 'node:crypto';
 import { invokeLegacyRead, legacyApi } from './legacy-api.js';
+import { apiRefusal, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
 
 const handlers = {
   '/api/create-order': retiredOrder,
@@ -19,8 +21,6 @@ const handlers = {
 };
 const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories))?\.xml$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
-const subscriptionReads = new Set(['public_settings', 'plans', 'packages', 'benefits', 'my_subscriptions',
-  'my_purchases', 'my_notifications', 'unlock_options', 'evaluate_access', 'file_delivery']);
 
 export default {
   async fetch(request, env, context) {
@@ -46,7 +46,7 @@ export default {
     };
     if (staging) {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
-      res.setHeader('Content-Security-Policy', "connect-src 'self'");
+      res.setHeader('Content-Security-Policy', 'connect-src ' + stagingConnectSrc);
     }
 
     function unavailable() {
@@ -55,7 +55,6 @@ export default {
     }
 
     const sitemapMatch = path.match(sitemap);
-    if (!staging) return unavailable();
 
     if (sitemapMatch || path === '/api/sitemap') {
       if (sitemapMatch) query.section = sitemapMatch[1];
@@ -64,6 +63,12 @@ export default {
       if (query.og === '1') return renderStagedOg(request, env, context, query, res, queueCoverImage);
       if (query.engine === 'currentaffairsx') await renderCurrentAffairs(req, res);
       else await renderPage(req, res);
+    } else if (path === '/api/internal/credential-check') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+      const { credentialSelfCheck } = await import('./credential-check.js');
+      const result = await credentialSelfCheck(request, env);
+      return res.status(result.status).json(result.body);
     } else if (path === '/api/render-queue') {
       res.setHeader('Cache-Control', 'private, no-store');
       if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -92,12 +97,11 @@ export default {
         secret: env.PREVIEW_WEBHOOK_FIXTURE_SECRET,
       }, res);
     } else if (path === '/api/instagram-autorender') {
-      if (!isolatedPreview || request.method !== 'GET') return unavailable();
+      const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
+      if (refusal) return unavailable();
       const { default: autorender } = await import('../api/instagram-autorender.js');
       await withRenderSession(() => autorender(req, res));
-    } else if (path === '/api/subscriptionx' || path === '/api/loggerx') {
-      if (!isolatedPreview || !env.SUBSCRIPTION_GATEWAY_SECRET) return unavailable();
-      if (!['GET', 'POST'].includes(request.method)) return res.status(405).json({ error: 'Method not allowed' });
+    } else if (gatewayPaths.has(path)) {
       if (request.method === 'POST') {
         try {
           const body = await readWebhookBody(request.body);
@@ -107,20 +111,23 @@ export default {
           return res.status(400).json({ error: 'Invalid JSON body' });
         }
       }
-      if (!subscriptionReads.has(query.action || req.body?.action)) return unavailable();
+      const action = query.action || req.body?.action;
+      const refusal = apiRefusal({ path, method: request.method, action, staging, isolatedPreview, env });
+      if (refusal) return unavailable();
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       await subscription(req, res);
-    } else if (path.startsWith('/api/file-admin/')) {
+    } else if (path.startsWith(fileAdminPrefix)) {
       return routeFileAdmin(request, env, {
         async verifyAdmin(input) {
           const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
           return verifyIndexXAdmin(input);
         },
       });
-    } else if (legacyApi(path)) {
-      // Protected legacy reads can be enabled with isolated staging accounts.
-      // Publishing, checkout, synchronization and other writes stay disconnected.
-      if (!isolatedPreview || request.method !== 'GET') return unavailable();
+    } else if (legacyPaths.has(path)) {
+      // Legacy reads can be exercised on staging with isolated accounts.
+      // Production hostnames serve the same handlers the Vercel functions did.
+      const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
+      if (refusal) return unavailable();
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });

@@ -37,6 +37,15 @@ function secureEqual(a,b){
   return mismatch===0;
 }
 
+// The caller credential is rotated in place. Both the existing binding and the
+// overlap binding are accepted so the previous caller keeps working until its
+// signed links and upload grants have drained. See
+// docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan.
+function gatewayKeys(env){
+  return [env.EXAM_GATEWAY_SECRET,env.EXAM_GATEWAY_SECRET_NEXT]
+    .filter(key=>typeof key==='string'&&key.length>=32);
+}
+
 function gateway(request,env){
   // Cloudflare service-to-service calls from SubscriptionX use a dedicated
   // secret so the Vercel gateway credential never has to be shared with it.
@@ -44,9 +53,7 @@ function gateway(request,env){
   const internalKey=env.SUBSCRIPTION_INTERNAL_SECRET;
   if(typeof internalKey==='string'&&internalKey.length>=32&&secureEqual(internal,internalKey))return true;
   const provided=request.headers.get('Authorization')||'';
-  const key=env.EXAM_GATEWAY_SECRET;
-  if(typeof key!=='string'||key.length<32)return false;
-  return secureEqual(provided,'Bearer '+key);
+  return gatewayKeys(env).some(key=>secureEqual(provided,'Bearer '+key));
 }
 
 async function readBody(request){
@@ -319,7 +326,13 @@ export default {
         'Access-Control-Allow-Methods':'POST','Access-Control-Allow-Headers':'Content-Type,X-Exam-Upload','Access-Control-Max-Age':'600'}});
       if(request.method!=='POST')return Response.json({error:'Method not allowed'},{status:405,headers:cors});
       const mime=(request.headers.get('Content-Type')||'').split(';')[0].trim();
-      const grant=await verifyUploadGrant(env.EXAM_GATEWAY_SECRET,request.headers.get('X-Exam-Upload'),origin,mime);
+      const grant=await (async()=>{
+        for(const key of gatewayKeys(env)){
+          const verified=await verifyUploadGrant(key,request.headers.get('X-Exam-Upload'),origin,mime);
+          if(verified)return verified;
+        }
+        return null;
+      })();
       if(!grant)return Response.json({error:'Upload permission expired or invalid'},{status:401,headers:cors});
       try{
         const uploaded=await registerSource(request,env,grant);

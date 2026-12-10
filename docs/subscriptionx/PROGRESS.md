@@ -1,5 +1,9 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## Gateway credential rotation (10 December 2026)
+
+`SUBSCRIPTION_GATEWAY_SECRET` was rotated in place. The Worker verifies the previous value and the deployed `SUBSCRIPTION_GATEWAY_SECRET_NEXT` overlap binding through one pre-dispatch check, and a foreign value is rejected before dispatch. `SUBSCRIPTION_INTERNAL_SECRET`, the EXAM, Catalog and Blog service bindings and the separate Razorpay webhook HMAC configuration are unchanged. The caller `onlibry-web` holds the new value; the old value was not retired. See the [rotation plan](../CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan).
+
 The `onlibry-subscriptionx-fresh` Worker and `onlibry-commerce-fresh` D1 were retired on 9 December 2026 after confirming they held only synthetic verification data and no paid order, payment or entitlement. Production runs `onlibry-subscriptionx` against `onlibry-subscriptionx-db` through `subscriptionx/wrangler.toml`.
 
 The Phase 1 staging Worker and D1 were retired on 9 December 2026 after verifying their settings and migration metadata. Use `node subscriptionx/test.js` and `node file-worker/delivery.test.js` locally.

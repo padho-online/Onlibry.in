@@ -1,4 +1,6 @@
 
+import { deliverySecrets } from './secrets.js';
+
 const encoder = new TextEncoder();
 const noStore = 'private, no-store, max-age=0';
 export const validDeliveryKey = key => typeof key === 'string' &&
@@ -28,6 +30,16 @@ async function verifyGrant(secret, token, id, mode) {
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), {name:'HMAC',hash:'SHA-256'}, false, ['verify']);
   const bytes = Uint8Array.from(signature.match(/../g), byte => parseInt(byte, 16));
   return crypto.subtle.verify('HMAC', key, bytes, encoder.encode(JSON.stringify([id,mode,expiry])));
+}
+
+// Grants issued by the previous signer stay valid while the overlap binding is
+// configured, so short-lived links and in-flight reads are not broken by the
+// rotation. See docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan.
+async function verifyAnyGrant(secrets, token, id, mode) {
+  for (const secret of secrets) {
+    if (await verifyGrant(secret, token, id, mode)) return true;
+  }
+  return false;
 }
 
 export default async function deliverPdf(request, env) {
@@ -63,7 +75,7 @@ export default async function deliverPdf(request, env) {
   const file = row.results[0];
   if (file.is_premium !== 0 && file.is_premium !== 1) return reply(403, cors);
   if ((file.is_premium === 1 || mode === 'download') &&
-      !(await verifyGrant(env.FILE_DELIVERY_SECRET, url.searchParams.get('grant'), file.id, mode))) {
+      !(await verifyAnyGrant(deliverySecrets(env), url.searchParams.get('grant'), file.id, mode))) {
     return reply(403, cors);
   }
 

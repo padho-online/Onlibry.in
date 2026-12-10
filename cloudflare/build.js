@@ -8,7 +8,7 @@ import { normalizeOgTitle } from '../lib/blog-og-layout.js';
 import { coverId } from './render-queue.js';
 import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { responseAdapter } from './http.js';
-import { noIndex, securityHeaders, spaRewrites } from './routes.js';
+import { noIndex, securityHeaders, spaRewrites, stagingConnectSrc } from './routes.js';
 
 // Never include the existing upload key even if it is present in a local Vite env file.
 process.env.VITE_CLOUDFLARE_ADMIN_KEY = '';
@@ -88,7 +88,7 @@ if (staging) {
 const headers = ['/*\n' + headerLine(securityHeaders)];
 if (staging) {
   headers[0] += '\n' + stageHeader;
-  headers[0] += "\n  Content-Security-Policy: connect-src 'self'";
+  headers[0] += '\n  Content-Security-Policy: connect-src ' + stagingConnectSrc;
   await writeFile('dist/robots.txt', 'User-agent: *\nDisallow: /\n');
 } else {
   headers.push(...noIndex.map(path => `${path}\n  X-Robots-Tag: noindex, nofollow`));

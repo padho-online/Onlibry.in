@@ -1,12 +1,20 @@
 import deliverPdf from './delivery.js';
 import admin from './file-admin.js';
+import { authorized, deliverySecrets } from './secrets.js';
 
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    // Pre-database authorization probe for credential rotation checks. It
+    // performs no D1 or R2 access and returns no configuration.
+    if (url.pathname === '/internal/auth-check') {
+      if (request.method !== 'GET') return new Response(null, {status: 405, headers:{Allow:'GET'}});
+      if (!authorized(request.headers.get('Authorization'), deliverySecrets(env)))
+        return new Response(null, {status: 403});
+      return Response.json({ok:true}, {headers:{'Cache-Control':'private, no-store'}});
+    }
     if (url.pathname === '/internal/file') {
-      if (request.method !== 'GET' || !env.FILE_DELIVERY_SECRET ||
-          request.headers.get('Authorization') !== 'Bearer ' + env.FILE_DELIVERY_SECRET) {
+      if (request.method !== 'GET' || !authorized(request.headers.get('Authorization'), deliverySecrets(env))) {
         return new Response(null, {status: 403});
       }
       const id = url.searchParams.get('id') || '';

@@ -1,6 +1,6 @@
 # PROJECT_CONTEXT.md — Onlibry.in Architecture Overview
 
-Cloudflare staging uses Workers Static Assets and the existing Vite frontend. Production remains on the Vercel configuration pending the release gates in [Cloudflare migration](docs/CLOUDFLARE_MIGRATION.md).
+Cloudflare staging uses Workers Static Assets and the existing Vite frontend. The staging Worker now owns the same-origin API surface in code (`cloudflare/api-policy.js`), so production routing no longer depends on a Vercel rewrite; production DNS still points at Vercel pending the release gates in [Cloudflare migration](docs/CLOUDFLARE_MIGRATION.md). The four frontend gateway credentials were rotated on 10 December 2026 using in-place overlap bindings, so each receiving Worker still accepts its previous value.
 
 ## Stack & Deployment
 - **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 (`src/`), deployed on Vercel.

@@ -1,5 +1,9 @@
 # ExamEngineX progress
 
+## Gateway credential rotation (10 December 2026)
+
+`EXAM_GATEWAY_SECRET` was rotated in place. The Worker accepts the previous value and the deployed `EXAM_GATEWAY_SECRET_NEXT` overlap binding, and a foreign value is rejected before any D1 access. Source-upload grants, guest tokens, the separate SubscriptionX internal key and the student cutover guard are unchanged. The caller `onlibry-web` now holds the new value; the old value was not retired. See the [rotation plan](../CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan).
+
 ## Legacy activity history (9 December 2026)
 
 The User Activities screen can load the existing legacy visit, search and file-read records through the authorized admin gateway. Both deletion modes constrain the legacy scope to activity rows. The dated filter and bulk snapshot preserve newer rows. The source table contained 143 historical rows before release. Exam attempts and saved-item activity continue to use their existing routes and storage. Run `node subscriptionx/user-activity.test.mjs` and `node examenginex/smoke.test.js`.

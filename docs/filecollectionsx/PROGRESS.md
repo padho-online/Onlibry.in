@@ -1,5 +1,9 @@
 # FileCollectionsX
 
+## Gateway credential rotation (10 December 2026)
+
+File Delivery `FILE_DELIVERY_SECRET` and Catalog API `ADMIN_SECRET_KEY` were rotated in place. Both Workers accept the previous value and their deployed `*_NEXT` overlap bindings, so outstanding signed PDF links, in-flight reads and the Catalog Sheets sync keep working. The caller `onlibry-web` holds the new values; the old values were not retired. See the [rotation plan](../CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan).
+
 ## Cloudflare preview quota handling Phase 3 (10 December 2026)
 
 Protected PDF rendering now uses the shared single-session budget. Capacity failures return a temporary response with `Retry-After`. Access checks, page locking and the lightweight vector sample path remain in place. The authenticated staging delivery checks still require the matching gateway secrets and isolated accounts. See the [Phase 3 report](../CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026).

@@ -31,9 +31,24 @@ function generateId() {
   return Date.now().toString(36) + Math.random().toString(36).substring(2, 10);
 }
 
+// The caller credential is rotated in place. Both the existing binding and the
+// overlap binding authorize catalog administration and user sync until the
+// previous value is retired by a separate approval. The narrowly scoped Sheets
+// sync key stays separate. See
+// docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan.
+function adminKeys(env) {
+  const primary = env.ADMIN_SECRET_KEY;
+  const overlap = env.ADMIN_SECRET_KEY_NEXT;
+  return [
+    ...(typeof primary === 'string' && primary ? [primary] : []),
+    ...(typeof overlap === 'string' && overlap.length >= 32 ? [overlap] : []),
+  ];
+}
+
 function isAdminRequest(request, env) {
   const adminKey = request.headers.get('X-Admin-Key');
-  return Boolean(env.ADMIN_SECRET_KEY) && adminKey === env.ADMIN_SECRET_KEY;
+  if (typeof adminKey !== 'string' || !adminKey) return false;
+  return adminKeys(env).some(key => adminKey === key);
 }
 
 // ============================================

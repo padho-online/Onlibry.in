@@ -8,6 +8,16 @@
   "preview_urls": false,
   "browser": { "binding": "RENDER_BROWSER" },
   "r2_buckets": [{ "binding": "RENDER_JOBS", "bucket_name": "buck" }],
+  // Sibling Workers are bound as services. A Worker cannot fetch another Worker
+  // on the same account through its workers.dev hostname (Cloudflare error
+  // 1042), so the frontend reaches existing backends through these bindings.
+  "services": [
+    { "binding": "EXAM_SERVICE", "service": "examenginex" },
+    { "binding": "SUBSCRIPTION_SERVICE", "service": "onlibry-subscriptionx" },
+    { "binding": "CATALOG_SERVICE", "service": "onlibry-main-api" },
+    { "binding": "FILE_SERVICE", "service": "onlibry" },
+    { "binding": "BLOG_SERVICE", "service": "onlibry-blog-api" }
+  ],
   "vars": {
     "ONLIBRY_DEPLOYMENT_ENV": "preview",
     "ONLIBRY_FIRESTORE_REST": "true",

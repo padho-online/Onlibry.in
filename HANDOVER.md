@@ -1,5 +1,18 @@
 # Onlibry.in recovery and release handover
 
+## Cloudflare Phase 4 checkpoint (10 December 2026)
+
+- **Production remains NO-GO.** Phase 4 rotated the four gateway callers, removed the Vercel rewrite dependency from the request path in code, and fixed staging Google OAuth. Deployed `onlibry-web` revision `4b84e269-1242-44bc-8fa2-2435b732fbab`. Follow the [Phase 4 sign-off matrix](docs/CLOUDFLARE_MIGRATION.md#phase-4-verification-10-december-2026).
+- Gateway rotation is complete and verified: `EXAM_GATEWAY_SECRET`, `SUBSCRIPTION_GATEWAY_SECRET`, `FILE_DELIVERY_SECRET` and `CATALOG_ADMIN_SECRET` on `onlibry-web` are new 64-character values; each receiver keeps its previous binding plus a `*_NEXT` overlap binding, so rollback is a caller-only change. `SUBSCRIPTION_INTERNAL_SECRET` was not touched. `POST /api/internal/credential-check` reports all four `accepted` with the control rejected. Values live only in the per-user DPAPI store under `%LOCALAPPDATA%\Onlibry\WorkerCredentials`; nothing was printed or committed.
+- Run `node cloudflare/gateway-rotation.test.mjs`, `node cloudflare/api-policy.test.mjs`, and the existing suites. `cloudflare/blog-og`, `instagram-render`, `document-render` and `pdf-renderer` tests need `BROWSER_EXECUTABLE` set to a local Chromium or Edge path. Rotate again only with `node cloudflare/rotate-gateway-secret.mjs --gateway examenginex|subscriptionx|files|catalog` and `CREDENTIAL_CHECK_SECRET` exported from the DPAPI store.
+- Staging Firebase OAuth works: the project already authorizes `onlibry-web.mdhabibul12212141.workers.dev`, and the earlier `auth/network-request-failed` was the staging `connect-src 'self'` policy. The Google consent screen opens. A signed-in pass still needs a nominated test account.
+- Measured one render pair: cold cover 8.8 s, cache `HIT` 0.86 s, 1200 × 630. At the Free 600 s/day budget an all-cold day is roughly 68 covers.
+- Next: authorize Workers Builds (still HTTP 403), sign in once on staging, port or scope away RecruitFetchX PDF text extraction for `/api/exam-updates?feed=recruit`, attach Custom Domains plus the Name.com export, and run one measured mixed render day. Then request DNS approval.
+
+## Gateway credential recovery checkpoint (10 December 2026)
+
+- Baseline `98c96c3`. Authorized local and Vercel sources did not supply matching gateway values. The local ExamEngineX candidate is the one that returned 401 before D1 in Phase 3. Use the [approval-gated rotation plan](docs/CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan) for exact receiver and caller names, file grants, and service-binding continuity.
+
 ## Cloudflare Phase 3 checkpoint (10 December 2026)
 
 - Baseline `14b83cd`. The preview's durable cover and session state lives in the existing `buck` bucket under `onlibry-render/preview-v3/`. Run `node cloudflare/render-queue.test.mjs`, `node cloudflare/scheduler.test.mjs` and `node cloudflare/cover-burst.test.mjs <preview-url>`. The existing scheduler callback is opt-in and was not enabled in production.

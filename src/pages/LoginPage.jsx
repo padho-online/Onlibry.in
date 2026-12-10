@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import logo from '../assets/logo.png';
 
 function LoginPage() {
   const { user, loginWithGoogle, loading } = useAuth();
@@ -46,7 +47,7 @@ function LoginPage() {
       <div className="bg-white dark:bg-gray-800 rounded-2xl shadow-xl p-8 max-w-md w-full mx-4">
         <div className="text-center mb-8">
           <img 
-            src="https://onlibry.in/assets/logo-pcShX1yL.png" 
+            src={logo} 
             alt="Onlibry" 
             className="h-16 mx-auto mb-4"
           />
