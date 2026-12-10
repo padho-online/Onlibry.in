@@ -16,7 +16,8 @@ Changed files: `cloudflare/api-policy.js`, `cloudflare/api-policy.test.mjs`, `PR
 | Required ExamEngineX smoke/parser tests | PASS |
 | Required AdsManagerX config/GPT tests | PASS |
 | `npm run build` | PASS; existing large-chunk and ineffective dynamic-import warnings |
-| Live signed-in admin browser, existing record reads and persistence | PENDING: approved authenticated admin session required |
+| Real browser anonymous control: `GET /api/instagram-autorender?action=attention-count` on the existing Workers preview | PASS: handler returns `{"error":"Admin access required"}`; unauthorized access was rejected |
+| Live signed-in admin browser, existing record reads and persistence | PENDING: approved authenticated admin session required; `/admin` rendered blank in the available Edge session |
 | Unauthorized admin rejection across modules | PENDING: broad live browser acceptance not performed |
 | Production hostname / Cloudflare Worker routing | PENDING: DNS/custom domain and deployment gates remain closed |
 
