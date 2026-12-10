@@ -1,5 +1,10 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare migration Phase 2 (10 December 2026)
+
+- Ported cover images, PDF/notice rasterization, Instagram template layout and Word printing to Browser Run, keeping the native renderer for existing Node deployments. Verified PNG staging response parity, portable renderer fixtures, a credentialed read-only Firebase check, local emulated role enforcement and signed webhook replay with actual settlement logic.
+- Production remains NO-GO pending authenticated staging, gateway credentials, disconnected job and quota verification, full API parity and Workers Builds authorization. Follow the [Phase 2 release gates](docs/CLOUDFLARE_MIGRATION.md#owner-actions-and-cutover-gates). The preview remains on the existing Worker with no cron or D1 bindings.
+
 ## Cloudflare hosting migration preview (10 December 2026)
 
 - Added `wrangler.jsonc` and `cloudflare/` for the Workers Static Assets preview. Fixed RenderX HTML and the static XML sitemaps are generated at build time. Dynamic SEO uses synthetic data and the shared handlers. The actual HTML, links, structured data, HTTP statuses, indexed path exclusions and login views are checked by `cloudflare/check-preview.mjs`.

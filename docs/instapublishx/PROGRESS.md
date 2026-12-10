@@ -1,3 +1,7 @@
+## Cloudflare rendering Phase 2 — 2026-12-10
+
+The Worker build uses Browser Run for template rendering, numbered slide recipes, exam notice pages and Word-derived output. The local carousel test compares three browser images with the native renderer at 1080 × 1350 and verifies that the saved rendering recipes match. The preview has no publishing cron or production social credentials. A disconnected job test still needs to exercise source fetch, template selection, upload, retry and the free browser budget before production. See the [Phase 2 migration report](../CLOUDFLARE_MIGRATION.md#phase-2-verification-10-december-2026).
+
 ## Current Affairs Combined Mode Guard, Reconciliation and Admin Redesign — 2026-12-08
 
 ## Published record deletion — 2026-12-09

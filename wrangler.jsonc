@@ -6,7 +6,11 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "vars": { "ONLIBRY_FIRESTORE_REST": "true" },
+  "browser": { "binding": "RENDER_BROWSER" },
+  "vars": {
+    "ONLIBRY_FIRESTORE_REST": "true",
+    "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev"
+  },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",

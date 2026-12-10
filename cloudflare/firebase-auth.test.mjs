@@ -1,0 +1,95 @@
+import assert from 'node:assert/strict';
+import { createHmac, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { processRazorpayWebhook } from '../lib/razorpay-webhook.js';
+import { responseAdapter } from './http.js';
+
+const project = 'demo-onlibry-phase2';
+const authHost = '127.0.0.1:9199';
+const dbHost = '127.0.0.1:8180';
+const { privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048, privateKeyEncoding: { type: 'pkcs8', format: 'pem' }, publicKeyEncoding: { type: 'spki', format: 'pem' } });
+Object.assign(process.env, {
+  FIREBASE_AUTH_EMULATOR_HOST: authHost,
+  FIRESTORE_EMULATOR_HOST: dbHost,
+  FIREBASE_PROJECT_ID: project,
+  FIREBASE_CLIENT_EMAIL: `emulator@${project}.iam.gserviceaccount.com`,
+  FIREBASE_PRIVATE_KEY: privateKey,
+  ONLIBRY_FIRESTORE_REST: 'true',
+  ONLIBRY_FRESH_COMMERCIAL: 'false',
+  RAZORPAY_KEY_ID: 'rzp_test_fixture',
+  RAZORPAY_KEY_SECRET: 'fixture-only',
+  D1_API_URL: 'https://catalog.migration.test',
+});
+
+const { auth, firestore } = await import('../lib/firebase-admin.js');
+const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+const verify = token => verifyIndexXAdmin({ headers: token ? { authorization: 'Bearer ' + token } : {} });
+async function signUp() {
+  const result = await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fixture`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: `${randomUUID()}@example.test`, password: 'Fixture-test-password', returnSecureToken: true }),
+  });
+  assert.equal(result.status, 200);
+  return result.json();
+}
+
+try {
+  const [admin, regular, denied] = await Promise.all([signUp(), signUp(), signUp()]);
+  process.env.INDEXX_ADMIN_UIDS = `${admin.localId},${denied.localId}`;
+  await Promise.all([
+    firestore.collection('users').doc(admin.localId).set({ isAdmin: true }),
+    firestore.collection('users').doc(regular.localId).set({ isAdmin: true }),
+    firestore.collection('users').doc(denied.localId).set({ isAdmin: false }),
+  ]);
+  assert.equal((await auth.verifyIdToken(regular.idToken, true)).uid, regular.localId);
+  assert.deepEqual(await verify(), { allowed: false, status: 401 });
+  assert.equal((await verify(admin.idToken)).uid, admin.localId);
+  assert.deepEqual(await verify(regular.idToken), { allowed: false, status: 403 });
+  assert.deepEqual(await verify(denied.idToken), { allowed: false, status: 403 });
+  await auth.updateUser(admin.localId, { disabled: true });
+  assert.deepEqual(await verify(admin.idToken), { allowed: false, status: 401 });
+  console.log('Firebase emulator passed user sign-in, allowlist, Firestore REST role enforcement and disabled-account rejection');
+
+  const { settleOrderPayment } = await import('../lib/payment-core.js');
+  const orderId = 'order_' + randomUUID().replaceAll('-', '');
+  const paymentId = 'pay_' + randomUUID().replaceAll('-', '');
+  const intent = firestore.collection('paymentIntents').doc(orderId);
+  const grant = firestore.collection('entitlementGrants').doc(paymentId);
+  const purchase = firestore.collection('purchases').doc(paymentId);
+  await intent.set({ orderId, uid: regular.localId, amountPaise: 1900, amountInr: 19, currency: 'INR',
+    status: 'created', kind: 'items', items: [{ type: 'file', id: 'fixture-file' }] });
+  const signedBody = Buffer.from(JSON.stringify({ event: 'payment.captured', payload: { payment: { entity: { order_id: orderId, id: paymentId } } } }));
+  const secret = 'fixture-webhook';
+  const signature = createHmac('sha256', secret).update(signedBody).digest('hex');
+  const request = new Request('https://migration.test/api/razorpay-webhook', { method: 'POST' });
+  let amount = 2000;
+  let providerReads = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async input => {
+    const url = new URL(input);
+    if (url.href === `https://api.razorpay.com/v1/payments/${paymentId}`) {
+      providerReads++;
+      return Response.json({ id: paymentId, order_id: orderId, amount, status: 'captured', captured: true, currency: 'INR' });
+    }
+    if (url.origin === 'https://catalog.migration.test') return Response.json({ success: true });
+    throw Error('Outbound requests are blocked for settlement fixtures');
+  };
+  try {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (attempt === 1) amount = 1900;
+      const { res, response } = responseAdapter(request);
+      await processRazorpayWebhook({ body: signedBody, signature, secret, settle: settleOrderPayment }, res);
+      assert.equal(response().status, 200);
+      assert.equal((await grant.get()).exists, attempt > 0);
+    }
+    assert.equal(providerReads, 2);
+    assert.equal((await purchase.get()).data()?.status, 'granted');
+    assert.equal((await intent.get()).data()?.paymentId, paymentId);
+    const user = await firestore.collection('users').doc(regular.localId).get();
+    assert.deepEqual(user.data().purchasedFiles, ['fixture-file']);
+    console.log('Signed webhook and real settlement code passed amount mismatch, one entitlement and replay against the Firestore emulator');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+} finally {
+  await firestore.terminate();
+}

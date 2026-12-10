@@ -1,5 +1,9 @@
 # FileCollectionsX
 
+## Cloudflare rendering Phase 2 (10 December 2026)
+
+SubscriptionX now selects the Browser Run PDF raster implementation under Workers. Local fixtures matched the native preview dimensions, rejected locked page positions, and preserved the compact sample layout. Signed webhook replay exercised one entitlement through the actual settlement code against emulated Firestore. The authenticated staging gateway and delivery credentials are still required before cutover. See the [Phase 2 check matrix](../CLOUDFLARE_MIGRATION.md#phase-2-verification-10-december-2026).
+
 ## Cloudflare hosting preview (10 December 2026)
 
 The existing library and collection routes are present in the Cloudflare Static Assets preview. Local collection authorization, membership, price and visibility tests pass, and the fixture files sitemap omits paid records. Signed-in saved collections, real quotes and checkout remain staging gates. The preview has no D1 bindings and uses fixture-only SEO data. See the [migration report](../CLOUDFLARE_MIGRATION.md) for the NO-GO decision and continuation steps.

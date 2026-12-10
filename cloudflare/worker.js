@@ -7,20 +7,23 @@ import { responseAdapter } from './http.js';
 import { engines } from './routes.js';
 import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { routeFileAdmin } from './file-admin.js';
+import { renderStagedOg } from './blog-og.js';
+import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
+import { withRenderSession } from './render-session.js';
 
 const handlers = {
   '/api/create-order': retiredOrder,
   '/api/exam-updates': examUpdates,
 };
 const standaloneApis = new Set([
-  '/api/indexx', '/api/instagram', '/api/instagram-autodetect', '/api/instagram-autorender',
-  '/api/instagram-scheduler', '/api/pdf-fetch', '/api/razorpay-webhook', '/api/sync-users',
+  '/api/indexx', '/api/instagram', '/api/instagram-autodetect',
+  '/api/instagram-scheduler', '/api/pdf-fetch', '/api/sync-users',
 ]);
 const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories))?\.xml$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, context) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, '') || '/';
     const query = Object.fromEntries(url.searchParams);
@@ -56,12 +59,40 @@ export default {
       if (sitemapMatch) query.section = sitemapMatch[1];
       await renderSitemap(req, res);
     } else if (path === '/api/render') {
-      if (query.og === '1') return unavailable();
+      if (query.og === '1') return renderStagedOg(request, env, context, query, res);
       if (query.engine === 'currentaffairsx') await renderCurrentAffairs(req, res);
       else await renderPage(req, res);
     } else if (Object.hasOwn(handlers, path)) {
       if (path === '/api/exam-updates' && query.feed === 'recruit') return unavailable();
       await handlers[path](req, res);
+    } else if (path === '/api/razorpay-webhook') {
+      if (request.method !== 'POST') {
+        res.setHeader('Allow', 'POST');
+        return res.status(405).json({ error: 'Method not allowed' });
+      }
+      return processRazorpayWebhook({
+        body: await readWebhookBody(request.body),
+        signature: request.headers.get('x-razorpay-signature'),
+        secret: env.RAZORPAY_WEBHOOK_SECRET,
+      }, res);
+    } else if (path === '/api/instagram-autorender') {
+      if (!env.FIREBASE_PRIVATE_KEY || request.method !== 'GET') return unavailable();
+      const { default: autorender } = await import('../api/instagram-autorender.js');
+      await withRenderSession(() => autorender(req, res));
+    } else if (path === '/api/subscriptionx' || path === '/api/loggerx') {
+      if (!env.SUBSCRIPTION_GATEWAY_SECRET) return unavailable();
+      if (!['GET', 'POST'].includes(request.method)) return res.status(405).json({ error: 'Method not allowed' });
+      if (request.method === 'POST') {
+        try {
+          const body = await readWebhookBody(request.body);
+          if (body === null) return res.status(413).json({ error: 'Request too large' });
+          req.body = JSON.parse(body.toString('utf8'));
+        } catch {
+          return res.status(400).json({ error: 'Invalid JSON body' });
+        }
+      }
+      const { default: subscription } = await import('../lib/subscriptionx-core.js');
+      await subscription(req, res);
     } else if (path.startsWith('/api/file-admin/')) {
       return routeFileAdmin(request, env, {
         async verifyAdmin(input) {

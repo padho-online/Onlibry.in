@@ -1,5 +1,10 @@
 # Onlibry.in recovery and release handover
 
+## Cloudflare Phase 2 checkpoint (10 December 2026)
+
+- Phase 2 starts at `8c3cad7`. Conditional `package.json` imports use Browser Run for the migrated render operations. `cloudflare/blog-og.test.mjs`, `instagram-render.test.mjs`, `document-render.test.mjs`, and `pdf-renderer.test.mjs` record comparisons. `cloudflare/firebase-auth.test.mjs` needs the Auth and Firestore emulators for `demo-onlibry-phase2` on ports 9199 and 8180.
+- The [migration report](docs/CLOUDFLARE_MIGRATION.md) contains the test matrix, credential discovery status and owner authorization steps. The current authenticated CLI returns 403 on Workers Builds. Before production, complete isolated authenticated checks and demonstrate Browser Run cold-render capacity with no production D1 scan or publishing.
+
 ## Cloudflare hosting checkpoint (10 December 2026)
 
 - Baseline `cecbfed`. `onlibry-web` is the one authorized Static Assets preview. Source files are `cloudflare/`, `wrangler.jsonc`, the shared `lib/renderx-pages.js`, and the existing SEO adapters. Onlibry's published DNS and backend deployment configuration are untouched.

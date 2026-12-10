@@ -3,6 +3,24 @@
   "type": "module",
   "private": true,
   "version": "0.0.0",
+  "imports": {
+    "#file-sample-raster": {
+      "workerd": "./cloudflare/pdf-preview-binding.js",
+      "default": "./lib/file-sample-raster.js"
+    },
+    "#document-render-runtime": {
+      "workerd": "./cloudflare/document-render-binding.js",
+      "default": "./lib/document-render-native.js"
+    },
+    "#instagram-template-render": {
+      "workerd": "./cloudflare/instagram-render-binding.js",
+      "default": "./lib/instagram-template-render.js"
+    },
+    "#notice-pdf-render": {
+      "workerd": "./cloudflare/notice-render-binding.js",
+      "default": "./lib/notice-render-native.js"
+    }
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -11,6 +29,7 @@
     "build:cloudflare": "node cloudflare/build.js"
   },
   "dependencies": {
+    "@cloudflare/puppeteer": "^2.0.1",
     "@napi-rs/canvas": "^1.2.1",
     "@react-hook/window-size": "^3.1.1",
     "@sparticuz/chromium": "^147.0.0",

@@ -41,6 +41,12 @@ for (const path of ['/current-affairs/pdf', '/current-affairs/quiz']) {
 }
 assert.equal((await get('/api/create-order')).status, 410);
 assert.equal((await get('/api/file-admin/list')).status, 401);
+const webhook = await fetch(new URL('/api/razorpay-webhook', origin), { method: 'POST', body: '{}' });
+assert.equal(webhook.status, 400);
+assert.equal((await get('/api/render?og=1')).status, 400);
+const imageHeaders = await fetch(new URL('/api/render?og=1&title=Migration%20fixture', origin), { method: 'HEAD' });
+assert.equal(imageHeaders.status, 200);
+assert.equal(imageHeaders.headers.get('content-type'), 'image/png');
 assert.match(await (await get('/robots.txt')).text(), /Disallow: \/\s*$/m);
 assert.match(await (await get('/ads.txt')).text(), /google\.com/);
 for (const path of ['/sitemap.xml', '/sitemap-pages.xml', '/sitemap-blogs.xml', '/sitemap-current-affairs.xml',

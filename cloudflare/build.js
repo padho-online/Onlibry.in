@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { build } from 'vite';
 import renderPage, { PAGES } from '../lib/renderx-pages.js';
@@ -11,6 +11,31 @@ process.env.VITE_CLOUDFLARE_ADMIN_KEY = '';
 process.env.VITE_NOTIFICATION_ADMIN_KEY = '';
 process.env.VITE_FILE_ADMIN_GATEWAY = '/api/file-admin';
 await build();
+
+await mkdir('dist/render-assets', { recursive: true });
+for (const name of ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf']) {
+  await copyFile(`node_modules/pdfjs-dist/standard_fonts/${name}`, `dist/render-assets/${name}`);
+}
+await copyFile('src/assets/logo.png', 'dist/render-assets/logo.png');
+await copyFile('lib/blog-og-layout.js', 'dist/render-assets/blog-og-layout.js');
+await copyFile('node_modules/dompurify/dist/purify.min.js', 'dist/render-assets/purify.min.js');
+await mkdir('dist/render-assets/pdf', { recursive: true });
+for (const name of ['pdf.mjs', 'pdf.worker.mjs']) {
+  await copyFile(`node_modules/pdfjs-dist/build/${name}`, `dist/render-assets/pdf/${name}`);
+}
+for (const folder of ['cmaps', 'standard_fonts', 'wasm']) {
+  await cp(`node_modules/pdfjs-dist/${folder}`, `dist/render-assets/pdf/${folder}`, { recursive: true });
+}
+await writeFile('dist/render-assets/pdf/renderer.html', '<!doctype html><meta charset="utf-8"><title>PDF renderer</title>');
+await build({
+  configFile: false,
+  publicDir: false,
+  build: {
+    outDir: 'dist/render-assets/instagram',
+    emptyOutDir: false,
+    lib: { entry: 'cloudflare/instagram-render-page.js', name: 'OnlibryCarousel', formats: ['iife'], fileName: () => 'render.js' },
+  },
+});
 
 const template = await readFile('dist/renderx-template.html', 'utf8');
 for (const path of Object.keys(PAGES)) {
