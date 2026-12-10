@@ -1,5 +1,5 @@
 // Script to attach custom domains onlibry.in and www.onlibry.in to onlibry-web
-import { accountToken } from './cloudflare/worker-secret.mjs';
+import { accountToken } from './worker-secret.mjs';
 
 const account = 'a0e2edd139e0eeab58b621aaf7d60c3b';
 const zoneId = '7f2002152f280e230158b5d07fc95d31';
