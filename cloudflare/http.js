@@ -1,6 +1,12 @@
 import { securityHeaders } from './routes.js';
 import { readWebhookBody } from '../lib/razorpay-webhook.js';
 
+// API handlers need bodies for write verbs, not only POST.  Catalog admin
+// updates use PUT, and other legacy handlers may use PATCH or DELETE bodies.
+export function hasRequestBody(method) {
+  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(String(method || '').toUpperCase());
+}
+
 export async function readRequestBodyText(request) {
   if (typeof request.text === 'function') {
     return await request.text();
