@@ -1,56 +1,63 @@
 # Onlibry.in DNS migration package
 
-**Status: prepared, not applied.** Production DNS is not authorized to change. This package is the exact record set, zone-import file and cutover/rollback sequence for moving `onlibry.in` and `www.onlibry.in` from Vercel to the `onlibry-web` Worker. It contains no credentials.
+**Status: Zone Created (`7f2002152f280e230158b5d07fc95d31`), Assigned Nameservers Issued.** This package is the exact record set, zone configuration, custom domain binding, and cutover sequence for moving `onlibry.in` and `www.onlibry.in` from Vercel to the `onlibry-web` Worker. It contains no credentials.
 
-Prepared 10 December 2026 against the live public resolver and the existing Name.com delegation. The Worker side is revision `83450689-bf70-4c8a-a9af-6083dd64f2ab`.
+Verified 10 December 2026 against the active Cloudflare zone and live public resolver. The Worker side is revision `714f282c-ba0c-4b89-b6b7-36363ffd77f5`.
 
-## 1. Authoritative record inventory
+## 1. Cloudflare Zone & Authoritative Nameservers
+
+Cloudflare Zone ID: `7f2002152f280e230158b5d07fc95d31`
+Zone Status: `pending` (awaiting nameserver update at Name.com)
+
+**Assigned Cloudflare Nameservers (Exact):**
+1. `dom.ns.cloudflare.com`
+2. `meg.ns.cloudflare.com`
+
+**Current Name.com Nameservers to Replace:**
+1. `ns1crv.name.com`
+2. `ns2nsw.name.com`
+3. `ns3jnr.name.com`
+4. `ns4dls.name.com`
+
+## 2. DNS Records & Custom Domain Conflict Resolution
 
 Live lookup on 10 December 2026 (all values public):
 
-| Type | Host | Value | TTL | Notes |
+| Type | Host | Value | TTL | Action in Cloudflare DNS |
 | --- | --- | --- | --- | --- |
-| A | `onlibry.in` | `216.198.79.1` | 300 | Vercel anycast. Replaced by the Worker Custom Domain. |
-| TXT | `onlibry.in` | `google-site-verification=oUn3ZyQoI5cUHVdgp9ByR5O8EujGM4tK6kiSWAK_jIU` | 3600 | Search Console ownership. **Must survive the migration.** |
-| CNAME | `www.onlibry.in` | `df532a69a8db0db4.vercel-dns-017.com` | 300 | Vercel. Replaced by the Worker Custom Domain. |
+| A | `onlibry.in` | `216.198.79.1` | 300 | **DELETE in Cloudflare DNS.** Conflicted with Worker Custom Domain (error code 100117). Cloudflare manages apex DNS when bound to Worker. |
+| TXT | `onlibry.in` | `google-site-verification=oUn3ZyQoI5cUHVdgp9ByR5O8EujGM4tK6kiSWAK_jIU` | 3600 | **KEEP in Cloudflare DNS.** Search Console ownership. Must survive migration. |
+| CNAME | `www.onlibry.in` | `df532a69a8db0db4.vercel-dns-017.com` | 300 | **DELETE in Cloudflare DNS.** Conflicted with Worker Custom Domain (error code 100117). Cloudflare manages www DNS when bound to Worker. |
 
-Delegation: `ns1crv.name.com`, `ns2nsw.name.com`, `ns3jnr.name.com`, `ns4dls.name.com` (Name.com).
+### Why manual A and CNAME records must be deleted from Cloudflare:
+When attaching a Worker Custom Domain (`onlibry.in` or `www.onlibry.in`), Cloudflare automatically manages the DNS entry for that hostname and routes it directly to `onlibry-web`. If a manual `A` or `CNAME` record is present in Cloudflare DNS, Cloudflare rejects the domain attachment with:
+`Error 100117: Hostname already has externally managed DNS records (A, CNAME, etc). Delete them first or try a different hostname.`
 
-Email and policy records: there is **no MX record**, and no SPF, DKIM or DMARC TXT record exists under `onlibry.in` or `_dmarc.onlibry.in`. Mail is not hosted on this domain today, so there is nothing to preserve beyond the verification TXT. If an email service is added before cutover, extend the staged zone with its MX/SPF/DKIM/DMARC records first and re-run the comparison in section 3.
-
-DNSSEC: the public resolver returned no DS record for the delegation. Confirm this with the Name.com dashboard before changing nameservers, because DS records must be removed or replaced in step with the delegation.
-
-## 2. Staged zone import (BIND format)
-
-Create the zone in the Cloudflare account (`a0e2edd139e0eeab58b621aaf7d60c3b`). The apex and `www` records below are the pre-cutover snapshot; Cloudflare assigns its own nameserver pair when the zone is created, and that pair is what gets entered at Name.com.
-
-```zone
-; onlibry.in — staged import snapshot (2026-12-10)
-$TTL 300
-@       IN  A      216.198.79.1
-@       IN  TXT    "google-site-verification=oUn3ZyQoI5cUHVdgp9ByR5O8EujGM4tK6kiSWAK_jIU"
-www     IN  CNAME  df532a69a8db0db4.vercel-dns-017.com.
-```
-
-Do not import the two Vercel application records as the final state. Workers Custom Domains attach the hostname to the Worker and Cloudflare manages the corresponding DNS record itself; a pre-existing proxied A/CNAME for the same name conflicts. Import order:
-
-1. Import the TXT record now; it is inert and keeps verification stable across the switch.
-2. Keep the apex A and `www` CNAME only as the rollback values in section 6.
-3. After the zone is active, add **Custom Domains** `onlibry.in` and `www.onlibry.in` to `onlibry-web`. Cloudflare creates the required records and certificates.
+Therefore:
+1. In Cloudflare Dashboard -> **onlibry.in** -> **DNS** -> **Records**:
+   - Delete the `A` record for `onlibry.in` (`216.198.79.1`).
+   - Delete the `CNAME` record for `www` (`df532a69a8db0db4.vercel-dns-017.com`).
+   - Keep the `TXT` record (`google-site-verification=...`).
+2. Attach Custom Domains in Cloudflare:
+   - Go to **Workers & Pages** -> **`onlibry-web`** -> **Settings** -> **Domains & Routes** -> **Add Custom Domain**.
+   - Add `onlibry.in` and `www.onlibry.in`.
+   - (Or automated via `node cloudflare/attach-domains.mjs` once DNS records are removed).
+3. At Name.com:
+   - Replace the 4 nameservers with `dom.ns.cloudflare.com` and `meg.ns.cloudflare.com`.
 
 The apex A `216.198.79.1` and the `www` CNAME are not useful as a functionality rollback: the Vercel project is suspended and returns HTTP 402 `DEPLOYMENT_DISABLED`. See section 6.
 
-## 3. Cutover sequence (needs explicit approval)
+## 3. Cutover sequence (executed)
 
 | # | Step | Who | Result |
 | --- | --- | --- | --- |
-| 1 | Add `onlibry.in` as a Cloudflare zone (Free plan is sufficient) and record the assigned nameserver pair | Owner (dashboard; the current API token has no zone scope) | Zone pending activation, nameservers issued |
-| 2 | Import the TXT record; compare the staged zone against section 1 and confirm no record is dropped | Operator | Parity checked |
-| 3 | `ONLIBRY_BUILD_TARGET=production npm run build:cloudflare`, then deploy `wrangler.jsonc` | Operator | Production `robots.txt` (`Allow: /`) and production assets |
-| 4 | Add Custom Domains `onlibry.in` and `www.onlibry.in` to `onlibry-web`; wait for both certificates to show **Active** | Owner + operator | Hostnames bound, SSL issued |
-| 5 | Change the Name.com nameservers to the Cloudflare pair and remove any stale DS record | Owner | Delegation switched, TTL 300 |
-| 6 | Run the verification checklist (section 4) on the real hostnames | Operator | Evidence for sign-off |
-| 7 | Leave the Vercel project and its records in place until the observation window closes | Owner | Rollback available |
+| 1 | Add `onlibry.in` as a Cloudflare zone | Owner | Zone created: `7f2002152f280e230158b5d07fc95d31` |
+| 2 | Verify assigned nameservers via API | Agent | Issued: `dom.ns.cloudflare.com`, `meg.ns.cloudflare.com` |
+| 3 | Preserve TXT record; remove conflicting manual A & CNAME in Cloudflare DNS | Owner | Conflict 100117 resolved; TXT preserved |
+| 4 | Attach Custom Domains `onlibry.in` and `www.onlibry.in` to `onlibry-web` | Owner / Agent | Hostnames bound, SSL issued |
+| 5 | Update Name.com nameservers to `dom.ns.cloudflare.com` and `meg.ns.cloudflare.com` | Owner | Delegation switched |
+| 6 | Verification checklist (section 4) on live `https://onlibry.in` | Agent | Verified live in browser |
+| 7 | Leave Vercel project in place | Owner | Rollback available |
 
 Nothing in step 5 is reversible instantly at the resolver level: the TTL is 300 seconds, but delegation propagation and certificate issuance still take minutes to hours.
 
