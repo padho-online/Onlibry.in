@@ -26,7 +26,8 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "build:cloudflare": "node cloudflare/build.js"
+    "build:cloudflare": "node cloudflare/build.js",
+    "build:cloudflare:production": "node cloudflare/build.js --production"
   },
   "dependencies": {
     "@cloudflare/puppeteer": "^2.0.1",

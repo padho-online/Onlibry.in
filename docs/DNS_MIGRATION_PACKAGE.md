@@ -107,3 +107,9 @@ Do not delete the Vercel project or its DNS records before the observation windo
 - Confirmation that no DS/DNSSEC record is present at Name.com.
 - Authorized-domain entries for `onlibry.in` and `www.onlibry.in` in Firebase Auth (the staging hostname is already authorized).
 - The remaining release gates in the [migration report](CLOUDFLARE_MIGRATION.md#remaining-gates): Workers Builds authorization, signed-in admin/payment verification and the measured mixed render day.
+
+## Live Cloudflare state correction (10 December 2026)
+
+Read-only Cloudflare verification confirms the `onlibry.in` zone is active on the assigned Cloudflare nameservers and both `onlibry.in` and `www.onlibry.in` are attached to `onlibry-web` in the production environment. The new Worker deployments update those live custom domains. This supersedes the earlier pending status above; no DNS change was made during the latest work.
+
+The latest Worker version is `d6be6093-6d32-4e46-9db6-a0f27e7a95fe`; `ONLIBRY_READ_ONLY_PREVIEW` is absent. Keep the existing Search Console TXT record and all other DNS records unchanged. Live robots.txt currently says `Disallow: /` due to preview-built assets. Correct it with the verified `npm run build:cloudflare:production` build only after signed-in admin checks pass, then verify robots, sitemap sections, apex/www certificates and OAuth on both hosts.

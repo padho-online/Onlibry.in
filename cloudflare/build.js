@@ -11,6 +11,10 @@ import { isRecruitmentBlog } from '../src/blogger/utils/blogPresentation.js';
 import { responseAdapter } from './http.js';
 import { noIndex, securityHeaders, spaRewrites, stagingConnectSrc } from './routes.js';
 
+// Deploying the default build target to the production custom domain would
+// ship preview robots/CSP headers. Require an explicit production build mode.
+if (process.argv.includes('--production')) process.env.ONLIBRY_BUILD_TARGET = 'production';
+
 // Never include the existing upload key even if it is present in a local Vite env file.
 process.env.VITE_CLOUDFLARE_ADMIN_KEY = '';
 process.env.VITE_NOTIFICATION_ADMIN_KEY = '';

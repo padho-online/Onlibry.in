@@ -745,3 +745,11 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - Required ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run build`, and `npm run build:cloudflare` pass locally. Cloudflare upload was attempted but blocked because Wrangler had no `CLOUDFLARE_API_TOKEN` in the non-interactive shell. The fix is not deployed.
 - Real browser: `https://onlibry.in/` loads; authenticated `/admin` and `/admin/notice-feedback` displayed existing records with no console errors. Other module-by-module checks and all write/persistence/synchronization checks are PENDING. No records were changed.
 - Production decision remains NO-GO for Cloudflare cutover. Verify actual serving origin, preview deploy, Firebase authorization and route parity, and critical user/admin flows before touching production routing. Preserve the public checkout pause and exam cutover settings; no full D1 scan.
+
+## Live Cloudflare state correction (10 December 2026)
+
+- Read-only Cloudflare account metadata confirms zone `onlibry.in` is active on Cloudflare nameservers, and apex plus `www` custom domains attach to `onlibry-web` production. This supersedes previous pending-delegation notes. Default Worker deployments affect the live domains.
+- Deployed the admin policy commit to `onlibry-web`; latest version `d6be6093-6d32-4e46-9db6-a0f27e7a95fe` is at 100% and no longer has the temporary `ONLIBRY_READ_ONLY_PREVIEW` variable.
+- Production checks: apex/www homepages, sitemap index, Exam Updates and public plan endpoint returned 200; anonymous admin inbox returned 401 on both hostnames. Preview: unauthorized `admin_inbox` reached handler authorization; unknown admin GET and admin POST returned 503. The preview flag was removed afterward.
+- Production `robots.txt` is incorrectly `Disallow: /` because the live Worker serves preview-built assets. Added explicit `npm run build:cloudflare:production`; local build outputs `Allow: /`, sitemap directive, route-specific noindex headers, seven sitemap sections. Not deployed pending signed-in admin acceptance.
+- Signed-in preview admin acceptance is now waiting for the owner to authenticate in the browser handoff. No writes, D1 full scans, payments, scheduled actions, publishing or DNS changes were made. Keep production release NO-GO until admin checks and the production SEO asset correction are verified.
