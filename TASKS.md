@@ -1,5 +1,13 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare Phase 5: Workers-native Firestore and runtime binding parity (10 December 2026)
+
+- Replaced the unusable `firebase-admin` Firestore path with `lib/firestore-rest.js`, a Workers-native Firestore REST client (`lib/firestore-sentinels.js` for `FieldValue`/`FieldPath`, `lib/firestore-fields.js` to keep one import site, selection in `lib/firebase-admin.js`). Node/Vercel keeps the official SDK. Root cause: google-gax's REST fallback compiles protobuf descriptors with `new Function`, which Workers rejects.
+- Verified with `node cloudflare/firestore-rest.test.mjs` (15 fixture groups) and a live contract probe against a deleted `migrationChecks` scratch collection (create, merge, increment, `arrayUnion`, delete sentinel, equality/range queries, snapshot cursor, transaction, batch, `getAll`, missing document). Fixed two issues found live: `runQuery` errors arrive inside the response array, and REST cursors only expose `startAt`/`endAt` with a `before` flag.
+- Installed the missing production bindings on `onlibry-web` (Firebase service account, IndexX, Razorpay live keys with checkout paused, Gemini, CurrentAffairsX, SchedulerX, Instagram, file-admin upstream, service origins), all as encrypted secrets mirrored in the DPAPI store. Completed the authenticated staging pass with a designated non-admin identity and removed `ONLIBRY_READ_ONLY_PREVIEW` afterwards.
+- Measured covers (7.4 s cold / 0.86 s cache `HIT`, 837 KB) and prepared [docs/DNS_MIGRATION_PACKAGE.md](docs/DNS_MIGRATION_PACKAGE.md).
+- Production remains **NO-GO**. Outstanding: Workers Builds authorization (owner must connect the GitHub repo), DNS approval, signed-in production-admin/payment verification, one measured mixed render day, and `EXAM_STUDENT_CUTOVER` stays unset. See the [Phase 5 section](docs/CLOUDFLARE_MIGRATION.md#phase-5-verification-10-december-2026).
+
 ## Cloudflare Phase 4: credential rotation and Vercel decoupling (10 December 2026)
 
 - Rotated all four gateway callers under the in-place overlap procedure: `EXAM_GATEWAY_SECRET`, `SUBSCRIPTION_GATEWAY_SECRET`, `FILE_DELIVERY_SECRET` and `CATALOG_ADMIN_SECRET` on `onlibry-web` are new 64-character values, each receiver keeps its previous binding plus a deployed `*_NEXT` overlap binding, and `SUBSCRIPTION_INTERNAL_SECRET` was not touched. `POST /api/internal/credential-check` reports all four `accepted` with a rejected control. Generated values exist only in the per-user DPAPI store under `%LOCALAPPDATA%\Onlibry\WorkerCredentials`.

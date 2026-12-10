@@ -1,5 +1,78 @@
 # Onlibry Cloudflare migration
 
+## Phase 5 verification (10 December 2026)
+
+**Production decision: NO-GO.** Phase 5 removes the last runtime blocker between the Workers preview and production parity: Firebase Admin's Firestore client could not execute on Workers at all. It now has a Workers-native transport, the preview Worker holds the production runtime bindings it was missing, and the authenticated staging pass completed. Three release gates remain: Workers Builds authorization, the DNS/custom-domain step, and a measured mixed render day. Deployed staging revision is `83450689-bf70-4c8a-a9af-6083dd64f2ab` (`onlibry-web`); ExamEngineX is `0e94b431-cc8a-42d3-b1b9-97795da279e2`.
+
+### Firestore on Workers: root cause and transport
+
+`firebase-admin` reaches Firestore through `google-gax`, whose REST fallback loads the Firestore descriptors with protobufjs and compiles them with `new Function`. Workers rejects that with `EvalError: Code generation from strings disallowed for this context`, so every Firestore read, write and transaction returned HTTP 502. `ONLIBRY_FIRESTORE_REST` did not help because the REST fallback itself is the failing path.
+
+The replacement is a direct Firestore REST client that implements the slice of the admin API this codebase uses. The Node/Vercel path is untouched and still uses the official SDK.
+
+| File | Responsibility |
+| --- | --- |
+| `lib/firestore-rest.js` | Service-account JWT (RS256 via WebCrypto) with cached OAuth token, document reads, `runQuery`, `commit`, `beginTransaction`/`rollback`, batches, transactions with `ABORTED` retry, `Timestamp`, value encode/decode |
+| `lib/firestore-sentinels.js` | `FieldValue` (`serverTimestamp`, `delete`, `arrayUnion`, `arrayRemove`, `increment`) and `FieldPath.documentId()` markers |
+| `lib/firestore-fields.js` | Picks admin classes on Node and sentinels on Workers, so call sites keep one import |
+| `lib/firebase-admin.js` | Selects the transport from `ONLIBRY_FIRESTORE_REST` or the Workers user agent; `auth` is unchanged |
+
+Implemented semantics: nested maps flatten into write-mask leaf paths and are rebuilt as maps; `merge` and `mergeFields`; `update` with dotted paths; delete sentinels become masked field deletions; transforms become a second field-transform write, so an update carrying only transforms never sends an empty unmasked update; equality/range/`array-contains` filters, `in`/`not-in`, composite `AND`, `orderBy`, `limit`, `offset`, `select`; `startAt`/`startAfter`/`endAt`/`endBefore` mapped onto the REST `startAt`/`endAt` `before` cursors; document-snapshot cursors expand into ordered field values plus the document-name reference; document-id string cursors become reference values; snapshot shapes (`exists`, `data()`, `get('a.b')`, `ref.path`, `docs`, `size`, `empty`, `forEach`).
+
+Evidence:
+
+| Check | Result |
+| --- | --- |
+| `node cloudflare/firestore-rest.test.mjs` (15 fixture groups) | PASS: masks, transforms, decode, queries and cursors, batch, transactions, retry, token minting, lazy facade |
+| Live contract probe against the real project in a `migrationChecks` scratch collection | PASS: create + `serverTimestamp`, decode, merge preserving siblings, increment + `arrayUnion` + nested update, delete sentinel, equality and range queries, snapshot cursor pagination, transaction `3->4`, batch, missing document, `getAll`; scratch documents deleted (`remaining=0`) |
+| Missing composite index | Returns Firestore's own `The query requires an index…` message at HTTP 400; `runQuery` stream errors are unwrapped |
+| Worker read path | `GET /api/subscriptionx?action=my_subscriptions` and `GET /api/adsmanagerx` returned 200 with real Firestore data |
+
+Admin writes, payment settlement and scheduler writes are fixture-verified only. Exercising them live would need a production admin identity or a real payment/publish, which the release restrictions forbid; the live probe proves the same transport against the real service.
+
+### Runtime binding parity and staging pass
+
+The preview Worker was missing every Firebase, IndexX, Razorpay, Gemini, CurrentAffairsX, SchedulerX, Instagram and file-admin binding, so the migration would have failed at sign-in. Bindings were installed as encrypted secrets and mirrored into the per-user DPAPI store; values were sourced from the scoped local environment files and the owner workbook, and no value was printed or committed. The authenticated Vercel API returned zero-length/`[SENSITIVE]` values, so it was not used as a source.
+
+| Area | Installed bindings |
+| --- | --- |
+| Firebase service account | `FIREBASE_TYPE`, `FIREBASE_PROJECT_ID`, `FIREBASE_PRIVATE_KEY_ID`, `FIREBASE_PRIVATE_KEY`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_CLIENT_ID`, `FIREBASE_AUTH_URI`, `FIREBASE_TOKEN_URI`, `FIREBASE_AUTH_PROVIDER_X509_CERT_URL`, `FIREBASE_CLIENT_X509_CERT_URL` |
+| IndexX / admin allowlists | `INDEXX_CLIENT_EMAIL`, `INDEXX_PRIVATE_KEY`, `INDEXX_ADMIN_UIDS`, `ADSMANAGERX_ADMIN_UIDS` |
+| Commerce | `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `ONLIBRY_PUBLIC_CHECKOUT_PAUSED=true` |
+| Content and publishing | `GEMINI_API_KEY`, `CAX_ADMIN_SECRET`, `SCHEDULERX_SECRET`, `INSTAGRAM_ACCESS_TOKEN`, `INSTAGRAM_USER_ID` (resolved from the Graph API, because the workbook stored it in scientific notation), `INSTAGRAM_CLEANUP_SECRET` |
+| Service targets | `EXAM_ENGINE_URL`, `EXAM_ADMIN_URL`, `CAX_WORKER_URL`, `VITE_BLOG_API_URL`, `VITE_D1_API_URL`, `VITE_CLOUDFLARE_WORKER_URL`, `VITE_CLOUDINARY_CLOUD_NAME`, `FILE_ADMIN_UPSTREAM_SECRET` |
+
+Authenticated staging pass with a designated non-admin test identity (`staging-verify-20261210`, custom token minted with the service account; refreshed token's `user_id` matches):
+
+| Check | Result |
+| --- | --- |
+| `my_subscriptions` with no token / tampered token / malformed token | 401 / 401 / 401 |
+| `my_subscriptions` with a real ID token, and after securetoken refresh | 200 with real Firestore data / 200 |
+| Admin routes with the same token | `catalog-admin` 403, `examenginex-admin` 403, `file-admin` 403, ads config read 200 |
+| Protected file without a grant | 403 |
+| Public feeds | `/api/exam-updates` 200, `/api/exam-updates?feed=recruit` 200 |
+
+`ONLIBRY_READ_ONLY_PREVIEW` was enabled only for that pass and then removed; the preview is back to refusing stateful routes with 503. The Firestore-backed routes are therefore verified in isolation and stay refused on the public preview.
+
+### Measured rendering capacity
+
+| Measurement | Value |
+| --- | --- |
+| Cold cover `GET /api/render?og=1` | 7.4 s, 837,396 B PNG (earlier sample the same day: 8.8 s, 836 KB) |
+| Cache `HIT` | 0.86 s, identical bytes |
+| Free Browser Run budget | 600 s/day; at the measured cold cost that is about 81 all-cold covers (about 68 at the earlier 8.8 s sample) |
+| Capacity refusal | One extraction observed `Rendering capacity is temporarily unavailable` while the render lease was held; the queue deferred instead of failing |
+
+The mixed 24-hour claim remains PENDING. The Instagram and Current Affairs pipelines write Firestore queues and can publish, so a representative mixed day cannot be run on the production project without owner approval; the measured cover numbers above are actual, not extrapolated.
+
+### Remaining gates
+
+1. **Workers Builds** — still HTTP 403 with this session and `gh` is unauthenticated. The owner must authorize the GitHub App for `padho-online/Onlibry.in` (Settings → Builds → Connect to Git). This is the only interactive owner action left.
+2. **DNS and custom domains** — prepared in [the DNS migration package](DNS_MIGRATION_PACKAGE.md). Zone creation and delegation are not authorized and production DNS must not change yet.
+3. **Signed-in production-admin verification** — admin write routes, payment settlement and scheduler writes need a nominated admin identity or an isolated fixture environment.
+4. **Measured mixed render day** — PENDING as described above.
+5. `EXAM_STUDENT_CUTOVER` stays unset and the production student routes keep their existing D1/Apps Script flow.
+
 ## Gateway credential recovery and rotation plan
 
 **Production remains NO-GO.** The four callers were rotated on 10 December 2026 with independent 64-character values under the in-place overlap procedure below. Every receiver continues to accept its existing value, so rollback is a caller-only change, and `SUBSCRIPTION_INTERNAL_SECRET` was not touched. [Phase 4](#phase-4-verification-10-december-2026) records the verified results and versions. The audit paragraphs that follow are the reason the original values could not be read back, and the plan is kept as the record of what was executed.
@@ -185,12 +258,12 @@ All 12 Vercel function filenames, rewrites and crawler restrictions are enumerat
 | Fixed route titles, descriptions, canonical URLs, Open Graph and Twitter metadata | Raw HTML comparison on all ten fixed routes | PASS preview |
 | Dynamic blog, article, category and catalog metadata | Raw HTML at original route shapes with synthetic feeds | PASS fixtures, PENDING live data |
 | Article/WebPage/CollectionPage structured data | Raw preview HTML with synthetic feeds. Canonicals retain `https://onlibry.in`. | PASS fixtures |
-| OG image generation | `/api/render?og=1`; part of the native Canvas path | FAIL migration parity |
+| OG image generation | `/api/render?og=1` on Browser Run with the shared template; cold 7.4 s and cache `HIT` 0.86 s produced identical 837 KB PNG bytes | PASS measured |
 | `/sitemap.xml`, `/sitemap-pages.xml`, `-blogs`, `-current-affairs`, `-images`, `-exams`, `-files`, `-categories` sitemaps | Actual XML responses including fixture images, categories, exams, files and collections. Paid file excluded. Existing indexed entry set requires a comparison with existing exports or cached production responses. | PASS fixtures, PENDING production |
-| `/robots.txt` and `ads.txt` | Preview sets a full crawl disallow and noindex. The production robots template and ad authorization file remain checked in. | PASS preview, PENDING production |
+| `/robots.txt` and `ads.txt` | Preview sets a full crawl disallow and noindex. `ONLIBRY_BUILD_TARGET=production npm run build:cloudflare` emits `Allow: /` with the API and file-search disallows plus the sitemap line; `staging` detection in the Worker removes the `X-Robots-Tag` for `onlibry.in`/`www.onlibry.in` only. | PASS preview and build, PENDING production |
 | Legacy Current Affairs PDF and quiz redirects | Actual 301 responses to `/current-affairs` | PASS preview |
 | Unknown paths, missing JS, missing API, articles and hidden paid files | Actual 404 responses. Resource existence on React-only paths needs signed-in/live-data verification. | PASS fixtures, PENDING production |
-| Search Console ownership and verification | Check DNS ownership records, any external verification HTML, `INDEXX_*` configuration and `/api/indexx` before cutover | PENDING |
+| Search Console ownership and verification | The only TXT record is `google-site-verification=oUn3…jIU`; it is preserved in the [DNS migration package](DNS_MIGRATION_PACKAGE.md#staged-zone-import-bind-format). No external verification HTML exists in the tree. Confirm `/api/indexx` after cutover. | PENDING |
 
 Twenty-four deployed HTML and XML response bodies matched `cecbfed` byte for byte when both versions used the same Vite HTML template and public fixture feeds. This check covered all ten fixed HTML routes, six dynamic SEO paths and all eight sitemap endpoints.
 
@@ -208,19 +281,23 @@ Twenty-four deployed HTML and XML response bodies matched `cecbfed` byte for byt
 | Published Admin User Manual asset response | PASS HTTP 200 `application/pdf`, authenticated UI still PENDING |
 | Local SubscriptionX commerce and payment rules, Current Affairs daily cap, retention and combined publication guards | PASS |
 | Full legacy function bundle on Workers | FAIL on native Canvas |
-| Authenticated admin and user flows, live dataset SEO, payment webhook and scheduler migration | PENDING |
+| Firestore REST transport fixtures and live contract probe | PASS |
+| Authenticated staging session with a designated non-admin identity | PASS (`ONLIBRY_READ_ONLY_PREVIEW` enabled only for the pass, then removed) |
+| Four-gateway credential check after the binding install | PASS, all `accepted`, control rejected |
+| Runtime binding parity for Firebase, IndexX, commerce, content and service targets | PASS, installed as encrypted secrets |
+| Authenticated admin and user flows, live dataset SEO, payment webhook and scheduler migration | PENDING (admin writes and payments are fixture-verified only) |
 
 ## Blocking work and continuation
 
-1. Port native document and image rendering while keeping the same templates, output formats, routes and queue behavior. A Wrangler probe that imports the original route graph fails on the native Canvas `.node` binary. The current implementation also launches bundled Chromium. Evaluate a representative PDF, Word-to-PDF and image batch on Cloudflare Browser Run within the free allowance before selecting it. [Browser Run limits](https://developers.cloudflare.com/browser-run/limits/)
-2. The Firebase Admin REST probe initializes in local workerd and bundles to approximately 1.1 MB gzip. Verify token revocation checks, Firestore transactions and timing under load with a fixture environment, then preserve the existing purchase and entitlement transaction semantics. The file administration transport requires the authorized Firebase service configuration, admin allowlist and encrypted `FILE_ADMIN_UPSTREAM_SECRET` matching the existing file Worker `ADMIN_SECRET_KEY`. The preview has no upstream key. Verify the transport with isolated storage before any production write. Rotate the legacy browser-exposed key in coordination with existing clients at release.
-3. Vercel's export supplied placeholders for 53 sensitive values. Twenty-five had no value under the same name in the local environment files before applying verified defaults and service mappings. Recover remaining required credentials from their existing provider owners or secure stores, skipping obsolete preview and student cutover settings. Use Cloudflare encrypted secrets for server credentials and only public client configuration for the build. Keeping a backend key under a Vite-prefixed name exposes it to client builds if referenced. Validate the artifact against the local known-sensitive values before upload.
+1. Rendering is ported to Browser Run and measured for covers (7.4 s cold, 0.86 s cache `HIT`). Still evaluate a representative PDF, Word-to-PDF and Instagram/Current Affairs batch inside the free allowance before selecting the production renderer mix, and complete the 24-hour mixed day that the publishing pipelines make unsafe to run against production data. [Browser Run limits](https://developers.cloudflare.com/browser-run/limits/)
+2. Firestore now runs on Workers through the native REST transport verified in [Phase 5](#phase-5-verification-10-december-2026). Preserve the purchase and entitlement transaction semantics when settlement is exercised; keep payment verification fixture-based until a test-mode order is approved. `FILE_ADMIN_UPSTREAM_SECRET` is installed and matches the file Worker. Rotate the legacy browser-exposed key in coordination with existing clients at release.
+3. Product bindings are installed (see [Phase 5](#phase-5-verification-10-december-2026)). Keep using Cloudflare encrypted secrets for server credentials and only public client configuration for the build. Keeping a backend key under a Vite-prefixed name exposes it to client builds if referenced. Validate the artifact against the local known-sensitive values before upload.
 4. Configure GitHub Workers Builds against `padho-online/Onlibry.in` and branch `main` after production eligibility. If the GitHub App installation is missing, use the Cloudflare Worker's **Settings → Builds → Connect to Git**, authorize the single repository, and select `main`. The production workflow remains pending and should gate deploy on the completed compatibility tests. Keep the preview revision in hand for rollback.
 5. Reuse existing delivery, Catalog, Blog, Exam and Subscription services. Record the production D1/Workers volume using provider analytics metadata and bounded fixtures, rather than ad hoc production queries. Keep the existing queue and cron controls and verify scheduler signatures without sending a real publishing or payment request.
 
 ## Domain cutover and rollback
 
-Public DNS identifies Name.com as authoritative. Cloudflare Workers Custom Domains require a Cloudflare-managed zone. Before requesting approval, export the entire authoritative DNS record set from Name.com and compare it against a staged Cloudflare Free zone. Preserve email, TXT verification, SPF/DKIM/DMARC, MX, CDN and other service records. Inspect DS and coordinate DNSSEC before changing delegation. The apex and `www` records are the only application routes to replace. Attaching Custom Domains for both through the dashboard requires removing any conflicting Vercel CNAME in the staged DNS config. Copy the exact Cloudflare-assigned nameserver pair and DNS records into the cutover request. [Workers Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)
+Public DNS identifies Name.com as authoritative. Cloudflare Workers Custom Domains require a Cloudflare-managed zone. The records, zone import file, SSL steps, verification list and rollback are now prepared in the [DNS migration package](DNS_MIGRATION_PACKAGE.md); nothing has been changed and delegation is not authorized.
 
 The public lookup observed apex A `216.198.79.1`, `www` CNAME `df532a69a8db0db4.vercel-dns-017.com`, and the Name.com nameservers `ns1crv.name.com`, `ns2nsw.name.com`, `ns3jnr.name.com`, `ns4dls.name.com`. Use the authoritative export to confirm the full rollback record set and exact TTLs. The production Cloudflare zone and certificate have yet to be configured.
 
@@ -228,6 +305,6 @@ After approval and all critical PASS results, activate delegation, confirm SSL c
 
 ## Reproduce the preview
 
-Run `npm run build:cloudflare`, then `wrangler dev --local` for local checks. Set `BROWSER_EXECUTABLE` to the browser path and run `node cloudflare/check-preview.mjs <preview-url>` for HTTP plus browser acceptance. Set `BROWSER_EXECUTABLE` only if browser coverage is needed. Screenshots are written to the Git-ignored `.wrangler/onlibry-evidence/` directory. Deploy with `wrangler deploy` using `wrangler.jsonc`, explicitly targeting the one `onlibry-web` preview. This preview configuration has no production route declarations, cron triggers, D1 bindings, or server secrets.
+Run `npm run build:cloudflare`, then `wrangler dev --local` for local checks. Set `BROWSER_EXECUTABLE` to the browser path and run `node cloudflare/check-preview.mjs <preview-url>` for HTTP plus browser acceptance. Set `BROWSER_EXECUTABLE` only if browser coverage is needed. Screenshots are written to the Git-ignored `.wrangler/onlibry-evidence/` directory. Deploy with `wrangler deploy` using `wrangler.jsonc`, explicitly targeting the one `onlibry-web` preview. The preview still has no production route declarations, cron triggers or D1 bindings; it does now hold the encrypted server bindings the handlers need, while `ONLIBRY_DEPLOYMENT_ENV=preview` keeps stateful routes refused unless an isolated read-only pass is explicitly enabled.
 
 Credential rotation uses three commit-ready scripts. `node cloudflare/rotate-gateway-secret.mjs --gateway examenginex|subscriptionx|files|catalog` stages the overlap binding, stores the generated value in the per-user DPAPI store, verifies the receiver, moves the caller and re-checks the deployed environment. `node cloudflare/credential-check-secret.mjs` creates the separate `CREDENTIAL_CHECK_SECRET`, and `node cloudflare/worker-secret.mjs` holds the shared API helpers. Set `CREDENTIAL_CHECK_SECRET` in the shell from the DPAPI store before running a rotation. Verify the result with a `POST /api/internal/credential-check` carrying `X-Credential-Check-Secret`. Run `node cloudflare/gateway-rotation.test.mjs` and `node cloudflare/api-policy.test.mjs` with no credentials.

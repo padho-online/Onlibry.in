@@ -2,6 +2,8 @@
 
 Cloudflare staging uses Workers Static Assets and the existing Vite frontend. The staging Worker now owns the same-origin API surface in code (`cloudflare/api-policy.js`), so production routing no longer depends on a Vercel rewrite; production DNS still points at Vercel pending the release gates in [Cloudflare migration](docs/CLOUDFLARE_MIGRATION.md). The four frontend gateway credentials were rotated on 10 December 2026 using in-place overlap bindings, so each receiving Worker still accepts its previous value.
 
+Firestore runs on Workers through `lib/firestore-rest.js`, a native REST transport selected by `lib/firebase-admin.js` (Node/Vercel keeps the official `firebase-admin` SDK). It replaced google-gax's REST fallback, whose protobufjs code generation is rejected by the Workers runtime. Server handlers keep the same admin Firestore API surface through `lib/firestore-fields.js`. Phases 4 and 5 also moved the production runtime bindings (Firebase service account, IndexX, Razorpay, Gemini, CurrentAffairsX, SchedulerX, Instagram, file-admin upstream) onto `onlibry-web` as encrypted secrets.
+
 ## Stack & Deployment
 - **Frontend:** React 19 + Vite 8 + Tailwind CSS v4 (`src/`), deployed on Vercel.
 - **Vercel API Layer:** `api/` (12-function Hobby cap). Shared router `api/indexx.js` dispatches `examenginex`, `examenginex-public`, `currentaffairsx`, `adsmanagerx`, and `recruitfetchx` via `vercel.json` rewrites.
