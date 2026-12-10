@@ -3,6 +3,10 @@ import { dirname } from 'node:path';
 import { build } from 'vite';
 import renderPage, { PAGES } from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
+import { renderBlogOg } from '../lib/blog-og-image.js';
+import { normalizeOgTitle } from '../lib/blog-og-layout.js';
+import { coverId } from './render-queue.js';
+import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { responseAdapter } from './http.js';
 import { noIndex, securityHeaders, spaRewrites } from './routes.js';
 
@@ -63,6 +67,24 @@ for (const section of [undefined, 'pages']) {
 const headerLine = entries => Object.entries(entries).map(([key, value]) => `  ${key}: ${value}`).join('\n');
 const stageHeader = '  X-Robots-Tag: noindex, nofollow, noarchive';
 const staging = process.env.ONLIBRY_BUILD_TARGET !== 'production';
+if (staging) {
+  const [posts, articles] = await Promise.all([
+    fetchPublicFixture(blogOrigin + '/api/sitemap').then(response => response.json()),
+    fetchPublicFixture(currentAffairsOrigin + '/public').then(response => response.json()),
+  ]);
+  await mkdir('dist/render-assets/covers', { recursive: true });
+  for (const [category, rows] of [['blog', posts.posts], ['currentaffairs', articles]]) {
+    for (const row of rows) {
+      const title = normalizeOgTitle(row.title);
+      if (!title) continue;
+      const { res, response } = responseAdapter(new Request('https://onlibry.in/api/render'));
+      await renderBlogOg({ query: { title, category } }, res);
+      if (response()?.status !== 200) throw Error('Static cover build failed');
+      const id = await coverId(title, category);
+      await writeFile(`dist/render-assets/covers/${id}.png`, new Uint8Array(await response().arrayBuffer()));
+    }
+  }
+}
 const headers = ['/*\n' + headerLine(securityHeaders)];
 if (staging) {
   headers[0] += '\n' + stageHeader;

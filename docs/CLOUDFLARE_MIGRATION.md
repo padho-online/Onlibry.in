@@ -1,5 +1,39 @@
 # Onlibry Cloudflare migration
 
+## Phase 3 verification (10 December 2026)
+
+**Production decision: NO-GO.** Progress is based on Git commit `14b83cd`. The existing Cloudflare preview now uses a durable render coordinator in the existing `buck` R2 bucket. Production DNS and the existing SchedulerX deployment remain unchanged.
+
+The final Phase 3 staging revision is `ca5a262c-2a28-49dc-878f-cbd3e75b6682`. Build, rendering and gateway tests distinguish fixture evidence from live workflows in the status table below.
+
+| Verification | Status and evidence |
+| --- | --- |
+| Cold render burst | **PASS on staging.** Three distinct cold PNGs plus a duplicate were requested concurrently. All four returned HTTP 200 on the first request. The duplicate and subsequent cache hit matched byte for byte. Fixture covers also passed through the build-time PNG path. |
+| Persistence, concurrency, retries and daily budget | **PASS in deterministic fixtures.** Conditional R2 writes serialize admission and lease ownership. Tests cover duplicate jobs, expired leases, transient backoff and budget exhaustion. The simulation completed 5 Instagram carousels, 2 combined Current Affairs renders, 8 PDF previews, 3 Word documents and 30 covers in 23 sessions using fixture durations. **PENDING** for a measured full day of real staging inputs. |
+| Author rendering and automatic publishing | **PASS in isolated fixtures.** The actual scheduling code created the child and carousel containers and published once with mocked Meta and local Firebase despite overlapping callbacks and replay. Phase 2 rendering comparisons still cover native-to-browser image parity. **PENDING** for a disconnected staging job covering source fetch, media upload and combined rendering. |
+| Scheduler callback | **PASS** for signed staging queue drain, unsigned rejection and the existing dispatch fixture. **PENDING** for a controlled live handoff of the existing SchedulerX trigger. No new trigger was enabled. |
+| Razorpay webhook | **PASS on staging** with an encrypted, randomly generated fixture-only key. The valid failed-payment fixture returned 200, tampered bytes returned 400, and a signed captured fixture returned 503 because settlement is disconnected. The actual settlement logic also passed against Firebase emulators with a mocked gateway. **PENDING** for Razorpay test-account webhook delivery and settlement on staging. |
+| Firebase and authenticated workflow | **PASS** for emulated sign-in, role enforcement, disabled-account rejection and denied staging requests. **PENDING** for real staging Google OAuth, signed-in admin/user flows, SubscriptionX and private PDF delivery with isolated service credentials. A read-only Identity Platform configuration check confirmed the current Firebase project does not authorize the staging hostname. |
+| API routes and provider independence | **PASS** for the legacy-handler bundle with the new read-only preview adapter and provider-neutral deployment setting. **PENDING** for authenticated/API parity and the production write path. The production hostname still depends on Vercel. |
+| SEO | **PASS** for desktop/mobile fixture browsing and raw metadata, canonicals, structured data, redirects, 404s, staging noindex and all eight sitemaps. **PENDING** for production dataset and Search Console verification. |
+| Gateway credentials | **FAIL** for the local ExamEngineX candidate, which returned 401 on malformed audit-version validation before D1. **PENDING** for the live matching ExamEngineX, SubscriptionX, file-delivery and catalog secrets. |
+| GitHub automatic deployment | **PENDING.** Workers Builds returned HTTP 403 with the current session. Existing git pushes remain available. |
+| Resource restrictions | **PASS.** Control-plane inventory is 7 Workers and 4 D1 databases. No production D1 data queries, real payments, social posts, paid activation, production DNS changes, or deletion of production data occurred. |
+
+### How the rendering limit is enforced
+
+- Build-time PNGs and the cache bypass Chromium for known covers. Cloudflare Cache and content-addressed R2 results also bypass rendering. The existing lightweight `pdf-lib` path still handles vector-preserving samples that fit the size limit.
+- The queue uses only the `onlibry-render/preview-v3/` prefix in `buck`. It uses exact object keys and conditional writes without bucket listings. One durable lease covers browser operations. A single session opens serial tabs for up to two bounded cover batches or one multi-stage document/render request, then closes. No idle browser is deliberately kept open between jobs.
+- The coordinator spaces planned launches at least 21 seconds apart, admits at most 48 uncached covers per UTC day and holds at most 24 jobs at once. It reserves a conservative 120 seconds before launch, charges measured duration only after confirmed closure, and stops admitting new sessions when their reservation would exceed 540 seconds. A lease left by an interrupted request is charged conservatively. These limits cover Onlibry jobs using the coordinator. Cloudflare enforces the account-wide 600 seconds and launch restrictions. [Browser Run limits](https://developers.cloudflare.com/browser-run/limits/)
+- Capacity failures retain jobs with retry timing. Durable cover outputs prevent replayed work. Existing Firestore AutoRenderX and combined-plan state carries capacity backoff. Interactive protected PDF reads return `503` and `Retry-After` when rendering capacity is unavailable. Private PDF bytes are not put in the public cover queue. The optional signed queue endpoint lets the one existing SchedulerX trigger process deferred covers without adding another trigger. Its live scheduler configuration remains pending.
+- Actual staging cold-burst and duplicate tests passed. Request load above the daily allowance must defer or use prebuilt images. The observed burst is not a measurement of production load. Production readiness needs representative render timing, daily demand, and a plan for sustained uncached traffic within the free allowance.
+
+### Remaining owner steps
+
+1. In [Cloudflare Workers Builds](https://dash.cloudflare.com/a0e2edd139e0eeab58b621aaf7d60c3b/workers/services/view/onlibry-web/production), open **Settings → Builds → Connect → GitHub** and authorize `padho-online/Onlibry.in`. The current session cannot manage Builds. Automatic deployment can then be verified on the existing preview Worker.
+2. Recover the matching `SUBSCRIPTION_GATEWAY_SECRET`, `EXAM_GATEWAY_SECRET`, `FILE_DELIVERY_SECRET` and the catalog caller's `CATALOG_ADMIN_SECRET` from the secure owner store, or rotate both sides together. The catalog Worker stores its corresponding value under `ADMIN_SECRET_KEY`. Worker metadata exposes names only. Do not copy production payment or publishing credentials to the preview.
+3. Select the Firebase project and test accounts intended for the isolated staging acceptance. In that project's Firebase Console, open **Authentication → Settings → Authorized domains → Add domain** and authorize `onlibry-web.mdhabibul12212141.workers.dev` for the staged OAuth flow. Complete the isolated OAuth and API workflows, validate a measured mixed render day, and verify the remaining production endpoints, scheduler callbacks and SEO against bounded fixtures or snapshots. Preserve the [existing DNS backup and rollback plan](#domain-cutover-and-rollback). Production DNS approval comes only after every critical row passes.
+
 ## Phase 2 verification (10 December 2026)
 
 **Decision: NO-GO for production.** Phase 2 builds on `8c3cad7`. The existing staging Worker runs the Browser Run cover renderer and bundles the portable rendering and protected gateway adapters. Production DNS remains at Name.com and its Vercel addresses. The Phase 1 inventory below records the original baseline.

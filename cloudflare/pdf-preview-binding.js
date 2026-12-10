@@ -1,14 +1,9 @@
 import { env } from 'cloudflare:workers';
-import puppeteer from '@cloudflare/puppeteer';
 import { renderBrowserPreview, renderBrowserSample } from './pdf-renderer.js';
+import { withRenderingBrowser } from './render-session.js';
 
 async function render(operation, ...args) {
-  const browser = await puppeteer.launch(env.RENDER_BROWSER);
-  try {
-    return await operation(browser, env.RENDER_ASSET_ORIGIN, ...args);
-  } finally {
-    await browser.close();
-  }
+  return withRenderingBrowser(browser => operation(browser, env.RENDER_ASSET_ORIGIN, ...args));
 }
 
 export function renderPreviewImage(source, number) {

@@ -1,3 +1,7 @@
+## Cloudflare rendering Phase 3 — 2026-12-10
+
+AutoRenderX and combined Current Affairs persist backoff after a Browser Run capacity failure. The scheduler fixture published one synthetic carousel through the actual queue logic with mocked Meta, including overlapping callbacks and replay. The shared render coordinator batches work without adding an active cron or exposing production publishing tokens. Real staging inputs, downstream media storage and production throughput remain release gates. See the [Phase 3 report](../CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026).
+
 ## Cloudflare rendering Phase 2 — 2026-12-10
 
 The Worker build uses Browser Run for template rendering, numbered slide recipes, exam notice pages and Word-derived output. The local carousel test compares three browser images with the native renderer at 1080 × 1350 and verifies that the saved rendering recipes match. The preview has no publishing cron or production social credentials. A disconnected job test still needs to exercise source fetch, template selection, upload, retry and the free browser budget before production. See the [Phase 2 migration report](../CLOUDFLARE_MIGRATION.md#phase-2-verification-10-december-2026).

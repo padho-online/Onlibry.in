@@ -7,7 +7,9 @@
   "workers_dev": true,
   "preview_urls": false,
   "browser": { "binding": "RENDER_BROWSER" },
+  "r2_buckets": [{ "binding": "RENDER_JOBS", "bucket_name": "buck" }],
   "vars": {
+    "ONLIBRY_DEPLOYMENT_ENV": "preview",
     "ONLIBRY_FIRESTORE_REST": "true",
     "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev"
   },

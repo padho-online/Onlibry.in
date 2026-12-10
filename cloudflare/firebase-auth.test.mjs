@@ -90,6 +90,55 @@ try {
   } finally {
     globalThis.fetch = realFetch;
   }
+
+  process.env.VERCEL_ENV = 'preview';
+  process.env.INDEXX_ADMIN_UIDS = regular.localId;
+  process.env.INSTAGRAM_USER_ID = '98765';
+  process.env.INSTAGRAM_ACCESS_TOKEN = 'isolated-mock-token';
+  const { queue, tick } = await import('../lib/scheduler-core.js');
+  const fixtureJob = {
+    sourceKey: 'blog:migration-' + randomUUID(), uid: regular.localId,
+    urls: ['https://res.cloudinary.com/fixture/slide-1.png', 'https://res.cloudinary.com/fixture/slide-2.png'],
+    caption: 'Synthetic carousel', status: 'scheduled', nextAt: Date.now() - 1000,
+    phase: 'create', children: [], containerId: '', automaticPublishing: true,
+  };
+  const job = queue().doc('carousel-' + randomUUID());
+  await job.set(fixtureJob);
+  let media = 0;
+  let publishes = 0;
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(input);
+    assert.equal(url.origin, 'https://graph.facebook.com');
+    assert.equal(options.headers.Authorization, 'Bearer isolated-mock-token');
+    if (url.pathname === '/98765/media') {
+      assert.equal(options.method, 'POST');
+      ++media;
+      assert.equal(options.body.get(media === 3 ? 'media_type' : 'is_carousel_item'), media === 3 ? 'CAROUSEL' : 'true');
+      return Response.json({ id: String(15000 + media) });
+    }
+    if (url.pathname === '/98765/media_publish') {
+      publishes++;
+      assert.equal(options.body.get('creation_id'), '15003');
+      return Response.json({ id: '18001' });
+    }
+    if (url.pathname === '/18001') return Response.json({ id: '18001', permalink: 'https://www.instagram.com/p/fixture/' });
+    assert.match(url.pathname, /^\/1500[1-3]$/);
+    return Response.json({ status_code: 'FINISHED' });
+  };
+  try {
+    for (let phase = 0; phase < 6; phase++) assert.equal((await tick()).processed, job.id);
+    const publishing = await Promise.all([tick(), tick()]);
+    assert.equal(publishing.filter(value => value.processed === job.id).length, 1);
+    assert.equal((await job.get()).data().status, 'published');
+    assert.equal((await tick()).idle, true);
+    await queue().doc('duplicate-' + randomUUID()).set(fixtureJob);
+    assert.equal((await tick()).blocked, true);
+    assert.equal(media, 3);
+    assert.equal(publishes, 1);
+    console.log('Automatic carousel publishing fixture passed against Firestore and mocked Meta, including concurrent callbacks and replay');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 } finally {
   await firestore.terminate();
 }

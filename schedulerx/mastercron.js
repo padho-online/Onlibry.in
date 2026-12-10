@@ -10,7 +10,24 @@ function getConfig(env) {
   if (!env.SCHEDULERX_SECRET) throw new Error("Missing SCHEDULERX_SECRET");
   const headers = { "x-scheduler-secret": env.SCHEDULERX_SECRET, "accept": "application/json" };
   if (env.VERCEL_BYPASS_SECRET) headers["x-vercel-protection-bypass"] = env.VERCEL_BYPASS_SECRET;
-  return { baseUrl, headers };
+  const renderQueueUrl = env.RENDER_QUEUE_URL || '';
+  const renderQueueSecret = env.RENDER_QUEUE_SECRET || '';
+  if (renderQueueUrl && (!['https://onlibry.in/api/render-queue',
+    'https://onlibry-web.mdhabibul12212141.workers.dev/api/render-queue'].includes(renderQueueUrl) || renderQueueSecret.length < 32)) {
+    throw new Error('Invalid rendering callback configuration');
+  }
+  return { baseUrl, headers, renderQueueUrl, renderQueueSecret };
+}
+
+async function drainRendering(config) {
+  const response = await fetch(config.renderQueueUrl, {
+    method: 'POST',
+    headers: { 'X-Render-Queue-Secret': config.renderQueueSecret },
+    signal: AbortSignal.timeout(60_000),
+    redirect: 'error',
+  });
+  if (!response.ok) throw new Error(`Render queue HTTP ${response.status}`);
+  return response.json();
 }
 
 async function callAPI(config, engine, path) {
@@ -79,7 +96,8 @@ export async function executeMaster(event, env) {
     runTask("AutoDetectX:CurrentAffairs", () => detectCurrentAffairs(config)),
     runTask("AutoRenderX", () => autoRender(config)),
     runTask("AutoComposeX", () => autoCompose(config)),
-    runTask("SchedulerX", () => scheduler(config))
+    runTask("SchedulerX", () => scheduler(config)),
+    ...(config.renderQueueUrl ? [runTask('Render queue', () => drainRendering(config))] : []),
   ]);
   const completed = results.filter(item => item.status === "completed").length;
   const failed = results.filter(item => item.status === "error").length;

@@ -4,23 +4,23 @@ import renderSitemap from '../api/sitemap.js';
 import examUpdates from '../api/exam-updates.js';
 import retiredOrder from '../api/create-order.js';
 import { responseAdapter } from './http.js';
-import { engines } from './routes.js';
 import { blogOrigin, currentAffairsOrigin, fetchPublicFixture } from './seo-fixtures.js';
 import { routeFileAdmin } from './file-admin.js';
 import { renderStagedOg } from './blog-og.js';
 import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
 import { withRenderSession } from './render-session.js';
+import { drainCoverQueue, queueCoverImage } from './cover-queue.js';
+import { timingSafeEqual } from 'node:crypto';
+import { invokeLegacyRead, legacyApi } from './legacy-api.js';
 
 const handlers = {
   '/api/create-order': retiredOrder,
   '/api/exam-updates': examUpdates,
 };
-const standaloneApis = new Set([
-  '/api/indexx', '/api/instagram', '/api/instagram-autodetect',
-  '/api/instagram-scheduler', '/api/pdf-fetch', '/api/sync-users',
-]);
 const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories))?\.xml$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
+const subscriptionReads = new Set(['public_settings', 'plans', 'packages', 'benefits', 'my_subscriptions',
+  'my_purchases', 'my_notifications', 'unlock_options', 'evaluate_access', 'file_delivery']);
 
 export default {
   async fetch(request, env, context) {
@@ -29,8 +29,10 @@ export default {
     const query = Object.fromEntries(url.searchParams);
     const { res, response } = responseAdapter(request);
     const staging = !['onlibry.in', 'www.onlibry.in'].includes(url.hostname);
+    const isolatedPreview = env.ONLIBRY_READ_ONLY_PREVIEW === 'true' && env.ONLIBRY_DEPLOYMENT_ENV === 'preview' && Boolean(env.FIREBASE_PRIVATE_KEY);
     const req = {
       method: request.method,
+      url: url.pathname + url.search,
       headers: Object.fromEntries(request.headers),
       query,
       blogOrigin,
@@ -59,9 +61,23 @@ export default {
       if (sitemapMatch) query.section = sitemapMatch[1];
       await renderSitemap(req, res);
     } else if (path === '/api/render') {
-      if (query.og === '1') return renderStagedOg(request, env, context, query, res);
+      if (query.og === '1') return renderStagedOg(request, env, context, query, res, queueCoverImage);
       if (query.engine === 'currentaffairsx') await renderCurrentAffairs(req, res);
       else await renderPage(req, res);
+    } else if (path === '/api/render-queue') {
+      res.setHeader('Cache-Control', 'private, no-store');
+      if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
+      const supplied = Buffer.from(request.headers.get('X-Render-Queue-Secret') || '');
+      const expected = Buffer.from(env.RENDER_QUEUE_SECRET || '');
+      if (expected.length < 32 || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
+        return res.status(401).json({ error: 'Queue authorization required' });
+      }
+      try {
+        return res.json(await drainCoverQueue(env));
+      } catch (error) {
+        if (error?.code === 'BROWSER_CAPACITY') return res.status(202).json({ deferred: true, retryAt: error.retryAt });
+        return res.status(503).json({ error: 'Queue unavailable' });
+      }
     } else if (Object.hasOwn(handlers, path)) {
       if (path === '/api/exam-updates' && query.feed === 'recruit') return unavailable();
       await handlers[path](req, res);
@@ -73,14 +89,14 @@ export default {
       return processRazorpayWebhook({
         body: await readWebhookBody(request.body),
         signature: request.headers.get('x-razorpay-signature'),
-        secret: env.RAZORPAY_WEBHOOK_SECRET,
+        secret: env.PREVIEW_WEBHOOK_FIXTURE_SECRET,
       }, res);
     } else if (path === '/api/instagram-autorender') {
-      if (!env.FIREBASE_PRIVATE_KEY || request.method !== 'GET') return unavailable();
+      if (!isolatedPreview || request.method !== 'GET') return unavailable();
       const { default: autorender } = await import('../api/instagram-autorender.js');
       await withRenderSession(() => autorender(req, res));
     } else if (path === '/api/subscriptionx' || path === '/api/loggerx') {
-      if (!env.SUBSCRIPTION_GATEWAY_SECRET) return unavailable();
+      if (!isolatedPreview || !env.SUBSCRIPTION_GATEWAY_SECRET) return unavailable();
       if (!['GET', 'POST'].includes(request.method)) return res.status(405).json({ error: 'Method not allowed' });
       if (request.method === 'POST') {
         try {
@@ -91,6 +107,7 @@ export default {
           return res.status(400).json({ error: 'Invalid JSON body' });
         }
       }
+      if (!subscriptionReads.has(query.action || req.body?.action)) return unavailable();
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       await subscription(req, res);
     } else if (path.startsWith('/api/file-admin/')) {
@@ -100,8 +117,11 @@ export default {
           return verifyIndexXAdmin(input);
         },
       });
-    } else if (Object.hasOwn(engines, path) || standaloneApis.has(path)) {
-      return unavailable();
+    } else if (legacyApi(path)) {
+      // Protected legacy reads can be enabled with isolated staging accounts.
+      // Publishing, checkout, synchronization and other writes stay disconnected.
+      if (!isolatedPreview || request.method !== 'GET') return unavailable();
+      await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });
     } else if (path === '/current-affairs' || path.startsWith('/current-affairs/')) {

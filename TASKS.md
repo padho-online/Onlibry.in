@@ -1,5 +1,10 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Cloudflare migration Phase 3 (10 December 2026)
+
+- Added bounded durable rendering on existing R2, reused one browser across queued work, and prebuilt fixture cover images. Concurrent cold staging requests, duplicate/cache checks, signed fixture webhooks, the signed drain, and mocked concurrent Instagram scheduler callbacks passed.
+- Production remains NO-GO. The live gateway secrets, authenticated staging workflows, automatic GitHub deployment, real-source rendering budget and full API/DNS cutover remain outstanding. See the [Phase 3 test matrix](docs/CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026).
+
 ## Cloudflare migration Phase 2 (10 December 2026)
 
 - Ported cover images, PDF/notice rasterization, Instagram template layout and Word printing to Browser Run, keeping the native renderer for existing Node deployments. Verified PNG staging response parity, portable renderer fixtures, a credentialed read-only Firebase check, local emulated role enforcement and signed webhook replay with actual settlement logic.

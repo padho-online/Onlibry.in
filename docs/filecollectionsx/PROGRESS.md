@@ -1,5 +1,9 @@
 # FileCollectionsX
 
+## Cloudflare preview quota handling Phase 3 (10 December 2026)
+
+Protected PDF rendering now uses the shared single-session budget. Capacity failures return a temporary response with `Retry-After`. Access checks, page locking and the lightweight vector sample path remain in place. The authenticated staging delivery checks still require the matching gateway secrets and isolated accounts. See the [Phase 3 report](../CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026).
+
 ## Cloudflare rendering Phase 2 (10 December 2026)
 
 SubscriptionX now selects the Browser Run PDF raster implementation under Workers. Local fixtures matched the native preview dimensions, rejected locked page positions, and preserved the compact sample layout. Signed webhook replay exercised one entitlement through the actual settlement code against emulated Firestore. The authenticated staging gateway and delivery credentials are still required before cutover. See the [Phase 2 check matrix](../CLOUDFLARE_MIGRATION.md#phase-2-verification-10-december-2026).

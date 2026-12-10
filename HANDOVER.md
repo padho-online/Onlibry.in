@@ -1,5 +1,10 @@
 # Onlibry.in recovery and release handover
 
+## Cloudflare Phase 3 checkpoint (10 December 2026)
+
+- Baseline `14b83cd`. The preview's durable cover and session state lives in the existing `buck` bucket under `onlibry-render/preview-v3/`. Run `node cloudflare/render-queue.test.mjs`, `node cloudflare/scheduler.test.mjs` and `node cloudflare/cover-burst.test.mjs <preview-url>`. The existing scheduler callback is opt-in and was not enabled in production.
+- Follow the [Phase 3 sign-off matrix](docs/CLOUDFLARE_MIGRATION.md#phase-3-verification-10-december-2026). Staging revision `ca5a262c-2a28-49dc-878f-cbd3e75b6682` includes the read-only legacy adapter. The local ExamEngineX candidate returned 401 against production with no D1 lookup. Builds authorization still returns 403. Recover secure counterpart credentials, finish isolated authenticated staging and verify production quotas before requesting DNS approval.
+
 ## Cloudflare Phase 2 checkpoint (10 December 2026)
 
 - Phase 2 starts at `8c3cad7`. Conditional `package.json` imports use Browser Run for the migrated render operations. `cloudflare/blog-og.test.mjs`, `instagram-render.test.mjs`, `document-render.test.mjs`, and `pdf-renderer.test.mjs` record comparisons. `cloudflare/firebase-auth.test.mjs` needs the Auth and Firestore emulators for `demo-onlibry-phase2` on ports 9199 and 8180.

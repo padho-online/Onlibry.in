@@ -41,6 +41,10 @@ for (const path of ['/current-affairs/pdf', '/current-affairs/quiz']) {
 }
 assert.equal((await get('/api/create-order')).status, 410);
 assert.equal((await get('/api/file-admin/list')).status, 401);
+assert.equal((await get('/api/indexx')).status, 503);
+for (const path of ['/api/instagram-scheduler?action=tick', '/api/payments', '/api/sync-users']) {
+  assert.equal((await fetch(new URL(path, origin), { method: 'POST', body: '{}' })).status, 503, path);
+}
 const webhook = await fetch(new URL('/api/razorpay-webhook', origin), { method: 'POST', body: '{}' });
 assert.equal(webhook.status, 400);
 assert.equal((await get('/api/render?og=1')).status, 400);

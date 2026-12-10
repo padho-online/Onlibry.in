@@ -1,16 +1,17 @@
-import puppeteer from '@cloudflare/puppeteer';
 import { normalizeOgTitle } from '../lib/blog-og-layout.js';
 
 const assets = ['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'logo.png', 'blog-og-layout.js'];
 let assetData;
 
 async function readAssets(binding, origin) {
-  assetData ||= Promise.all(assets.map(async name => {
+  if (assetData) return assetData;
+  const data = await Promise.all(assets.map(async name => {
     const response = await binding.fetch(new URL('/render-assets/' + name, origin));
     if (!response.ok) throw Error('Renderer asset is unavailable');
     return name.endsWith('.js') ? response.text() : Buffer.from(await response.arrayBuffer()).toString('base64');
-  })).catch(error => { assetData = undefined; throw error; });
-  return assetData;
+  }));
+  assetData = data;
+  return data;
 }
 
 export async function drawOgInBrowser(browser, title, category, [regular, bold, logo, layout]) {
@@ -35,7 +36,12 @@ export async function drawOgInBrowser(browser, title, category, [regular, bold, 
   }
 }
 
-export async function renderStagedOg(request, env, context, query, res) {
+export async function renderCoverPng(browser, env, { title, category }) {
+  const data = await readAssets(env.ASSETS, env.RENDER_ASSET_ORIGIN);
+  return Buffer.from(await drawOgInBrowser(browser, title, category, data), 'base64');
+}
+
+export async function renderStagedOg(request, env, context, query, res, queueCoverImage) {
   const title = normalizeOgTitle(query.title);
   if (!['GET', 'HEAD'].includes(request.method)) return res.status(405).send('Method not allowed');
   if (!title) return res.status(400).send('Invalid title');
@@ -51,21 +57,13 @@ export async function renderStagedOg(request, env, context, query, res) {
   if (cached) return cached;
 
   try {
-    const data = await readAssets(env.ASSETS, url.origin);
-    const browser = await puppeteer.launch(env.RENDER_BROWSER);
-    let png;
-    try {
-      png = await drawOgInBrowser(browser, title, category, data);
-    } finally {
-      await browser.close();
-    }
-    const response = res.send(Buffer.from(png, 'base64'));
+    const response = res.send(await queueCoverImage(env, context, title, category));
     context.waitUntil(caches.default.put(cacheKey, response.clone()));
     return response;
   } catch (error) {
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'no-store');
-    if (error?.status === 429) res.setHeader('Retry-After', '20');
+    if (error?.status === 429) res.setHeader('Retry-After', String(Math.max(2, Math.ceil(((error.retryAt || Date.now() + 20_000) - Date.now()) / 1000))));
     return res.status(503).send('Image rendering temporarily unavailable');
   }
 }
