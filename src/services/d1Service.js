@@ -1,3 +1,4 @@
+import { auth } from '../config/firebase';
 import {catalogAdminFetch} from './catalogAdminService';
 // src/services/d1Service.js
 // D1 Database API Service - WITH FRONTEND CACHING & RETRY LOGIC
@@ -434,55 +435,66 @@ export async function deleteFileFromD1(fileId, adminKey) {
 // 10. CART API (D1)
 // ============================================
 
-export async function getCartFromD1(userId) {
-  if (!userId) return { success: true, cart: [] };
-  
+async function cartRequest(action, userId, body = {}) {
+  const current = auth.currentUser;
+  if (!current || current.uid !== userId)
+    return {success:false,error:'Sign in required'};
+
   try {
-    const result = await callAPI(`/api/cart/${encodeURIComponent(userId)}`);
-    if (result.success && result.cart) {
-      return { success: true, cart: result.cart };
-    }
-    return { success: true, cart: [] };
+    const token = await current.getIdToken();
+
+    if (auth.currentUser?.uid !== userId)
+      throw new Error('Account changed');
+
+    const response = await fetch(
+      '/api/subscriptionx?action=' + action,
+      {
+        method:'POST',
+        headers:{
+          'Content-Type':'application/json',
+          Authorization:'Bearer ' + token
+        },
+        body:JSON.stringify(body),
+        cache:'no-store'
+      }
+    );
+
+    const data = await response.json();
+
+    if (auth.currentUser?.uid !== userId)
+      throw new Error('Account changed');
+
+    if (!response.ok || data.success === false)
+      throw new Error(data.error || 'Cart request failed');
+
+    return data;
   } catch (error) {
-    console.error('Error getting cart from D1:', error);
-    return { success: true, cart: [] };
+    return {success:false,error:error.message};
   }
+}
+
+export async function getCartFromD1(userId) {
+  return cartRequest('cart_get', userId);
 }
 
 export async function addToCartInD1(userId, item) {
-  if (!userId || !item?.id) {
-    return { success: false, error: 'userId and item.id required' };
-  }
-  
-  return await callAPI('/api/cart/add', {
-    method: 'POST',
-    body: JSON.stringify({
-      userId,
-      fileId: item.id,
-      fileName: item.name,
-      price: item.price || 0,
-      itemType: item.type || 'file',
-    })
+  if (!item?.id)
+    return {success:false,error:'Invalid item'};
+
+  return cartRequest('cart_add', userId, {
+    fileId:item.id,
+    fileName:item.name,
+    price:item.price || 0,
+    itemType:item.type || 'file'
   });
 }
 
-export async function removeFromCartInD1(userId, fileId, fileName = '') {
-  if (!userId || !fileId) {
-    return { success: false, error: 'userId and fileId required' };
-  }
-  
-  return await callAPI('/api/cart/remove', {
-    method: 'DELETE',
-    body: JSON.stringify({ userId, fileId, fileName })
-  });
+export async function removeFromCartInD1(userId, fileId) {
+  return cartRequest('cart_remove', userId, {fileId});
 }
 
 export async function clearCartInD1(userId) {
-  if (!userId) return { success: false, error: 'userId required' };
-  
-  return await callAPI(`/api/cart/clear/${encodeURIComponent(userId)}`, {
-    method: 'DELETE'
-  });
+  return cartRequest('cart_clear', userId);
 }
 
 // ============================================

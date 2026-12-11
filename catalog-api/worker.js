@@ -448,9 +448,18 @@ export default {
     }
     
     // ============================================
-    // 9. CART API
+    // 9. CART API — authenticated server gateway
     // ============================================
     
+    if (url.pathname.startsWith('/api/cart/')) {
+      if (!isAdminRequest(request, env)) {
+        return Response.json(
+          { success: false, error: 'Cart authorization required' },
+          { status: 401, headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } }
+        );
+      }
+    }
+
     if (method === 'GET' && url.pathname.startsWith('/api/cart/')) {
       const userId = url.pathname.split('/api/cart/')[1];
       if (!userId) {
