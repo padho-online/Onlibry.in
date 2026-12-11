@@ -1143,6 +1143,294 @@ async function runTests() {
     'PASS: Fresh Cart quotation tests'
   );
 
+
+  // ==========================================
+  // CART PAYMENT SETTLEMENT TESTS
+  // ==========================================
+
+  const cartPaymentUser = 'cart-payment-owner';
+
+  const cartPaymentInput = {
+    items: [
+      {type:'file', id:'cart-paid'},
+      {type:'file', id:'cart-free'}
+    ]
+  };
+
+  const cartPaymentQuote = await cartCall(
+    cartPaymentInput,
+    cartPaymentUser
+  );
+
+  assert.equal(cartPaymentQuote.status, 200);
+  assert.equal(cartPaymentQuote.data.payableCount, 1);
+
+  const cartPaymentAmount =
+    cartPaymentQuote.data.amountPaise;
+
+  assert.ok(cartPaymentAmount > 0);
+
+  async function cartPaymentCall(
+    action,
+    body,
+    uid = cartPaymentUser
+  ) {
+    const response = await worker.fetch(
+      workerRequest(action, {
+        method:'POST',
+        body,
+        headers:{
+          Authorization:
+            'Bearer ' +
+            cartEnv.SUBSCRIPTION_GATEWAY_SECRET,
+          'X-User-Id':uid
+        }
+      }),
+      cartEnv
+    );
+
+    return {
+      status:response.status,
+      data:await response.json()
+    };
+  }
+
+  const cartOrderOptions = {
+    itemType:'cart',
+    items:cartPaymentInput.items,
+    quoteKey:cartPaymentQuote.data.quoteKey
+  };
+
+  const originalCartFetch = globalThis.fetch;
+
+  let cartGatewayOrders = 0;
+  let cartCapturedAmount = cartPaymentAmount;
+  let cartPaymentStatus = 'captured';
+
+  globalThis.fetch = async (url, init) => {
+    const pathname = new URL(url).pathname;
+
+    if (pathname === '/v1/orders') {
+      cartGatewayOrders++;
+
+      assert.equal(
+        JSON.parse(init.body).amount,
+        cartPaymentAmount
+      );
+
+      return Response.json({
+        id:'order_cart_fixture'
+      });
+    }
+
+    assert.equal(
+      pathname,
+      '/v1/payments/pay_cart_fixture'
+    );
+
+    return Response.json({
+      id:'pay_cart_fixture',
+      order_id:'order_cart_fixture',
+      amount:cartCapturedAmount,
+      currency:'INR',
+      status:cartPaymentStatus
+    });
+  };
+
+  try {
+    // Reject invalid quote before contacting Razorpay.
+
+    const staleOrder = await cartPaymentCall(
+      'create_order',
+      {
+        ...cartOrderOptions,
+        quoteKey:'0'.repeat(64)
+      }
+    );
+
+    assert.equal(staleOrder.status, 409);
+    assert.equal(cartGatewayOrders, 0);
+
+    // Create one server-priced order.
+
+    const cartOrder = await cartPaymentCall(
+      'create_order',
+      cartOrderOptions
+    );
+
+    assert.equal(
+      cartOrder.status,
+      200,
+      JSON.stringify(cartOrder.data)
+    );
+
+    const cartOrderId = cartOrder.data.order.id;
+
+    assert.ok(cartOrderId.startsWith('submix_'));
+
+    assert.equal(
+      cartOrder.data.order.amountPaise,
+      cartPaymentAmount
+    );
+
+    // Identical checkout retry must reuse order.
+
+    const repeatedCartOrder = await cartPaymentCall(
+      'create_order',
+      cartOrderOptions
+    );
+
+    assert.equal(repeatedCartOrder.status, 200);
+
+    assert.equal(
+      repeatedCartOrder.data.order.id,
+      cartOrderId
+    );
+
+    assert.equal(cartGatewayOrders, 1);
+
+    const cartVerification = {
+      orderId:cartOrderId,
+      razorpayOrderId:'order_cart_fixture',
+      razorpayPaymentId:'pay_cart_fixture',
+      razorpaySignature:await hmacSha256Hex(
+        cartEnv.RAZORPAY_KEY_SECRET,
+        'order_cart_fixture|pay_cart_fixture'
+      )
+    };
+
+    const countCartGrants = () =>
+      sql.prepare(
+        'SELECT COUNT(*) AS n FROM sub_entitlements WHERE order_id=?'
+      ).get(cartOrderId).n;
+
+    assert.equal(countCartGrants(), 0);
+
+    // Different user cannot verify this order.
+
+    assert.equal(
+      (await cartPaymentCall(
+        'verify_payment',
+        cartVerification,
+        'wrong-cart-owner'
+      )).status,
+      403
+    );
+
+    // Invalid payment signature.
+
+    assert.equal(
+      (await cartPaymentCall(
+        'verify_payment',
+        {
+          ...cartVerification,
+          razorpaySignature:'0'.repeat(64)
+        }
+      )).status,
+      400
+    );
+
+    // Authorized but not captured.
+
+    cartPaymentStatus = 'authorized';
+
+    assert.equal(
+      (await cartPaymentCall(
+        'verify_payment',
+        cartVerification
+      )).status,
+      409
+    );
+
+    assert.equal(countCartGrants(), 0);
+
+    cartPaymentStatus = 'captured';
+
+    // Incorrect payment amount.
+
+    cartCapturedAmount++;
+
+    assert.equal(
+      (await cartPaymentCall(
+        'verify_payment',
+        cartVerification
+      )).status,
+      409
+    );
+
+    assert.equal(countCartGrants(), 0);
+
+    cartCapturedAmount--;
+
+    // Successful captured payment.
+
+    const cartSettlement = await cartPaymentCall(
+      'verify_payment',
+      cartVerification
+    );
+
+    assert.equal(
+      cartSettlement.status,
+      200,
+      JSON.stringify(cartSettlement.data)
+    );
+
+    assert.equal(countCartGrants(), 1);
+
+    // Repeated verification must not duplicate access.
+
+    assert.equal(
+      (await cartPaymentCall(
+        'verify_payment',
+        cartVerification
+      )).status,
+      200
+    );
+
+    assert.equal(countCartGrants(), 1);
+
+    // Verify actual purchased access.
+
+    const cartAccess = await evaluateAccess(db, {
+      userId:cartPaymentUser,
+      resourceType:'file',
+      resourceId:'cart-paid'
+    });
+
+    assert.equal(cartAccess.allowed, true);
+    assert.equal(cartAccess.expiresAt, null);
+    assert.equal(cartAccess.downloadAllowed, false);
+
+    // Access must remain isolated.
+
+    const wrongCartAccess = await evaluateAccess(db, {
+      userId:'wrong-cart-owner',
+      resourceType:'file',
+      resourceId:'cart-paid'
+    });
+
+    assert.equal(wrongCartAccess.allowed, false);
+
+    // Purchased item must no longer be payable.
+
+    const settledCartQuote = await cartCall(
+      cartPaymentInput,
+      cartPaymentUser
+    );
+
+    assert.equal(settledCartQuote.status, 200);
+    assert.equal(settledCartQuote.data.amountPaise, 0);
+    assert.equal(settledCartQuote.data.ownedCount, 1);
+    assert.equal(settledCartQuote.data.available, false);
+
+    console.log(
+      'PASS: Cart payment settlement tests'
+    );
+
+  } finally {
+    globalThis.fetch = originalCartFetch;
+  }
+
   const collectionInput = {slug:'fixture',legacyOwnedIds:[collectionFiles[3]]};
   const quote = await collectionCall('collection_quote',collectionInput);
   assert.equal(quote.status,200,JSON.stringify(quote.data));

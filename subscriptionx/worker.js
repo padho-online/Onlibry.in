@@ -1811,6 +1811,125 @@ async function grantForOrder(db, order, now, settings) {
 
   if (order.item_type === 'individual') {
     const product = snapshot.product || {};
+
+    // Mixed Cart purchase fulfillment.
+    // Use only the verified server-side order snapshot.
+
+    if (snapshot.productType === 'cart') {
+      const items = snapshot.items;
+
+      if (!Array.isArray(items) ||
+          items.length < 1 ||
+          items.length > 30) {
+        throw new RequestError(
+          'Invalid Cart order snapshot', 409
+        );
+      }
+
+      const identities = new Set();
+      let totalPaise = 0;
+
+      for (const item of items) {
+        if (!item ||
+            !['file', 'mock', 'quiz'].includes(item.type) ||
+            typeof item.id !== 'string' ||
+            !item.id.trim() ||
+            item.id.length > 250 ||
+            !Number.isSafeInteger(item.amountPaise) ||
+            item.amountPaise <= 0) {
+          throw new RequestError(
+            'Invalid Cart order item', 409
+          );
+        }
+
+        const key = JSON.stringify([
+          item.type,
+          item.id
+        ]);
+
+        if (identities.has(key)) {
+          throw new RequestError(
+            'Duplicate Cart order item', 409
+          );
+        }
+
+        identities.add(key);
+        totalPaise += item.amountPaise;
+      }
+
+      if (!Number.isSafeInteger(totalPaise) ||
+          totalPaise !== toPaise(order.amount)) {
+        throw new RequestError(
+          'Cart order amount mismatch', 409
+        );
+      }
+
+      const granted = items.map((item, index) => ({
+        id: 'ent_cart_' + order.id + ':' + index,
+        resourceType: item.type,
+        resourceId: item.id
+      }));
+
+      // Atomic insertion of all purchased entitlements.
+      // Repeated fulfillment does not duplicate grants.
+
+      await run(db, `
+        INSERT INTO sub_entitlements (
+          id,
+          user_id,
+          source_type,
+          source_id,
+          resource_type,
+          resource_id,
+          starts_at,
+          expires_at,
+          download_allowed,
+          ad_free,
+          status,
+          order_id,
+          created_at,
+          updated_at,
+          excluded_content
+        )
+        SELECT
+          json_extract(value,'$.id'),
+          ?,
+          'individual',
+          ?,
+          json_extract(value,'$.resourceType'),
+          json_extract(value,'$.resourceId'),
+          ?,
+          NULL,
+          0,
+          0,
+          'active',
+          ?,
+          ?,
+          ?,
+          '[]'
+        FROM json_each(?)
+        WHERE 1
+        ON CONFLICT(id) DO NOTHING
+      `,
+        userId,
+        order.item_id,
+        now,
+        order.id,
+        now,
+        now,
+        JSON.stringify(granted)
+      );
+
+      return {
+        individualId: order.item_id,
+        expiresAt: null,
+        granted,
+        snapshot,
+        settings,
+        renewal: false
+      };
+    }
+
     if (snapshot.productType === 'collection') {
       const items = Array.isArray(snapshot.files) ? snapshot.files : [];
       if (!items.length || items.some(item => !item.id || !Number.isSafeInteger(item.amountPaise) || item.amountPaise <= 0) ||
@@ -2096,6 +2215,49 @@ export async function fulfillOrder(db, env, order, {
     await recordEvent(db,{userId:order.user_id,eventType:'file_purchased',
       resourceType:'file',resourceId:orderSnapshot.resourceId,category:itemCategory});
   }
+
+  if (orderSnapshot.productType === 'cart') {
+    await run(db, `
+      INSERT INTO sub_activity_events (
+        id,
+        event_type,
+        schema_version,
+        user_id,
+        resource_type,
+        resource_id,
+        module,
+        source,
+        status,
+        metadata,
+        timestamp
+      )
+      SELECT
+        ? || ':' || key,
+        CASE
+          WHEN json_extract(value,'$.type') = 'file'
+            THEN 'file_purchased'
+          ELSE 'purchase_complete'
+        END,
+        'v1',
+        ?,
+        json_extract(value,'$.type'),
+        json_extract(value,'$.id'),
+        'commerce',
+        'server',
+        'success',
+        '{}',
+        ?
+      FROM json_each(?)
+      WHERE 1
+      ON CONFLICT(id) DO NOTHING
+    `,
+      'evt_cart_' + order.id,
+      order.user_id,
+      now,
+      JSON.stringify(orderSnapshot.items)
+    );
+  }
+
   if (orderSnapshot.productType === 'collection') {
     await run(db,`INSERT INTO sub_activity_events
       (id,event_type,schema_version,user_id,resource_type,resource_id,module,source,status,metadata,timestamp)
@@ -3635,11 +3797,50 @@ async function handleRequest(request, env) {
       const uid = requireUser(userId);
       const requestedType = String(body.itemType || 'plan');
       const productType = requestedType === 'benefit' ? 'benefit'
-        : ['individual','collection'].includes(requestedType) ? requestedType : null;
+        : ['individual','collection','cart'].includes(requestedType) ? requestedType : null;
       const itemType = productType ? 'individual' : requestedType === 'package' ? 'package' : 'plan';
       let item = null;
       let itemId = String(body.itemId || '');
-      if (productType === 'collection') {
+      if (productType === 'cart') {
+        if (!env.SUBSCRIPTION_GATEWAY_SECRET) {
+          throw new RequestError(
+            'Cart checkout is not configured', 503
+          );
+        }
+
+        const quote = await cartQuote(
+          db, env, uid, body
+        );
+
+        if (!quote.available) {
+          throw new RequestError(
+            'Cart checkout is unavailable. Review your Cart.',
+            409
+          );
+        }
+
+        if (!quote.amountPaise ||
+            body.quoteKey !== quote.quoteKey) {
+          throw new RequestError(
+            'Cart price or access changed. Refresh the quote.',
+            409
+          );
+        }
+
+        itemId = 'cart:' + quote.quoteKey;
+
+        item = {
+          name: 'Shopping Cart (' +
+                quote.payableCount +
+                ' items)',
+          selling_price: fromPaise(
+            quote.amountPaise
+          ),
+          quoteKey: quote.quoteKey,
+          items: quote.payable
+        };
+
+      } else if (productType === 'collection') {
         if (!env.SUBSCRIPTION_GATEWAY_SECRET) throw new RequestError('Collection checkout is not configured',503);
         const quote = await collectionQuote(db,env,uid,itemId,body);
         if (!quote.available) throw new RequestError('Collection checkout is temporarily unavailable',503);
@@ -3694,7 +3895,11 @@ async function handleRequest(request, env) {
 
       const finalAmount = round2(Math.max(0, price - discount));
       const orderId = restrictedCheckout ? 'subverify_'+hashKey(uid+'|'+itemId)
-        : productType === 'collection' ? 'subcart_'+item.quoteKey.slice(0,32) : newId('subord_', 18);
+        : productType === 'collection'
+          ? 'subcart_' + item.quoteKey.slice(0,32)
+          : productType === 'cart'
+            ? 'submix_' + item.quoteKey.slice(0,32)
+            : newId('subord_', 18);
       const now = nowMs();
       const packages = itemType === 'plan' ? await all(db,
         "SELECT pkg.* FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'", itemId) : [];
@@ -3704,7 +3909,11 @@ async function handleRequest(request, env) {
           ? { productType: 'benefit' }
           : productType === 'individual'
             ? { productType: 'individual', resourceType: item.resourceType, resourceId: item.resourceId }
-            : productType === 'collection' ? { productType:'collection',files:item.files } : {}),
+            : productType === 'collection'
+              ? { productType:'collection', files:item.files }
+              : productType === 'cart'
+                ? { productType:'cart', items:item.items }
+                : {}),
         name: item.name,
         itemType,
         itemId,
@@ -3772,9 +3981,28 @@ async function handleRequest(request, env) {
         }
       }
 
-      if (productType === 'collection') {
+      if (['collection','cart'].includes(productType)) {
         const existing = await first(db,'SELECT * FROM sub_orders WHERE id=? AND user_id=?',orderId,uid);
         if (existing && !['created','failed'].includes(existing.status)) throw new RequestError('This order already has a payment record',409);
+
+        if (existing && productType === 'cart') {
+          if (existing.item_id !== itemId ||
+              existing.item_type !== 'individual' ||
+              existing.currency !== 'INR' ||
+              toPaise(existing.amount) !== toPaise(finalAmount)) {
+            throw new RequestError(
+              'Existing Cart order mismatch', 409
+            );
+          }
+
+          if (existing.status !== 'created') {
+            throw new RequestError(
+              'Previous Cart order requires payment review',
+              409
+            );
+          }
+        }
+
         if (existing?.razorpay_order_id) {
           return json({success:true,order:{id:orderId,razorpayOrderId:existing.razorpay_order_id,
             keyId:env.RAZORPAY_KEY_ID,amount:finalAmount,amountPaise:toPaise(finalAmount),currency:'INR',itemName:item.name,itemType,itemId}});
@@ -3794,7 +4022,10 @@ async function handleRequest(request, env) {
         notes: { orderId, userId: uid, itemType, itemId }
       });
 
-      if (restrictedCheckout || productType === 'collection') {
+      if (
+        restrictedCheckout ||
+        ['collection','cart'].includes(productType)
+      ) {
         await run(db,'UPDATE sub_orders SET razorpay_order_id=?,updated_at=? WHERE id=?',
           gatewayOrder.order.id,now,orderId);
       } else {
