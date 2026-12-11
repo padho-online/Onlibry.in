@@ -4,6 +4,7 @@ import { auth, db } from '../config/firebase';
 import {
   signInWithPopup,
   signInWithRedirect,
+  signInWithCredential,
   getRedirectResult,
   GoogleAuthProvider,
   signOut,
@@ -156,6 +157,23 @@ export function AuthProvider({ children }) {
     }
 
     await checkUserSubscription(firebaseUser.uid);
+  };
+
+  // Google Identity Services returns an ID token directly, so sign-in no longer
+  // depends on Firebase's cross-origin auth handler, which fails in browsers
+  // that partition third-party storage.
+  const loginWithGoogleCredential = async (idToken) => {
+    setAuthError('');
+    try {
+      const credential = GoogleAuthProvider.credential(idToken);
+      const result = await signInWithCredential(auth, credential);
+      await initializeUserProfile(result.user);
+      return { success: true, user: result.user };
+    } catch (error) {
+      console.error('Google credential sign-in error:', error);
+      setAuthError(error.message || 'Google sign-in failed. Please try again.');
+      return { success: false, error: error.message };
+    }
   };
 
   // Complete the Firebase redirect callback and preserve the existing
@@ -369,6 +387,7 @@ export function AuthProvider({ children }) {
         savedFiles,
         setSavedFiles,
         loginWithGoogle,
+        loginWithGoogleCredential,
         authError,
         logout,
         checkSubscription: checkUserSubscription,

@@ -1,14 +1,77 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import logo from '../assets/logo.png';
 
+// Google Identity Services client for the Firebase project. This is a public
+// OAuth client id (it already appears in Firebase's own sign-in URL).
+const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID;
+
 function LoginPage() {
-  const { user, loginWithGoogle, loading, authError } = useAuth();
+  const { user, loginWithGoogle, loginWithGoogleCredential, loading, authError } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [gsiReady, setGsiReady] = useState(false);
+  const gsiContainer = useRef(null);
+
+  // Google's own button completes the OAuth dance in a first-party window and
+  // returns an ID token, so it keeps working in browsers that block Firebase's
+  // cross-origin auth handler. The Firebase popup/redirect flow stays as the
+  // fallback when Google Identity Services cannot initialise.
+  useEffect(() => {
+    if (!GOOGLE_CLIENT_ID) return undefined;
+    let cancelled = false;
+    let timer;
+
+    const init = () => {
+      const gsi = window.google?.accounts?.id;
+      if (!gsi || !gsiContainer.current) return false;
+      try {
+        gsi.initialize({
+          client_id: GOOGLE_CLIENT_ID,
+          ux_mode: 'popup',
+          auto_select: false,
+          cancel_on_tap_outside: true,
+          callback: async (response) => {
+            if (!response?.credential) return;
+            setIsLoading(true);
+            setError('');
+            const result = await loginWithGoogleCredential(response.credential);
+            setIsLoading(false);
+            if (!result.success) setError(result.error || 'Google sign-in failed. Please try again.');
+          },
+        });
+        gsiContainer.current.innerHTML = '';
+        gsi.renderButton(gsiContainer.current, {
+          type: 'standard',
+          theme: 'outline',
+          size: 'large',
+          shape: 'pill',
+          text: 'continue_with',
+          logo_alignment: 'left',
+          width: 320,
+        });
+        setGsiReady(true);
+        return true;
+      } catch (gsiError) {
+        console.error('Google Identity Services unavailable:', gsiError);
+        return false;
+      }
+    };
+
+    if (!init()) {
+      timer = setInterval(() => {
+        if (cancelled || init()) clearInterval(timer);
+      }, 300);
+    }
+
+    return () => {
+      cancelled = true;
+      if (timer) clearInterval(timer);
+    };
+  }, [loginWithGoogleCredential]);
 
   // Redirect if already logged in
   useEffect(() => {
@@ -77,18 +140,22 @@ function LoginPage() {
           </div>
         )}
 
-        <button
-          onClick={handleGoogleLogin}
-          disabled={isLoading}
-          className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-700 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-600 transition disabled:opacity-50"
-        >
-          <img 
-            src="https://www.google.com/favicon.ico" 
-            alt="Google" 
-            className="w-5 h-5"
-          />
-          <span>{isLoading ? 'Signing in...' : 'Continue with Google'}</span>
-        </button>
+        <div ref={gsiContainer} className={gsiReady ? 'flex justify-center' : 'hidden'} />
+
+        {!gsiReady && (
+          <button
+            onClick={handleGoogleLogin}
+            disabled={isLoading}
+            className="w-full flex items-center justify-center gap-3 px-4 py-3 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-700 dark:text-white hover:bg-gray-50 dark:hover:bg-gray-600 transition disabled:opacity-50"
+          >
+            <img
+              src="https://www.google.com/favicon.ico"
+              alt="Google"
+              className="w-5 h-5"
+            />
+            <span>{isLoading ? 'Signing in...' : 'Continue with Google'}</span>
+          </button>
+        )}
 
         <div className="mt-6 text-center text-sm text-gray-500 dark:text-gray-400">
           <p>By continuing, you agree to our Terms of Service and Privacy Policy.</p>

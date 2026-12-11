@@ -227,18 +227,72 @@ function harness(handler) {
   ]);
 }
 
-// 9. getAll resolves every reference in parallel.
+// 9. getAll reads documents through one :batchGet per chunk, not one request
+//    per reference (Workers allows 50 subrequests per invocation).
 {
   const { client, calls } = harness({
-    firestore: call => json({ name: decodeURIComponent(call.url.replace('https://firestore.googleapis.com/v1/', '')), fields: {} }),
+    firestore: call => json(call.body.documents.map(name => ({ found: { name, fields: { status: { stringValue: 'detected' } } } }))),
   });
   const snapshots = await client.getAll(
     client.collection('a').doc('1'),
     client.collection('a').doc('2'),
   );
-  assert.equal(calls.length, 2);
+  assert.equal(calls.length, 1);
+  assert.ok(calls[0].url.endsWith('documents:batchGet'));
+  assert.equal(calls[0].method, 'POST');
+  assert.deepEqual(calls[0].body.documents, [`${DOCS}/a/1`, `${DOCS}/a/2`]);
   assert.equal(snapshots.length, 2);
   assert.deepEqual(snapshots.map(snapshot => snapshot.exists), [true, true]);
+  assert.deepEqual(snapshots.map(snapshot => snapshot.data().status), ['detected', 'detected']);
+
+  // Large reads are split into bounded chunks of 100, and a missing document is
+  // a snapshot with exists=false rather than an error.
+  const many = Array.from({ length: 250 }, (_, index) => client.collection('a').doc(String(index)));
+  const bulk = await client.getAll(...many);
+  assert.equal(calls.length, 4);
+  assert.equal(bulk.length, 250);
+  assert.equal(bulk[249].id, '249');
+}
+
+// 9b. A trailing ReadOptions object is not a document reference; its fieldMask
+//     is forwarded as a DocumentMask. The Instagram dashboard projects
+//     `{fieldMask:['status']}`; treating it as a ref made every admin page load
+//     fail with "ref.get is not a function".
+{
+  const { client, calls } = harness({
+    firestore: call => json(call.body.documents.map(name => (name.endsWith('/4')
+      ? { missing: name }
+      : { found: { name, fields: { status: { stringValue: 'detected' } } } }))),
+  });
+  const snapshots = await client.getAll(
+    client.collection('instagramJobs').doc('1'),
+    client.collection('instagramJobs').doc('2'),
+    { fieldMask: ['status'] },
+  );
+  assert.equal(calls.length, 1);
+  assert.deepEqual(calls[0].body.mask, { fieldPaths: ['status'] });
+  assert.deepEqual(calls[0].body.documents, [`${DOCS}/instagramJobs/1`, `${DOCS}/instagramJobs/2`]);
+  assert.equal(snapshots.length, 2);
+  assert.deepEqual(snapshots.map(snapshot => snapshot.id), ['1', '2']);
+  assert.equal(snapshots[0].data().status, 'detected');
+
+  // A reference in the last position is still read, without a mask.
+  const single = await client.getAll(client.collection('instagramJobs').doc('3'));
+  assert.equal(single.length, 1);
+  assert.equal(single[0].id, '3');
+  assert.equal(Object.hasOwn(calls[1].body, 'mask'), false);
+
+  // A missing document is reported as absent, and no request is made for nothing.
+  const missing = await client.getAll(
+    client.collection('instagramJobs').doc('4'),
+    { fieldMask: ['status'] },
+  );
+  assert.equal(missing[0].exists, false);
+  assert.equal(missing[0].data(), undefined);
+
+  const before = calls.length;
+  assert.deepEqual(await client.getAll(), []);
+  assert.equal(calls.length, before);
 }
 
 // 10. Transactions read through the transaction and commit once.
