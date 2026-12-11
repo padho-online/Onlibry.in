@@ -779,3 +779,10 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - D1 read optimization: `lib/public-catalog-seo.js` now builds the catalog in one `limit=1000` request (834 rows read) instead of five OFFSET pages (~2,834 rows read) and memoizes for 30 s per isolate. Sitemaps and catalog SEO routes re-checked 200 after deploy.
 - Tests before deploy: Cloudflare `api-policy`, `routes`, `http-methods`, `host-policy`; ExamEngineX smoke/parser; AdsManagerX config/GPT; `npm run build:cloudflare:production`. `cloudflare/document-render.test.mjs` fails only because `puppeteer-core` has no browser executable in this environment.
 - OPEN: signed-in admin module read/write/persistence, fresh Google redirect sign-in, Firestore authorized-domain check, payment acceptance, and founder sign-off for `EXAM_STUDENT_CUTOVER=true` (AGENTS.md release guard). No admin writes, publishing, payments, DNS, schema or secret changes.
+
+### 11 December 2026 — Auth bundle and popup regression
+
+- A deployment created at 05:42Z, about four minutes after the `7270170` push, served a bundle with no Firebase config (`auth/invalid-api-key`, blank `/login`). Evidence points to a clean automated build from the repository: the bundle had none of the `VITE_*` build values.
+- Fixed by committing `.env.production` with the public client configuration (Firebase web config, public API URLs, Razorpay publishable key, Cloudinary cloud name) and by switching `loginWithGoogle` to `signInWithPopup` with `prompt: 'select_account'`, falling back to redirect only when the popup is blocked. The old redirect flow bounced back to `/login` because the Firebase auth iframe is third-party storage; the popup is top-level on the auth domain.
+- Verified live: a real click opens `accounts.google.com/v3/signin/accountchooser`. Version `a835491a-d421-4a69-b142-50f9da1e4189`; rollback `c61e509c-a83c-464e-946d-a9e579de4a62` is itself broken for auth, so roll back no further than that and rebuild instead.
+- PENDING: owner completes the account choice, then the admin module walk; check every future deployment's served bundle for the Firebase key before calling it good.

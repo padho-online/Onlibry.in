@@ -2,6 +2,7 @@
 import React, { createContext, useState, useContext, useEffect } from 'react';
 import { auth, db } from '../config/firebase';
 import {
+  signInWithPopup,
   signInWithRedirect,
   getRedirectResult,
   GoogleAuthProvider,
@@ -27,8 +28,6 @@ export function AuthProvider({ children }) {
   const [subscriptionType, setSubscriptionType] = useState(null);
   const [savedFiles, setSavedFiles] = useState([]);
   const [authError, setAuthError] = useState('');
-
-  const googleProvider = new GoogleAuthProvider();
 
   // Check subscription directly from Firestore
   const checkUserSubscription = async (userId) => {
@@ -93,18 +92,70 @@ export function AuthProvider({ children }) {
   };
 
   // Google Sign In
+  // Popup first: the Firebase JS SDK's redirect flow needs the auth iframe on
+  // the firebaseapp.com origin, and browsers that partition third-party
+  // storage bounce it straight back to /login without ever showing Google's
+  // account chooser. The popup is a top-level window on the auth domain, so it
+  // keeps working there. Redirect stays as the fallback for blocked popups.
   const loginWithGoogle = async () => {
+    setAuthError('');
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
     try {
-      setAuthError('');
-      // Redirect avoids popup blockers and embedded browsers closing Google's
-      // auth window before Firebase can complete the callback.
-      await signInWithRedirect(auth, googleProvider);
-      return { success: true, redirecting: true };
+      const result = await signInWithPopup(auth, provider);
+      await initializeUserProfile(result.user);
+      return { success: true, user: result.user };
     } catch (error) {
+      const code = error?.code || '';
+      if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
+        return { success: false, cancelled: true };
+      }
+      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+        try {
+          await signInWithRedirect(auth, provider);
+          return { success: true, redirecting: true };
+        } catch (redirectError) {
+          console.error('Google redirect sign-in error:', redirectError);
+          setAuthError(redirectError.message || 'Google sign-in failed. Please try again.');
+          return { success: false, error: redirectError.message };
+        }
+      }
       console.error('Google sign-in error:', error);
       setAuthError(error.message || 'Google sign-in failed. Please try again.');
       return { success: false, error: error.message };
     }
+  };
+
+  // Create the Firestore profile on first sign-in and refresh the local
+  // snapshot for returning users. Shared by the popup and redirect paths.
+  const initializeUserProfile = async (firebaseUser) => {
+    if (!firebaseUser) return;
+    const userDocRef = doc(db, 'users', firebaseUser.uid);
+    const userDoc = await getDoc(userDocRef);
+
+    if (!userDoc.exists()) {
+      await setDoc(userDocRef, {
+        email: firebaseUser.email,
+        displayName: firebaseUser.displayName || firebaseUser.email.split('@')[0],
+        createdAt: serverTimestamp(),
+        savedFiles: [],
+        purchasedFiles: [],
+        purchasedMockTests: [],
+        purchasedQuizzes: [],
+        subscription: {
+          type: 'free',
+          startDate: null,
+          endDate: null,
+          isActive: false,
+        },
+      });
+      setSavedFiles([]);
+      logUserRegistration(firebaseUser);
+    } else {
+      setSavedFiles(userDoc.data().savedFiles || []);
+    }
+
+    await checkUserSubscription(firebaseUser.uid);
   };
 
   // Complete the Firebase redirect callback and preserve the existing
@@ -113,34 +164,7 @@ export function AuthProvider({ children }) {
     let active = true;
     getRedirectResult(auth).then(async (result) => {
       if (!active || !result?.user) return;
-      const firebaseUser = result.user;
-      const userDocRef = doc(db, 'users', firebaseUser.uid);
-      const userDoc = await getDoc(userDocRef);
-      if (!active) return;
-
-      if (!userDoc.exists()) {
-        await setDoc(userDocRef, {
-          email: firebaseUser.email,
-          displayName: firebaseUser.displayName || firebaseUser.email.split('@')[0],
-          createdAt: serverTimestamp(),
-          savedFiles: [],
-          purchasedFiles: [],
-          purchasedMockTests: [],
-          purchasedQuizzes: [],
-          subscription: {
-            type: 'free',
-            startDate: null,
-            endDate: null,
-            isActive: false,
-          },
-        });
-        setSavedFiles([]);
-        logUserRegistration(firebaseUser);
-      } else {
-        setSavedFiles(userDoc.data().savedFiles || []);
-      }
-
-      await checkUserSubscription(firebaseUser.uid);
+      await initializeUserProfile(result.user);
     }).catch((error) => {
       if (!active) return;
       console.error('Google redirect sign-in error:', error);

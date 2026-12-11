@@ -30,12 +30,19 @@ function LoginPage() {
     setError('');
     
     const result = await loginWithGoogle();
-    
-    if (!result.success) {
-      setError(result.error || 'Login failed. Please try again.');
-      setIsLoading(false);
+
+    if (result.success) {
+      // A popup sign-in resolves here; the auth effect performs the redirect.
+      // A redirect sign-in leaves the page, so keep the pending state.
+      if (!result.redirecting) setIsLoading(false);
+      return;
     }
-    // Success will redirect via useEffect
+    if (result.cancelled) {
+      setIsLoading(false);
+      return;
+    }
+    setError(result.error || 'Login failed. Please try again.');
+    setIsLoading(false);
   };
 
   if (loading) {
