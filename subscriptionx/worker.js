@@ -3797,6 +3797,14 @@ async function handleRequest(request, env) {
 
     if (action === 'create_order' && method === 'POST') {
       const uid = requireUser(userId);
+
+      // Strict maintenance gate for commercial cutover.
+      // Existing payment verification and refunds remain available.
+      if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true') {
+        throw new RequestError(
+          'Checkout is temporarily unavailable', 503
+        );
+      }
       const requestedType = String(body.itemType || 'plan');
       const productType = requestedType === 'benefit' ? 'benefit'
         : ['individual','collection','cart'].includes(requestedType) ? requestedType : null;
