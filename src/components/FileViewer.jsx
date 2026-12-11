@@ -263,7 +263,7 @@ function FileViewer() {
               razorpaySignature: response.razorpay_signature
             });
             setPurchaseBusy(false);
-            if (offer?.kind === 'individual' && cartItems.some(item => item.id === file?.id && item.type === SUBSCRIPTION_FILE_CART_TYPE))
+            if (offer?.kind === 'individual' && cartItems.some(item => item.id === file?.id && ['file', SUBSCRIPTION_FILE_CART_TYPE].includes(item.type)))
               await removeFromCart(file.id);
             await loadFile({preserveReader:true});
           } catch (verificationError) {

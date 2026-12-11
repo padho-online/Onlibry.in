@@ -18,6 +18,21 @@ import {
 
 const CartContext = createContext();
 
+function normalizeCartType(value) {
+  const type = String(value || 'file').toLowerCase();
+
+  if (['file','subscriptionx-file'].includes(type))
+    return 'file';
+
+  if (['mock','mocktest'].includes(type))
+    return 'mocktest';
+
+  if (type === 'quiz')
+    return 'quiz';
+
+  return null;
+}
+
 export function CartProvider({ children }) {
   const { user } = useAuth();
   const uid = user?.uid || null;
@@ -51,15 +66,27 @@ function AccountCartProvider({ children, uid }) {
       throw new Error(result.error || 'Could not load cart');
     }
 
-    setCartItems(
-      result.cart.map(item => ({
+    const uniqueItems = new Map();
+
+    for (const item of result.cart) {
+      const type = normalizeCartType(item.type);
+
+      if (!item.id || !type) continue;
+
+      const key = JSON.stringify([type, item.id]);
+
+      if (uniqueItems.has(key)) continue;
+
+      uniqueItems.set(key, {
         id: item.id,
         name: item.name,
         price: Number(item.price) || 0,
-        type: item.type || 'file',
+        type,
         addedAt: item.addedAt
-      }))
-    );
+      });
+    }
+
+    setCartItems(Array.from(uniqueItems.values()));
 
     return true;
   };
@@ -111,11 +138,18 @@ function AccountCartProvider({ children, uid }) {
     };
   }, [uid]);
 
-  const isInCart = (itemId) =>
-    cartItems.some(item => item.id === itemId);
+  const isInCart = (itemId, itemType = 'file') =>
+    cartItems.some(item =>
+      item.id === itemId &&
+      normalizeCartType(item.type) === normalizeCartType(itemType)
+    );
 
   const addToCart = async (item) => {
-    if (!item?.id || isInCart(item.id)) {
+    if (
+      !item?.id ||
+      !normalizeCartType(item.type) ||
+      isInCart(item.id, item.type)
+    ) {
       return false;
     }
 
@@ -132,9 +166,9 @@ function AccountCartProvider({ children, uid }) {
     });
   };
 
-  const removeFromCart = async (itemId) => {
+  const removeFromCart = async (itemId, itemType = 'file') => {
     return execute(async () => {
-      const result = await removeFromCartInD1(uid, itemId);
+      const result = await removeFromCartInD1(uid, itemId, normalizeCartType(itemType));
 
       if (!isCurrentAccount()) return false;
 

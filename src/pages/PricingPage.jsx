@@ -44,7 +44,7 @@ function PricingPage() {
         itemId: item.id
       });
       const finish = async () => {
-        await removeFromCart(item.id);
+        await removeFromCart(item.id, item.type);
         if (resourceType === 'file') {
           navigate('/viewer/' + encodeURIComponent(item.id));
         } else {
@@ -115,7 +115,7 @@ function PricingPage() {
             <>
               <div className="divide-y divide-gray-100">
                 {cartItems.map(item => (
-                  <div key={item.id} className="p-3 flex justify-between items-center">
+                  <div key={`${item.type}:${item.id}`} className="p-3 flex justify-between items-center">
                     <div>
                       <h3 className="font-medium text-sm">{item.name}</h3>
                       <p className="text-[10px] text-gray-400">
@@ -126,7 +126,7 @@ function PricingPage() {
                       <p className="font-bold text-green-600 text-sm">₹{item.price}</p>
                       <div className="flex gap-2 mt-1">
                         <button onClick={() => buySubscriptionFile(item)} className="text-[10px] px-2 py-1 bg-blue-600 text-white rounded">Buy</button>
-                        <button onClick={() => removeFromCart(item.id)} className="text-[10px] px-2 py-1 bg-red-500 text-white rounded">Remove</button>
+                        <button onClick={() => removeFromCart(item.id, item.type)} className="text-[10px] px-2 py-1 bg-red-500 text-white rounded">Remove</button>
                       </div>
                     </div>
                   </div>

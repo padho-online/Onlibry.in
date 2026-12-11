@@ -451,6 +451,29 @@ export default {
     // 9. CART API — authenticated server gateway
     // ============================================
     
+    const normalizeCartType = value => {
+      const type = String(value || 'file').toLowerCase();
+
+      if (['file','subscriptionx-file'].includes(type))
+        return 'file';
+
+      if (['mock','mocktest'].includes(type))
+        return 'mocktest';
+
+      if (type === 'quiz')
+        return 'quiz';
+
+      return null;
+    };
+
+    const cartTypeSQL = `CASE
+      WHEN LOWER(item_type) IN ('mock','mocktest') THEN 'mocktest'
+      WHEN LOWER(item_type) = 'quiz' THEN 'quiz'
+      WHEN LOWER(COALESCE(item_type,'file'))
+        IN ('file','subscriptionx-file') THEN 'file'
+      ELSE NULL
+    END`;
+
     if (url.pathname.startsWith('/api/cart/')) {
       if (!isAdminRequest(request, env)) {
         return Response.json(
@@ -468,7 +491,7 @@ export default {
       
       try {
         const result = await db.prepare(`
-          SELECT file_id as id, file_name as name, price, item_type as type, created_at as addedAt
+          SELECT file_id as id, file_name as name, price, ${cartTypeSQL} as type, created_at as addedAt
           FROM cart_logs 
           WHERE user_id = ? AND status = 'active'
           ORDER BY created_at DESC
@@ -484,71 +507,188 @@ export default {
     }
     
     if (method === 'POST' && url.pathname === '/api/cart/add') {
-      console.log('ðŸ” Cart Add Request Received');
-      
       try {
         const body = await request.json();
-        console.log('ðŸ“¦ Request Body:', body);
-        
-        const { userId, fileId, fileName, price, itemType, action = 'add_to_cart' } = body;
-        
-        if (!userId || !fileId) {
-          console.log('âŒ Missing userId or fileId');
-          return new Response(JSON.stringify({ success: false, error: 'userId and fileId required' }), { status: 400, headers: CORS_HEADERS });
+
+        const { userId, fileId, fileName, price } = body;
+        const itemType = normalizeCartType(body.itemType);
+
+        if (!userId || !fileId || !itemType) {
+          return Response.json(
+            {
+              success: false,
+              error: 'Invalid cart item'
+            },
+            {
+              status: 400,
+              headers: CORS_HEADERS
+            }
+          );
         }
-        
+
         const id = generateId();
         const now = new Date().toISOString();
-        
-        await db.prepare(`
-          UPDATE cart_logs SET status = 'inactive', updated_at = ? 
-          WHERE user_id = ? AND file_id = ? AND status = 'active'
-        `).bind(now, userId, fileId).run();
-        
-        await db.prepare(`
-          INSERT INTO cart_logs (id, user_id, file_id, file_name, price, item_type, action, status, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(id, userId, fileId, fileName || '', price || 0, itemType || 'file', action, 'active', now).run();
-        
-        console.log('âœ… Cart item inserted');
-        
-        return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
+
+        const displayPrice = Number.isFinite(Number(price))
+          ? Math.max(0, Number(price))
+          : 0;
+
+        await db.batch([
+          db.prepare(`
+            UPDATE cart_logs
+            SET status = 'inactive', updated_at = ?
+            WHERE user_id = ?
+              AND file_id = ?
+              AND (${cartTypeSQL}) = ?
+              AND status = 'active'
+          `).bind(
+            now,
+            userId,
+            fileId,
+            itemType
+          ),
+
+          db.prepare(`
+            INSERT INTO cart_logs (
+              id,
+              user_id,
+              file_id,
+              file_name,
+              price,
+              item_type,
+              action,
+              status,
+              created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(
+            id,
+            userId,
+            fileId,
+            String(fileName || '').slice(0,300),
+            displayPrice,
+            itemType,
+            'add_to_cart',
+            'active',
+            now
+          )
+        ]);
+
+        return Response.json(
+          { success: true },
+          {
+            headers: {
+              ...CORS_HEADERS,
+              'Cache-Control': 'no-store'
+            }
+          }
+        );
+
       } catch (error) {
-        console.error('âŒ Cart Add Error:', error);
-        return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
+        console.error('Cart add failed:', error);
+
+        return Response.json(
+          {
+            success: false,
+            error: 'Could not add cart item'
+          },
+          {
+            status: 500,
+            headers: CORS_HEADERS
+          }
+        );
       }
     }
-    
+
     if (method === 'DELETE' && url.pathname === '/api/cart/remove') {
       try {
         const body = await request.json();
-        const { userId, fileId, fileName, price } = body;
-        
-        if (!userId || !fileId) {
-          return new Response(JSON.stringify({ success: false, error: 'userId and fileId required' }), { status: 400, headers: CORS_HEADERS });
+
+        const { userId, fileId } = body;
+        const itemType = normalizeCartType(body.itemType);
+
+        if (!userId || !fileId || !itemType) {
+          return Response.json(
+            {
+              success: false,
+              error: 'Invalid cart item'
+            },
+            {
+              status: 400,
+              headers: CORS_HEADERS
+            }
+          );
         }
-        
+
         const now = new Date().toISOString();
-        
-        await db.prepare(`
-          UPDATE cart_logs SET status = 'inactive', updated_at = ?
-          WHERE user_id = ? AND file_id = ? AND status = 'active'
-        `).bind(now, userId, fileId).run();
-        
-        await db.prepare(`
-          INSERT INTO cart_logs (id, user_id, file_id, file_name, price, action, status, created_at)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(generateId(), userId, fileId, fileName || '', price || 0, 'remove_from_cart', 'inactive', now).run();
-        
-        console.log('âœ… Cart item removed');
-        
-        return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
+
+        await db.batch([
+          db.prepare(`
+            UPDATE cart_logs
+            SET status = 'inactive', updated_at = ?
+            WHERE user_id = ?
+              AND file_id = ?
+              AND (${cartTypeSQL}) = ?
+              AND status = 'active'
+          `).bind(
+            now,
+            userId,
+            fileId,
+            itemType
+          ),
+
+          db.prepare(`
+            INSERT INTO cart_logs (
+              id,
+              user_id,
+              file_id,
+              file_name,
+              price,
+              item_type,
+              action,
+              status,
+              created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(
+            generateId(),
+            userId,
+            fileId,
+            '',
+            0,
+            itemType,
+            'remove_from_cart',
+            'inactive',
+            now
+          )
+        ]);
+
+        return Response.json(
+          { success: true },
+          {
+            headers: {
+              ...CORS_HEADERS,
+              'Cache-Control': 'no-store'
+            }
+          }
+        );
+
       } catch (error) {
-        console.error('Cart remove error:', error);
-        return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
+        console.error('Cart remove failed:', error);
+
+        return Response.json(
+          {
+            success: false,
+            error: 'Could not remove cart item'
+          },
+          {
+            status: 500,
+            headers: CORS_HEADERS
+          }
+        );
       }
     }
-    
+
     if (method === 'DELETE' && url.pathname.startsWith('/api/cart/clear/')) {
       const userId = url.pathname.split('/api/cart/clear/')[1];
       

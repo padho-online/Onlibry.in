@@ -489,8 +489,15 @@ export async function addToCartInD1(userId, item) {
   });
 }
 
-export async function removeFromCartInD1(userId, fileId) {
-  return cartRequest('cart_remove', userId, {fileId});
+export async function removeFromCartInD1(
+  userId,
+  fileId,
+  itemType = 'file'
+) {
+  return cartRequest('cart_remove', userId, {
+    fileId,
+    itemType
+  });
 }
 
 export async function clearCartInD1(userId) {
