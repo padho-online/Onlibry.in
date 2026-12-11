@@ -930,65 +930,69 @@ async function runTests() {
   const collectionInput = {slug:'fixture',legacyOwnedIds:[collectionFiles[3]]};
   const quote = await collectionCall('collection_quote',collectionInput);
   assert.equal(quote.status,200,JSON.stringify(quote.data));
-  assert.deepEqual(quote.data.files.map(file => file.state),['locked','covered','owned','owned']);
-  assert.equal(quote.data.amountPaise,1125);
+  assert.deepEqual(quote.data.files.map(file => file.state),['locked','covered','owned','locked']);
+  assert.equal(quote.data.amountPaise,1925);
   assert.deepEqual(quote.data.plans.filter(plan => plan.id.startsWith('fixture_')).map(plan => [plan.id,plan.covered,plan.paid]),
     [['fixture_current',2,4]]);
 
-  // Temporary individual access must not become permanent ownership.
-  const temporaryQuote = await collectionCall('collection_quote', {
-    ...collectionInput,
-    individualCoveredIds:[collectionFiles[0]]
-  });
+  // External ownership claims must never grant access.
+  const cleanQuote = await collectionCall(
+    'collection_quote',
+    {slug:'fixture'}
+  );
 
-  assert.equal(temporaryQuote.status,200);
-  assert.equal(temporaryQuote.data.files[0].state,'covered');
-  assert.equal(temporaryQuote.data.amountPaise,0);
+  assert.equal(cleanQuote.status,200);
+  assert.equal(cleanQuote.data.amountPaise,1925);
 
-  // Unresolved historical ownership must block duplicate checkout.
-  const pendingInput = {
-    ...collectionInput,
-    unresolvedHistoricalIds:[collectionFiles[0]]
-  };
+  const injectedQuote = await collectionCall(
+    'collection_quote',
+    {
+      slug:'fixture',
+      legacyOwnedIds:collectionFiles,
+      individualCoveredIds:collectionFiles,
+      unresolvedHistoricalIds:collectionFiles
+    }
+  );
 
-  const pendingQuote = await collectionCall('collection_quote',pendingInput);
+  assert.equal(injectedQuote.status,200);
 
-  assert.equal(pendingQuote.status,200);
-  assert.equal(pendingQuote.data.files[0].state,'pending');
-  assert.equal(pendingQuote.data.ownershipVerificationPending,true);
-  assert.equal(pendingQuote.data.available,false);
-  assert.equal(pendingQuote.data.amountPaise,null);
-  assert.equal(pendingQuote.data.quoteKey,null);
-  assert.deepEqual(pendingQuote.data.items,[]);
+  assert.deepEqual(
+    injectedQuote.data.files.map(file => file.state),
+    ['locked','covered','owned','locked']
+  );
 
-  const blockedOrder = await collectionCall('create_order',{
-    ...pendingInput,
-    itemType:'collection',
-    itemId:'fixture',
-    quoteKey:quote.data.quoteKey
-  });
+  assert.equal(injectedQuote.data.amountPaise,1925);
+  assert.equal(injectedQuote.data.ownershipVerificationPending,false);
 
-  assert.equal(blockedOrder.status,503);
+  assert.equal(
+    injectedQuote.data.quoteKey,
+    cleanQuote.data.quoteKey
+  );
 
-  // Historical purchases outside the collection must not block it.
-  const unrelatedQuote = await collectionCall('collection_quote',{
-    ...collectionInput,
-    unresolvedHistoricalIds:['unrelated-historical-file']
-  });
+  assert.deepEqual(
+    injectedQuote.data.items,
+    cleanQuote.data.items
+  );
 
-  assert.equal(unrelatedQuote.status,200);
-  assert.equal(unrelatedQuote.data.ownershipVerificationPending,false);
-  assert.equal(unrelatedQuote.data.amountPaise,1125);
+  assert.equal(
+    injectedQuote.data.available,
+    cleanQuote.data.available
+  );
 
-  // Permanent ownership takes precedence over unresolved records.
-  const ownedQuote = await collectionCall('collection_quote',{
-    ...collectionInput,
-    unresolvedHistoricalIds:[collectionFiles[3]]
-  });
+  // Another account must not inherit D1 ownership.
+  const isolatedQuote = await collectionCall(
+    'collection_quote',
+    collectionInput,
+    'other-owner'
+  );
 
-  assert.equal(ownedQuote.status,200);
-  assert.equal(ownedQuote.data.files[3].state,'owned');
-  assert.equal(ownedQuote.data.ownershipVerificationPending,false);
+  assert.equal(isolatedQuote.status,200);
+  assert.deepEqual(
+    isolatedQuote.data.files.map(file => file.state),
+    ['locked','locked','locked','locked']
+  );
+
+  assert.equal(isolatedQuote.data.amountPaise,7625);
 
   // Unauthenticated requests must not inject ownership.
   const unauthorizedQuote = await worker.fetch(
@@ -1007,20 +1011,20 @@ async function runTests() {
   console.log('PASS: Collection ownership and checkout safety tests');
 
   const permanentQuote = await collectionCall('collection_quote',{...collectionInput,permanentAccess:true});
-  assert.equal(permanentQuote.data.amountPaise,3125);
+  assert.equal(permanentQuote.data.amountPaise,3925);
   const options = {itemType:'collection',itemId:'fixture',quoteKey:permanentQuote.data.quoteKey,permanentAccess:true,legacyOwnedIds:collectionInput.legacyOwnedIds};
   changedPrice = true;
   assert.equal((await collectionCall('create_order',options)).status,409);
   changedPrice = false;
   const restoreFetch = globalThis.fetch;
   let gatewayOrders = 0;
-  let paidAmount = 3125;
+  let paidAmount = 3925;
   let paymentStatus = 'captured';
   globalThis.fetch = async (url,init) => {
     const pathname = new URL(url).pathname;
     if (pathname === '/v1/orders') {
       gatewayOrders++;
-      assert.equal(JSON.parse(init.body).amount,3125);
+      assert.equal(JSON.parse(init.body).amount,3925);
       return Response.json({id:'order_collection_fixture'});
     }
     assert.equal(pathname,'/v1/payments/pay_collection_fixture');
@@ -1045,7 +1049,7 @@ async function runTests() {
     paymentStatus='authorized';
     assert.equal((await collectionCall('verify_payment',verification)).status,409);
     paymentStatus='captured';
-    const failed={id:'pay_collection_failed',order_id:'order_collection_fixture',amount:3125,currency:'INR',status:'failed'};
+    const failed={id:'pay_collection_failed',order_id:'order_collection_fixture',amount:3925,currency:'INR',status:'failed'};
     assert.equal((await collectionWebhook('payment.failed',failed)).status,200);
     assert.equal((await collectionWebhook('payment.failed',failed)).status,200);
     assert.equal(sql.prepare('SELECT status FROM sub_orders WHERE id=?').get(order.data.order.id).status,'failed');
@@ -1067,7 +1071,7 @@ async function runTests() {
     assert.equal((await collectionWebhook('payment.captured',captured)).status,200);
     assert.equal((await collectionCall('verify_payment',verification)).status,200);
     assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM sub_payments WHERE razorpay_payment_id='pay_collection_fixture'").get().n,1);
-    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sub_entitlements WHERE order_id=?').get(order.data.order.id).n,2);
+    assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sub_entitlements WHERE order_id=?').get(order.data.order.id).n,3);
     assert.equal((await collectionCall('collection_quote',collectionInput)).data.amountPaise,0);
     assert.equal((await collectionCall('collection_quote',collectionInput)).data.files.find(file=>file.id===collectionFiles[3]).state,'owned');
     const entitlement = await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[0]});
@@ -1075,6 +1079,16 @@ async function runTests() {
     assert.equal(entitlement.expiresAt,null);
     assert.equal(entitlement.downloadAllowed,false);
     assert.equal((await evaluateAccess(db,{userId:'collection-owner',resourceType:'file',resourceId:collectionFiles[1]})).expiresAt,null);
+    const fourthEntitlement = await evaluateAccess(db,{
+      userId:'collection-owner',
+      resourceType:'file',
+      resourceId:collectionFiles[3]
+    });
+
+    assert.equal(fourthEntitlement.allowed,true);
+    assert.equal(fourthEntitlement.expiresAt,null);
+    assert.equal(fourthEntitlement.downloadAllowed,false);
+
     assert.equal((await evaluateAccess(db,{userId:'other-owner',resourceType:'file',resourceId:collectionFiles[0]})).allowed,false);
   } finally {
     globalThis.fetch = restoreFetch;

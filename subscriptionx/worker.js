@@ -677,7 +677,7 @@ async function catalogFetch(env, path) {
   return data;
 }
 
-async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, individualCoveredIds, unresolvedHistoricalIds, permanentAccess } = {}, includePlans = false) {
+async function collectionQuote(db, env, userId, slug, { permanentAccess } = {}, includePlans = false) {
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || slug.length > 120) {
     throw new RequestError('Invalid collection', 400);
   }
@@ -698,9 +698,6 @@ async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, individu
       AND content_id IN (SELECT value FROM json_each(?))`,JSON.stringify(catalog.files.map(file => file.id)))
   ]);
   const saleIds = new Set(sellable.map(row => row.content_id));
-  const owned = new Set(Array.isArray(legacyOwnedIds) ? legacyOwnedIds : []);
-  const individualCovered = new Set(Array.isArray(individualCoveredIds) ? individualCoveredIds : []);
-  const unresolvedHistorical = new Set(Array.isArray(unresolvedHistoricalIds) ? unresolvedHistoricalIds : []);
   const files = catalog.files.map(file => {
     const resource = { type:'file', id:file.id, title:file.name, category:file.category, folders:file.folders,
       year:file.createdAt ? String(file.createdAt).slice(0,4) : null,
@@ -711,20 +708,17 @@ async function collectionQuote(db, env, userId, slug, { legacyOwnedIds, individu
     const dynamic = rules.filter(rule => !scopeMatches(resource,arrayFrom(rule.excluded_content)) &&
       conditionMatches(arrayFrom(rule.conditions),rule.condition_operator,resource));
     const access = [...direct,...dynamic];
-    const permanent = owned.has(file.id) || access.some(grant => grant.expires_at == null);
-    const pending = !permanent && unresolvedHistorical.has(file.id);
+    const permanent = access.some(grant => grant.expires_at == null);
     const state = permanent
       ? 'owned'
-      : pending
-        ? 'pending'
-        : access.length || individualCovered.has(file.id)
-          ? 'covered'
-          : 'locked';
+      : access.length
+        ? 'covered'
+        : 'locked';
     return { id:file.id, name:file.name, amountPaise:toPaise(file.price), state, resource, sellable:saleIds.has(file.id) };
   });
   const eligible = files.filter(file => file.sellable && Number.isSafeInteger(file.amountPaise) && file.amountPaise > 0 &&
     (file.state === 'locked' || permanentAccess === true && file.state === 'covered'));
-  const ownershipVerificationPending = files.some(file => file.state === 'pending');
+  const ownershipVerificationPending = false;
   const amountPaise = eligible.reduce((sum,file) => sum + file.amountPaise,0);
   const quoteBytes = await crypto.subtle.digest('SHA-256',
     new TextEncoder().encode(JSON.stringify([userId,catalog.collection.id,eligible.map(file => [file.id,file.amountPaise])])));
