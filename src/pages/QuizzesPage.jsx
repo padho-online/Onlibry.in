@@ -11,7 +11,7 @@ function QuizzesPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const { user, isSubscribed } = useAuth();
+  const { user } = useAuth();
 
   const [papers, setPapers] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +111,6 @@ function QuizzesPage() {
       onSubCategoryChange={setSelectedSubCategory}
       onClearFilters={clearFilters}
       user={user}
-      isSubscribed={isSubscribed}
       onStartPaper={handleStart}
     />
   );

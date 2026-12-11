@@ -31,7 +31,7 @@ import {
 } from 'lucide-react';
 import { buildCategorySummary, groupPapersByCategory, readLocalAttemptMeta } from '../utils/examCatalog';
 
-const freshEntitlements = import.meta.env.VITE_ONLIBRY_FRESH_COMMERCIAL === 'true';
+
 
 const THEMES = {
   mock: {
@@ -67,8 +67,6 @@ export default function CatalogBrowser({
   onSubCategoryChange,
   onClearFilters,
   user,
-  isSubscribed: legacySubscription,
-  purchasedStatus: legacyPurchases,
   cartStatus = {},
   onStartPaper,
   onAddToCart,
@@ -81,7 +79,7 @@ export default function CatalogBrowser({
   const [sortBy, setSortBy] = useState('smart'); // smart | name | duration | questions | price
   const [viewMode, setViewMode] = useState('grouped'); // grouped | grid
   const [collapsedCategories, setCollapsedCategories] = useState({});
-  const [unlockedNow, setUnlockedNow] = useState({});
+  const [accessRefresh, setAccessRefresh] = useState(0);
   const [unlockState, setUnlockState] = useState(null); // { paper, loading, error, options }
   const [checkoutBusy, setCheckoutBusy] = useState('');
   const [checkoutError, setCheckoutError] = useState('');
@@ -89,38 +87,89 @@ export default function CatalogBrowser({
   const accessVersion = useCommercialAccessVersion();
   const uid = user?.uid;
   const [freshAccess, setFreshAccess] = useState(null);
+
   useEffect(() => {
+    setFreshAccess(null);
+
     if (!uid) return;
+
     let live = true;
+    let running = false;
+
     async function refresh() {
+      if (!live || running) return;
+
+      running = true;
+
       try {
-        const decisions = await Promise.all(papers.filter(p=>!p.isFree && !p.classificationReview).map(async paper=>{
-          const decision = await evaluateAccess({resourceType:kind,resourceId:paper.id,category:paper.category,subject:paper.subject});
-          return [paper.id,decision.allowed === true];
-        }));
-        if (live) setFreshAccess({uid, status:Object.fromEntries(decisions)});
+        const eligible = papers.filter(
+          paper => !paper.isFree && !paper.classificationReview
+        );
+
+        const decisions = [];
+
+        // Limit simultaneous requests to protect the Worker.
+        for (let i = 0; i < eligible.length; i += 6) {
+          if (!live) return;
+
+          const batch = await Promise.all(
+            eligible.slice(i, i + 6).map(async paper => {
+              try {
+                const decision = await evaluateAccess({
+                  resourceType: kind,
+                  resourceId: paper.id
+                });
+
+                return [
+                  paper.id,
+                  decision.allowed === true
+                ];
+              } catch {
+                return [paper.id, false];
+              }
+            })
+          );
+
+          decisions.push(...batch);
+        }
+
+        if (live) {
+          setFreshAccess({
+            uid,
+            kind,
+            version: accessVersion,
+            refresh: accessRefresh,
+            status: Object.fromEntries(decisions)
+          });
+        }
       } catch {
         if (live) setFreshAccess(null);
+      } finally {
+        running = false;
       }
     }
+
     refresh();
-    const interval = setInterval(refresh, 30000);
-    window.addEventListener('focus', refresh);
+
+    const interval = setInterval(refresh, 60000);
+
     return () => {
       live = false;
       clearInterval(interval);
-      window.removeEventListener('focus', refresh);
     };
-  }, [uid,kind,papers, accessVersion]);
+  }, [uid, kind, papers, accessVersion, accessRefresh]);
 
-  const isSubscribed = !freshEntitlements && legacySubscription;
-  const purchasedStatusBase = freshEntitlements
-    ? (uid && freshAccess?.uid === uid ? freshAccess.status : {})
-    : { ...legacyPurchases, ...(freshAccess?.uid === uid ? Object.fromEntries(Object.entries(freshAccess?.status || {}).filter(([, allowed]) => allowed)) : {}) };
-  const purchasedStatus = useMemo(
-    () => ({ ...purchasedStatusBase, ...unlockedNow }),
-    [purchasedStatusBase, unlockedNow]
-  );
+  const purchasedStatus = useMemo(() => {
+    if (!uid ||
+        freshAccess?.uid !== uid ||
+        freshAccess?.kind !== kind ||
+        freshAccess?.version !== accessVersion ||
+        freshAccess?.refresh !== accessRefresh) {
+      return {};
+    }
+
+    return freshAccess.status || {};
+  }, [uid, kind, freshAccess, accessVersion, accessRefresh]);
 
   const categorySummaries = useMemo(() => buildCategorySummary(papers), [papers]);
 
@@ -141,9 +190,9 @@ export default function CatalogBrowser({
 
   const stats = useMemo(() => {
     const free = papers.filter((p) => p.isFree).length;
-    const unlocked = papers.filter((p) => p.isFree || isSubscribed || purchasedStatus[p.id]).length;
+    const unlocked = papers.filter((p) => p.isFree || purchasedStatus[p.id]).length;
     return { total: papers.length, categories: categorySummaries.length, free, unlocked };
-  }, [papers, categorySummaries, isSubscribed, purchasedStatus]);
+  }, [papers, categorySummaries, purchasedStatus]);
 
   const filteredPapers = useMemo(() => {
     let list = [...papers];
@@ -162,7 +211,7 @@ export default function CatalogBrowser({
     }
 
     if (accessFilter === 'free') list = list.filter((p) => p.isFree);
-    else if (accessFilter === 'unlocked') list = list.filter((p) => p.isFree || isSubscribed || purchasedStatus[p.id]);
+    else if (accessFilter === 'unlocked') list = list.filter((p) => p.isFree || purchasedStatus[p.id]);
     else if (accessFilter === 'premium') list = list.filter((p) => !p.isFree);
 
     list.sort((a, b) => {
@@ -176,15 +225,15 @@ export default function CatalogBrowser({
       const metaB = localMetaByName.get(b.originalName);
       const progScore = (metaB?.inProgress ? 1 : 0) - (metaA?.inProgress ? 1 : 0);
       if (progScore !== 0) return progScore;
-      const accessA = a.isFree || isSubscribed || purchasedStatus[a.id] ? 1 : 0;
-      const accessB = b.isFree || isSubscribed || purchasedStatus[b.id] ? 1 : 0;
+      const accessA = a.isFree || purchasedStatus[a.id] ? 1 : 0;
+      const accessB = b.isFree || purchasedStatus[b.id] ? 1 : 0;
       if (accessA !== accessB) return accessB - accessA;
       if (a.isFree !== b.isFree) return a.isFree ? -1 : 1;
       return (a.displayName || '').localeCompare(b.displayName || '');
     });
 
     return list;
-  }, [papers, selectedCategory, selectedSubCategory, searchQuery, accessFilter, sortBy, isSubscribed, purchasedStatus, localMetaByName]);
+  }, [papers, selectedCategory, selectedSubCategory, searchQuery, accessFilter, sortBy, purchasedStatus, localMetaByName]);
 
   const groupedSections = useMemo(() => groupPapersByCategory(filteredPapers), [filteredPapers]);
 
@@ -266,7 +315,7 @@ export default function CatalogBrowser({
       }
 
       if (order.free) {
-        setUnlockedNow((prev) => ({ ...prev, [paper.id]: true }));
+        setAccessRefresh(previous => previous + 1);
         closeUnlock();
         return;
       }
@@ -292,7 +341,7 @@ export default function CatalogBrowser({
               razorpayOrderId: response.razorpay_order_id,
               razorpaySignature: response.razorpay_signature
             });
-            setUnlockedNow((prev) => ({ ...prev, [paper.id]: true }));
+            setAccessRefresh(previous => previous + 1);
             setCheckoutBusy('');
             closeUnlock();
           } catch (verificationError) {
@@ -320,7 +369,7 @@ export default function CatalogBrowser({
     const isPurchased = purchasedStatus[paper.id];
     const inCart = cartStatus[paper.id];
     const isFree = paper.isFree;
-    const hasAccess = isFree || isSubscribed || isPurchased;
+    const hasAccess = isFree || isPurchased;
     const localMeta = localMetaByName.get(paper.originalName);
     const priceLabel = paper.classificationReview || !(paper.price > 0) ? 'Administrator review' : '₹'+paper.price;
 
@@ -456,8 +505,8 @@ export default function CatalogBrowser({
               <div className="text-[10px] uppercase tracking-wider text-white/75">Categories</div>
             </div>
             <div className="rounded-xl bg-white/10 px-3 py-2 backdrop-blur-sm">
-              <div className="text-lg md:text-xl font-bold">{isSubscribed ? stats.total : stats.unlocked}</div>
-              <div className="text-[10px] uppercase tracking-wider text-white/75">{isSubscribed ? 'Pro Access' : 'Unlocked'}</div>
+              <div className="text-lg md:text-xl font-bold">{stats.unlocked}</div>
+              <div className="text-[10px] uppercase tracking-wider text-white/75">Unlocked</div>
             </div>
           </div>
         </div>
