@@ -5,15 +5,15 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { CollectionsShelf } from './FileCollections';
 import { useAuth } from '../contexts/AuthContext';
 import { logSavedFile, syncSingleSavedFileState } from '../services/loggerService';
-import { db } from '../config/firebase';
-import { doc, getDoc } from 'firebase/firestore';
+import { fetchMySubscriptions } from '../services/subscriptionService';
+
 import { getAllFilesFromSheet } from '../services/cloudflareFileService';
 import { getAllPapers as getAllMockTests } from '../services/mockTestService';
 import { getAllPapers as getAllQuizzes } from '../services/quizService';
 import { Bookmark, Layers, FileText, ClipboardList, Brain, Trash2, Eye, ShoppingBag, RefreshCw } from 'lucide-react';
 
 function SavedFilesPage() {
-  const { user, isSubscribed } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const activeTab = params.get('tab') === 'collections' ? 'collections' : 'saved';
@@ -24,6 +24,7 @@ function SavedFilesPage() {
   const [purchasedMockTests, setPurchasedMockTests] = useState([]);
   const [purchasedQuizzes, setPurchasedQuizzes] = useState([]);
   const [loadingPurchased, setLoadingPurchased] = useState(true);
+  const [purchaseError, setPurchaseError] = useState('');
   const [purchasedAccessStatus, setPurchasedAccessStatus] = useState({});
   const [refreshing, setRefreshing] = useState(false);
 
@@ -74,136 +75,105 @@ function SavedFilesPage() {
 
   const loadPurchasedItems = async () => {
     setLoadingPurchased(true);
+    setPurchasedAccessStatus({});
+    setPurchasedFiles([]);
+    setPurchasedMockTests([]);
+    setPurchasedQuizzes([]);
+    setPurchaseError('');
+
     try {
-      // 🔥 PRIMARY: Get purchases from D1 database
-      const { getUserPurchasesFromD1 } = await import('../services/d1Service');
-      const d1Result = await getUserPurchasesFromD1(user.uid);
-      
-      console.log('📊 D1 Purchases Full Result:', d1Result);
-      
-      // Get purchases from D1
-      const d1Purchases = d1Result.success ? d1Result.purchases : [];
-      console.log('📊 D1 Purchases array:', d1Purchases);
-      
-      // Separate by type
-      const purchasedFileIds = d1Purchases
-        .filter(p => p.item_type === 'file')
-        .map(p => p.file_id);
-      
-      const purchasedMockIds = d1Purchases
-        .filter(p => p.item_type === 'mocktest')
-        .map(p => p.file_id);
-      
-      const purchasedQuizIds = d1Purchases
-        .filter(p => p.item_type === 'quiz')
-        .map(p => p.file_id);
-      
-      console.log('📊 Purchased file IDs from D1:', purchasedFileIds);
-      console.log('📊 Purchased mock IDs from D1:', purchasedMockIds);
-      console.log('📊 Purchased quiz IDs from D1:', purchasedQuizIds);
-      
-      // 🔥 SECONDARY: Also get from Firestore as backup
-      const userDoc = await getDoc(doc(db, 'users', user.uid));
-      const userData = userDoc.data();
-      const firestorePurchasedIds = userData?.purchasedFiles || [];
-      const firestoreMockIds = userData?.purchasedMockTests || [];
-      const firestoreQuizIds = userData?.purchasedQuizzes || [];
-      
-      console.log('📊 Firestore purchased IDs:', firestorePurchasedIds);
-      console.log('📊 Firestore mock IDs:', firestoreMockIds);
-      console.log('📊 Firestore quiz IDs:', firestoreQuizIds);
-      
-      // Merge both sources (D1 primary, Firestore backup)
-      const allPurchasedFileIds = [...new Set([...purchasedFileIds, ...firestorePurchasedIds])];
-      const allPurchasedMockIds = [...new Set([...purchasedMockIds, ...firestoreMockIds])];
-      const allPurchasedQuizIds = [...new Set([...purchasedQuizIds, ...firestoreQuizIds])];
-      
-      console.log('📊 All purchased file IDs (merged):', allPurchasedFileIds);
-      console.log('📊 All purchased mock IDs (merged):', allPurchasedMockIds);
-      console.log('📊 All purchased quiz IDs (merged):', allPurchasedQuizIds);
-      
-      const hasSubscription = isSubscribed;
-      
-      // ============================================
-      // 🔥 FIXED: Load purchased files from D1 files table
-      // ============================================
-      if (allPurchasedFileIds.length > 0) {
-        const { getFilesFromD1 } = await import('../services/d1Service');
-        
-        // 🔥 FIX: Use forceRefresh = true to get latest files
-        const result = await getFilesFromD1(1, 1000, '', true);
-        console.log('📊 All files from D1 (forceRefresh):', result.files?.length);
-        
-        if (result.success && result.files) {
-          const files = result.files
-            .filter(f => allPurchasedFileIds.includes(f.id))
-            .map(f => ({
-              id: f.id,
-              name: f.name,
-              type: 'file',
-              cloudflareKey: f.cloudflare_key,
-              price: f.price
-            }));
-          
-          console.log('📊 Purchased files found after filtering:', files.length);
-          console.log('📊 Purchased files details:', files.map(f => ({ id: f.id, name: f.name })));
-          setPurchasedFiles(files);
-          files.forEach(f => setPurchasedAccessStatus(prev => ({ ...prev, [f.id]: true })));
-        } else {
-          console.log('📊 No files found in D1 or API failed');
-          setPurchasedFiles([]);
-        }
-      } else {
-        console.log('📊 No purchased file IDs found');
-        setPurchasedFiles([]);
+      const portal = await fetchMySubscriptions();
+
+      if (!Array.isArray(portal?.entitlements)) {
+        throw new Error('Invalid entitlement response');
       }
-      
-      // ============================================
-      // Load purchased mock tests
-      // ============================================
-      if (allPurchasedMockIds.length > 0 || hasSubscription) {
-        const allTests = await getAllMockTests();
-        let purchasedTests = [];
-        
-        if (hasSubscription) {
-          purchasedTests = allTests;
-          console.log('📊 User has subscription, all mock tests accessible');
-        } else if (allPurchasedMockIds.length > 0) {
-          purchasedTests = allTests.filter(t => allPurchasedMockIds.includes(t.id));
+
+      const now = Date.now();
+
+      const grants = portal.entitlements.filter(g =>
+        g.user_id === user.uid &&
+        g.source_type === 'individual' &&
+        g.status === 'active' &&
+        Number(g.starts_at) <= now &&
+        (g.expires_at === null ||
+          Number(g.expires_at) > now) &&
+        typeof g.resource_id === 'string' &&
+        g.resource_id !== '*'
+      );
+
+      const idsFor = (...types) => new Set(
+        grants
+          .filter(g => types.includes(g.resource_type))
+          .map(g => g.resource_id)
+      );
+
+      const fileIds = idsFor('file');
+      const mockIds = idsFor('mock', 'mocktest');
+      const quizIds = idsFor('quiz');
+
+      const loadFiles = async () => {
+        if (!fileIds.size) return [];
+
+        const { getFilesFromD1 } =
+          await import('../services/d1Service');
+
+        const result = await getFilesFromD1(
+          1, 1000, '', true
+        );
+
+        if (!result.success ||
+            !Array.isArray(result.files)) {
+          throw new Error('Could not load purchased files');
         }
-        
-        console.log('📊 Purchased mock tests:', purchasedTests.length);
-        setPurchasedMockTests(purchasedTests);
-      } else {
-        setPurchasedMockTests([]);
-      }
-      
-      // ============================================
-      // Load purchased quizzes
-      // ============================================
-      if (allPurchasedQuizIds.length > 0 || hasSubscription) {
-        const allQuizzes = await getAllQuizzes();
-        let purchasedQuizzesList = [];
-        
-        if (hasSubscription) {
-          purchasedQuizzesList = allQuizzes;
-          console.log('📊 User has subscription, all quizzes accessible');
-        } else if (allPurchasedQuizIds.length > 0) {
-          purchasedQuizzesList = allQuizzes.filter(q => allPurchasedQuizIds.includes(q.id));
-        }
-        
-        console.log('📊 Purchased quizzes:', purchasedQuizzesList.length);
-        setPurchasedQuizzes(purchasedQuizzesList);
-      } else {
-        setPurchasedQuizzes([]);
-      }
-      
-    } catch (error) { 
-      console.error('Error loading purchased items:', error);
+
+        return result.files
+          .filter(f => fileIds.has(f.id))
+          .map(f => ({
+            id: f.id,
+            name: f.name,
+            type: 'file',
+            cloudflareKey: f.cloudflare_key,
+            price: f.price
+          }));
+      };
+
+      const [files, mocks, quizzes] = await Promise.all([
+        loadFiles(),
+        mockIds.size ? getAllMockTests() : [],
+        quizIds.size ? getAllQuizzes() : []
+      ]);
+
+      setPurchasedFiles(files);
+
+      setPurchasedMockTests(
+        mocks.filter(t => mockIds.has(t.id))
+      );
+
+      setPurchasedQuizzes(
+        quizzes.filter(q => quizIds.has(q.id))
+      );
+
+      setPurchasedAccessStatus(
+        Object.fromEntries(
+          files.map(f => [f.id, true])
+        )
+      );
+
+    } catch (error) {
+      console.error(
+        'SubscriptionX purchase loading failed:',
+        error
+      );
+
       setPurchasedFiles([]);
       setPurchasedMockTests([]);
       setPurchasedQuizzes([]);
-    } finally { 
+      setPurchasedAccessStatus({});
+      setPurchaseError(
+        'Could not load purchases. Please refresh.'
+      );
+
+    } finally {
       setLoadingPurchased(false);
     }
   };
@@ -352,6 +322,18 @@ function SavedFilesPage() {
           {loadingPurchased ? (
             <div className="flex justify-center py-12">
               <PageSkeleton />
+            </div>
+          ) : purchaseError ? (
+            <div className="p-4 text-center">
+              <p className="text-sm text-red-600">
+                {purchaseError}
+              </p>
+              <button
+                onClick={handleRefresh}
+                className="mt-2 text-green-600 font-medium"
+              >
+                Retry
+              </button>
             </div>
           ) : totalPurchased > 0 ? (
             <div className="space-y-6 md:space-y-8">
