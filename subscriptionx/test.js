@@ -558,13 +558,19 @@ async function runTests() {
       gatewayCalls++;
       return Response.json({id:'order_reused'});
     };
-    assert.equal((await checkOrder('wrong_buyer')).status,404);
-    const [firstResponse,retryResponse]=await Promise.all([checkOrder('verification_buyer'),checkOrder('verification_buyer')]);
-    assert.ok([firstResponse.status,retryResponse.status].includes(200));
-    assert.equal(gatewayCalls,1);
-    const repeat=await checkOrder('verification_buyer');
-    assert.equal((await repeat.json()).order.razorpayOrderId,'order_reused');
-    assert.equal(gatewayCalls,1);
+    assert.equal(
+      (await checkOrder('wrong_buyer')).status, 503
+    );
+
+    assert.equal(
+      (await checkOrder('verification_buyer')).status, 503
+    );
+
+    assert.equal(gatewayCalls, 0);
+
+    console.log(
+      'PASS: Strict maintenance blocks all new orders'
+    );
   } finally {
     globalThis.fetch=realFetch;
   }
