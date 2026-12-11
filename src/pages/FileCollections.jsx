@@ -231,7 +231,7 @@ function CollectionCommerce({ slug, onAccess }) {
     fetchCollectionQuote(slug,permanentAccess).then(data => {
       if (active) {
         setQuote(data);
-        onAccess({slug,uid:user?.uid,files:Object.fromEntries(data.files.map(file => [file.id,file.state]))});
+        onAccess({slug,uid:user?.uid,files:data.ownershipVerificationPending ? null : Object.fromEntries(data.files.map(file => [file.id,file.state]))});
       }
     }).catch(error => {
       if (active) setQuoteError(error.message);
@@ -240,7 +240,7 @@ function CollectionCommerce({ slug, onAccess }) {
   }, [slug, user?.uid, permanentAccess, loading, refresh, onAccess]);
 
   async function checkout() {
-    if (!quote || busy || !user) return;
+    if (!quote || busy || !user || !quote.available || quote.ownershipVerificationPending || !quote.quoteKey) return;
     setBusy(true);
     setPaymentMessage('');
     try {
@@ -279,6 +279,13 @@ function CollectionCommerce({ slug, onAccess }) {
 
   if (quoteError) return <p role="alert" className="text-sm text-slate-700">{quoteError} <button className="underline" onClick={() => setRefresh(value => value + 1)}>Retry</button></p>;
   if (!quote) return <p role="status" className="text-sm text-slate-600">Checking collection access…</p>;
+  if (quote.ownershipVerificationPending) return <section className="collection-commerce">
+    <div className="space-y-2">
+      <h2 className="library-section-heading">Purchase verification pending</h2>
+      <p role="status" className="text-sm text-slate-600">Your previous purchases are being verified. You can continue browsing this collection. Checkout is temporarily disabled to prevent duplicate purchases.</p>
+      <button type="button" className="text-sm font-semibold text-emerald-700 underline" onClick={() => setRefresh(value => value + 1)}>Retry verification</button>
+    </div>
+  </section>;
   const total = inr.format(quote.amountPaise / 100);
   const covered = quote.files.filter(file => file.state === 'covered').length;
   const owned = quote.files.filter(file => file.state === 'owned').length;
