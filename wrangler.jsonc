@@ -23,7 +23,12 @@
     { "binding": "SCHEDULER_SERVICE", "service": "onlibry-schedulerx" }
   ],
   "vars": {
-    "ONLIBRY_DEPLOYMENT_ENV": "preview",
+    // InstaPublishX production activation (owner-approved 11 Dec 2026). The
+    // go-live cutoff in the production `instagramDetect/go-live-settings`
+    // document keeps the pre-activation approved backlog out of automatic
+    // approval and transfer; only content detected after the cutoff follows the
+    // saved automation settings. Manual admin publish still works for both.
+    "ONLIBRY_DEPLOYMENT_ENV": "production",
     "ONLIBRY_FIRESTORE_REST": "true",
     "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev",
     // Production served the ExamEngineX student catalog and attempt engine on

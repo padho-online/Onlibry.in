@@ -10,6 +10,7 @@ import {timingSafeEqual} from 'node:crypto';
 import {verifyIndexXAdmin} from '../lib/indexx-auth.js';
 import {templateLibrary,readTemplate,writeTemplate} from '../lib/instagram-template-store.js';
 import {manualTemplateRender,renderPage,renderOne,renderOverview,configureRender,manageRender,overrideRender} from '../lib/autorender-core.js';
+import {activateEnvironment,environmentAudit,holdBacklog} from '../lib/instagram-go-live.js';
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{if(req.method==='POST'&&['tick','compose-tick'].includes(req.query.action)){const a=Buffer.from(process.env.SCHEDULERX_SECRET||''),v=req.headers['x-scheduler-secret'];if(typeof v!=='string'||a.length<32||a.length!==Buffer.byteLength(v)||!timingSafeEqual(a,Buffer.from(v)))return res.status(401).json({error:'Unauthorized scheduler'});if(req.query.action==='compose-tick'){const combined=await currentAffairsTick({budgetMs:75000}).catch(error=>({error:String(error.message).slice(0,200)}));const compose=await composeAction({action:'compose-generate'},false);const approval=await autoApproveTick();const transfer=await publishAction({action:'transfer'},false);await cleanupDeletedAssets().catch(()=>{});return res.json({data:{...compose,combined,approval,transfer}});}return res.json({data:await renderOne()});}const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
 if(req.query.action==='templates'){
   if(req.method==='GET')return res.json({data:req.query.id?await readTemplate(req.query.id,true):await templateLibrary()});
@@ -19,6 +20,18 @@ if(req.query.action==='templates'){
 if(req.query.action==='attention-count'){
   if(req.method!=='GET')return res.status(405).end();
   return res.json({data:await dashboardAttentionCount()});
+}
+if(req.query.action==='environment-audit'){
+  if(req.method!=='GET')return res.status(405).end();
+  return res.json({data:await environmentAudit()});
+}
+if(req.query.action==='hold-backlog'){
+  if(req.method!=='POST')return res.status(405).end();
+  return res.json({data:await holdBacklog(req.body||{},admin.uid)});
+}
+if(req.query.action==='activate-environment'){
+  if(req.method!=='POST')return res.status(405).end();
+  return res.json({data:await activateEnvironment(req.body||{},admin.uid)});
 }
 if(['delete-post','delete-published-record','reconcile-post'].includes(req.query.action)){
   if(req.method!=='POST')return res.status(405).end();
