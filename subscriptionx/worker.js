@@ -1654,6 +1654,8 @@ async function requireCapturedPayment(env, order, payment) {
   const captured = await captureIfAuthorized(env, payment);
   assertPaymentMatchesOrder(captured, order);
   if (captured.status !== 'captured') throw new RequestError('Payment is not captured', 409);
+  if (Number(captured.amount_refunded || 0) > 0)
+    throw new RequestError('Payment has a refund; contact support', 409);
   return captured;
 }
 
@@ -4121,6 +4123,9 @@ async function handleRequest(request, env) {
         return json({ success: true, alreadyPaid: true, orderId: order.id, amount: order.amount });
       }
       if (!order.razorpay_order_id) throw new RequestError('Order has no gateway order', 409);
+
+      if (['refunded','partially_refunded'].includes(order.status))
+        throw new RequestError('Order was refunded',409);
 
       const payment = await requireCapturedPayment(env, order, await fetchRazorpayPayment(env, String(body.paymentId || '')));
 

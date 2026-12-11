@@ -21,6 +21,7 @@ import {
   fetchCartQuote,
   createCartOrder,
   verifySubscriptionPayment,
+  reconcileSubscriptionPayment,
   useCommercialAccessVersion
 } from '../services/subscriptionService';
 
@@ -100,6 +101,53 @@ function PricingPage() {
   const mounted = useRef(true);
 
   const uid = user?.uid || '';
+  const recoveryKey = 'onlibry_cart_payment:' + uid;
+  const [recovery, setRecovery] = useState(null);
+
+  useEffect(() => {
+    let pending = null;
+    try {
+      if (uid) {
+        pending = JSON.parse(
+          localStorage.getItem(recoveryKey) || 'null'
+        );
+      }
+    } catch {}
+
+    setRecovery(pending);
+    setPaymentPending(Boolean(pending));
+  }, [uid, recoveryKey]);
+
+  async function recoverPayment() {
+    if (!uid || !recovery || checkoutLock.current ||
+        auth.currentUser?.uid !== uid) return;
+
+    checkoutLock.current = true;
+    setProcessing(true);
+
+    try {
+      await reconcileSubscriptionPayment({
+        orderId: recovery.orderId,
+        paymentId: recovery.paymentId
+      });
+
+      localStorage.removeItem(recoveryKey);
+
+      if (mounted.current && auth.currentUser?.uid === uid) {
+        setRecovery(null);
+        setPaymentPending(false);
+        setNotice('Payment verified. Your access has been refreshed.');
+        setRefresh(value => value + 1);
+      }
+    } catch (error) {
+      if (mounted.current && auth.currentUser?.uid === uid) {
+        setNotice(error.message ||
+          'Payment verification pending. Contact support before paying again.');
+      }
+    } finally {
+      releaseCheckout();
+    }
+  }
 
   const items = useMemo(() => {
     return cartItems.map(item => ({
@@ -291,6 +339,23 @@ function PricingPage() {
           if (verifying) return;
           verifying = true;
 
+          const pending = {
+            orderId: order.id,
+            paymentId: response.razorpay_payment_id
+          };
+
+          try {
+            localStorage.setItem(
+              recoveryKey,
+              JSON.stringify(pending)
+            );
+          } catch {}
+
+          if (isCurrentAccount()) {
+            setRecovery(pending);
+            setPaymentPending(true);
+          }
+
           try {
             if (!isCurrentAccount()) {
               throw new Error('Account changed');
@@ -325,6 +390,13 @@ function PricingPage() {
             return;
           }
 
+          try {
+            localStorage.removeItem(recoveryKey);
+          } catch {}
+
+          setRecovery(null);
+          setPaymentPending(false);
+
           // Remove only successfully purchased items.
           // Never clear the entire Cart after payment.
 
@@ -337,10 +409,14 @@ function PricingPage() {
               );
 
               if (original) {
-                await removeFromCart(
+                const removed = await removeFromCart(
                   original.id,
                   original.type
                 );
+
+                if (removed === false || removed?.success === false) {
+                  throw new Error('Cart cleanup pending');
+                }
               }
             }
 
@@ -420,6 +496,20 @@ function PricingPage() {
           </p>
         </div>
       </div>
+
+      {paymentPending && recovery && (
+        <div className="mb-4 rounded-lg border p-4 text-sm">
+          <p>Payment verification pending. Do not pay again.</p>
+          <p className="break-all">Payment: {recovery.paymentId}</p>
+          <button
+            disabled={processing}
+            onClick={recoverPayment}
+            className="mt-2 rounded bg-green-700 px-4 py-2 text-white"
+          >
+            Verify payment again
+          </button>
+        </div>
+      )}
 
       {notice && (
         <div className="mb-4 p-4 rounded-lg border bg-gray-50 text-sm">

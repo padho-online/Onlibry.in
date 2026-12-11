@@ -1148,12 +1148,38 @@ async function runTests() {
   // CART PAYMENT SETTLEMENT TESTS
   // ==========================================
 
+  for (const type of ['mock','quiz']) {
+    sql.prepare(`INSERT INTO sub_content_prices
+      (content_type,content_id,name,free_mark,source_price,sellable,synced_at,updated_at)
+      VALUES (?,?,?,0,25,1,?,?)`)
+      .run(type,'mixed-'+type,type,now,now);
+  }
+
+  cartEnv.EXAM_GATEWAY_SECRET = 'fixture-exam';
+
+  cartEnv.EXAM_SERVICE = {
+    fetch: async request => {
+      const type = new URL(request.url).searchParams.get('kind');
+
+      return Response.json({
+        items: [{
+          id:'mixed-'+type,
+          title:type,
+          free:false,
+          metadata:{price:25}
+        }]
+      });
+    }
+  };
+
   const cartPaymentUser = 'cart-payment-owner';
 
   const cartPaymentInput = {
     items: [
       {type:'file', id:'cart-paid'},
-      {type:'file', id:'cart-free'}
+      {type:'file', id:'cart-free'},
+      {type:'mock', id:'mixed-mock'},
+      {type:'quiz', id:'mixed-quiz'}
     ]
   };
 
@@ -1163,7 +1189,7 @@ async function runTests() {
   );
 
   assert.equal(cartPaymentQuote.status, 200);
-  assert.equal(cartPaymentQuote.data.payableCount, 1);
+  assert.equal(cartPaymentQuote.data.payableCount, 3);
 
   const cartPaymentAmount =
     cartPaymentQuote.data.amountPaise;
@@ -1375,7 +1401,7 @@ async function runTests() {
       JSON.stringify(cartSettlement.data)
     );
 
-    assert.equal(countCartGrants(), 1);
+    assert.equal(countCartGrants(), 3);
 
     // Repeated verification must not duplicate access.
 
@@ -1387,7 +1413,7 @@ async function runTests() {
       200
     );
 
-    assert.equal(countCartGrants(), 1);
+    assert.equal(countCartGrants(), 3);
 
     // Verify actual purchased access.
 
@@ -1420,8 +1446,76 @@ async function runTests() {
 
     assert.equal(settledCartQuote.status, 200);
     assert.equal(settledCartQuote.data.amountPaise, 0);
-    assert.equal(settledCartQuote.data.ownedCount, 1);
+    assert.equal(settledCartQuote.data.ownedCount, 3);
     assert.equal(settledCartQuote.data.available, false);
+
+    for (const type of ['mock','quiz']) {
+      assert.equal((await evaluateAccess(db,{
+        userId:cartPaymentUser,
+        resourceType:type,
+        resourceId:'mixed-'+type
+      })).allowed,true);
+
+      assert.equal((await evaluateAccess(db,{
+        userId:'wrong-cart-owner',
+        resourceType:type,
+        resourceId:'mixed-'+type
+      })).allowed,false);
+    }
+
+    const refundBody = JSON.stringify({
+      event:'refund.processed',
+      payload:{
+        refund:{
+          entity:{
+            id:'rfnd_mixed_cart',
+            payment_id:'pay_cart_fixture',
+            currency:'INR',
+            amount:cartPaymentAmount,
+            status:'processed'
+          }
+        }
+      }
+    });
+
+    const refundSig = await hmacSha256Hex(
+      cartEnv.RAZORPAY_WEBHOOK_SECRET,
+      refundBody
+    );
+
+    for (let i=0;i<2;i++) {
+      const refunded = await worker.fetch(
+        new Request(
+          'https://fixture/?action=razorpay_webhook',
+          {
+            method:'POST',
+            headers:{
+              'X-Razorpay-Signature':refundSig
+            },
+            body:refundBody
+          }
+        ),
+        cartEnv
+      );
+
+      assert.equal(refunded.status,200);
+    }
+
+    for (const [type,id] of [
+      ['file','cart-paid'],
+      ['mock','mixed-mock'],
+      ['quiz','mixed-quiz']
+    ]) {
+      assert.equal((await evaluateAccess(db,{
+        userId:cartPaymentUser,
+        resourceType:type,
+        resourceId:id
+      })).allowed,false);
+    }
+
+    assert.equal(sql.prepare(
+      'SELECT COUNT(*) AS n FROM sub_refunds WHERE razorpay_refund_id=?'
+    ).get('rfnd_mixed_cart').n,1);
 
     console.log(
       'PASS: Cart payment settlement tests'
