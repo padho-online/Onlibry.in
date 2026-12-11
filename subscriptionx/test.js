@@ -927,6 +927,222 @@ async function runTests() {
     }}),collectionEnv);
     return {status:response.status,data:await response.json()};
   }
+
+  // ==========================================
+  // FRESH CART QUOTATION TESTS
+  // ==========================================
+
+  let cartPrice = 49;
+  let cartCatalogUnavailable = false;
+
+  const cartEnv = {
+    ...collectionEnv,
+
+    COMMERCIAL_CHECKOUT_PAUSED: 'false',
+
+    CATALOG_SERVICE: {
+      fetch: async request => {
+        if (cartCatalogUnavailable) {
+          return new Response('Unavailable', {
+            status: 503
+          });
+        }
+
+        assert.equal(
+          new URL(request.url).pathname,
+          '/api/files'
+        );
+
+        return Response.json({
+          success: true,
+          pagination: {totalPages: 1},
+          files: [
+            {
+              id: 'cart-paid',
+              name: 'Paid PDF',
+              is_premium: 1,
+              price: cartPrice
+            },
+            {
+              id: 'cart-free',
+              name: 'Free PDF',
+              is_premium: 0,
+              price: 99
+            },
+            {
+              id: collectionFiles[1],
+              name: 'Covered PDF',
+              is_premium: 1,
+              price: 20
+            },
+            {
+              id: collectionFiles[2],
+              name: 'Purchased PDF',
+              is_premium: 1,
+              price: 37
+            }
+          ]
+        });
+      }
+    }
+  };
+
+  async function cartCall(
+    body,
+    uid = 'collection-owner',
+    authorized = true
+  ) {
+    const headers = authorized
+      ? {
+          Authorization:
+            'Bearer ' +
+            cartEnv.SUBSCRIPTION_GATEWAY_SECRET,
+          'X-User-Id': uid
+        }
+      : {};
+
+    const response = await worker.fetch(
+      workerRequest('cart_quote', {
+        method: 'POST',
+        body,
+        headers
+      }),
+      cartEnv
+    );
+
+    return {
+      status: response.status,
+      data: await response.json()
+    };
+  }
+
+  const cartInput = {
+    items: [
+      {
+        type: 'file',
+        id: 'cart-paid',
+        price: 0,
+        owned: true
+      },
+      {
+        type: 'subscriptionx-file',
+        id: 'cart-paid'
+      },
+      {
+        type: 'file',
+        id: 'cart-free'
+      },
+      {
+        type: 'file',
+        id: collectionFiles[1]
+      },
+      {
+        type: 'file',
+        id: collectionFiles[2]
+      }
+    ]
+  };
+
+  // Correct price, deduplication and ownership.
+
+  const cartResult = await cartCall(cartInput);
+
+  assert.equal(
+    cartResult.status,
+    200,
+    JSON.stringify(cartResult.data)
+  );
+
+  assert.equal(cartResult.data.totalItems, 4);
+  assert.equal(cartResult.data.payableCount, 1);
+  assert.equal(cartResult.data.freeCount, 1);
+  assert.equal(cartResult.data.ownedCount, 1);
+  assert.equal(cartResult.data.coveredCount, 1);
+  assert.equal(cartResult.data.amountPaise, 4900);
+
+  assert.equal(
+    cartResult.data.payable[0].id,
+    'cart-paid'
+  );
+
+  // Admin price change must affect next quote.
+
+  cartPrice = 59;
+
+  const changedCart = await cartCall(cartInput);
+
+  assert.equal(changedCart.status, 200);
+  assert.equal(changedCart.data.amountPaise, 5900);
+
+  assert.notEqual(
+    changedCart.data.quoteKey,
+    cartResult.data.quoteKey
+  );
+
+  // Another account must not inherit ownership.
+
+  const otherCart = await cartCall(
+    cartInput,
+    'cart-other-account'
+  );
+
+  assert.equal(otherCart.status, 200);
+  assert.equal(otherCart.data.ownedCount, 0);
+  assert.equal(otherCart.data.coveredCount, 0);
+  assert.equal(otherCart.data.amountPaise, 11600);
+
+  // Missing item must block checkout.
+
+  const missingCart = await cartCall({
+    items: [
+      {type:'file', id:'cart-paid'},
+      {type:'file', id:'missing-file'}
+    ]
+  });
+
+  assert.equal(missingCart.status, 200);
+  assert.equal(missingCart.data.available, false);
+  assert.equal(missingCart.data.unavailableCount, 1);
+
+  // Invalid item type must be rejected.
+
+  const invalidCart = await cartCall({
+    items: [
+      {type:'unsupported', id:'cart-paid'}
+    ]
+  });
+
+  assert.equal(invalidCart.status, 400);
+
+  // Anonymous requests must be rejected.
+
+  const anonymousCart = await cartCall(
+    cartInput,
+    '',
+    false
+  );
+
+  assert.ok(
+    [401, 403].includes(anonymousCart.status)
+  );
+
+  // Never fall back to stale prices
+  // when the catalog is unavailable.
+
+  cartCatalogUnavailable = true;
+
+  const unavailableCart = await cartCall(cartInput);
+
+  assert.ok(
+    unavailableCart.status >= 500
+  );
+
+  cartCatalogUnavailable = false;
+
+  console.log(
+    'PASS: Fresh Cart quotation tests'
+  );
+
   const collectionInput = {slug:'fixture',legacyOwnedIds:[collectionFiles[3]]};
   const quote = await collectionCall('collection_quote',collectionInput);
   assert.equal(quote.status,200,JSON.stringify(quote.data));

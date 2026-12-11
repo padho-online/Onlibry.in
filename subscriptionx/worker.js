@@ -859,6 +859,412 @@ async function syncContentPrices(db, env) {
   return { synced: rows.length, counts, warnings, at: now };
 }
 
+
+// Fresh catalog lookup for combined cart checkout.
+// Never use client-supplied prices or stale catalog snapshots.
+
+async function loadFreshCartCatalog(env, resourceTypes) {
+  const types = new Set(resourceTypes);
+  const catalog = new Map();
+
+  for (const type of ['mock', 'quiz']) {
+    if (!types.has(type)) continue;
+
+    if (!env.EXAM_SERVICE) {
+      throw new RequestError(
+        'Exam catalog is unavailable', 503
+      );
+    }
+
+    if (!env.SUBSCRIPTION_INTERNAL_SECRET &&
+        !env.EXAM_GATEWAY_SECRET) {
+      throw new RequestError(
+        'Exam catalog authorization unavailable', 503
+      );
+    }
+
+    const items = await examCatalogItems(env, type);
+
+    for (const item of items) {
+      if (!item.id) continue;
+
+      const freeMark =
+        item.free === true ? 1 :
+        item.free === false ? 0 : null;
+
+      const rawPrice = item.metadata?.price;
+
+      const price =
+        rawPrice == null || rawPrice === ''
+          ? null
+          : Number(rawPrice);
+
+      catalog.set(
+        JSON.stringify([type, String(item.id)]),
+        {
+          type,
+          id: String(item.id),
+          name: item.title || item.slug || item.id,
+          freeMark,
+          price,
+          category: item.metadata?.category || null,
+          subject: item.metadata?.subject || null,
+          ...scopeMetadata(item)
+        }
+      );
+    }
+  }
+
+  if (types.has('file')) {
+    let page = 1;
+    let totalPages = 1;
+
+    do {
+      const data = await catalogFetch(
+        env,
+        '/api/files?page=' + page + '&limit=1000'
+      );
+
+      if (!Array.isArray(data.files)) {
+        throw new RequestError(
+          'Invalid file catalog', 502
+        );
+      }
+
+      totalPages = Number(
+        data.pagination?.totalPages || 1
+      );
+
+      if (!Number.isSafeInteger(totalPages) ||
+          totalPages < 1 ||
+          totalPages > 100) {
+        throw new RequestError(
+          'Invalid catalog pagination', 502
+        );
+      }
+
+      for (const file of data.files) {
+        if (!file.id) continue;
+
+        const mark = String(
+          file.is_premium ?? file.isPremium
+        ).toLowerCase();
+
+        const freeMark =
+          ['0', 'false'].includes(mark) ? 1 :
+          ['1', 'true'].includes(mark) ? 0 : null;
+
+        const price =
+          file.price == null || file.price === ''
+            ? null
+            : Number(file.price);
+
+        catalog.set(
+          JSON.stringify(['file', String(file.id)]),
+          {
+            type: 'file',
+            id: String(file.id),
+            name: file.display_name ||
+                  file.name ||
+                  file.id,
+            freeMark,
+            price,
+            category: file.category || null,
+            subject: file.subject || null,
+            ...scopeMetadata(file)
+          }
+        );
+      }
+
+      page++;
+    } while (page <= totalPages);
+  }
+
+  return catalog;
+}
+
+async function resolveFreshCartProduct(
+  db, catalog, resourceType, resourceId
+) {
+  const type = normalizeResourceType(resourceType);
+
+  if (!['file', 'mock', 'quiz'].includes(type)) {
+    throw new RequestError(
+      'Unsupported cart item type', 400
+    );
+  }
+
+  const id = String(resourceId || '');
+
+  if (!id || id.length > 250) {
+    throw new RequestError(
+      'Invalid cart item ID', 400
+    );
+  }
+
+  const item = catalog.get(
+    JSON.stringify([type, id])
+  );
+
+  if (!item) {
+    return {
+      type,
+      id,
+      state: 'unavailable',
+      amountPaise: 0
+    };
+  }
+
+  if (item.freeMark === 1) {
+    return {
+      ...item,
+      state: 'free',
+      amountPaise: 0
+    };
+  }
+
+  if (item.freeMark !== 0) {
+    return {
+      ...item,
+      state: 'price_review',
+      amountPaise: 0
+    };
+  }
+
+  const row = await first(
+    db,
+    `SELECT sellable, individual_price
+     FROM sub_content_prices
+     WHERE content_type=? AND content_id=?`,
+    type,
+    id
+  );
+
+  // Files use their current catalog price.
+  // Exams retain administrator-configured
+  // SubscriptionX individual-sale settings.
+
+  if (type !== 'file' &&
+      (!row || !bool(row.sellable))) {
+    return {
+      ...item,
+      state: 'unavailable',
+      amountPaise: 0
+    };
+  }
+
+  const price = type === 'file'
+    ? item.price
+    : (row.individual_price ?? item.price);
+
+  if (price == null ||
+      !Number.isFinite(Number(price)) ||
+      Number(price) <= 0 ||
+      priceReview(item.freeMark, Number(price)) !== 'ok') {
+    return {
+      ...item,
+      state: 'price_review',
+      amountPaise: 0
+    };
+  }
+
+  const amountPaise = toPaise(Number(price));
+
+  if (!Number.isSafeInteger(amountPaise) ||
+      amountPaise <= 0) {
+    return {
+      ...item,
+      state: 'price_review',
+      amountPaise: 0
+    };
+  }
+
+  return {
+    ...item,
+    state: 'priced',
+    amountPaise
+  };
+}
+
+
+// Server-authoritative quotation for mixed Cart items.
+
+async function cartQuote(db, env, userId, body) {
+  requireUser(userId);
+
+  if (!Array.isArray(body.items) ||
+      body.items.length < 1 ||
+      body.items.length > 30) {
+    throw new RequestError(
+      'Cart must contain between 1 and 30 items', 400
+    );
+  }
+
+  const unique = new Map();
+
+  for (const raw of body.items) {
+    if (!raw || typeof raw !== 'object') {
+      throw new RequestError('Invalid cart item', 400);
+    }
+
+    const type = normalizeResourceType(
+      raw.type === 'subscriptionx-file'
+        ? 'file'
+        : raw.type
+    );
+
+    const id = raw.id;
+
+    if (!['file', 'mock', 'quiz'].includes(type) ||
+        typeof id !== 'string' ||
+        !id.trim() ||
+        id.length > 250) {
+      throw new RequestError('Invalid cart item', 400);
+    }
+
+    unique.set(
+      JSON.stringify([type, id]),
+      {type, id}
+    );
+  }
+
+  const requested = Array.from(unique.values())
+    .sort((a, b) =>
+      a.type.localeCompare(b.type) ||
+      a.id.localeCompare(b.id)
+    );
+
+  const settings = await loadSettings(db);
+
+  const checkoutEnabled =
+    env.COMMERCIAL_CHECKOUT_PAUSED !== 'true' &&
+    String(settings.individual_sales_enabled || 'true')
+      !== 'false';
+
+  const catalog = await loadFreshCartCatalog(
+    env,
+    requested.map(item => item.type)
+  );
+
+  const items = [];
+  const payable = [];
+
+  for (const request of requested) {
+    const product = await resolveFreshCartProduct(
+      db,
+      catalog,
+      request.type,
+      request.id
+    );
+
+    let state = product.state;
+    let amountPaise = 0;
+
+    if (state === 'priced') {
+      const access = await evaluateAccess(db, {
+        userId,
+        resourceType: product.type,
+        resourceId: product.id,
+        category: product.category,
+        subject: product.subject,
+        subcategory: product.subcategory,
+        folders: product.folders || [],
+        tags: product.tags || [],
+        year: product.year,
+        title: product.name,
+        isFreeResource: false
+      });
+
+      if (access.allowed) {
+        state = access.expiresAt == null
+          ? 'owned'
+          : 'covered';
+      } else {
+        state = 'payable';
+        amountPaise = product.amountPaise;
+      }
+    }
+
+    const item = {
+      id: request.id,
+      type: request.type,
+      name: product.name || request.id,
+      state,
+      amountPaise
+    };
+
+    items.push(item);
+
+    if (state === 'payable') {
+      payable.push(item);
+    }
+  }
+
+  const amountPaise = payable.reduce(
+    (sum, item) => sum + item.amountPaise,
+    0
+  );
+
+  if (!Number.isSafeInteger(amountPaise)) {
+    throw new RequestError(
+      'Invalid Cart total', 409
+    );
+  }
+
+  const blocked = items.some(item =>
+    ['unavailable', 'price_review'].includes(item.state)
+  );
+
+  const quoteData = JSON.stringify({
+    userId,
+    items: items.map(item => ({
+      type: item.type,
+      id: item.id,
+      state: item.state,
+      amountPaise: item.amountPaise
+    }))
+  });
+
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(quoteData)
+  );
+
+  const quoteKey = Array.from(new Uint8Array(digest))
+    .map(byte => byte.toString(16).padStart(2, '0'))
+    .join('');
+
+  return {
+    items,
+    payable,
+    totalItems: items.length,
+    payableCount: payable.length,
+    freeCount: items.filter(
+      item => item.state === 'free'
+    ).length,
+    ownedCount: items.filter(
+      item => item.state === 'owned'
+    ).length,
+    coveredCount: items.filter(
+      item => item.state === 'covered'
+    ).length,
+    unavailableCount: items.filter(
+      item => item.state === 'unavailable'
+    ).length,
+    priceReviewCount: items.filter(
+      item => item.state === 'price_review'
+    ).length,
+    amountPaise,
+    amount: amountPaise / 100,
+    currency: 'INR',
+    quoteKey,
+    available:
+      checkoutEnabled &&
+      !blocked &&
+      amountPaise >= 100
+  };
+}
+
 async function resolveIndividualProduct(db, env, resourceType, resourceId) {
   const type = normalizeResourceType(resourceType);
   if (!['file', 'mock', 'quiz'].includes(type) || !resourceId) {
@@ -2730,7 +3136,7 @@ async function handleRequest(request, env) {
   }
   if (!verifyGateway(request, env)) return json({ error: 'Unauthorized gateway' }, 401);
   if (['request_file_access','request_exam_access','submit_feedback','record_explanation_review','admin_file_access_requests','admin_inbox','admin_inbox_count','admin_inbox_read',
-    'saved_collections','save_collection','collection_quote'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
+    'saved_collections','save_collection','collection_quote','cart_quote'].includes(action) && !env.SUBSCRIPTION_GATEWAY_SECRET)
     return json({error:'File request gateway unavailable'}, 503);
 
   let body = {};
@@ -3164,6 +3570,15 @@ async function handleRequest(request, env) {
     // ------------------------------------------------------------------
     // Customer endpoints
     // ------------------------------------------------------------------
+    if (action === 'cart_quote' && method === 'POST') {
+      const uid = requireUser(userId);
+
+      return json({
+        success: true,
+        ...await cartQuote(db, env, uid, body)
+      });
+    }
+
     if (action === 'collection_quote' && method === 'POST') {
       return json({success:true,...await collectionQuote(db,env,userId,String(body.slug || ''),body,true)});
     }
