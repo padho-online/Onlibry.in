@@ -934,6 +934,78 @@ async function runTests() {
   assert.equal(quote.data.amountPaise,1125);
   assert.deepEqual(quote.data.plans.filter(plan => plan.id.startsWith('fixture_')).map(plan => [plan.id,plan.covered,plan.paid]),
     [['fixture_current',2,4]]);
+
+  // Temporary individual access must not become permanent ownership.
+  const temporaryQuote = await collectionCall('collection_quote', {
+    ...collectionInput,
+    individualCoveredIds:[collectionFiles[0]]
+  });
+
+  assert.equal(temporaryQuote.status,200);
+  assert.equal(temporaryQuote.data.files[0].state,'covered');
+  assert.equal(temporaryQuote.data.amountPaise,0);
+
+  // Unresolved historical ownership must block duplicate checkout.
+  const pendingInput = {
+    ...collectionInput,
+    unresolvedHistoricalIds:[collectionFiles[0]]
+  };
+
+  const pendingQuote = await collectionCall('collection_quote',pendingInput);
+
+  assert.equal(pendingQuote.status,200);
+  assert.equal(pendingQuote.data.files[0].state,'pending');
+  assert.equal(pendingQuote.data.ownershipVerificationPending,true);
+  assert.equal(pendingQuote.data.available,false);
+  assert.equal(pendingQuote.data.amountPaise,null);
+  assert.equal(pendingQuote.data.quoteKey,null);
+  assert.deepEqual(pendingQuote.data.items,[]);
+
+  const blockedOrder = await collectionCall('create_order',{
+    ...pendingInput,
+    itemType:'collection',
+    itemId:'fixture',
+    quoteKey:quote.data.quoteKey
+  });
+
+  assert.equal(blockedOrder.status,503);
+
+  // Historical purchases outside the collection must not block it.
+  const unrelatedQuote = await collectionCall('collection_quote',{
+    ...collectionInput,
+    unresolvedHistoricalIds:['unrelated-historical-file']
+  });
+
+  assert.equal(unrelatedQuote.status,200);
+  assert.equal(unrelatedQuote.data.ownershipVerificationPending,false);
+  assert.equal(unrelatedQuote.data.amountPaise,1125);
+
+  // Permanent ownership takes precedence over unresolved records.
+  const ownedQuote = await collectionCall('collection_quote',{
+    ...collectionInput,
+    unresolvedHistoricalIds:[collectionFiles[3]]
+  });
+
+  assert.equal(ownedQuote.status,200);
+  assert.equal(ownedQuote.data.files[3].state,'owned');
+  assert.equal(ownedQuote.data.ownershipVerificationPending,false);
+
+  // Unauthenticated requests must not inject ownership.
+  const unauthorizedQuote = await worker.fetch(
+    workerRequest('collection_quote',{
+      method:'POST',
+      body:{
+        ...collectionInput,
+        legacyOwnedIds:collectionFiles
+      }
+    }),
+    collectionEnv
+  );
+
+  assert.equal(unauthorizedQuote.status,401);
+
+  console.log('PASS: Collection ownership and checkout safety tests');
+
   const permanentQuote = await collectionCall('collection_quote',{...collectionInput,permanentAccess:true});
   assert.equal(permanentQuote.data.amountPaise,3125);
   const options = {itemType:'collection',itemId:'fixture',quoteKey:permanentQuote.data.quoteKey,permanentAccess:true,legacyOwnedIds:collectionInput.legacyOwnedIds};
