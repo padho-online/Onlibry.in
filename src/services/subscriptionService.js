@@ -170,6 +170,36 @@ export function useCommercialAccessVersion() {
   return version;
 }
 
+export async function fetchCartQuote(items) {
+  return request('cart_quote', {
+    method: 'POST',
+    requireAuth: true,
+    body: {
+      items: items.map(item => ({
+        id: item.id,
+        type: item.type
+      }))
+    }
+  });
+}
+
+export async function createCartOrder(items, quoteKey) {
+  const data = await request('create_order', {
+    method: 'POST',
+    requireAuth: true,
+    body: {
+      itemType: 'cart',
+      quoteKey,
+      items: items.map(item => ({
+        id: item.id,
+        type: item.type
+      }))
+    }
+  });
+
+  return data.order;
+}
+
 export async function fetchCollectionQuote(slug, permanentAccess) {
   return request('collection_quote', { method:'POST', body: { slug, permanentAccess } });
 }
