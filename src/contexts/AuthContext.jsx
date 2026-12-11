@@ -31,65 +31,17 @@ export function AuthProvider({ children }) {
   const [authError, setAuthError] = useState('');
 
   // Check subscription directly from Firestore
-  const checkUserSubscription = async (userId) => {
-    if (!userId) {
-      setIsSubscribed(false);
-      setSubscriptionType(null);
-      return false;
-    }
-    
+  // Legacy subscription flags must not grant commercial access.
+  const checkUserSubscription = async () => {
+    setIsSubscribed(false);
+    setSubscriptionType(null);
+
     try {
-      const userDoc = await getDoc(doc(db, 'users', userId));
-      if (userDoc.exists()) {
-        const userData = userDoc.data();
-        const subscription = userData.subscription || {};
-        
-        console.log('📊 Checking subscription for user:', userId);
-        
-        // Check if subscription is active and not expired
-        if (subscription.isActive === true && subscription.endDate) {
-          let endDate;
-          if (subscription.endDate.toDate) {
-            endDate = subscription.endDate.toDate();
-          } else {
-            endDate = new Date(subscription.endDate);
-          }
-          
-          // Check if endDate is valid
-          if (isNaN(endDate.getTime())) {
-            console.log('⚠️ Invalid end date format');
-            setIsSubscribed(false);
-            setSubscriptionType(null);
-            return false;
-          }
-          
-          const now = new Date();
-          
-          if (endDate > now) {
-            setIsSubscribed(true);
-            setSubscriptionType(subscription.type || 'monthly');
-            localStorage.setItem('isSubscribed', 'true');
-            localStorage.setItem('subscriptionType', subscription.type || 'monthly');
-            console.log('✅ User is subscribed until:', endDate);
-            return true;
-          } else {
-            console.log('⚠️ Subscription expired on:', endDate);
-          }
-        }
-      }
-      
-      setIsSubscribed(false);
-      setSubscriptionType(null);
-      localStorage.setItem('isSubscribed', 'false');
+      localStorage.removeItem('isSubscribed');
       localStorage.removeItem('subscriptionType');
-      return false;
-      
-    } catch (error) {
-      console.error('Error checking subscription:', error);
-      setIsSubscribed(false);
-      setSubscriptionType(null);
-      return false;
-    }
+    } catch {}
+
+    return false;
   };
 
   // Google Sign In
@@ -210,103 +162,12 @@ export function AuthProvider({ children }) {
   };
 
   // Update subscription (for admin/payment)
-  const updateSubscription = async (userId, planType, durationInDays) => {
-    console.log('📝 updateSubscription called with:', { userId, planType, durationInDays });
-    
-    if (!userId) {
-      console.error('❌ No userId provided');
-      return { success: false, error: 'No userId provided' };
-    }
-    
-    // 🔥 FIX: Ensure planType is a string
-    let finalPlanType = 'monthly'; // default fallback
-    let finalDuration = 30; // default fallback
-    
-    if (planType && typeof planType === 'string' && planType !== 'undefined') {
-      if (planType.toLowerCase().includes('yearly') || planType.toLowerCase().includes('annual')) {
-        finalPlanType = 'yearly';
-        finalDuration = 365;
-      } else if (planType.toLowerCase().includes('monthly')) {
-        finalPlanType = 'monthly';
-        finalDuration = 30;
-      } else if (planType.toLowerCase().includes('weekly')) {
-        finalPlanType = 'weekly';
-        finalDuration = 7;
-      } else {
-        finalPlanType = planType.toLowerCase();
-      }
-    }
-    
-    // Use durationDays if provided and valid
-    if (durationInDays && !isNaN(parseInt(durationInDays))) {
-      finalDuration = parseInt(durationInDays);
-      if (finalDuration === 365) finalPlanType = 'yearly';
-      else if (finalDuration === 30) finalPlanType = 'monthly';
-      else if (finalDuration === 7) finalPlanType = 'weekly';
-    }
-    
-    console.log('📝 Processed plan:', { finalPlanType, finalDuration });
-    
-    // Validate final values
-    if (!finalPlanType || finalPlanType === 'undefined') {
-      console.error('❌ Invalid planType:', finalPlanType);
-      return { success: false, error: 'Invalid plan type' };
-    }
-    
-    if (isNaN(finalDuration) || finalDuration <= 0) {
-      console.error('❌ Invalid duration:', finalDuration);
-      finalDuration = 30;
-    }
-    
-    try {
-      // Calculate end date
-      const now = new Date();
-      const endDate = new Date(now);
-      endDate.setDate(now.getDate() + finalDuration);
-      
-      // Validate dates
-      if (isNaN(now.getTime()) || isNaN(endDate.getTime())) {
-        console.error('❌ Invalid date calculation');
-        return { success: false, error: 'Invalid date calculation' };
-      }
-      
-      const endDateISO = endDate.toISOString();
-      console.log('📝 Start date:', now.toISOString());
-      console.log('📝 End date:', endDateISO);
-      
-      const userRef = doc(db, 'users', userId);
-      
-      const updateData = {
-        subscription: {
-          type: finalPlanType,
-          startDate: serverTimestamp(),
-          endDate: endDateISO,
-          isActive: true,
-        },
-        purchasedMockTests: 'all',
-        purchasedQuizzes: 'all',
-        lastSubscriptionAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
-      };
-      
-      console.log('📝 Updating Firestore with:', updateData);
-      await setDoc(userRef, updateData, { merge: true });
-      console.log('✅ Firestore update successful');
-      
-      // Update local state
-      setIsSubscribed(true);
-      setSubscriptionType(finalPlanType);
-      localStorage.setItem('isSubscribed', 'true');
-      localStorage.setItem('subscriptionType', finalPlanType);
-      
-      // ❌ REMOVED: syncUserToSheet - Subscription update will be synced via hourly bulk sync
-      
-      return { success: true };
-      
-    } catch (error) {
-      console.error('❌ Error updating subscription:', error);
-      return { success: false, error: error.message };
-    }
+  // Commercial entitlements are managed by SubscriptionX.
+  const updateSubscription = async () => {
+    return {
+      success: false,
+      error: 'Manage subscriptions through SubscriptionX'
+    };
   };
 
   // Force refresh subscription status
