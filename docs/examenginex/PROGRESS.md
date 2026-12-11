@@ -429,3 +429,11 @@ Production ExamEngineX mock catalog returned 27 and legacy D1 returned 23. Candi
 ## Production follow-through (9 December 2026)
 
 The production gateway 503 was fixed by removing the undefined endpoint-check reference in f707f4e. Reconciliation verified 27 mocks, 64 quizzes, zero missing legacy records and zero retired papers. The release adds explicit catalog retry and independent per-kind cache expiry on the existing student pages. Locally, a paid owner can start and resume a fixture, while guests and other signed-in identities are rejected. On desktop and mobile, recovery preserves saved answers and deadline across a Worker rollback and restores the candidate before submission. No live student attempts were created for these checks.
+
+## Cloudflare student cutover restore (11 December 2026)
+
+After the apex moved to the `onlibry-web` Worker, `/api/exam-engine` returned `503 ExamEngineX student cutover is disabled`, so the catalog listed papers but no attempt could start. The Worker config was missing `EXAM_STUDENT_CUTOVER`; it is now `true` in `wrangler.jsonc` (Vercel already passed it, and this document records ExamEngineX as the production student engine). Public checkout stays paused.
+
+Live anonymous verification on production: `/mock-tests` returned 27 items with 6 free, `/quizzes` 64; `CPGET|Economics|1` started at 100 questions with the 90-minute timer, accepted answers and submitted to `/mock-test-results` with correct scoring; `CPGET|BioChemistry|topics1|5` started at 60 questions and submitted to `/quiz-results`. The two disposable `exam_attempts` rows were deleted afterwards. Explanation access still requires a Firebase-owned attempt plus `X-Explanation-Attempt` (anonymous attempts get 403), and "Show All Explanations" expands only — no bulk generation was triggered.
+
+Deployment: `onlibry-web` version `c61e509c-a83c-464e-946d-a9e579de4a62`; rollback `a21f81eb-faf1-442f-9d32-4d3bc105ed65`. Remaining gates: signed-in admin module acceptance, fresh Google sign-in, entitlement/payment acceptance, and founder confirmation of the cutover variable. The catalog SEO render path also switched to a single `limit=1000` read plus a 30 s isolate memo, cutting ~2,000 rows read per cold catalog build; see `HANDOVER.md` for the D1 baseline.
