@@ -110,34 +110,21 @@ export async function checkPurchasedInD1(userId, fileId) {
 
 export async function saveFileToD1(userId, fileId, fileName) {
   if (!userId || !fileId) return { success: false, error: 'userId and fileId required' };
-  const result = await callAPI('/api/saved/save', {
-    method: 'POST',
-    body: JSON.stringify({ userId, fileId, fileName }),
-  });
+  const result = await accountRequest('save_file', userId, { fileId, fileName });
   if (result.success) void logSavedFile({fileId,fileName,action:'save'});
   return result;
 }
 
 export async function removeSavedFileFromD1(userId, fileId, fileName = '') {
   if (!userId || !fileId) return { success: false, error: 'userId and fileId required' };
-  const result = await callAPI('/api/saved/remove', {
-    method: 'DELETE',
-    body: JSON.stringify({ userId, fileId, fileName }),
-  });
+  const result = await accountRequest('remove_saved_file', userId, { fileId, fileName });
   if (result.success) void logSavedFile({fileId,fileName,action:'unsave'});
   return result;
 }
 
 export async function getUserSavedFromD1(userId) {
   if (!userId) return { success: true, saved: [] };
-  
-  try {
-    const result = await callAPI(`/api/saved/user/${encodeURIComponent(userId)}`);
-    return result;
-  } catch (error) {
-    console.error('getUserSavedFromD1 error:', error);
-    return { success: true, saved: [] }; // Return empty array on error
-  }
+  return accountRequest('saved_files', userId);
 }
 
 // ============================================
@@ -435,7 +422,7 @@ export async function deleteFileFromD1(fileId, adminKey) {
 // 10. CART API (D1)
 // ============================================
 
-async function cartRequest(action, userId, body = {}) {
+async function accountRequest(action, userId, body = {}) {
   const current = auth.currentUser;
   if (!current || current.uid !== userId)
     return {success:false,error:'Sign in required'};
@@ -465,7 +452,7 @@ async function cartRequest(action, userId, body = {}) {
       throw new Error('Account changed');
 
     if (!response.ok || data.success === false)
-      throw new Error(data.error || 'Cart request failed');
+      throw new Error(data.error || 'Account request failed');
 
     return data;
   } catch (error) {
@@ -474,14 +461,14 @@ async function cartRequest(action, userId, body = {}) {
 }
 
 export async function getCartFromD1(userId) {
-  return cartRequest('cart_get', userId);
+  return accountRequest('cart_get', userId);
 }
 
 export async function addToCartInD1(userId, item) {
   if (!item?.id)
     return {success:false,error:'Invalid item'};
 
-  return cartRequest('cart_add', userId, {
+  return accountRequest('cart_add', userId, {
     fileId:item.id,
     fileName:item.name,
     price:item.price || 0,
@@ -494,14 +481,14 @@ export async function removeFromCartInD1(
   fileId,
   itemType = 'file'
 ) {
-  return cartRequest('cart_remove', userId, {
+  return accountRequest('cart_remove', userId, {
     fileId,
     itemType
   });
 }
 
 export async function clearCartInD1(userId) {
-  return cartRequest('cart_clear', userId);
+  return accountRequest('cart_clear', userId);
 }
 
 // ============================================

@@ -1,6 +1,6 @@
 // vite.config.js
 
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { renameSync } from 'node:fs'
@@ -25,28 +25,57 @@ function renderXTemplate() {
   }
 }
 
-export default defineConfig({
-  plugins: [
-    react(),
-    tailwindcss(),
-    adminManual(),
-    renderXTemplate()
-  ],
+const publicClientKeys = [
+  'VITE_API_URL',
+  'VITE_BLOG_API_URL',
+  'VITE_CLOUDFLARE_WORKER_URL',
+  'VITE_CLOUDINARY_CLOUD_NAME',
+  'VITE_D1_API_URL',
+  'VITE_FIREBASE_API_KEY',
+  'VITE_FIREBASE_APP_ID',
+  'VITE_FIREBASE_AUTH_DOMAIN',
+  'VITE_FIREBASE_MESSAGING_SENDER_ID',
+  'VITE_FIREBASE_PROJECT_ID',
+  'VITE_FIREBASE_STORAGE_BUCKET',
+  'VITE_GOOGLE_CLIENT_ID',
+  'VITE_LOGS_SHEET_API_URL',
+  'VITE_NOTIFICATION_API_URL',
+  'VITE_RAZORPAY_KEY_ID',
+  'VITE_SHEET_API_URL',
+]
 
-  server: {
-    proxy: {
-      '/api': {
-        target: 'http://localhost:3000',
-        changeOrigin: true
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), 'VITE_')
+  const define = Object.fromEntries(publicClientKeys.map(key => [
+    `import.meta.env.${key}`,
+    JSON.stringify(env[key]) ?? 'undefined',
+  ]))
+
+  return {
+    envPrefix: [],
+    define,
+    plugins: [
+      react(),
+      tailwindcss(),
+      adminManual(),
+      renderXTemplate()
+    ],
+
+    server: {
+      proxy: {
+        '/api': {
+          target: 'http://localhost:3000',
+          changeOrigin: true
+        }
       }
-    }
-  },
+    },
 
-  optimizeDeps: {
-    include: ['pdfjs-dist'],
-  },
+    optimizeDeps: {
+      include: ['pdfjs-dist'],
+    },
 
-  worker: {
-    format: 'es',
-  },
+    worker: {
+      format: 'es',
+    },
+  }
 })

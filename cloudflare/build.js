@@ -22,10 +22,6 @@ if (productionBuild) {
   }
 }
 
-// Never include the existing upload key even if it is present in a local Vite env file.
-process.env.VITE_CLOUDFLARE_ADMIN_KEY = '';
-process.env.VITE_NOTIFICATION_ADMIN_KEY = '';
-process.env.VITE_FILE_ADMIN_GATEWAY = '/api/file-admin';
 await build();
 
 await mkdir('dist/render-assets', { recursive: true });

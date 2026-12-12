@@ -1,5 +1,15 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Production infrastructure and security (12 December 2026)
+
+SchedulerX production was deployed as `e19b5be2-f7c9-4458-8283-8439ccecd0e4` from baseline `79a17a1`, with its two-minute trigger. SubscriptionX has no pending migrations. The Blog database already has the required Current Affairs tables and indexes.
+
+Saved Files uses the Firebase-authenticated gateway. Catalog requires server credentials for saved files and legacy purchase operations. Release the frontend through its existing Git integration before deploying `catalog-api/wrangler.toml` with `--keep-vars`. Vite now exposes only allowlisted public settings.
+
+Wrangler 4.173.1 reduced npm audit findings from ten to four moderate findings in the Cheerio selector dependency chain. The existing renderer uses fixed selectors. Update when Cheerio supports `css-what >=8.1.0`.
+
+Enable the backend workflow with the `CLOUDFLARE_ACCOUNT_ID` repository variable and `CLOUDFLARE_API_TOKEN` repository secret. Keep the Firestore payment-log ownership rule pending until the verified purchase gate. No production migrations or manual automation were run.
+
 ## Commercial cutover, exam pricing and queue/automation fixes (12 December 2026)
 
 **Current checkpoint:** local only; not committed, not deployed. No production D1 migration, payment, refund, render, generation or social post was performed.

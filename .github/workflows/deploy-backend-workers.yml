@@ -1,0 +1,86 @@
+name: Deploy production backend Workers
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'catalog-api/**'
+      - 'schedulerx/**'
+      - 'blog-api/**'
+      - 'currentaffairsx/**'
+      - 'autoblogx/**'
+      - 'recruitfetchx/**'
+      - 'examenginex/**'
+      - 'file-worker/**'
+      - 'subscriptionx/**'
+      - 'algorithmx/**'
+      - 'lib/content-price.js'
+      - 'src/utils/examPdfDraft.js'
+      - 'src/utils/examMetaDetect.js'
+      - 'package.json'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  affected:
+    runs-on: ubuntu-latest
+    outputs:
+      workers: ${{ steps.changes.outputs.workers }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Find affected Worker bundles
+        id: changes
+        env:
+          BEFORE: ${{ github.event.before }}
+          AFTER: ${{ github.sha }}
+        run: |
+          git diff --name-only "$BEFORE" "$AFTER" > "$RUNNER_TEMP/worker-changes"
+          add() {
+            if grep -Eq "$1" "$RUNNER_TEMP/worker-changes"; then
+              jq -cn --arg config "$2" --arg env "${3:-}" '{config:$config, env:$env}'
+            fi
+          }
+          workers=$(
+            {
+              add '^(catalog-api/([^/]+\.js|wrangler\.toml)|lib/content-price\.js)$' catalog-api/wrangler.toml
+              add '^schedulerx/([^/]+\.js|wrangler\.toml)$' schedulerx/wrangler.toml production
+              add '^(blog-api/(src/.+\.js|wrangler\.toml)|(currentaffairsx|autoblogx|recruitfetchx)/[^/]+\.js)$' blog-api/wrangler.toml
+              add '^(examenginex/([^/]+\.js|wrangler\.production\.toml)|src/utils/(examPdfDraft|examMetaDetect)\.js|package(-lock)?\.json)$' examenginex/wrangler.production.toml
+              add '^file-worker/([^/]+\.js|wrangler\.toml)$' file-worker/wrangler.toml
+              add '^(subscriptionx/([^/]+\.js|wrangler\.toml)|algorithmx/[^/]+\.js)$' subscriptionx/wrangler.toml
+            } | jq -cs .
+          )
+          echo "workers=$workers" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    needs: affected
+    if: needs.affected.outputs.workers != '[]' && vars.CLOUDFLARE_ACCOUNT_ID != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        worker: ${{ fromJSON(needs.affected.outputs.workers) }}
+    concurrency:
+      group: production-worker-${{ matrix.worker.config }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Deploy existing production Worker
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          WORKER_CONFIG: ${{ matrix.worker.config }}
+          WORKER_ENV: ${{ matrix.worker.env }}
+        run: |
+          args=(deploy --config "$WORKER_CONFIG" --keep-vars --message "main $GITHUB_SHA")
+          if [ -n "$WORKER_ENV" ]; then args+=(--env "$WORKER_ENV"); fi
+          npx --no-install wrangler "${args[@]}"

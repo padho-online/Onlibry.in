@@ -53,7 +53,7 @@ service cloud.firestore {
     // admins may read or modify them.
     match /paymentLogs/{logId} {
       allow read: if isAdmin();
-      allow create: if signedIn();
+      allow create: if isOwner(request.resource.data.get('userId', ''));
       allow update, delete: if false;
     }
 

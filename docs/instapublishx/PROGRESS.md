@@ -1,3 +1,7 @@
+## Production infrastructure and security (12 December 2026)
+
+SchedulerX production was deployed as `e19b5be2-f7c9-4458-8283-8439ccecd0e4` from baseline `79a17a1`, with its two-minute trigger. SubscriptionX has no pending migrations. The Blog database already has the required Current Affairs tables and indexes.
+
 ## Auto-approval save path and Current Affairs mode gate — 12 December 2026
 
 The admin could not save Automation settings; the first body-validated call returned `Invalid auto approval settings`. Root cause was hosting, not validation: `cloudflare/worker.js` dispatched `/api/instagram-autorender` without parsing the request body, so every admin POST reached `api/instagram-autorender.js` as `{}` (the same handler was parsed automatically on Vercel). The Worker branch now reads and parses the JSON body like the gateway/legacy branches, and the handler rejects a missing body explicitly instead of validating an empty object. `lib/autoapproval-core.js` now normalizes the payload (`'true'`/`1`, numeric strings) before the same range checks, and `lib/scheduler-core.js` reads the publish gap/limit from the deployment-aware `instagramDetect[:Preview]/autoapproval-settings` document the form writes.

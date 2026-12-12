@@ -1,5 +1,9 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## Production infrastructure and security (12 December 2026)
+
+The production SubscriptionX migration ledger shows no pending migrations. Saved Files now uses the verified Firebase identity through the account gateway. Local fresh-generation and reservation checks passed.
+
 ## Fresh commercial generation + atomic purchase reservations (12 December 2026, local)
 
 Commercial records are now split by generation. Migration `0014_fresh_commercial_epoch.sql` adds `generation TEXT NOT NULL DEFAULT 'legacy'` to orders, payments, subscriptions, entitlements, entitlement rules, download permissions and explanation permissions, plus `sub_orders.legacy_settlement`, an indexed epoch record (`sub_commercial_epoch`, constant `fresh-1`) and an operator alert table (`sub_ops_alerts`). Every commercial insert stamps the active generation, every access/list/ownership query filters on it, and a grant inherits the generation of its order — so a historical order settled late is preserved as a paid financial record with `legacy_settlement=1`, raises one `late_legacy_settlement` alert, grants no access and does not refund automatically. Legacy rows are never deleted; My Purchases still shows them with `commercialGeneration` and `accessActive:false`.

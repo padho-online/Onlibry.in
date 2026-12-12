@@ -58,8 +58,15 @@ async function handler(request, env, context) {
       res.setHeader('Content-Security-Policy', 'connect-src ' + stagingConnectSrc);
     }
 
-    function unavailable() {
+    function unavailable(reason = 'staging') {
       res.setHeader('Cache-Control', 'private, no-store');
+      if (reason === 'method') {
+        res.setHeader('Allow', 'GET, POST');
+        return res.status(405).json({ error: 'Method not allowed' });
+      }
+      if (reason === 'unconfigured') {
+        return res.status(503).json({ error: 'Account service is unavailable' });
+      }
       return res.status(503).json({ error: 'This route is not enabled on the migration preview' });
     }
 
@@ -122,7 +129,7 @@ async function handler(request, env, context) {
       return recruitPdfExtract(req, res, { env, origin: url.origin });
     } else if (path === '/api/instagram-autorender') {
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
-      if (refusal) return unavailable();
+      if (refusal) return unavailable(refusal);
       // Admin actions on this route are POSTs with a JSON body. The handler is
       // the same module Vercel served with a parsed body, so the Worker must
       // parse it too or every settings save reaches the module as `{}`.
@@ -143,7 +150,7 @@ async function handler(request, env, context) {
       }
       const action = query.action || req.body?.action;
       const refusal = apiRefusal({ path, method: request.method, action, staging, isolatedPreview, env });
-      if (refusal) return unavailable();
+      if (refusal) return unavailable(refusal);
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       await subscription(req, res);
     } else if (path.startsWith(fileAdminPrefix)) {
@@ -158,7 +165,7 @@ async function handler(request, env, context) {
       // Legacy reads can be exercised on staging with isolated accounts.
       // Production hostnames serve the same handlers the Vercel functions did.
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
-      if (refusal) return unavailable();
+      if (refusal) return unavailable(refusal);
       if (hasRequestBody(request.method)) {
         const text = await readRequestBodyText(request);
         req.body = parseLegacyBody(text);

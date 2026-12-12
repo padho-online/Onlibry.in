@@ -342,6 +342,14 @@ export default {
     // ============================================
     // 7. PURCHASE API (NO CACHE - Real-time)
     // ============================================
+
+    if ((url.pathname.startsWith('/api/purchase/') || url.pathname.startsWith('/api/saved/'))
+        && !isAdminRequest(request, env)) {
+      return Response.json({ success: false, error: 'Server authorization required' }, {
+        status: 401,
+        headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' },
+      });
+    }
     
     if (method === 'POST' && url.pathname === '/api/purchase/save') {
       try {
