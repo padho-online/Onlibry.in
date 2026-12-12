@@ -334,6 +334,25 @@ function harness(handler) {
   assert.equal(commit.body.writes.length, 1);
 }
 
+// Collection references must support transactional reads, including subcollections.
+{
+  const {client,calls}=harness({firestore:call=>{
+    if(call.url.endsWith(':beginTransaction'))return json({transaction:'tx-collection'});
+    if(call.url.endsWith(':runQuery'))return json([{document:{name:`${DOCS}/posts/p1/carouselRecipes/r1`,fields:{}}}]);
+    if(call.url.endsWith(':commit'))return json({});
+    throw new Error('unexpected '+call.url);
+  }});
+  await client.runTransaction(async tx=>{
+    const rows=await tx.get(client.doc('posts/p1').collection('carouselRecipes'));
+    assert.equal(rows.size,1);
+    tx.delete(rows.docs[0].ref);
+  });
+  const query=calls.find(call=>call.url.endsWith(':runQuery'));
+  assert.equal(query.body.transaction,'tx-collection');
+  assert.equal(query.body.structuredQuery.from[0].collectionId,'carouselRecipes');
+  assert.equal(calls.at(-1).body.transaction,'tx-collection');
+}
+
 // 11. ABORTED transactions roll back and retry with a fresh transaction id.
 {
   let attempt = 0;
