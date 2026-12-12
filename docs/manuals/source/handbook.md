@@ -40,6 +40,8 @@ Open **BookAdminX** in a feature-enabled environment and choose **Create book**.
 
 Open **Book access and price** to copy the Book ID, choose **Free** or **SubscriptionX or purchase**, and set the individual price in rupees. A zero price limits restricted reading to SubscriptionX grants. Paid individual purchases always include reading. Use the separate options to include PDF downloads or offline access in new purchases. Choose **Save book access** to apply the settings to the current publication. Existing orders retain the terms captured at checkout.
 
+Use **Public sample** in the book draft when you want visitors to see an excerpt without reading access. Save and publish the draft to make this plain-text excerpt visible on the details page. Leave the sample blank to omit the excerpt. For a restricted book, upload book images to **Media** and insert them as managed images.
+
 Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Redo edit** apply to recent visual changes in this editing session. Turn on **Autosave draft** to save valid changes after a short pause. Resolve any error or editing conflict before attempting another save.
 
 Choose a block type for fields such as table cells, list items, image descriptions, an HTTPS image URL, or a same-site link. Enter TeX in an equation block or paste SVG source into the SVG block. Rich text offers formatting buttons for selected text. Preview HTML and SVG to check how the allowed markup renders.
@@ -235,6 +237,8 @@ Manual compose sources **Exam updates**, **Blog posts**, **Current affairs**. Se
 @overview|AdsManagerX|/admin/adsmanagerx|ads
 
 **Master advertisements** default false. Each placement checkbox separately controls render eligibility. **PDF interval** allowed 5, 10, 15, 20 pages, default 5. **Save settings** message indicates around one minute propagation. Premium/purchased/active exam protections apply through placement integration. Empty space can be inventory or eligibility, ad blocker, account scope, not necessarily failed save. **Settings unavailable. Reload after deployment.** means check existing config gateway first. Specific placement defaults in appendix.
+
+The **books catalog**, **books details**, and **books reader** switches start off. In a Books-enabled environment, choose the placements you want and save settings. The public catalog uses the site ad-free rules. Book details and the reader check the book's SubscriptionX ad-free benefit. Restricted books and their samples have no reader ads.
 
 # Home Editor, Notice & Feedback aur blog CMS
 @overview|HomeEditor,NoticeFeedback,BlogDashboard,CreatePost,EditPost,HtmlEditor,PublishPanel|/admin/home,/admin/notice-feedback,/blog/dashboard,/blog/create,/blog/edit/:id|home,home-slider,notice,blog,blog-create

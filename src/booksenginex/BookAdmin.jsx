@@ -10,7 +10,7 @@ import { contentToHtml, htmlToContent } from './html';
 
 const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
-const fields = ({ title, slug, description, category, content }) => ({ title, slug, description, category, content });
+const fields = ({ title, slug, description, category, content, sample_text }) => ({ title, slug, description, category, content, sample_text });
 
 function BookCommerce({ book, onSave, disabled }) {
   const [readingAccess, setReadingAccess] = useState(book.reading_access ?? 'free');
@@ -47,6 +47,7 @@ function Metadata({ value, change, creating = false }) {
     <label>Slug<input required maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*" readOnly={!creating} value={value.slug} onChange={event => change('slug', event.target.value)} /></label>
     <label>Category<input maxLength={120} value={value.category} onChange={event => change('category', event.target.value)} /></label>
     <label>Description<textarea maxLength={3000} value={value.description} onChange={event => change('description', event.target.value)} /></label>
+    <label>Public sample<textarea maxLength={1800} value={value.sample_text ?? ''} onChange={event => change('sample_text', event.target.value)} /></label>
   </>;
 }
 

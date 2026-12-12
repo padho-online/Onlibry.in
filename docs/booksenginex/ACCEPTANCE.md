@@ -107,14 +107,14 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Dynamic book packages work. | PASS (local) |
 | Free reading works. | PASS |
 | Premium reading works. | PASS (local API) |
-| Public previews work. | NOT TESTED |
+| Public previews work. | PASS (local published sample) |
 | PDF entitlement is independent. | PASS (local decision) |
 | Offline entitlement is independent. | PASS (local decision) |
 | Ad-free entitlement is independent. | PASS (local decision) |
 | Subscription expiry is enforced. | PASS (local grant window) |
 | Permanent purchases are preserved. | PASS (local mocked settlement and refund) |
 | Unauthorized premium access is rejected. | PASS (local API and Chromium lock state) |
-| AdsManagerX integration works. | NOT TESTED |
+| AdsManagerX integration works. | PASS (local placement and eligibility) |
 
 ## PDF and offline
 

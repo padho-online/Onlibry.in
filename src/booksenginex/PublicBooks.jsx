@@ -8,32 +8,59 @@ import { useAuth } from '../contexts/AuthContext';
 import { requestBooks } from './client';
 import { createSubscriptionOrder, verifySubscriptionPayment } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
+import { useAdsConfig } from '../adsmanagerx/context/AdsContext';
+import DisplayAd from '../adsmanagerx/components/DisplayAd';
+import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 
-export function BookContents({ book, reading, unitId, topicId, questionId, preview = false, previewUser }) {
+export function BookContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload }) {
   const { units } = book.content;
   const { user, loading } = useAuth();
   const [search, setSearch] = useState('');
   const [readingMode, setReadingMode] = useState('read');
-  const term = search.trim().toLocaleLowerCase();
+  const [topicResult, setTopicResult] = useState(null);
+  const [searchResult, setSearchResult] = useState(null);
+  const term = search.trim();
   const unit = unitId ? units.find(item => item.id === unitId) : units[0];
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
+  const topicKey = reading && !preview && topic && !topic.blocks ? String(book.version) + ':' + topic.id : null;
+  const currentTopic = topicKey ? topicResult?.key === topicKey ? topicResult.topic : null : topic;
+  const topicError = topicKey && topicResult?.key === topicKey && topicResult.error;
+  useEffect(() => {
+    if (!topicKey) return;
+    const controller = new AbortController();
+    requestBooks('topic', { user, signal: controller.signal,
+      params: { slug: book.slug, version: book.version, unit: unit.id, topic: topic.id } })
+      .then(data => { if (!controller.signal.aborted) setTopicResult({ key: topicKey, topic: data.topic }); })
+      .catch(error => { if (!controller.signal.aborted) setTopicResult({ key: topicKey, error: error.message }); });
+    return () => controller.abort();
+  }, [topicKey, book.slug, book.version, user, unit?.id, topic?.id]);
+  useEffect(() => {
+    if (preview || term.length < 2) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      requestBooks('search', { user, signal: controller.signal, params: { slug: book.slug, version: book.version, q: term } })
+        .then(data => { if (!controller.signal.aborted) setSearchResult({ term, matches: data.results }); })
+        .catch(error => { if (!controller.signal.aborted) setSearchResult({ term, error: error.message }); });
+    }, 250);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [preview, term, user, book.slug, book.version]);
   const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
   const { progress, toggle, saveNote, progressReady, progressError, retrySync } = useBookProgress(owner, book, user,
-    reading ? unit?.id : null, reading ? topic?.id : null);
-  const question = questionId && topic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
+    reading && currentTopic ? unit?.id : null, reading ? currentTopic?.id : null);
+  const question = questionId && currentTopic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
-    if (question) document.getElementById(question.id)?.scrollIntoView({ block: 'center' });
-  }, [question]);
-  if ((unitId && !unit) || (topicId && !topic) || (questionId && !question)) return <p role="alert">This reading location could not be found.</p>;
+    const blockId = question?.id || (/^#[a-zA-Z0-9_-]{1,80}$/.test(hash ?? '') ? hash.slice(1) : null);
+    if (currentTopic && blockId) document.getElementById(blockId)?.scrollIntoView({ block: 'center' });
+  }, [question, hash, currentTopic]);
+  if ((unitId && !unit) || (topicId && !topic) || (questionId && currentTopic && !question)) {
+    return <p role="alert">This reading location could not be found.</p>;
+  }
   const topics = units.flatMap(group => group.topics.map(item => ({ group, item })));
-  const matches = term && topics.flatMap(({ group, item }) => item.blocks
-    .filter(block => [block.text, block.answer, ...(block.options ?? []), ...(block.items ?? []), ...(block.rows?.flat() ?? [])]
-      .some(value => value?.toLocaleLowerCase().includes(term)))
-    .map(block => ({ group, item, block }))).slice(0, 30);
+  const results = searchResult?.term === term ? searchResult : null;
   const current = topics.findIndex(({ item }) => item === topic);
   const next = topics[current + 1];
   const previous = topics[current - 1];
@@ -57,16 +84,18 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
         </select></label>
       </div>}
       {readingMode === 'revision' && progressReady && <ul aria-label="Difficult questions">
-        {topics.flatMap(({ group, item }) => item.blocks.filter(block => progress.difficult?.[block.id] === true).map(block =>
+        {topics.flatMap(({ group, item }) => (item.questions ?? item.blocks.filter(block => ['question', 'mcq'].includes(block.type)))
+          .filter(block => progress.difficult?.[block.id] === true).map(block =>
           <li key={block.id}><Link to={topicPath(book.slug, group, item) + '/' + block.id}>{block.text}</Link></li>))}
       </ul>}
       {!preview && <div className="books-search">
-        <label>Search this book<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
-        {term && <ul aria-label="Book search results">{matches.length ? matches.map(({ group, item, block }) => {
-          const target = topicPath(book.slug, group, item);
-          return <li key={block.id}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); }} to={['question', 'mcq'].includes(block.type) ?
-            target + '/' + block.id : target + '#' + block.id}>{(['html', 'rich-text', 'svg'].includes(block.type) ? item.title : block.text?.slice(0, 105)) || item.title}</Link></li>;
-        }) : <li>No matches</li>}</ul>}
+        <label>Search this book<input type="search" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} /></label>
+        {term.length >= 2 && (results?.error ? <p role="alert">{results.error}</p> :
+          <ul aria-label="Book search results">{results?.matches?.length ? results.matches.map(match => {
+            const target = topicPath(book.slug, { id: match.unitId }, { id: match.topicId });
+            return <li key={match.blockId}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); }}
+              to={target + (match.question ? '/' : '#') + match.blockId}>{match.label}</Link></li>;
+          }) : <li>{results ? 'No matches' : 'Searching…'}</li>}</ul>)}
       </div>}
       {units.map(group => <section key={group.id}>
         <strong>{group.title}</strong>
@@ -83,7 +112,7 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
     {reading && <article className="books-reading" key={topic?.id}>
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
         <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
-      </section>) : topic ? <>
+      </section>) : currentTopic ? <>
         <p>{unit.title}</p><h2>{topic.title}</h2>
         {progressReady && <>
           <div className="books-actions">
@@ -104,17 +133,18 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
             </form>
           </details>
         </>}
-        {topic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
-          .map(block => <BookBlock key={block.id} block={block} slug={book.slug}
+        {currentTopic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
+          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version}
             user={book.reading_access === 'restricted' ? user : null} studyMode={readingMode !== 'read'}
             questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
             difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
-        {readingMode === 'revision' && !topic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
+        {readingMode === 'revision' && !currentTopic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
         <div className="books-actions">
           {previous && <Link to={topicPath(book.slug, previous.group, previous.item)}>Previous topic</Link>}
           {next && <Link to={topicPath(book.slug, next.group, next.item)}>Next topic</Link>}
         </div>
-      </> : <p>This book has no topics yet.</p>}
+      </> : topicError ? <p role="alert">{topicError} <button type="button" onClick={onReload}>Reload book</button></p> :
+        <p role="status">{topic ? 'Loading topic…' : 'This book has no topics yet.'}</p>}
     </article>}
   </div>;
 }
@@ -123,6 +153,7 @@ export default function PublicBooks({ reading = false }) {
   const { bookSlug, unitId, topicId, questionId } = useParams();
   const { hash, search } = useLocation();
   const { user, loading } = useAuth();
+  const adsConfig = useAdsConfig();
   const savedView = !bookSlug && new URLSearchParams(search).get('view') === 'saved';
   const scope = savedView || bookSlug ? user?.uid : null;
   const [result, setResult] = useState(null);
@@ -135,7 +166,7 @@ export default function PublicBooks({ reading = false }) {
     setResult(null);
     setError('');
     if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
-    requestBooks(bookSlug ? 'book' : savedView ? 'my-books' : 'catalog', {
+    requestBooks(bookSlug ? 'manifest' : savedView ? 'my-books' : 'catalog', {
       params: bookSlug ? { slug: bookSlug } : {}, signal: controller.signal, user: savedView || bookSlug ? user : undefined,
     }).then(data => setResult({ ...data, savedView, scope })).catch(error => {
       if (!controller.signal.aborted) setError(error.message);
@@ -184,18 +215,21 @@ export default function PublicBooks({ reading = false }) {
   const paymentState = payment?.id === book?.id && payment?.uid === user?.uid ? payment : null;
   const readExpiry = result?.capabilities?.read?.expiresAt;
   useEffect(() => {
-    if (!book?.content || book.reading_access !== 'restricted' || !readExpiry) return;
-    const delay = Math.min(2147483647, Math.max(0, readExpiry - Date.now()));
-    const timer = setTimeout(() => {
-      if (Date.now() >= readExpiry) setRefresh(value => value + 1);
-    }, delay);
-    return () => clearTimeout(timer);
-  }, [book, readExpiry]);
-  useEffect(() => {
-    if (reading && book && /^#[a-zA-Z0-9_-]{1,80}$/.test(hash)) {
-      document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
+    if (!book?.content || book.reading_access !== 'restricted') return;
+    const checkedAt = Date.now();
+    const recheck = () => setRefresh(value => value + 1);
+    const onFocus = () => { if (Date.now() - checkedAt >= 30000) recheck(); };
+    let timer;
+    function scheduleExpiry() {
+      const remaining = readExpiry - Date.now();
+      if (remaining <= 0) recheck();
+      else timer = setTimeout(scheduleExpiry, Math.min(remaining, 2147483647));
     }
-  }, [reading, book, hash, topicId]);
+    if (readExpiry) scheduleExpiry();
+    window.addEventListener('focus', onFocus);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', onFocus); };
+  }, [book, readExpiry]);
+  const reload = () => setRefresh(value => value + 1);
   return <main className="books-shell">
     {bookSlug && <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? 'Book details' : 'Onlibry Books'}</Link>}
     <header className="books-hero"><BookOpen aria-hidden="true" />
@@ -205,6 +239,7 @@ export default function PublicBooks({ reading = false }) {
     {!bookSlug && <nav className="books-actions" aria-label="Book library">
       <Link to="/books">Onlibry Books</Link>{user && <Link to="/books?view=saved">My Books</Link>}
     </nav>}
+    {!bookSlug && !savedView && <SurfaceAd placement="books_catalog" />}
     {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open My Books.</p>}
     {error && <p role="alert">{error}</p>}
     {!result && !error && (!savedView || user || loading) && <p role="status">Loading books...</p>}
@@ -216,12 +251,18 @@ export default function PublicBooks({ reading = false }) {
       {result.next && <button type="button" disabled={more} onClick={loadMore}>Load more books</button>}
     </>}
     {book && <>
+      {!reading && book.sample_text && <section className="books-reading">
+        <h2>Sample</h2><p style={{ whiteSpace: 'pre-wrap' }}>{book.sample_text}</p>
+      </section>}
+      {book.content && <DisplayAd placement={reading ? 'books_reader' : 'books_details'} config={adsConfig}
+        access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
+          isPaid: book.reading_access === 'restricted' }} />}
       {paymentState?.message && <p role="status">{paymentState.message}</p>}
       {book.content ? <>
         {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
-        {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + scope} book={book}
-          reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
-          <BookContents key={book.id + ':' + scope} book={book} reading={false} />}
+        {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + book.version + ':' + scope} book={book}
+          reading unitId={unitId} topicId={topicId} questionId={questionId} hash={hash} onReload={reload} /></ReaderSettings> :
+          <BookContents key={book.id + ':' + book.version + ':' + scope} book={book} reading={false} />}
       </> : <div className="books-actions">
         <p>Reading access is required.</p>
         {user ? <Link to="/subscriptionx">See plans and packages</Link> : <Link to="/login">Sign in to check access</Link>}

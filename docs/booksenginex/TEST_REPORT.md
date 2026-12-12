@@ -48,3 +48,12 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Chromium | PASS | Local Chromium fixture covers the free reading and admin flows and a restricted direct reader URL with neither content nor search controls. |
 | Existing suites and build | PASS | ExamEngineX smoke/parser, AdsManagerX config/GPT, Cloudflare API policy and SPA routes, Books Node tests, SubscriptionX and Vite build. |
 | External fallback and staging | PENDING | The upstream test's external fallback could not resolve example.com. Remote Firebase, R2 privacy, real staging sessions and all production checks remain pending. |
+
+## Protected delivery and AdsManagerX
+
+| Check | Status | Evidence |
+|---|---|---|
+| Version and scope isolation | PASS | API fixture exercises manifest projection, topic lookup, protected query and media routes, revoked reading, sample metadata and stale publication rejection. Also covers fallback for earlier snapshots without stored indexes. |
+| SmartReaderX and ads | PASS | Chromium uses intercepted local manifests, topic and search endpoints. It checks deep links, managed image zoom, guest free-book ad eligibility and restricted redaction. No provider call is allowed by the fixture. |
+| Regression and production build | PASS | Books, SubscriptionX, ExamEngineX and AdsManagerX suites and default Vite build. |
+| Infrastructure acceptance | PENDING | Firebase staging, R2 privacy, real AdsManagerX inventory and comparative D1 usage are pending. |

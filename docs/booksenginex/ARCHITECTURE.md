@@ -30,3 +30,9 @@ Migration 0017 adds stable asset metadata, templates and reference tables. Trigg
 Templates instantiate canonical snapshots with new content IDs. Reader defaults are applied to new copies when the user has no local override. PDF paper, orientation and pagination settings are retained for a later renderer. Import parsing is client-side. XLSX runs in a separate worker and the editor previews accepted and rejected rows before updating the draft.
 
 Migration 0018 stores authenticated free-book state by verified Firebase UID and book. SQLite JSON merge patches update only changed fields, and revision checks serialize conflicting writes. IndexedDB keeps pending changes on the device until acknowledged. The client rebases when another device advances the revision. The last accepted write to the same field wins. Guest data stays device-local. Saved books use a partial D1 index.
+
+## Version-scoped reader, search and previews
+
+The verified SubscriptionX decision applies to restricted publication manifests, exact topic requests, the scoped search endpoint, managed assets and progress. The reader reads an indexed publication by stable book ID and version, then loads one topic. Search returns at most 30 block links without returning the stored search terms. Older publications build their index in memory when requested. No bulk reindex runs during migration. Responses and protected assets use private, no-store headers.
+
+Migration 0020 stores staff-authored public sample text separately from the manifest and snapshots it on publication. Restricted publications use managed images. Managed asset delivery also verifies the requested version, active publication and exact reference before asking R2 for bytes. The Books ad placements start disabled and use AdsManagerX. Signed-in detail and reader ads wait for the Book-scoped eligibility result. Ads are suppressed for restricted books.

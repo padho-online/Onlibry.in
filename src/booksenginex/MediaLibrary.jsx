@@ -1,12 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { requestBooks } from './client';
 
-export function mediaUrl(asset, slug) {
+export function mediaUrl(asset, slug, version) {
   return '/api/books?' + new URLSearchParams({ action: slug ? 'media-public' : 'media-admin',
-    asset, ...(slug ? { slug } : {}) });
+    asset, ...(slug ? { slug, ...(version ? { version } : {}) } : {}) });
 }
 
-export function useMediaSource(asset, slug, user) {
+export function useMediaSource(asset, slug, user, version) {
   const [result, setResult] = useState(null);
   useEffect(() => {
     if (!asset || !user) return;
@@ -14,21 +14,21 @@ export function useMediaSource(asset, slug, user) {
     let objectUrl;
     async function load() {
       const token = await user.getIdToken();
-      const response = await fetch(mediaUrl(asset, slug), {
+      const response = await fetch(mediaUrl(asset, slug, version), {
         signal: controller.signal, headers: { Authorization: 'Bearer ' + token },
       });
       if (!response.ok) throw new Error('Image unavailable');
       const blob = await response.blob();
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(blob);
-      setResult({ asset, slug, user, url: objectUrl });
+      setResult({ asset, slug, user, version, url: objectUrl });
     }
-    load().catch(() => { if (!controller.signal.aborted) setResult({ asset, slug, user, url: '' }); });
+    load().catch(() => { if (!controller.signal.aborted) setResult(null); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
-  }, [asset, slug, user]);
+  }, [asset, slug, user, version]);
   if (!asset) return '';
-  if (!user) return slug ? mediaUrl(asset, slug) : '';
-  return result?.asset === asset && result.slug === slug && result.user === user ? result.url : '';
+  if (!user) return slug ? mediaUrl(asset, slug, version) : '';
+  return result?.asset === asset && result.slug === slug && result.user === user && result.version === version ? result.url : '';
 }
 
 function MediaThumbnail({ asset, user }) {

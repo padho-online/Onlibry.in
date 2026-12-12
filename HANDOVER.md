@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX protected delivery checkpoint (13 December 2026)
+
+The previous verified commit is `a072a7c`. Migration 0020, the Books preview/reader/search/media code, AdsManagerX placements and local tests cover version-scoped reading and explicitly public sample text. Continue with the server-side PDF renderer, template variables, private R2 caching and secure job downloads. Use the existing browser rendering governor. See `docs/booksenginex/PROGRESS.md` for the acceptance gates.
+
 ## BooksEngineX SubscriptionX checkpoint (13 December 2026)
 
 Started at verified `3f3232d` on `main`. Apply migration 0019 only to disposable local D1 during development. The change spans BookAdminX, SmartReaderX, the Books API and media/progress checks, SubscriptionX Package Maker and its settlement/access rules, local fixtures, and the handbook source. Existing payment verification, reservations and refunds are reused. No remote migration, payment, checkout activation, or deployment took place.

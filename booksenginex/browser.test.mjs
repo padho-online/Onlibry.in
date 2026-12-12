@@ -2,6 +2,8 @@ import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
+import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
+import { DEFAULT_CONFIG } from '../src/adsmanagerx/config.js';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } });
@@ -32,8 +34,10 @@ try {
       { id: 'forces', title: 'Forces', blocks: [{ id: 'force', type: 'paragraph', text: 'A push or a pull.' }] },
     ] }] },
   };
+  const indexed = createReaderIndex(book.content);
   let adminSave;
   const progressCalls = [];
+  const topicCalls = [];
   let progressSave;
   let progressRevision = 1;
   let progressState = { notes: { topic: 'From another device' } };
@@ -72,11 +76,25 @@ try {
       adminSave = JSON.parse(request.postData());
       return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: adminSave.revision + 1 }) });
     }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'topic') {
+      topicCalls.push(url.searchParams.get('topic'));
+      const topic = book.content.units.find(unit => unit.id === url.searchParams.get('unit'))?.topics
+        .find(item => item.id === url.searchParams.get('topic'));
+      return request.respond({ status: topic ? 200 : 404, contentType: 'application/json', body: JSON.stringify({ topic }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'search') {
+      const results = searchBookIndex(indexed.search, url.searchParams.get('q'));
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ results }) });
+    }
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
       body: JSON.stringify(url.searchParams.get('action') === 'catalog' ? { books: [book] } :
-        url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted' } } : { book }),
+        url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted',
+          sample_text: 'An author-approved sample.' } } : url.searchParams.get('action') === 'manifest'
+          ? { book: { ...book, content: indexed.manifest }, capabilities: { adsResolved: true, ads: { allowed: false } } } : { book }),
     });
+    if (url.pathname === '/api/adsmanagerx') return request.respond({ status: 200, contentType: 'application/json',
+      body: JSON.stringify({ ...DEFAULT_CONFIG, enabled: true, placements: { ...DEFAULT_CONFIG.placements, books_reader: true } }) });
     if (url.pathname.startsWith('/api/')) return request.respond({ status: 503, body: '{}' });
     return request.continue();
   });
@@ -86,6 +104,7 @@ try {
   await page.waitForSelector('a[href="/books/physics/read"]');
   await page.click('a[href="/books/physics/read"]');
   await page.waitForSelector('#velocity details summary');
+  await page.waitForSelector('.books-shell [data-ad-state]');
   await page.waitForSelector('#matrix th');
   await page.waitForSelector('.books-preferences[data-theme=light]');
   await page.waitForSelector('#managed .books-image-button');
@@ -129,8 +148,13 @@ try {
         .slice(0, 20).map(el => [el.tagName, String(el.className), el.clientWidth, el.scrollWidth, getComputedStyle(el).overflowX]) : [] };
   });
   assert.equal(layout.overflows, 0, JSON.stringify(layout));
-  await page.click('a[href="/books/physics/read/mechanics/forces"]');
-  await page.waitForSelector('#force');
+  await page.locator('.books-reading a[href="/books/physics/read/mechanics/forces"]').click();
+  try {
+    await page.waitForSelector('#force', { timeout: 8000 });
+  } catch (error) {
+    throw new Error(JSON.stringify({ url: page.url(), topicCalls, scriptErrors,
+      reader: await page.$eval('.books-shell', node => node.innerText) }), { cause: error });
+  }
   await page.goBack();
   await page.waitForSelector('#velocity');
   const htmlResult = await page.evaluate(async content => {
@@ -150,7 +174,10 @@ try {
   await page.goto(origin + '/books/locked/read', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('a::-p-text(Sign in to check access)');
   assert.equal(await page.$('.books-reading'), null);
+  assert.equal(await page.$('.books-shell [data-ad-state]'), null);
   assert.equal(await page.$('input[type=search]'), null);
+  await page.click('a[href="/books/locked"]');
+  await page.waitForSelector('p::-p-text(An author-approved sample.)');
   await page.goto(origin + '/books-admin-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Add block)');
   await page.click('summary::-p-text(Bulk import)');

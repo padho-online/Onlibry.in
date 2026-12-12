@@ -11,6 +11,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0018_books_progress.sql', import.meta.url), 'utf8'));
   sql.exec('CREATE TABLE sub_packages(id TEXT); CREATE TABLE sub_entitlement_rules(id TEXT)');
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0019_books_commerce.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0020_books_reader_index.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -53,7 +54,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     return [response.status, response.headers.get('content-type')?.startsWith('image/') ? await response.text() : await response.json()];
   };
-  const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample' };
+  const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample', sample_text: 'Public introduction.' };
   const content = { schemaVersion: 1, bookType: 'textbook', units: [{
     id: 'unit', title: 'Mechanics', topics: [{ id: 'topic', title: 'Motion',
       blocks: [{ id: 'q1', type: 'question', text: 'What is velocity?', answer: 'Rate of change of position.' }] }],
@@ -76,10 +77,20 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('publish', { body: { id, revision: 1 } }))[0], 409);
   assert.equal((await call('publish', { body: { id, revision: 2 } }))[0], 200);
   assert.deepEqual((await call('book', { params, admin: false }))[1].book.content, content);
+  const firstTopic = { ...params, version: '1', unit: 'unit', topic: 'topic' };
+  const [, manifest] = await call('manifest', { params });
+  assert.equal(manifest.book.sample_text, metadata.sample_text);
+  assert.equal(manifest.book.content.units[0].topics[0].blocks, undefined);
+  assert.equal((await call('topic', { params: firstTopic }))[1].topic.blocks[0].id, 'q1');
+  assert.equal((await call('search', { params: { ...firstTopic, q: 'CHANGE' } }))[1].results[0].blockId, 'q1');
+  assert.equal((await call('topic', { params: { ...firstTopic, unit: 'wrong' } }))[0], 404);
+  sql.exec('UPDATE books_versions SET reader_manifest=NULL,search_index=NULL');
+  assert.equal((await call('search', { params: { ...firstTopic, q: 'velocity' } }))[1].results.length, 1);
   assert.equal((await call('catalog', { admin: false }))[1].books[0].title, metadata.title);
   assert.equal((await call('save', { body: { id, revision: 3, book: { ...metadata, title: 'New title', content } } }))[0], 200);
   assert.equal((await call('book', { params }))[1].book.title, metadata.title);
   assert.equal((await call('publish', { body: { id, revision: 4 } }))[0], 200);
+  assert.equal((await call('topic', { params: firstTopic }))[0], 404);
   assert.equal((await call('book', { params }))[1].book.title, 'New title');
   assert.deepEqual((await call('versions', { params: { id } }))[1].versions.map(v => v.version), [2, 1]);
   assert.equal((await call('restore', { body: { id, revision: 5, version: 1 } }))[0], 200);
@@ -151,10 +162,19 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   const [, locked] = await call('book', { params: lockedParams, admin: false, account: 'reader2' });
   assert.equal(locked.book.pricePaise, 4100);
   assert.equal(locked.book.content, undefined);
+  assert.equal((await call('manifest', { params: lockedParams, account: 'reader2' }))[1].book.content, undefined);
+  assert.equal((await call('search', { params: { ...lockedParams, version: '1', q: 'motion' }, account: 'reader2' }))[0], 404);
+  assert.equal((await call('topic', { params: { ...lockedParams, version: '1' }, account: 'reader2' }))[0], 404);
   assert.equal((await call('progress-get', { params: { id: mediaBook.id }, account: 'reader2' }))[0], 404);
   assert.ok((await call('book', { params: lockedParams, account: 'reader1' }))[1].book.content);
+  const [, restrictedManifest] = await call('manifest', { params: lockedParams, account: 'reader1' });
+  const restrictedUnit = restrictedManifest.book.content.units[0];
+  const restrictedTopicParams = { ...lockedParams, version: '1', unit: restrictedUnit.id, topic: restrictedUnit.topics[0].id };
+  assert.ok((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[1].topic.blocks.length);
+  assert.equal((await call('media-public', { params: { ...mediaParams, version: '2' }, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 200);
   allowedReader = null;
+  assert.equal((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('template-delete', { body: { id: savedTemplate.id, revision: 2 } }))[0], 200);
   const replacement = { title: 'Media book', slug: 'media-book', content };

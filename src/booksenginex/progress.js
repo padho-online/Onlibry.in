@@ -53,7 +53,7 @@ function pendingPatch(book, pending, bounded = true) {
   const questions = new Set();
   for (const unit of book.content.units) for (const topic of unit.topics) {
     topics.set(topic.id, unit.id);
-    for (const block of topic.blocks) if (['question','mcq'].includes(block.type)) questions.add(block.id);
+    for (const question of topic.questions ?? topic.blocks.filter(block => ['question','mcq'].includes(block.type))) questions.add(question.id);
   }
   const patch = {};
   if ('saved' in pending) patch.saved = pending.saved;

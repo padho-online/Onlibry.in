@@ -52,12 +52,13 @@ export function validateBook(input, { publishing = false } = {}) {
     }
     ids.add(value);
   }
-  object(input, 'book', ['title', 'slug', 'description', 'category', 'content']);
+  object(input, 'book', ['title', 'slug', 'description', 'category', 'content', 'sample_text']);
   const title = string(input.title, 'title', 180, true);
   const slug = string(input.slug, 'slug', 100, true);
   if (!slugPattern.test(slug)) invalid('slug', 'must use lowercase letters, numbers and single hyphens');
   const description = string(input.description ?? '', 'description', 3000);
   const category = string(input.category ?? '', 'category', 120);
+  const sampleText = string(input.sample_text ?? '', 'sample_text', 1800);
   const { content } = input;
   object(content, 'content', ['schemaVersion', 'bookType', 'units', 'settings']);
   if (content.schemaVersion !== 1) invalid('schemaVersion', 'must be 1');
@@ -132,5 +133,5 @@ export function validateBook(input, { publishing = false } = {}) {
     });
   });
   if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 384 * 1024) invalid('content', 'exceeds the current 384 KiB limit');
-  return { title, slug, description, category, content, counts };
+  return { title, slug, description, category, content, counts, ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}) };
 }

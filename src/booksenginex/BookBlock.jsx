@@ -38,8 +38,8 @@ function StudyChoices({ id, options, correct }) {
   </>;
 }
 
-function ManagedImage({ block, slug, user }) {
-  const source = useMediaSource(block.assetId, slug, user);
+function ManagedImage({ block, slug, user, version }) {
+  const source = useMediaSource(block.assetId, slug, user, version);
   const zoom = useRef(null);
   return <figure id={block.id} className="books-managed-image" data-align={block.alignment || 'center'} data-size={block.size || 'full'}>
     {source ? <button type="button" className="books-image-button" aria-label={'Enlarge image: ' + block.text} onClick={() => zoom.current.showModal()}>
@@ -53,9 +53,9 @@ function ManagedImage({ block, slug, user }) {
   </figure>;
 }
 
-export default function BookBlock({ block, slug, user, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
+export default function BookBlock({ block, slug, user, version, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
   const { id, type, text, answer, options, correct, items, rows, url } = block;
-  if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} />;
+  if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} />;
   if (type === 'separator') return <hr id={id} />;
   if (type === 'heading') return <h3 id={id}>{text}</h3>;
   if (type === 'subheading') return <h4 id={id}>{text}</h4>;

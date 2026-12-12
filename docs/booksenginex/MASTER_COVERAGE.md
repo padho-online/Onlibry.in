@@ -19,36 +19,36 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 13. QUESTION AND ANSWER BUILDER | PARTIAL | Question and MCQ basic authoring. Rich nested answers pending. |
 | 14. RICH TEXT AND EDUCATIONAL FORMATTING | PARTIAL | Inline formatting controls and limited markup. |
 | 15. MATHEMATICS, SCIENCE AND SVG SUPPORT | PARTIAL | KaTeX and sanitized SVG renderer; PDF parity pending. |
-| 16. MEDIA LIBRARY | PARTIAL | Existing R2 prefix, sanitized SVG, hash IDs, image layouts and reference-aware retirement. Premium delivery and verified production bucket privacy pending. |
+| 16. MEDIA LIBRARY | PARTIAL | Existing R2 prefix, sanitized SVG, hash IDs, image layouts and reference-aware retirement. Restricted version-scoped delivery verified locally. Remote bucket privacy pending. |
 | 17. ADVANCED JSON EDITOR | PARTIAL | JSON editor and file transfer implemented. Advanced editing acceptance pending. |
 | 18. ADVANCED HTML EDITOR | PARTIAL | Structured HTML editor and file transfer. Arbitrary HTML conversion outside the implemented subset. |
 | 19. UNIFIED CONTENT ENGINE | PARTIAL | Shared renderer and validator. PDF rendering and richer content pending. |
 | 20. BULK IMPORT AND EXPORT ENGINE | PARTIAL | Mapped XLSX, CSV, TSV and pipe text with preview, partial row import and append/replace. Canonical JSON/HTML import is available. Full metadata transfer remains open. |
 | 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore and unpublish verified locally. |
 | 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Catalog with keyset pagination. Discovery refinements pending. |
-| 23. BOOK DETAILS PAGE | PARTIAL | Basic details, contents and resume. Premium samples pending. |
+| 23. BOOK DETAILS PAGE | PARTIAL | Details, contents, resume and explicitly authored samples. |
 | 24. SMARTREADERX USER INTERFACE | PARTIAL | Topic reader, preferences and modes. Continuous reading pending. |
 | 25. DYNAMIC BOOK INDEX | PARTIAL | Unit/topic navigation and question deep links. Further hierarchy pending. |
-| 26. SMART SEARCH ENGINE | PARTIAL | In-book browser search. Scalable and protected search pending. |
+| 26. SMART SEARCH ENGINE | PARTIAL | Protected, version-scoped in-book search index and deep links. Global search and staging load verification pending. |
 | 27. READING PROGRESS AND RESUME READING | PARTIAL | Device-local and authenticated free-book progress, completion and resume. Real Firebase multi-device staging acceptance pending. |
 | 28. BOOKMARKS, PERSONAL NOTES AND HIGHLIGHTS | PARTIAL | Bookmarks, notes and difficult questions sync for authenticated free-book readers. Highlights pending. |
 | 29. SELF STUDY MODE | PARTIAL | Local answer reveal and MCQ practice. Full mode pending. |
 | 30. REVISION MODE | PARTIAL | Local difficult-question filter. Full revision tools pending. |
 | 31. MY BOOKS AND USER PROFILE INTEGRATION | PARTIAL | Authenticated My Books and account navigation wired. Broader profile integration remains open. |
 | 32. SUBSCRIPTIONX INTEGRATION | PARTIAL | Package Maker supports exact book IDs, all books, exclusions and dynamic conditions. Verified local payment fulfillment, independent capabilities, refund and expiry. Staging acceptance pending. |
-| 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public catalog metadata, gated canonical content, gated account progress and publication-scoped media. Server-priced individual sales use SubscriptionX. Public sample content and delivery acceptance pending. |
-| 34. ADSMANAGERX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
+| 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public metadata and authored samples. Manifests, topics, search, media and account progress are gated. Individual sales use SubscriptionX. Staging acceptance pending. |
+| 34. ADSMANAGERX INTEGRATION | PARTIAL | Default-off Books catalog, detail and reader placements. Independent ad-free decision and premium suppression. Authenticated staging and configured inventory acceptance pending. |
 | 35. SERVER-SIDE PDF GENERATION ENGINE | NOT TESTED | Implementation and acceptance pending. |
 | 36. OFFLINE READING AND CACHING | NOT TESTED | Implementation and acceptance pending. |
 | 37. EXAMENGINEX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
 | 38. FILECOLLECTIONSX AND GLOBAL SEARCH INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
-| 39. SEO AND PUBLIC BOOK PREVIEWS | NOT TESTED | Implementation and acceptance pending. |
+| 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Plain-text author-selected samples on book detail pages. IndexX, sitemap and search metadata pending. |
 | 40. USER ACTIVITY AND BOOK ANALYTICS | NOT TESTED | Implementation and acceptance pending. |
 | 41. CONTENT QUALITY AND REPORTING | NOT TESTED | Implementation and acceptance pending. |
 | 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Book grants reuse versioned SubscriptionX rules and existing purchase reservations. |
 | 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books assets reuse the existing R2 prefix with private Worker routes. Verify bucket public-access settings before using premium assets. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |
-| 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | Bounded catalog and document size. Large books and measured workloads pending. |
+| 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | Bounded catalog, version manifests and single-topic reads. Large books, private R2 document storage and measured workloads pending. |
 | 46. ACCESSIBILITY AND RESPONSIVE DESIGN | PARTIAL | Mobile reader checked. Full accessibility acceptance pending. |
 | 47. SETTINGS AND ADMIN CONFIGURATION | NOT TESTED | Implementation and acceptance pending. |
 | 48. MODULAR PROJECT ORGANIZATION | PARTIAL | Separate Books source modules in existing project. |

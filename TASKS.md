@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX protected delivery checkpoint (13 December 2026)
+
+Protected manifests, topic retrieval, in-book search and managed media are implemented locally. BookAdminX supports a versioned public sample. Books AdsManagerX placements default to off. Continue with the shared browser PDF generation path, cache and independent download authorization.
+
 ## BooksEngineX SubscriptionX checkpoint (13 December 2026)
 
 Book reading, PDF, offline and ad-free capability decisions are evaluated independently from SubscriptionX rules. Static books, dynamic packages, server-priced individual purchases and protected content/media pass local fixtures. See `docs/booksenginex/PROGRESS.md` and `TEST_REPORT.md`. Continue with secure manifests and search, public samples and AdsManagerX before PDF and offline delivery. Keep production Books and checkout disabled.

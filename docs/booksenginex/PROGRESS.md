@@ -25,3 +25,9 @@ Next define and implement the authoritative SubscriptionX grant contract for rea
 Continued from verified baseline `3f3232d`. Migration 0019 extends the shared D1 schema for book prices and versioned package and purchase permissions. SubscriptionX keeps book entitlements in its existing scoped rule, order, reservation and refund lifecycle. BookAdminX sets prices and purchase terms. The Books Worker uses verified identity and current publication state for reading, managed media and account progress. Both Books and Books checkout flags are unset in production configuration.
 
 Continue with secure publication manifests, opt-in samples and protected server search. Add AdsManagerX placements wired to the independent ad-free decision, then implement server-side PDF jobs and offline delivery. Run isolated Firebase and R2 acceptance before enabling Books anywhere public.
+
+## 13 December 2026 — Protected delivery and AdsManagerX
+
+Continued from verified `a072a7c`. Migration 0020 adds an optional published sample, reader manifest and bounded search projection to the existing Books tables. SmartReaderX loads one authorized topic at a time, searches the current version on the server, and uses version-scoped managed image requests. The three Books ad placements reuse AdsManagerX and default to off.
+
+Next build server-side book PDFs with the existing Browser Rendering governor and private R2. Check the independent PDF capability before requesting a job or receiving the cached file. Then add offline content leases and remaining ecosystem integrations. Staging and handbook PDF remain release gates.
