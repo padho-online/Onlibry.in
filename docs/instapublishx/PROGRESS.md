@@ -1,6 +1,8 @@
 
 ## Admin recovery and checkout activation (12 December 2026)
 
+Fixed Firestore REST serialization for numeric approval and transfer keys. A local transport fixture confirms the approval status write, transfer removal, and timestamp transform use correctly quoted field paths. Existing approval documents require no migration.
+
 Combined Current Affairs checks both the saved mode and the state of the current batch inside the plan transaction. This also applies to empty batches, preventing an overlapping tick from clearing a newer plan.
 
 ## Production infrastructure and security (12 December 2026)

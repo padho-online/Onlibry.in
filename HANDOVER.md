@@ -2,6 +2,10 @@
 
 ## Admin recovery and checkout activation (12 December 2026)
 
+Release `acfa803` is live. Blog ran `4396f9c8-817d-477f-ae0f-82c057c9ee3f` and SubscriptionX ran `dc25ba15-1ed0-479c-9180-621b22f11327`. The frontend pause was set to false, and an anonymous collection order request returned 401 without placing an order.
+
+InstaPublishX follow-up quotes numeric Firestore REST write-mask and transform segments. The regression fixture covers approval writes, transfer deletion and approval timestamps. Deploy through the existing frontend Git integration and verify with a normal signed-in approval when appropriate.
+
 Started from production commit `a6ee98f`. Release the frontend via Cloudflare Git and the existing Blog and SubscriptionX Workers via their production Wrangler configs. The frontend checkout pause is a separate secret binding. The Facebook bridge uses the same private credential on the frontend and SchedulerX, with Meta Page authorization checked separately.
 
 The owner authorized synchronizing the two Facebook bridge bindings. The read-only production verification returned HTTP 200 and confirmed the configured Meta Page. No post was created. No production D1 query or migration was needed for these fixes.

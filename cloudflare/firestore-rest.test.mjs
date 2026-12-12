@@ -95,6 +95,21 @@ function harness(handler) {
   ]);
 }
 
+// InstaPublishX stores approval parts under numeric map keys.
+{
+  const { client, calls } = harness({ firestore: () => json({}) });
+  await client.collection('instagramDetect').doc('fixture').update({
+    approvals: { 0: { status: 'approved', at: FieldValue.serverTimestamp() } },
+    'transfers.1': FieldValue.delete(),
+  });
+  const [update, transform] = calls[0].body.writes;
+  assert.deepEqual(update.updateMask.fieldPaths, ['approvals.`0`.status', 'transfers.`1`']);
+  assert.deepEqual(update.update.fields.approvals.mapValue.fields['0'].mapValue.fields.status, { stringValue: 'approved' });
+  assert.deepEqual(transform.transform.fieldTransforms, [
+    { fieldPath: 'approvals.`0`.at', setToServerValue: 'REQUEST_TIME' },
+  ]);
+}
+
 // 4. Reads decode every value type the handlers consume.
 {
   const { client, calls } = harness({

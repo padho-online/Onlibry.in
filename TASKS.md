@@ -2,6 +2,8 @@
 
 ## Admin recovery and checkout activation (12 December 2026)
 
+The production frontend and SubscriptionX pause settings are false. The InstaPublishX Firestore REST regression fix quotes numeric approval and transfer keys before sending write masks and transforms.
+
 Files Manager encoding, PDF Overlay and Outside placement, Exam SVG dimensions, bounded AutoBlogX inventory, and Current Affairs plan transaction guards are covered by the admin recovery release. The owner authorized public checkout. Set the frontend pause binding to false after verification.
 
 
