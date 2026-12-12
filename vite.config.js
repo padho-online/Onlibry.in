@@ -27,6 +27,7 @@ function renderXTemplate() {
 
 const publicClientKeys = [
   'VITE_API_URL',
+  'VITE_BOOKS_ENGINE_ENABLED',
   'VITE_BLOG_API_URL',
   'VITE_CLOUDFLARE_WORKER_URL',
   'VITE_CLOUDINARY_CLOUD_NAME',

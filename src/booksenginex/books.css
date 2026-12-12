@@ -1,0 +1,31 @@
+.books-shell { max-width: 1180px; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); color: inherit; }
+.books-shell h1 { font-size: clamp(1.8rem, 4vw, 3.3rem); font-weight: 750; line-height: 1.15; }
+.books-shell h2 { font-size: 1.35rem; font-weight: 700; }
+.books-shell h3 { font-size: 1.15rem; font-weight: 650; }
+.books-shell a:not(.books-primary) { color: #087655; text-decoration: underline; text-underline-offset: .2em; }
+.books-shell a:focus-visible, .books-shell button:focus-visible, .books-shell input:focus-visible,
+.books-shell select:focus-visible, .books-shell textarea:focus-visible { outline: 2px solid #0c986c; outline-offset: 3px; }
+.books-hero { display: grid; gap: .7rem; margin-bottom: 1.5rem; padding: clamp(1rem, 4vw, 2.5rem); border-radius: 1rem; background: #ecf7ef; color: #19352b; }
+.books-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 1rem; margin: 1rem 0; }
+.books-grid article, .books-reader nav, .books-form fieldset { border: 1px solid #95aa9c80; border-radius: .75rem; padding: 1rem; }
+.books-reader { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); margin: 1.25rem 0; }
+.books-reader nav { align-self: start; }
+.books-reader nav section { margin-top: .75rem; }
+.books-reader ul, .books-question ol { padding-left: 1.25rem; list-style: revert; }
+.books-reading { display: grid; gap: 1rem; max-width: 72ch; line-height: 1.65; overflow-wrap: anywhere; }
+.books-reading p, .books-reading h3, .books-reading blockquote { white-space: pre-wrap; }
+.books-reading pre { overflow: auto; padding: .75rem; background: #95aa9c22; }
+.books-question { border-left: 3px solid #0c986c; padding: .75rem 1rem; background: #95aa9c22; }
+.books-question summary { cursor: pointer; margin-top: .5rem; }
+.books-primary, .books-shell button { display: inline-block; border: 1px solid #087655; border-radius: .5rem; padding: .45rem .75rem; font-weight: 650; }
+.books-primary { background: #087655; color: white; }
+.books-shell button:disabled { opacity: .5; cursor: default; }
+.books-actions { display: flex; gap: .75rem; align-items: center; flex-wrap: wrap; margin: .75rem 0; }
+.books-form, .books-form fieldset { display: grid; gap: .75rem; min-width: 0; }
+.books-form label { display: grid; gap: .25rem; }
+.books-form input, .books-form textarea, .books-form select { width: 100%; color: inherit; background: transparent; border: 1px solid #95aa9c; border-radius: .4rem; padding: .5rem; }
+.books-form textarea { min-height: 5rem; }
+.books-form .books-json { min-height: 22rem; font-family: monospace; }
+@media (max-width: 680px) { .books-reader { grid-template-columns: minmax(0, 1fr); } }
+.books-search { margin: .75rem 0; }
+.books-search input { display: block; width: 100%; border: 1px solid #95aa9c; border-radius: .4rem; padding: .4rem; background: transparent; color: inherit; }

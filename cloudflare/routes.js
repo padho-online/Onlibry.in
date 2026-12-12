@@ -8,7 +8,10 @@ const spaRoutes = [
 ];
 
 export const spaRewrites = [
-  ...spaRoutes, '/files/collections/:slug', '/files/search', '/files/search/*',
+  ...spaRoutes, '/books', '/books/:bookSlug', '/books/:bookSlug/read',
+  '/books/:bookSlug/read/:unitId', '/books/:bookSlug/read/:unitId/:topicId',
+  '/books/:bookSlug/read/:unitId/:topicId/:questionId',
+  '/admin/books', '/admin/books/create', '/admin/books/:bookId/edit', '/files/collections/:slug', '/files/search', '/files/search/*',
   '/mock-test/:examName', '/quiz/:quizName', '/notification/:id', '/info/:tab', '/viewer/:fileId',
   '/blog/dashboard', '/blog/create', '/blog/edit/:id',
 ];

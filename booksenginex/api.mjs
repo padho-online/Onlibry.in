@@ -1,0 +1,158 @@
+import { newBookContent, newId, slugPattern, validateBook } from './content.mjs';
+
+const methods = {
+  catalog: 'GET', book: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
+  create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST',
+};
+const pageSize = 24;
+const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version';
+const publicJoin = 'FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version';
+const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at';
+
+function reject(status, message) { throw Object.assign(new Error(message), { booksStatus: status }); }
+function draftBook(row) {
+  const { draft, ...metadata } = row;
+  return { ...metadata, content: JSON.parse(draft) };
+}
+
+async function readBody(request) {
+  if (!request.body || !/^application\/json(?:;|$)/i.test(request.headers.get('content-type') ?? '')) {
+    reject(415, 'Send an application/json body');
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let size = 0;
+  let body = '';
+  try {
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > 512 * 1024) {
+        await reader.cancel();
+        reject(413, 'Book request exceeds 512 KiB');
+      }
+      body += decoder.decode(value, { stream: true });
+    }
+    const parsed = JSON.parse(body + decoder.decode());
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) reject(400, 'Expected an object');
+    return parsed;
+  } catch (error) {
+    if (error.booksStatus) throw error;
+    reject(400, 'Invalid JSON body');
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+function validated(input, publishing) {
+  try { return validateBook(input, { publishing }); }
+  catch (error) { reject(422, error.message); }
+}
+
+export async function routeBooks(request, { db, enabled, blocked, verifyAdmin }) {
+  const reply = (data, status = 200, headers = {}) => Response.json(data, {
+    status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
+  });
+  if (!enabled || !db || blocked) return reply({ error: 'BooksEngineX is unavailable' }, 503);
+  const url = new URL(request.url);
+  const action = url.searchParams.get('action') || 'catalog';
+  if (!Object.hasOwn(methods, action)) return reply({ error: 'Unknown book action' }, 404);
+  if (request.method !== methods[action]) return reply({ error: 'Method not allowed' }, 405, { Allow: methods[action] });
+  const query = (sql, ...params) => db.prepare(sql).bind(...params);
+  try {
+    if (action === 'catalog') {
+      const after = url.searchParams.get('after') ?? '';
+      if (after && (after.length > 100 || !slugPattern.test(after))) reject(400, 'Invalid catalog cursor');
+      const { results } = await query(
+        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.slug>? ORDER BY b.slug LIMIT ?",
+        after, pageSize + 1).all();
+      const books = results.slice(0, pageSize);
+      return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
+    }
+    if (action === 'book') {
+      const slug = url.searchParams.get('slug') ?? '';
+      const row = await query('SELECT ' + publicFields + ', v.content ' + publicJoin +
+        " WHERE b.status='published' AND b.slug=?", slug).first();
+      if (!row) reject(404, 'Book not found');
+      return reply({ book: { ...row, content: JSON.parse(row.content) } });
+    }
+
+    const admin = await verifyAdmin({ headers: Object.fromEntries(request.headers) });
+    if (!admin.allowed) reject(admin.status, 'Book administrator authorization required');
+    if (action === 'list') {
+      const after = url.searchParams.get('after');
+      const cursor = after ? await query('SELECT updated_at, id FROM books_catalog WHERE id=?', after).first() : null;
+      if (after && !cursor) reject(400, 'Invalid admin cursor');
+      const { results } = cursor
+        ? await query('SELECT ' + adminFields + ' FROM books_catalog WHERE (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?', cursor.updated_at, cursor.id, pageSize + 1).all()
+        : await query('SELECT ' + adminFields + ' FROM books_catalog ORDER BY updated_at DESC, id DESC LIMIT ?', pageSize + 1).all();
+      const books = results.slice(0, pageSize);
+      return reply({ books, next: results.length > pageSize ? books.at(-1).id : null });
+    }
+    const body = request.method === 'POST' ? await readBody(request) : null;
+    if (action === 'create') {
+      const book = validated({ ...body, content: body.content ?? newBookContent() });
+      const id = newId();
+      const result = await query(
+        'INSERT INTO books_catalog (id, slug, title, description, category, draft, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO NOTHING',
+        id, book.slug, book.title, book.description, book.category, JSON.stringify(book.content), admin.uid).run();
+      if (!result.meta.changes) reject(409, 'Book slug is already in use');
+      return reply({ id }, 201);
+    }
+    const id = body?.id ?? url.searchParams.get('id');
+    if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id)) reject(400, 'Invalid book ID');
+    const row = await query('SELECT ' + adminFields + ', draft FROM books_catalog WHERE id=?', id).first();
+    if (!row) reject(404, 'Book not found');
+    if (action === 'draft') return reply({ book: draftBook(row) });
+    if (action === 'versions') {
+      const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
+      if (!Number.isSafeInteger(before) || before < 1) reject(400, 'Invalid version cursor');
+      const { results } = await query(
+        'SELECT version, title, published_at FROM books_versions WHERE book_id=? AND version<? ORDER BY version DESC LIMIT ?',
+        id, before, pageSize + 1).all();
+      return reply({ versions: results.slice(0, pageSize), next: results.length > pageSize ? results[pageSize - 1].version : null });
+    }
+    if (row.revision !== body.revision) reject(409, 'This draft changed. Reload before trying again');
+    let result;
+    if (action === 'save' || action === 'restore') {
+      let book = body.book;
+      if (action === 'restore') {
+        if (!Number.isSafeInteger(body.version) || body.version < 1) reject(400, 'Invalid publication version');
+        const version = await query('SELECT title, description, category, content FROM books_versions WHERE book_id=? AND version=?',
+          id, body.version).first();
+        if (!version) reject(404, 'Publication not found');
+        book = { title: version.title, description: version.description, category: version.category,
+          slug: row.slug, content: JSON.parse(version.content) };
+      }
+      book = validated(book);
+      if (book.slug !== row.slug) reject(422, 'Book slug is fixed after creation');
+      result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
+        book.title, book.description, book.category, JSON.stringify(book.content), admin.uid, id, body.revision).run();
+    } else if (action === 'status') {
+      const allowed = { draft: ['archived'], archived: [row.published_version ? 'unpublished' : 'draft'],
+        published: ['unpublished', 'archived'], unpublished: ['archived'] };
+      if (!allowed[row.status].includes(body.status)) reject(422, 'Unsupported status change');
+      result = await query('UPDATE books_catalog SET status=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
+        body.status, admin.uid, id, body.revision).run();
+    } else {
+      if (row.status === 'archived') reject(422, 'Restore the archived book before publishing');
+      const { content, title, description, category, slug } = draftBook(row);
+      validated({ title, description, category, slug, content }, true);
+      const version = (row.published_version ?? 0) + 1;
+      const [insert] = await db.batch([
+        query('INSERT INTO books_versions (book_id, version, title, description, category, content, published_by) SELECT id, ?, title, description, category, draft, ? FROM books_catalog WHERE id=? AND revision=?',
+          version, admin.uid, id, body.revision),
+        query("UPDATE books_catalog SET status='published', published_version=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?",
+          version, admin.uid, id, body.revision),
+      ]);
+      result = insert;
+    }
+    if (!result.meta.changes) reject(409, 'This draft changed. Reload before trying again');
+    return reply({ revision: body.revision + 1 });
+  } catch (error) {
+    if (error.booksStatus) return reply({ error: error.message }, error.booksStatus);
+    console.error('BooksEngineX request failed', action, error.name);
+    return reply({ error: 'Book operation failed' }, 500);
+  }
+}

@@ -34,7 +34,7 @@ function Footer() {
             <h3 className="text-xs font-semibold text-gray-800 mb-2">Explore</h3>
             <ul className="space-y-1.5">
               <li><Link to="/" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><Home size={11} /> Home</Link></li>
-              <li><Link to="/files" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><FileText size={11} /> Files</Link></li>
+              <li><Link to="/files" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><FileText size={11} /> PDF Files</Link></li>
               <li><Link to="/folders" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><Folder size={11} /> Folders</Link></li>
               <li><Link to="/mock-tests" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><SquarePen size={11} /> Mock Tests</Link></li>
               <li><Link to="/quizzes" className="text-xs text-gray-500 hover:text-green-600 flex items-center justify-start gap-1"><NotebookPen size={11} /> Quiz</Link></li>

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "bookType": "question-answer",
+  "units": [
+    {
+      "id": "algebra",
+      "title": "Algebra",
+      "topics": [
+        {
+          "id": "linear-equations",
+          "title": "Linear equations",
+          "blocks": [
+            {
+              "id": "solve-linear-01",
+              "type": "question",
+              "text": "Solve 2x + 3 = 11.",
+              "answer": "Subtract 3 from both sides, then divide by 2. The solution is x = 4."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -70,6 +70,19 @@ async function handler(request, env, context) {
       return res.status(503).json({ error: 'This route is not enabled on the migration preview' });
     }
 
+    if (path === '/api/books') {
+      const { routeBooks } = await import('../booksenginex/api.mjs');
+      return routeBooks(request, {
+        db: env.BOOKS_DB,
+        enabled: env.BOOKS_ENGINE_ENABLED === 'true',
+        blocked: staging && !(env.BOOKS_LOCAL_DEVELOPMENT === 'true' && ['localhost', '127.0.0.1'].includes(url.hostname)),
+        async verifyAdmin(input) {
+          const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+          return verifyIndexXAdmin(input);
+        },
+      });
+    }
+
     if (staging && path === '/robots.txt') {
       res.setHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');

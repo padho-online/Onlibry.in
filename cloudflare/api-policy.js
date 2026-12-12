@@ -10,6 +10,7 @@ import { engines } from './routes.js';
 // Routes handled directly by the frontend Worker before this policy applies.
 export const localPaths = new Set([
   '/api/render',
+  '/api/books',
   '/api/sitemap',
   '/api/internal/credential-check',
   '/api/render-queue',

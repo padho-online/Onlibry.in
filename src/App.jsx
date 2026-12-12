@@ -35,6 +35,9 @@ import AdminGuard from './components/AdminGuard';
 
 // Public Pages
 import HomePage from './pages/HomePage';
+import { booksEnabled } from './booksenginex/client';
+const PublicBooks = lazy(() => import('./booksenginex/PublicBooks'));
+const BookAdmin = lazy(() => import('./booksenginex/BookAdmin'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const SubscriptionXPage = lazy(() => import('./pages/SubscriptionXPage'));
@@ -190,6 +193,11 @@ function App() {
                   element={<FileDiscovery><FilesPage /></FileDiscovery>}
                 />
 
+                {booksEnabled && <Route path="/books">
+                  <Route index element={<PublicBooks />} />
+                  <Route path=":bookSlug" element={<PublicBooks />} />
+                  <Route path=":bookSlug/read/:unitId?/:topicId?/:questionId?" element={<PublicBooks reading />} />
+                </Route>}
                 <Route path="/files/collections/:slug" element={<FileCollectionPage />} />
 
                 <Route
@@ -379,6 +387,11 @@ function App() {
                   />
 
                   <Route path="pdf-branding" element={<PdfBrandingPage />} />
+                  {booksEnabled && <Route path="books">
+                    <Route index element={<BookAdmin />} />
+                    <Route path="create" element={<BookAdmin create />} />
+                    <Route path=":bookId/edit" element={<BookAdmin />} />
+                  </Route>}
                   <Route path="filecollectionsx" element={<FileCollectionsAdmin />} />
                   <Route
                     path="upload"

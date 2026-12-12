@@ -1,9 +1,12 @@
 import { BarChart3, Bell, BookOpen, Calendar, Camera as Instagram, CreditCard, Files, Home, LayoutDashboard, Upload, Users } from 'lucide-react';
 
+import { booksEnabled } from '../../booksenginex/client.js';
+
 export const adminTabs = [
   { id: 'upload', name: 'Upload', icon: Upload, path: '/admin/upload' },
   { id: 'notice-feedback', name: 'Notice & Feedback', icon: Bell, path: '/admin/notice-feedback' },
   { id: 'files', name: 'Files', icon: Files, path: '/admin/files' },
+  ...(booksEnabled ? [{ id: 'books', name: 'BookAdminX', icon: BookOpen, path: '/admin/books' }] : []),
   { id: 'filecollectionsx', name: 'FileCollectionsX', icon: Files, path: '/admin/filecollectionsx' },
   { id: 'home', name: 'Home Editor', icon: Home, path: '/admin/home' },
   { id: 'users', name: 'Users', icon: Users, path: '/admin/users' },

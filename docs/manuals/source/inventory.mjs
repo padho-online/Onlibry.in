@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 const require = createRequire(import.meta.url);
 const scripts = [
+  'src/booksenginex/BookAdmin.jsx',
   ...fs.readdirSync('src/pages/admin').filter(file=>file.endsWith('.jsx')).map(file=>'src/pages/admin/'+file),
   ...['BlogDashboard','CreatePost','EditPost'].map(file=>'src/blogger/pages/'+file+'.jsx'),
   ...['BlogEditor','EditPost','PublishPanel','BlockRenderer','HtmlEditor','BlogPreview','BlogMediaPicker','PostSettings','SEOSettings','CategoryManager'].map(file=>'src/blogger/components/'+file+'.jsx').filter(fs.existsSync)

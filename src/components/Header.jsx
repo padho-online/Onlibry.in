@@ -3,11 +3,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { booksEnabled } from '../booksenginex/client';
 import { useCart } from '../contexts/CartContext';
 
 import {
   Globe, Newspaper,
-  SquareLibrary,
+  SquareLibrary, BookOpen,
   Folder,
   SquarePen,
   NotebookPen,
@@ -115,7 +116,8 @@ function Header() {
             <NavLink to="/blog" icon={Globe} label="Posts" />
             <NavLink to="/current-affairs" icon={Newspaper} label="Current Affairs" />
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
-            <NavLink to="/files" icon={SquareLibrary} label="Files" />
+            <NavLink to="/files" icon={SquareLibrary} label="PDF Files" />
+            {booksEnabled && <NavLink to="/books" icon={BookOpen} label="Onlibry Books" />}
             <NavLink to="/mock-tests" icon={SquarePen} label="Mock Tests" />
             <NavLink to="/quizzes" icon={NotebookPen} label="Quiz" />
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
@@ -142,7 +144,7 @@ function Header() {
 
               <Link to="/current-affairs" aria-label="Current Affairs" title="Current Affairs" className="p-1 sm:p-2 shrink-0"><Newspaper size={20}/></Link>
               <Link
-                to="/files"
+                to="/files" aria-label="PDF Files" title="PDF Files"
                 className={`p-1 sm:p-2 rounded-lg transition ${
                   isActive('/files') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
                 }`}
@@ -150,6 +152,7 @@ function Header() {
                 <SquareLibrary size={20} className={isActive('/files') ? 'text-green-600' : 'text-gray-700'} />
               </Link>
 
+              {booksEnabled && <Link to="/books" aria-label="Onlibry Books" title="Onlibry Books" className="p-1 sm:p-2 shrink-0"><BookOpen size={20} /></Link>}
               <Link
                 to="/mock-tests"
                 className={`p-1 sm:p-2 rounded-lg transition ${
