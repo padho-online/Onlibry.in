@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { readBrandingStudio } from '../../services/pdfBranding';
 import { preparePdf } from '../../services/pdfUploadService';
 import PdfViewer from '../../viewer/PdfViewer';
+
+const PreviewViewer = memo(PdfViewer);
 
 export function usePdfTemplates() {
   const [state, setState] = useState({});
@@ -43,25 +45,27 @@ export function PdfTemplatePicker({ library, value, onChange, disabled }) {
 }
 
 export function PdfUploadPreview({ file, template, title, delay = 0 }) {
-  const [state, setState] = useState({});
+  const [result, setResult] = useState(null);
+  const [status, setStatus] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
-    let url;
     const timer = setTimeout(() => preparePdf(file, template, title, (stage, current, total) => {
-      if (!controller.signal.aborted) setState({ file, template, stage: total ? stage + ' ' + current + ' / ' + total : stage });
+      if (!controller.signal.aborted) setStatus({ file, template, title, stage: total ? stage + ' ' + current + ' / ' + total : stage });
     }, controller.signal).then(blob => {
       if (controller.signal.aborted) return;
-      url = URL.createObjectURL(blob);
-      setState({ file, template, url });
+      setResult({ file, template, title, blob });
     }).catch(error => {
-      if (!controller.signal.aborted) setState({ file, template, error });
+      if (!controller.signal.aborted) setStatus({ file, template, title, error });
     }), delay);
-    return () => { clearTimeout(timer); controller.abort(); if (url) URL.revokeObjectURL(url); };
+    return () => { clearTimeout(timer); controller.abort(); };
   }, [file, template, title, delay]);
-  if (state.file !== file || state.template !== template) return <p role="status" className="text-sm">Updating PDF preview…</p>;
-  if (state.error) return <p role="alert" className="text-sm text-red-700">Failed. {state.error.message}</p>;
-  if (!state.url) return <p role="status" className="text-sm">{state.stage || 'Preparing PDF'}</p>;
-  return <div className="h-[36rem] overflow-hidden rounded-lg border" aria-label="Processed PDF preview">
-    <PdfViewer pdfUrl={state.url} fileName={title} />
+  const visible = result?.file === file && result.title === title ? result : null;
+  const active = status?.file === file && status.template === template && status.title === title ? status : null;
+  return <div className="relative h-[36rem] overflow-hidden rounded-lg border" aria-label="Processed PDF preview">
+    {visible && <PreviewViewer pdfBlob={visible.blob} fileName={title} />}
+    {active?.error && visible?.template !== template && <p role="alert" className="absolute bottom-3 right-3 z-10 max-w-[90%] rounded border bg-white px-2 py-1 text-sm text-red-700">
+      Preview update failed. {active.error.message}
+    </p>}
+    {!visible && !active?.error && <p role="status" className="p-3 text-sm">{active?.stage || 'Preparing PDF preview…'}</p>}
   </div>;
 }

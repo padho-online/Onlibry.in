@@ -853,3 +853,7 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 ## InstaPublishX university source download (12 December 2026)
 
 Fixed the Cloudflare notice PDF/Word source download previously blocked by the unsupported Node HTTP lookup option. The Worker uses native fetch for approved source hosts, including the hosts observed in the Apps Script feed. Redirect checks and download limits apply on the Worker. The Node transport keeps DNS pinning. After the frontend Worker release, verify one URL-based notice render in the signed-in admin studio. Baseline `6b75ffc`. No production D1 query or social publication was performed.
+
+## PDF Branding live preview stability (12 December 2026)
+
+Keep the last rendered document visible while the editor applies debounced changes. Replace page pixels when the new render is complete and retain the viewer's scroll and zoom. The upload preview still starts from the selected original PDF, and the save flow uses the full template. Baseline `0841f7f`. Verify a multi-page preview by going to page two, zooming in, and editing the header repeatedly.

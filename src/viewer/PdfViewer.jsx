@@ -10,7 +10,7 @@ function ToolIcon({name}) {
   return <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
 }
 
-function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, retryKey, onRendered }) {
+function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, retryKey, onRendered, keepPixels }) {
   const host = useRef(null), canvas = useRef(null);
   const [near, setNear] = useState(false), [size, setSize] = useState({width:595,height:842}), [error, setError] = useState(false);
   useEffect(() => {
@@ -21,21 +21,30 @@ function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, re
     if (!near || locked) return;
     let stopped = false, task, page;
     const target = canvas.current;
+    const surface = keepPixels ? document.createElement('canvas') : target;
     setError(false);
     (async () => {
       page = await doc.getPage(number); if (stopped) return;
       const base = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
-      setSize(previous=>previous.width===base.width&&previous.height===base.height?previous:{width:base.width,height:base.height});
+      const resize = () => setSize(previous=>previous.width===base.width&&previous.height===base.height?previous:{width:base.width,height:base.height});
+      if (!keepPixels) resize();
       const cssWidth = width * zoom;
       const factor = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(4000000 / (cssWidth * cssWidth * base.height / base.width)));
       const viewport = page.getViewport({ scale: cssWidth / base.width * factor, rotation: (page.rotate + rotation) % 360 });
-      target.width = Math.ceil(viewport.width); target.height = Math.ceil(viewport.height);
-      task = page.render({ canvasContext: target.getContext('2d', { alpha: false }), viewport });
+      surface.width = Math.ceil(viewport.width); surface.height = Math.ceil(viewport.height);
+      task = page.render({ canvasContext: surface.getContext('2d', { alpha: false }), viewport });
       await task.promise;
-      if (!stopped) onRendered?.();
+      if (stopped) return;
+      if (keepPixels) {
+        target.width = surface.width;
+        target.height = surface.height;
+        target.getContext('2d', { alpha: false }).drawImage(surface, 0, 0);
+        resize();
+      }
+      onRendered?.();
     })().catch(e => { if (!stopped && e.name !== 'RenderingCancelledException') setError(true); });
-    return () => { stopped = true; task?.cancel(); if (target) { target.width = 0; target.height = 0; } };
-  }, [doc, number, near, locked, width, zoom, rotation, retryKey, onRendered]);
+    return () => { stopped = true; task?.cancel(); if (!keepPixels && target) { target.width = 0; target.height = 0; } };
+  }, [doc, number, near, locked, width, zoom, rotation, retryKey, onRendered, keepPixels]);
   return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{width: width * zoom, maxWidth: 'none'}}>
     <div className="text-center text-xs mb-2 text-slate-600">Page {number}</div>
     <div className="relative bg-white text-slate-900 border border-slate-200 shadow-sm" style={{aspectRatio: size.width / size.height}}>
@@ -45,8 +54,9 @@ function Page({ doc, number, width, zoom, rotation, locked, renderLockedPage, re
     </div>
   </section>;
 }
-export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, onRendered, initialPage, onClose}) {
-  const [doc,setDoc]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
+export default function PdfViewer({adConfig,adAccess,pdfUrl,pdfBlob,fileId, fileName='Document', isSubscribed=false, canDownload=isSubscribed, isPreviewMode=false, totalPages, renderLockedPage, onDownload, onPageChange, onRendered, initialPage, onClose}) {
+  const [documentLoad,setDocumentLoad]=useState(null), [error,setError]=useState(''), [progress,setProgress]=useState(null), [retry,setRetry]=useState(0), [pageRetry,setPageRetry]=useState(0);
+  const doc = documentLoad?.doc;
   const [width,setWidth]=useState(600), [zoom,setZoom]=useState(1), [rotation,setRotation]=useState(0), [current,setCurrent]=useState(1), [jump,setJump]=useState('1');
   const [menuOpen,setMenuOpen]=useState(false), [compact,setCompact]=useState(true);
   const header=useRef(null), titleProbe=useRef(null), toolsProbe=useRef(null);
@@ -55,18 +65,30 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Do
   callback.current=onPageChange;
   const preview=isPreviewMode&&!isSubscribed;
   const pageCount = doc ? (preview && totalPages ? totalPages : doc.numPages) : 0;
-  useEffect(()=>{ let active=true; setDoc(null);setError('');setProgress(null);
-    if(!pdfUrl) return;
-    const task=pdfjs.getDocument({url:pdfUrl,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',cMapPacked:true});
+  useEffect(()=>{ let active=true, adopted=false;
+    if(!pdfBlob) setDocumentLoad(null);
+    setError('');setProgress(null);
+    if(!pdfUrl&&!pdfBlob) return;
+    const blobUrl=pdfBlob&&URL.createObjectURL(pdfBlob);
+    const task=pdfjs.getDocument({url:blobUrl||pdfUrl,isEvalSupported:false,cMapUrl:'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',cMapPacked:true});
+    const dispose=()=>{
+      task.destroy().catch(()=>{});
+      if(blobUrl) URL.revokeObjectURL(blobUrl);
+    };
     task.onProgress=({loaded,total})=>{if(active&&total>0)setProgress(Math.min(100,Math.round(loaded/total*100)));};
-    task.promise.then(d=>{if(active)setDoc(d);}).catch(()=>{if(active)setError('Unable to load PDF. Please retry.');});
-    return ()=>{active=false;task.destroy().catch(()=>{});};
-  },[pdfUrl,retry]);
+    task.promise.then(d=>{
+      if(!active) return;
+      adopted=Boolean(pdfBlob);
+      setDocumentLoad({doc:d,dispose:adopted?dispose:null});
+    }).catch(()=>{if(active)setError('Unable to load PDF. Please retry.');});
+    return ()=>{active=false;if(!adopted) dispose();};
+  },[pdfUrl,pdfBlob,retry]);
+  useEffect(()=>()=>documentLoad?.dispose?.(),[documentLoad]);
   useEffect(()=>{const el=scroll.current;if(!el)return;const ro=new ResizeObserver(()=>setWidth(Math.max(120,Math.min(1000,el.clientWidth-24))));ro.observe(el);return()=>ro.disconnect();},[]);
   useLayoutEffect(() => {
-    if (doc && currentRef.current > 1)
+    if (doc && !pdfBlob && currentRef.current > 1)
       scroll.current?.querySelector(`[data-page="${currentRef.current}"]`)?.scrollIntoView({block:'start'});
-  }, [doc]);
+  }, [doc,pdfBlob]);
   const restored=useRef(false);
   useLayoutEffect(()=>{
     if (!doc || preview || restored.current || !initialPage) return;
@@ -102,7 +124,10 @@ export default function PdfViewer({adConfig,adAccess,pdfUrl,fileId, fileName='Do
       <div className={compact?(menuOpen?'absolute right-2 top-full z-50 bg-white border rounded shadow-lg p-2 flex flex-wrap gap-1 max-w-[calc(100vw-16px)]':'hidden'):'flex items-center gap-1 whitespace-nowrap'}> {tools} {!preview&&canDownload&&onDownload&&<button className={btn} onClick={onDownload} aria-label="Download" title="Download"><ToolIcon name="download"/><span className="hidden sm:inline">Download</span></button>}</div>
       {onClose&&<button className={btn} onClick={onClose} aria-label="Close viewer" title="Close viewer">✕</button>}
     </div>
-    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">{error?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:pageCount},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i>=Math.min(3,doc.numPages)} renderLockedPage={renderLockedPage} retryKey={pageRetry} onRendered={onRendered}/>{!preview && pdfAdAfter(i+1,pageCount,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}</div>
+    <div ref={scroll} onScroll={onScroll} className="flex-1 min-h-0 overflow-auto p-3">
+      {error&&(!pdfBlob||!doc)?<div className="text-center p-8">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></div>:!doc?<div className="text-center p-8">Loading PDF… {progress!==null?`${progress}%`:''}</div>:Array.from({length:pageCount},(_,i)=><React.Fragment key={i+1}><Page doc={doc} number={i+1} width={width} zoom={zoom} rotation={rotation} locked={preview&&i>=Math.min(3,doc.numPages)} renderLockedPage={renderLockedPage} retryKey={pageRetry} onRendered={onRendered} keepPixels={Boolean(pdfBlob)}/>{!preview && pdfAdAfter(i+1,pageCount,adConfig?.pdfInterval) && <DisplayAd placement="pdf_reader_inline" config={adConfig} access={adAccess}/>}</React.Fragment>)}
+    </div>
+    {pdfBlob&&doc&&error&&<p role="alert" className="px-3 text-sm text-red-700">{error} <button className={btn} onClick={()=>setRetry(r=>r+1)}>Retry</button></p>}
     <div className="shrink-0 px-3 py-1 text-xs">Page {current} / {pageCount}<progress className="w-full block" value={current} max={pageCount||1}/></div>
   </div>;
 }

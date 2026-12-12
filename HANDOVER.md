@@ -1281,3 +1281,7 @@ After both the frontend and Blog/CurrentAffairs Worker are deployed, open Automa
 ## 12 December 2026 — University notice source download on Workers
 
 Baseline `6b75ffc`. The lookup error came from the shared PDF/Word download in `lib/render-pdf.js`. The Cloudflare path now uses native fetch with a public DNS check, approved notice/file hosts, per-hop redirect validation and a 4 MiB cap. The Apps Script feed was read once to verify current source hostname coverage. `lib/render-pdf.test.mjs` checks the Worker transport offline. After the onlibry-web rollout, open an affected university notice, render the source and verify the preview before any publishing action.
+
+## 12 December 2026 — Stable PDF Branding preview
+
+`PdfTemplatePicker.jsx` retains the last prepared preview blob for the same source and cancels superseded preparation. `PdfViewer.jsx` keeps that document active while loading its replacement, swaps finished page pixels in place, and releases obsolete PDF.js tasks and blob URLs. Public URL-based viewer behavior and template generation are unchanged. Baseline `0841f7f`. Verify with an uploaded multi-page PDF and rapid edits on page two, checking that the page, scroll and zoom remain stable.
