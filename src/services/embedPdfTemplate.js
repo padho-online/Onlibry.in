@@ -193,8 +193,9 @@ export async function embedPdfTemplate(bytes, { template, title, loadLogo, rende
       design[side + 'StripOpacity'] / 100, true);
     }
     const context = { title, number: index + 1, total: pages.length, url: design.websiteUrl };
-    await drawBand(page, design, 'header', inner, bounds.y + bounds.height - border - insetTop - header, headerFont, logo, context, textImage);
-    await drawBand(page, design, 'footer', inner, bounds.y + border + insetBottom, footerFont, logo, context, textImage);
+    const bandBounds = { x: bounds.x, width: bounds.width };
+    await drawBand(page, design, 'header', bandBounds, bounds.y + bounds.height - border - insetTop - header, headerFont, logo, context, textImage);
+    await drawBand(page, design, 'footer', bandBounds, bounds.y + border + insetBottom, footerFont, logo, context, textImage);
     if (watermark) await write(page, brandingText(design.watermarkText, context),
       { ...inner, y: bounds.y + border + insetBottom + footer, height: watermark },
       { font: headerFont, family: design.headerFont, weight: design.headerWeight, textImage, size: design.watermarkSize,

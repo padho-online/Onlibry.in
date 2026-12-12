@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PDFDocument, degrees, rgb } from 'pdf-lib';
+import { PDFDocument, decodePDFRawStream, degrees, rgb } from 'pdf-lib';
 import { embedPdfTemplate } from './embedPdfTemplate.js';
 import { brandingDefaults } from './pdfBrandingDesign.js';
 
@@ -36,6 +36,18 @@ const overlay = await PDFDocument.load(await embedPdfTemplate(original, {
   ...options, template: { ...template, design: { ...template.design, placement:'overlay' } },
 }));
 assert.equal(result.getPageCount(), 82);
+const bandSource = await PDFDocument.create();
+bandSource.addPage([300, 400]);
+const bandBytes = await bandSource.save();
+for (const [placement, width] of [['overlay', 300], ['outside', 332]]) {
+  const branded = await PDFDocument.load(await embedPdfTemplate(bandBytes, {
+    template: { id: 'edge-to-edge', design: { ...brandingDefaults, placement, headerLogo: false } }
+  }));
+  const page = branded.getPage(0);
+  const streams = page.node.Contents().asArray().map(ref => page.doc.context.lookup(ref));
+  const commands = streams.map(stream => new TextDecoder().decode(decodePDFRawStream(stream).decode())).join('\n');
+  assert.match(commands, new RegExp('^' + width + ' 0 l$', 'm'));
+}
 for (const [index, page] of result.getPages().entries()) {
   const before = source.getPage(index);
   assert.equal(page.getRotation().angle, before.getRotation().angle);

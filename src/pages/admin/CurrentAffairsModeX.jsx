@@ -43,7 +43,7 @@ const toneBadge = tone => {
   }
 };
 
-export default function CurrentAffairsModeX() {
+export default function CurrentAffairsModeX({refreshKey}) {
   const [data, setData] = useState(null);
   const [mode, setMode] = useState('combined');
   const [time, setTime] = useState('18:00');
@@ -70,7 +70,7 @@ export default function CurrentAffairsModeX() {
 
   useEffect(() => {
     load();
-  }, []);
+  }, [refreshKey]);
 
   async function save() {
     setBusy(true);
@@ -102,10 +102,10 @@ export default function CurrentAffairsModeX() {
             <span className="p-1.5 bg-emerald-100 text-emerald-800 rounded-lg">
               <Layers size={20} />
             </span>
-            <h1 className="text-2xl font-bold text-slate-900">Current Affairs Publishing Mode</h1>
+            <h3 className="text-lg font-bold text-slate-900">Current Affairs Publishing Mode</h3>
           </div>
           <p className="text-sm text-slate-500 mt-1">
-            Configure how detected Current Affairs articles are packaged and published to social media.
+            In Combined Post mode, Scan Current Affairs Now queues today's published articles for the next scheduler cycle.
           </p>
         </div>
         <button
@@ -118,6 +118,14 @@ export default function CurrentAffairsModeX() {
           Refresh Status
         </button>
       </div>
+
+      {data?.manualScan&&<p role="status" className="text-sm text-slate-700">
+        {data.manualScan.status==='queued'
+          ? `Combined scan queued for ${data.manualScan.day} (IST).`
+          : data.manualScan.status==='failed'
+            ? `Combined scan failed: ${data.manualScan.error}`
+            : `${data.manualScan.articles} eligible published articles found for ${data.manualScan.day} (IST).`}
+      </p>}
 
       {/* Mode Selection Cards */}
       <div className="bg-white border border-slate-200 rounded-2xl p-5 shadow-xs space-y-5">

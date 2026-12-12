@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import {useEffect,useMemo,useState} from 'react';
 import {readBrandingStudio,saveBrandingStudio} from '../../services/pdfBranding';
 import {brandingDefaults,fonts,normalizeDesign,placeholders} from '../../services/pdfBrandingDesign';
 import {PdfUploadPreview} from './PdfTemplatePicker';
@@ -10,6 +10,15 @@ const align=['left','center','right'];
 const capital=text=>text.charAt(0).toUpperCase()+text.slice(1);
 const sideNames=['Left','Right','Top','Bottom'];
 
+async function createPreviewFile(){
+  const {PDFDocument}=await import('pdf-lib');
+  const pdf=await PDFDocument.create();
+  const page=pdf.addPage([595,842]);
+  page.drawText('Sample study material',{x:48,y:740,size:24});
+  page.drawText('Upload an original PDF to preview this design on your own content.',{x:48,y:705,size:13});
+  return new File([await pdf.save()],'Sample study material.pdf',{type:'application/pdf'});
+}
+
 function Control({design,change,id,label,type='text',options,max,min=0}){
   const value=design[id];
   if(type==='checkbox')return <label className="flex items-center gap-2 py-1 text-sm">
@@ -19,8 +28,11 @@ function Control({design,change,id,label,type='text',options,max,min=0}){
     {options?<select className={field} value={value} onChange={event=>change(id,event.target.value)}>
       {options.map(option=><option key={option} value={option}>{capital(option)}</option>)}
     </select>:<input className={field+(type==='color'?' h-9':'')} type={type} value={value}
-      min={type==='number'?min:undefined} max={max} maxLength={type==='text'?180:undefined}
-      onChange={event=>change(id,type==='number'?Math.min(max,Math.max(min,event.target.valueAsNumber||0)):event.target.value)}/>}
+      min={type==='number'?min:undefined} max={max} step={type==='number'?'any':undefined} maxLength={type==='text'?180:undefined}
+      onBlur={()=>{if(type==='number'&&value==='')change(id,min);}}
+      onChange={event=>change(id,type==='number'
+        ?event.target.value===''?'':Math.min(max,Math.max(min,event.target.valueAsNumber))
+        :event.target.value)}/>}
   </label>;
 }
 
@@ -64,15 +76,14 @@ function BandControls({band,design,change}){
 export default function PdfBrandingPage(){
   const [studio,setStudio]=useState(null),[id,setId]=useState(''),[name,setName]=useState(''),[design,setDesign]=useState(null);
   const [local,setLocal]=useState(null),[sample,setSample]=useState(null);
+  const template=useMemo(()=>design?{id,design:normalizeDesign(design)}:null,[id,design]);
   const [message,setMessage]=useState(''),[saving,setSaving]=useState(false);
 
   function select(key,library=studio){
     const record=library.templates[key];
-    setSample(null);
     setId(key);setName(record.name);setDesign(normalizeDesign(record.design));
   }
   function create(duplicate){
-    setSample(null);
     setId(crypto.randomUUID());
     setName(duplicate?name+' copy':'New template');
     setDesign({... (duplicate?design:brandingDefaults)});
@@ -89,7 +100,7 @@ export default function PdfBrandingPage(){
     setSaving(true);
     setMessage('');
     try{
-      const result=await saveBrandingStudio(studio.revision,{id,name,design,action});
+      const result=await saveBrandingStudio(studio.revision,{id,name,design:template.design,action});
       setStudio(result);
       if(action==='delete')select(result.active||'existing',result);
       setMessage({save:'Template saved.',apply:'Default template saved for future uploads.',delete:'Template deleted.'}[action]);
@@ -98,8 +109,10 @@ export default function PdfBrandingPage(){
   }
   useEffect(() => {
     readBrandingStudio().then(next=>{setStudio(next);select(next.active||'existing',next);}).catch(e=>setMessage(e.message));
+    createPreviewFile().then(setSample).catch(e=>setMessage(e.message));
   }, []);
 
+  const previewFile=local||sample;
   const control=(id,label,type,max)=><Control key={id} {...{id,label,type,max,design,change}}/>;
   return <main className="space-y-4 p-3 text-slate-900 sm:p-5">
     <h1 className="text-2xl font-bold">PDF Branding Template Studio</h1>
@@ -121,13 +134,11 @@ export default function PdfBrandingPage(){
         </div>
       </aside>
       <section className="min-w-0 space-y-3">
-        <h2 className="font-semibold">Processed PDF preview</h2>
+        <h2 className="font-semibold">Live PDF preview</h2>
         <label className="block text-sm">Original PDF<input className={field} type="file" accept="application/pdf,.pdf"
-          onChange={event=>{setLocal(event.target.files[0]||null);setSample(null);}}/></label>
-        <button type="button" className={button} disabled={!local}
-          onClick={()=>setSample({file:local,template:{id,design},key:crypto.randomUUID()})}>Generate preview</button>
-        {sample&&sample.template.design!==design&&<p role="status" className="text-sm text-slate-600">Design changed. Generate preview to see the edits.</p>}
-        {sample&&<PdfUploadPreview key={sample.key} file={sample.file} template={sample.template} title={sample.file.name}/>}
+          onChange={event=>setLocal(event.target.files[0]||null)}/></label>
+        {local&&<button type="button" className={button} onClick={()=>setLocal(null)}>Use sample PDF</button>}
+        {previewFile&&<PdfUploadPreview file={previewFile} template={template} title={previewFile.name} delay={250}/>}
       </section>
       <section className="min-w-0 space-y-3">
         <h2 className="font-semibold">Design properties</h2>

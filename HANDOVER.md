@@ -1271,3 +1271,9 @@ Two production defects were found and fixed in the Firestore REST transport, bot
 
 **Verified read-only.** No admin create, edit, delete, publish, payment or Instagram action was executed, so write/persist confirmation for each module is still outstanding.
 
+
+## 12 December 2026 — InstaPublishX Scan Now and PDF live preview
+
+The change spans the existing exam feed and Instagram detection handlers, CurrentAffairsX's authenticated day feed, combined planning and scheduler, InstaPublishX manual and settings pages, PDF preview and renderer, and the admin handbook. The baseline checked against GitHub main was `db92cea`.
+
+After both the frontend and Blog/CurrentAffairs Worker are deployed, open Automation settings and verify the saved mode. Use an authorized test source to exercise each manual workflow, then verify the combined scheduler status and eligible article count on a day with publishing activity. In PDF Branding, change header width and color with the sample, then preview a local source PDF and verify a saved template reloads. No production D1 scan, settings write or social publication was triggered during local verification.

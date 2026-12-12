@@ -115,3 +115,9 @@ Combined mode blocks manual and automatic individual Current Affairs entries in 
 ## Production follow-through (9 December 2026)
 
 The owner skipped the upcoming 9 December 18:00 IST Current Affairs batch only. The production setting recorded that day as skipped before any combined parts existed. Combined publishing stays scheduled for 10 December 18:00 IST. The 18 source articles remain intact. The admin status reports a skipped slot and the next calendar slot.
+
+## Combined Scan Now and source recovery (12 December 2026)
+
+Automation settings hosts Current Affairs Publishing Mode. A manual combined request is stored with the IST date and processed by the current scheduler. The blog Worker exposes the admin-only published-day feed using the existing publication index and a keyset cursor. Existing claims and publication evidence still govern eligibility. A new scan on the same day can add later articles as further parts. University notices use the direct shared feed reader. Blog and individual CA detection use bounded recent feeds. The manual CA studio loads article content by slug on selection.
+
+The previous verified main commit was `db92cea`. Local tests passed for combined mode, auto-approval, deletion safety, scheduler dispatch and publication-day indexing. Verify the signed-in automation dashboard and the scheduler job after frontend and Blog Worker deployment. Do not use an unbounded production scan for acceptance.

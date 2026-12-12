@@ -842,3 +842,10 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - Fixed by committing `.env.production` with the public client configuration (Firebase web config, public API URLs, Razorpay publishable key, Cloudinary cloud name) and by switching `loginWithGoogle` to `signInWithPopup` with `prompt: 'select_account'`, falling back to redirect only when the popup is blocked. The old redirect flow bounced back to `/login` because the Firebase auth iframe is third-party storage; the popup is top-level on the auth domain.
 - Verified live: a real click opens `accounts.google.com/v3/signin/accountchooser`. Version `a835491a-d421-4a69-b142-50f9da1e4189`; rollback `c61e509c-a83c-464e-946d-a9e579de4a62` is itself broken for auth, so roll back no further than that and rebuild instead.
 - PENDING: owner completes the account choice, then the admin module walk; check every future deployment's served bundle for the Firebase key before calling it good.
+
+## InstaPublishX and PDF branding (12 December 2026)
+
+- University notice detection shares the Apps Script reader with the manual feed and bypasses the public same-origin hop that returned HTTP 522.
+- Automation settings contains the Current Affairs mode controls. Combined Scan Now requests the current IST publication day, reads indexed pages, and passes eligible articles to the existing combined scheduler. Individual source scans can be run on demand and report the number added. Manual Current Affairs opens the full article only after it is selected.
+- PDF template edits refresh the built-in sample or a selected local PDF. Header and footer percentages use the visible page width. The admin controls inventory and downloadable handbook were refreshed.
+- The baseline was `db92cea`. Required ExamEngineX and AdsManagerX tests, InstaPublishX and scheduler fixtures, the indexed SQLite day feed fixture, PDF renderer tests, and `npm run build` passed. Production D1, publishing and settings writes were not exercised.

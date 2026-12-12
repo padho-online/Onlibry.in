@@ -83,7 +83,7 @@ Collection library discovery aur files grouping ke liye hai. SubscriptionX packa
 @overview|PdfBrandingPage,PdfTemplatePicker|/admin/pdf-branding|pdf,pdf-properties
 
 1. Upload page ka **PDF templates** link open karein. **Template** dropdown se starter choose karein. **Create** ya **Duplicate** new working design.
-2. Name, **Branding placement**, Header, Footer, Side margins, Page design aur Watermark edit karein. **Overlay** default hai aur original page size rakhta hai. **Outside** branding ke liye page badhata hai. **Original PDF > Generate preview** se edits, landscape and selectable content check karein.
+2. Name, **Branding placement**, Header, Footer, Side margins, Page design aur Watermark edit karein. **Overlay** default hai aur original page size rakhta hai. **Outside** branding ke liye page badhata hai. **Live PDF preview** sample PDF par edits automatically dikhata hai. Apni file test karne ke liye **Original PDF** select karein. Header aur footer par 100% width page ke dono edges tak jaati hai.
 3. **Save template** library mein stores. **Save as upload default** subsequent upload selector change karta hai. **Reset design to default** working form resets. **Delete** unused designs ke liye with confirmation.
 4. Upload queue mein saved template choose karein. Branding saved placement ke hisaab se embed hoti hai. Overlay mein original content se overlap preview mein check karein. Original text selectable rehta hai.
 
@@ -189,7 +189,7 @@ Manual compose sources **Exam updates**, **Blog posts**, **Current affairs**. Se
 
 **Automation settings** includes automatic rendering, composition, approval, queue transfer and platform switches. **Detection interval** 5/15/30/60 min. **Automatic publishing gap** 0/1/5/15/30/60. **Daily automatic publishing limit (parts)** 1–50. **Save settings** multi-step write. Automatic approval requires explicit confidence. Posts already manually reviewed can be excluded.
 
-**Current Affairs Publishing Mode**: Individual Post vs Combined Post. Saved IST time, pending count, Scheduler & Pipeline Status, Recent Combined Parts. Default cover/closing occupy two slots, ten-slide ceiling gives eight content slots. Bigger combined groups split; claims prevent duplicate individual automatic publishing. **Delete permanently** supported pending cases. Published **Delete Onlibry record permanently** only guarded post and media cleanup status. It removes admin record after checks; separately confirm platform publication with permalink.
+**Automation settings → Current Affairs Publishing Mode**: **Scan current affairs now** in Combined Post mode queues all eligible articles published today (IST) for the next scheduler cycle. Repeat after more articles publish to include them without repeating earlier parts. Manual university notice, blog, and individual Current Affairs scans add today’s newly detected results from their source feeds. Individual Post vs Combined Post. Saved IST time, pending count, Scheduler & Pipeline Status, Recent Combined Parts. Default cover/closing occupy two slots, ten-slide ceiling gives eight content slots. Bigger combined groups split; claims prevent duplicate individual automatic publishing. **Delete permanently** supported pending cases. Published **Delete Onlibry record permanently** only guarded post and media cleanup status. It removes admin record after checks; separately confirm platform publication with permalink.
 
 # TemplateStudioX
 @overview|TemplateStudioX|/admin/instagram|studio,studio-editor
