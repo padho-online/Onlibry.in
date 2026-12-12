@@ -5,10 +5,12 @@ import { findTemplate, instantiateTemplate, templatesRoute } from './templates.m
 import { mediaRoute } from './media.mjs';
 import { bookIdPattern, bookPurchasePrice } from './permissions.mjs';
 import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
+import { pdfRoute } from './pdf-jobs.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
   'progress-get': 'GET', 'progress-save': 'POST', 'my-books': 'GET',
+  'pdf-request': 'POST', 'pdf-status': 'GET', 'pdf-download': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
   catalog: 'GET', book: 'GET', manifest: 'GET', topic: 'GET', search: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
@@ -60,7 +62,7 @@ function validated(input, publishing) {
 }
 const hasExternalImages = content => content.units.some(unit => unit.topics.some(topic => topic.blocks.some(block => block.type === 'image')));
 
-export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess }) {
+export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess, dispatchPdf }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {
     status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
   });
@@ -114,6 +116,20 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         after, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
+    }
+    if (action.startsWith('pdf-')) {
+      const identity = await account();
+      if (!identity?.uid) reject(401, 'Sign in to download book PDFs');
+      const body = action === 'pdf-request' ? await readBody(request) : null;
+      const slug = body?.slug ?? url.searchParams.get('slug') ?? '';
+      const version = body?.version ?? Number(url.searchParams.get('version'));
+      if (typeof slug !== 'string' || !slugPattern.test(slug) || !Number.isSafeInteger(version) || version < 1) {
+        reject(400, 'Invalid book PDF version');
+      }
+      const book = await published('slug', slug);
+      if (!book || book.version !== version) reject(404, 'Book publication not found');
+      if (!(await access(book, identity)).pdf?.allowed) reject(403, 'Book PDF download permission is required');
+      return await pdfRoute({ action, book, query, bucket, dispatch: dispatchPdf, reply, reject });
     }
     if (['book', 'manifest', 'topic', 'search'].includes(action)) {
       const slug = url.searchParams.get('slug') ?? '';

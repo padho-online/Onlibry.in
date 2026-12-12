@@ -1,3 +1,5 @@
+import { pdfTemplates, validPdfTemplateText } from './pdf-templates.mjs';
+
 export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definition', 'formula',
   'example', 'note', 'tip', 'warning', 'summary', 'quote', 'code', 'separator',
   'subheading', 'instruction', 'key-concept', 'explanation', 'answer', 'reference',
@@ -65,15 +67,21 @@ export function validateBook(input, { publishing = false } = {}) {
   if (!bookTypes.includes(content.bookType)) invalid('bookType', 'is unsupported');
   if ('settings' in content) {
     const settings = content.settings;
-    object(settings, 'settings', ['contentsLabel', 'theme', 'font', 'width', 'spacing', 'paper', 'orientation', 'pageNumbers']);
+    object(settings, 'settings', ['contentsLabel', 'theme', 'font', 'width', 'spacing', 'paper', 'orientation', 'pageNumbers',
+      'pdfTemplate', 'pdfHeader', 'pdfFooter']);
     const choices = { theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
       width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'],
-      paper: ['A4','Letter'], orientation: ['portrait','landscape'] };
+      paper: ['A4','Letter'], orientation: ['portrait','landscape'], pdfTemplate: Object.keys(pdfTemplates) };
     for (const [key, options] of Object.entries(choices)) {
       if (key in settings && !options.includes(settings[key])) invalid('settings.' + key, 'is unsupported');
     }
     if ('contentsLabel' in settings) string(settings.contentsLabel, 'settings.contentsLabel', 80, true);
     if ('pageNumbers' in settings && typeof settings.pageNumbers !== 'boolean') invalid('settings.pageNumbers', 'must be boolean');
+    for (const field of ['pdfHeader','pdfFooter']) {
+      if (field in settings && !validPdfTemplateText(string(settings[field], 'settings.' + field, 240))) {
+        invalid('settings.' + field, 'contains an unknown PDF variable');
+      }
+    }
   }
   let counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
   array(content.units, 'units', 100, publishing).forEach((unit, u) => {

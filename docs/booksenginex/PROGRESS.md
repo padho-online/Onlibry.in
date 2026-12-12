@@ -31,3 +31,9 @@ Continue with secure publication manifests, opt-in samples and protected server 
 Continued from verified `a072a7c`. Migration 0020 adds an optional published sample, reader manifest and bounded search projection to the existing Books tables. SmartReaderX loads one authorized topic at a time, searches the current version on the server, and uses version-scoped managed image requests. The three Books ad placements reuse AdsManagerX and default to off.
 
 Next build server-side book PDFs with the existing Browser Rendering governor and private R2. Check the independent PDF capability before requesting a job or receiving the cached file. Then add offline content leases and remaining ecosystem integrations. Staging and handbook PDF remain release gates.
+
+## 13 December 2026 — Book PDF jobs and secure delivery
+
+Continued from verified `e243d70`. Migration 0021 and the existing render-queue entry support entitlement-gated PDF generation, status and download from a publication-scoped private R2 cache. BookAdminX snapshots three PDF layouts and plain-text header/footer variables. The Chromium renderer embeds managed assets and blocks external resource loads. No production PDF jobs or publishing took place.
+
+Continue with account-scoped offline packages, expiry and progress reconciliation, followed by remaining reader, ExamEngineX, FileCollectionsX, global search, SEO and activity integration. Run authenticated staging acceptance and final handbook generation before production assessment.

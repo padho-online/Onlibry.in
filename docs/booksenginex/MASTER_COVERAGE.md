@@ -9,7 +9,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 3. STRICT INFRASTRUCTURE REUSE AND COST OPTIMIZATION | PARTIAL | Existing Worker and D1 reused. Media and PDF resource integration pending. |
 | 4. EXISTING PDF FILES AND NEW BOOKS SEPARATION | PARTIAL | PDF Files navigation label and separate Books paths exist. |
 | 5. APPLICATION ROUTING AND NAVIGATION | PARTIAL | Catalog, reader and basic admin routes exist. Other admin routes pending. |
-| 6. BOOK TYPES AND REUSABLE TEMPLATES | PARTIAL | Nine starter templates and custom template CRUD share canonical content. PDF settings are stored for later rendering. |
+| 6. BOOK TYPES AND REUSABLE TEMPLATES | PARTIAL | Nine starter templates and custom template CRUD share canonical content. Three PDF layouts and header/footer variables render through Chromium. |
 | 7. BOOK METADATA MODEL | PARTIAL | Basic metadata only. |
 | 8. CANONICAL CONTENT ARCHITECTURE | PARTIAL | Shared v1 content, stable IDs and round-trip working. Nested content remains. |
 | 9. SUPPORTED EDUCATIONAL CONTENT BLOCKS | PARTIAL | Typed text, rich text, URL image, SVG, equation, table, list and HTML blocks. Nested content and PDF parity pending. |
@@ -38,7 +38,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 32. SUBSCRIPTIONX INTEGRATION | PARTIAL | Package Maker supports exact book IDs, all books, exclusions and dynamic conditions. Verified local payment fulfillment, independent capabilities, refund and expiry. Staging acceptance pending. |
 | 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public metadata and authored samples. Manifests, topics, search, media and account progress are gated. Individual sales use SubscriptionX. Staging acceptance pending. |
 | 34. ADSMANAGERX INTEGRATION | PARTIAL | Default-off Books catalog, detail and reader placements. Independent ad-free decision and premium suppression. Authenticated staging and configured inventory acceptance pending. |
-| 35. SERVER-SIDE PDF GENERATION ENGINE | NOT TESTED | Implementation and acceptance pending. |
+| 35. SERVER-SIDE PDF GENERATION ENGINE | PARTIAL | Shared Browser Rendering governor, version-bound jobs, three layouts, template variables and private R2 caching. Hosted quota and multilingual/layout acceptance pending. |
 | 36. OFFLINE READING AND CACHING | NOT TESTED | Implementation and acceptance pending. |
 | 37. EXAMENGINEX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
 | 38. FILECOLLECTIONSX AND GLOBAL SEARCH INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
@@ -46,7 +46,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 40. USER ACTIVITY AND BOOK ANALYTICS | NOT TESTED | Implementation and acceptance pending. |
 | 41. CONTENT QUALITY AND REPORTING | NOT TESTED | Implementation and acceptance pending. |
 | 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Book grants reuse versioned SubscriptionX rules and existing purchase reservations. |
-| 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books assets reuse the existing R2 prefix with private Worker routes. Verify bucket public-access settings before using premium assets. |
+| 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books uses private media and PDF prefixes on the existing R2 binding. Verify bucket public-access settings before using restricted publications. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |
 | 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | Bounded catalog, version manifests and single-topic reads. Large books, private R2 document storage and measured workloads pending. |
 | 46. ACCESSIBILITY AND RESPONSIVE DESIGN | PARTIAL | Mobile reader checked. Full accessibility acceptance pending. |

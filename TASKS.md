@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX PDF checkpoint (13 December 2026)
+
+The PDF template renderer, persisted jobs and secure downloads are wired locally. Next implement offline packages and resume/sync, then complete study and ecosystem integrations. Finish authenticated hosted PDF and offline verification in the existing isolated environment before release.
+
 ## BooksEngineX protected delivery checkpoint (13 December 2026)
 
 Protected manifests, topic retrieval, in-book search and managed media are implemented locally. BookAdminX supports a versioned public sample. Books AdsManagerX placements default to off. Continue with the shared browser PDF generation path, cache and independent download authorization.

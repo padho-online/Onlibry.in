@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX PDF checkpoint (13 December 2026)
+
+Continued from verified commit `e243d70`. Migration 0021, BooksEngineX and the existing browser queue add three book PDF layouts, template variables, independent PDF authorization, and a version-scoped private R2 cache. Local API, queue and Chromium fixtures exercise it. Continue with offline reader packages and synchronization. Hosted queue, capacity and private R2 acceptance are pending.
+
 ## BooksEngineX protected delivery checkpoint (13 December 2026)
 
 The previous verified commit is `a072a7c`. Migration 0020, the Books preview/reader/search/media code, AdsManagerX placements and local tests cover version-scoped reading and explicitly public sample text. Continue with the server-side PDF renderer, template variables, private R2 caching and secure job downloads. Use the existing browser rendering governor. See `docs/booksenginex/PROGRESS.md` for the acceptance gates.

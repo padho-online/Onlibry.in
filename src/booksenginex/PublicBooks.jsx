@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
+import BookPdfDownload from './BookPdfDownload';
 import ReaderSettings from './ReaderSettings';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
@@ -258,6 +259,8 @@ export default function PublicBooks({ reading = false }) {
         access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
           isPaid: book.reading_access === 'restricted' }} />}
       {paymentState?.message && <p role="status">{paymentState.message}</p>}
+      {user && result.capabilities?.pdf?.allowed &&
+        <BookPdfDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
       {book.content ? <>
         {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
         {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + book.version + ':' + scope} book={book}

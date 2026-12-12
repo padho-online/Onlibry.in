@@ -75,6 +75,9 @@ async function handler(request, env, context) {
       return routeBooks(request, {
         db: env.BOOKS_DB,
         bucket: env.RENDER_JOBS,
+        dispatchPdf() {
+          context.waitUntil(import('./book-pdf-queue.js').then(({ drainBookPdfQueue }) => drainBookPdfQueue(env)).catch(() => null));
+        },
         async verifyAccess(uid, id) {
           const { verifyBookEntitlement } = await import('../lib/subscriptionx-core.js');
           return verifyBookEntitlement(uid, id);
@@ -123,7 +126,10 @@ async function handler(request, env, context) {
         return res.status(401).json({ error: 'Queue authorization required' });
       }
       try {
-        return res.json(await drainCoverQueue(env));
+        const covers = await drainCoverQueue(env);
+        if (env.BOOKS_ENGINE_ENABLED !== 'true' || covers.completed || covers.deferred) return res.json(covers);
+        const { drainBookPdfQueue } = await import('./book-pdf-queue.js');
+        return res.json({ ...covers, bookPdfs: await drainBookPdfQueue(env) });
       } catch (error) {
         if (error?.code === 'BROWSER_CAPACITY') return res.status(202).json({ deferred: true, retryAt: error.retryAt });
         return res.status(503).json({ error: 'Queue unavailable' });

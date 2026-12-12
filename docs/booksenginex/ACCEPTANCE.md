@@ -120,11 +120,11 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 
 | Requirement | Status |
 |---|---|
-| Server-side PDF generation works. | NOT TESTED |
-| PDF templates work. | NOT TESTED |
-| PDF caching works. | NOT TESTED |
-| Secure PDF delivery works. | NOT TESTED |
-| Unauthorized PDF access is rejected. | NOT TESTED |
+| Server-side PDF generation works. | PASS (local Chromium) |
+| PDF templates work. | PASS (local layout, variables and pagination) |
+| PDF caching works. | PASS (local job/object fixture) |
+| Secure PDF delivery works. | PASS (local API) |
+| Unauthorized PDF access is rejected. | PASS (local API) |
 | Free offline reading works when enabled. | NOT TESTED |
 | Premium offline policy is enforced within documented technical limitations. | NOT TESTED |
 | Offline synchronization works. | NOT TESTED |

@@ -4,6 +4,8 @@ import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
 import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
 import { DEFAULT_CONFIG } from '../src/adsmanagerx/config.js';
+import { PDFDocument } from 'pdf-lib';
+import { bookPrintDocument, renderBookPrint } from './pdf-print.mjs';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } });
@@ -171,6 +173,20 @@ try {
   }, book.content);
   assert.deepEqual(htmlResult.content, book.content);
   assert.equal(htmlResult.rejected, true);
+  const printBook = { ...book, published_at: '2026-12-13 00:00:00',
+    content: { ...book.content, settings: { paper: 'Letter', orientation: 'landscape',
+      pdfTemplate: 'study-notes', pdfHeader: '{{title}} / {{date}}', pdfFooter: '{{page}} of {{pages}}' } } };
+  const print = await bookPrintDocument(printBook);
+  assert.ok(print.options.headerTemplate.includes('Physics fundamentals / 2026-12-13'));
+  assert.ok(print.options.footerTemplate.includes('pageNumber'));
+  assert.equal(print.html.includes('unsafe.png'), false);
+  const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
+  const pdf = await renderBookPrint(browser, printBook, [{ id: 'a'.repeat(64), mime: 'image/svg+xml', bytes: svg.byteLength }], {
+    async get() { return { size: svg.byteLength, async arrayBuffer() { return svg.buffer; } }; },
+  });
+  const printed = await PDFDocument.load(pdf);
+  assert.ok(printed.getPageCount() >= 2);
+  assert.ok(printed.getPage(0).getWidth() > printed.getPage(0).getHeight());
   await page.goto(origin + '/books/locked/read', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('a::-p-text(Sign in to check access)');
   assert.equal(await page.$('.books-reading'), null);

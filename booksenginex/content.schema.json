@@ -78,6 +78,17 @@
         },
         "pageNumbers": {
           "type": "boolean"
+        },
+        "pdfTemplate": {
+          "enum": ["textbook", "study-notes", "exam-practice"]
+        },
+        "pdfHeader": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "pdfFooter": {
+          "type": "string",
+          "maxLength": 240
         }
       }
     }

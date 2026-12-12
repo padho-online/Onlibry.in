@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { blockTypes, bookTypes, linkTypes, listTypes, newId, validateBook } from '../../booksenginex/content.mjs';
+import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
 import BulkImport from './BulkImport';
 import MediaLibrary from './MediaLibrary';
 import { BookContents } from './PublicBooks';
@@ -11,6 +12,31 @@ import { contentToHtml, htmlToContent } from './html';
 const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
 const fields = ({ title, slug, description, category, content, sample_text }) => ({ title, slug, description, category, content, sample_text });
+
+function PdfSettings({ content, change }) {
+  const settings = content.settings ?? {};
+  const set = (key, value) => change({ ...content, settings: { ...settings, [key]: value } });
+  return <details>
+    <summary>PDF settings</summary>
+    <div className="books-form">
+      <label>PDF template<select value={settings.pdfTemplate ?? 'textbook'} onChange={event => set('pdfTemplate', event.target.value)}>
+        {Object.entries(pdfTemplates).map(([key, template]) => <option key={key} value={key}>{template.label}</option>)}
+      </select></label>
+      <label>PDF paper<select value={settings.paper ?? 'A4'} onChange={event => set('paper', event.target.value)}>
+        <option>A4</option><option>Letter</option>
+      </select></label>
+      <label>PDF orientation<select value={settings.orientation ?? 'portrait'} onChange={event => set('orientation', event.target.value)}>
+        <option value="portrait">Portrait</option><option value="landscape">Landscape</option>
+      </select></label>
+      <label className="books-check"><input type="checkbox" checked={settings.pageNumbers !== false}
+        onChange={event => set('pageNumbers', event.target.checked)} /> PDF page numbers</label>
+      <label>PDF header<input maxLength={240} value={settings.pdfHeader ?? '{{title}}'} onChange={event => set('pdfHeader', event.target.value)} /></label>
+      <label>PDF footer<input maxLength={240} value={settings.pdfFooter ?? (settings.pageNumbers === false ? '' : '{{page}} / {{pages}}')}
+        onChange={event => set('pdfFooter', event.target.value)} /></label>
+      <p>{pdfVariables.map(variable => '{{' + variable + '}}').join(', ')}</p>
+    </div>
+  </details>;
+}
 
 function BookCommerce({ book, onSave, disabled }) {
   const [readingAccess, setReadingAccess] = useState(book.reading_access ?? 'free');
@@ -269,15 +295,15 @@ function TemplateLibrary({ user }) {
               setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...rest, contentsLabel: value } : rest } });
             }} /></label>
             {Object.entries({ theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
-              width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'], paper: ['A4','Letter'],
-              orientation: ['portrait','landscape'], pageNumbers: ['yes','no'] }).map(([field, values]) =>
-              <label key={field}>{field === 'pageNumbers' ? 'PDF page numbers' : labels(field)}<select value={typeof defaults[field] === 'boolean' ? (defaults[field] ? 'yes' : 'no') : defaults[field] || ''}
+              width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'] }).map(([field, values]) =>
+              <label key={field}>{labels(field)}<select value={defaults[field] || ''}
                 onChange={event => {
                   const settings = { ...defaults };
                   if (!event.target.value) delete settings[field];
-                  else settings[field] = field === 'pageNumbers' ? event.target.value === 'yes' : event.target.value;
+                  else settings[field] = event.target.value;
                   setSelected({ ...selected, content: { ...selected.content, settings } });
                 }}><option value="">Default</option>{values.map(value => <option key={value}>{value}</option>)}</select></label>)}
+            <PdfSettings content={selected.content} change={content => setSelected({ ...selected, content })} />
             <Structure user={user} content={selected.content} change={content => setSelected({ ...selected, content })} />
           </fieldset>}
       </>}
@@ -472,6 +498,7 @@ export function DraftEditor({ initial, user }) {
         {history.next && <button onClick={() => run('versions', { before: history.next })}>Older versions</button>}
       </section>}
       {mode !== 'preview' && <Metadata value={book} change={edit} />}
+      {mode === 'visual' && <PdfSettings content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
       {mode === 'visual' && <Structure user={user} content={book.content} change={content => edit('content', content)} />}
       {['json', 'html'].includes(mode) && <>

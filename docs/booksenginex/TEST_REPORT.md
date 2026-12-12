@@ -57,3 +57,12 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | SmartReaderX and ads | PASS | Chromium uses intercepted local manifests, topic and search endpoints. It checks deep links, managed image zoom, guest free-book ad eligibility and restricted redaction. No provider call is allowed by the fixture. |
 | Regression and production build | PASS | Books, SubscriptionX, ExamEngineX and AdsManagerX suites and default Vite build. |
 | Infrastructure acceptance | PENDING | Firebase staging, R2 privacy, real AdsManagerX inventory and comparative D1 usage are pending. |
+
+## Book PDF jobs
+
+| Check | Status | Evidence |
+|---|---|---|
+| Secure delivery and recovery | PASS | SQLite and R2 fixture verifies PDF-only access, read-only denial, pending status, capacity retries, single render, cache hits, revocation and stale-version rejection. |
+| Chromium PDF rendering | PASS | Local headless Chromium rendered real PDF bytes with Letter landscape, managed SVG, print header variables and page count. Fixture checks that unsafe embedded HTML images are removed. |
+| Regression and build | PASS | Books API and editor tests, scheduler and shared render-queue regressions, ExamEngineX, AdsManagerX, SubscriptionX and Vite build. |
+| Hosted PDF jobs | PENDING | Existing Browser Run and the private R2 binding still need a real isolated staging test. |

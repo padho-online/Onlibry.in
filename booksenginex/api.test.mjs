@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { routeBooks } from './api.mjs';
+import { processBookPdf } from './pdf-jobs.mjs';
 
 test('books lifecycle, publication isolation, authorization and stale updates', async () => {
   const sql = new DatabaseSync(':memory:');
@@ -12,10 +13,12 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec('CREATE TABLE sub_packages(id TEXT); CREATE TABLE sub_entitlement_rules(id TEXT)');
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0019_books_commerce.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0020_books_reader_index.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0021_books_pdf_jobs.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
-    async get(key) { return objects.has(key) ? { body: objects.get(key) } : null; },
+    async get(key) { return objects.has(key) ? { body: objects.get(key), size: objects.get(key).byteLength } : null; },
+    async head(key) { return objects.has(key) ? { size: objects.get(key).byteLength } : null; },
   };
   const db = {
     prepare(statement) {
@@ -40,6 +43,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     },
   };
   let allowedReader = 'reader1';
+  let allowedPdf = 'pdf-only';
   const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account } = {}) => {
     const query = new URLSearchParams({ action, ...params });
     const request = new Request('https://test.invalid/api/books?' + query, {
@@ -49,10 +53,12 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     });
     const response = await routeBooks(request, { db, bucket, enabled, blocked,
       verifyIdentity: async token => ({ uid: token }),
-      verifyAccess: async uid => ({ version: 1, readingAccess: 'restricted', read: { allowed: uid === allowedReader } }),
+      verifyAccess: async uid => ({ version: 1, readingAccess: 'restricted', read: { allowed: uid === allowedReader },
+        pdf: { allowed: uid === allowedPdf } }),
       verifyAdmin: async () => admin ? { allowed: true, uid: 'test-admin' } : { allowed: false, status: 401 } });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    return [response.status, response.headers.get('content-type')?.startsWith('image/') ? await response.text() : await response.json()];
+    const type = response.headers.get('content-type');
+    return [response.status, type?.startsWith('image/') || type === 'application/pdf' ? await response.text() : await response.json()];
   };
   const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample', sample_text: 'Public introduction.' };
   const content = { schemaVersion: 1, bookType: 'textbook', units: [{
@@ -173,6 +179,28 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.ok((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[1].topic.blocks.length);
   assert.equal((await call('media-public', { params: { ...mediaParams, version: '2' }, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 200);
+  const pdfParams = { ...lockedParams, version: 1 };
+  assert.equal((await call('pdf-request', { body: pdfParams }))[0], 401);
+  assert.equal((await call('pdf-request', { body: pdfParams, account: 'reader1' }))[0], 403);
+  assert.equal((await call('pdf-request', { body: pdfParams, account: 'pdf-only' }))[0], 202);
+  assert.equal((await call('pdf-download', { params: pdfParams, account: 'pdf-only' }))[0], 404);
+  assert.equal((await call('book', { params: lockedParams, account: 'pdf-only' }))[1].book.content, undefined);
+  const pdfFixture = new TextEncoder().encode('%PDF-local-test');
+  const pdfJob = { db, bucket, async render(book, assets) {
+    assert.equal(book.version, 1);
+    assert.equal(assets[0].id, asset.id);
+    return pdfFixture;
+  } };
+  assert.equal((await processBookPdf({ ...pdfJob, render: async () => {
+    throw Object.assign(new Error('capacity'), { code: 'BROWSER_CAPACITY', retryAt: Date.now() + 30000 });
+  } })).deferred, true);
+  assert.equal((await processBookPdf(pdfJob)).completed, 0);
+  assert.equal((await processBookPdf({ ...pdfJob, now: () => Date.now() + 31000 })).completed, 1);
+  assert.equal((await processBookPdf(pdfJob)).completed, 0);
+  assert.equal((await call('pdf-request', { body: pdfParams, account: 'pdf-only' }))[1].state, 'ready');
+  assert.deepEqual(await call('pdf-download', { params: pdfParams, account: 'pdf-only' }), [200, '%PDF-local-test']);
+  allowedPdf = null;
+  assert.equal((await call('pdf-download', { params: pdfParams, account: 'pdf-only' }))[0], 403);
   allowedReader = null;
   assert.equal((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 404);
@@ -180,6 +208,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   const replacement = { title: 'Media book', slug: 'media-book', content };
   assert.equal((await call('save', { body: { id: mediaBook.id, revision: 3, book: replacement } }))[0], 200);
   assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 4 } }))[0], 200);
+  assert.equal((await call('pdf-download', { params: pdfParams, account: 'pdf-only' }))[0], 404);
   assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
   const spare = (await call('media-upload', { raw: '<svg viewBox="0 0 1 1"><line x1="0" y1="0" x2="1" y2="1"/></svg>' }))[1].asset;
   assert.equal((await call('media-retire', { params: { asset: spare.id }, body: {} }))[0], 200);
