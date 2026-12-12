@@ -11,7 +11,7 @@ async function graph(path, body) {
   if (!token || !process.env.INSTAGRAM_USER_ID) throw Error('Instagram credentials missing');
   const response = await fetch(`${base}/${path}`, {headers:{Authorization:`Bearer ${token}`}, ...(body ? {method:'POST',body:new URLSearchParams(body)} : {}),signal:AbortSignal.timeout(15000)});
   const data = await response.json();
-  if (!response.ok || data.error) throw Error(`Meta request failed (${data.error?.code || response.status})`);
+  if (!response.ok || data.error) throw Error(`Meta request failed (${data.error?.code || response.status}, subcode ${data.error?.error_subcode || 0}): ${String(data.error?.message || response.statusText).replace(/https?:\/\/\S+/g, "[URL]").slice(0,180)}`);
   return data;
 }
 const validId = x => /^\d{5,30}$/.test(String(x));
