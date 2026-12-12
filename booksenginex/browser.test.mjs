@@ -74,7 +74,8 @@ try {
     }
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify(url.searchParams.get('action') === 'catalog' ? { books: [book] } : { book }),
+      body: JSON.stringify(url.searchParams.get('action') === 'catalog' ? { books: [book] } :
+        url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted' } } : { book }),
     });
     if (url.pathname.startsWith('/api/')) return request.respond({ status: 503, body: '{}' });
     return request.continue();
@@ -146,6 +147,10 @@ try {
   }, book.content);
   assert.deepEqual(htmlResult.content, book.content);
   assert.equal(htmlResult.rejected, true);
+  await page.goto(origin + '/books/locked/read', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('a::-p-text(Sign in to check access)');
+  assert.equal(await page.$('.books-reading'), null);
+  assert.equal(await page.$('input[type=search]'), null);
   await page.goto(origin + '/books-admin-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Add block)');
   await page.click('summary::-p-text(Bulk import)');

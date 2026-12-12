@@ -46,7 +46,7 @@ export function progressPatch(input, book, reject) {
   return patch;
 }
 
-export async function accountProgressRoute({ action, url, query, body, identity, reject, reply }) {
+export async function accountProgressRoute({ action, url, query, body, identity, reject, reply, authorizedBook }) {
   if (action === 'my-books') {
     const after = url.searchParams.get('after') || '';
     const before = url.searchParams.get('before') || '';
@@ -56,7 +56,7 @@ export async function accountProgressRoute({ action, url, query, body, identity,
     const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at FROM books_account_progress p
       JOIN books_catalog b ON b.id=p.book_id JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
       WHERE p.uid=? AND json_extract(p.state,'$.saved')=1 AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
-      AND b.status='published' AND b.reading_access='free' ORDER BY p.updated_at DESC,p.book_id LIMIT 25`,
+      AND b.status='published' ORDER BY p.updated_at DESC,p.book_id LIMIT 25`,
       identity.uid, before || '9999-12-31 23:59:59', before || '9999-12-31 23:59:59', after).all();
     const books = results.slice(0, 24);
     const last = books.at(-1);
@@ -64,16 +64,14 @@ export async function accountProgressRoute({ action, url, query, body, identity,
   }
   const id = body?.id ?? url.searchParams.get('id');
   if (typeof id !== 'string' || !validBookId.test(id)) reject(400, 'Invalid book ID');
-  const book = await query(`SELECT v.content FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
-    WHERE b.id=? AND b.status='published' AND b.reading_access='free'`, id).first();
-  if (!book) reject(404, 'Book not found');
+  const book = await authorizedBook(id);
   const lookup = () => query('SELECT state,revision FROM books_account_progress WHERE uid=? AND book_id=?', identity.uid, id).first();
   if (action === 'progress-get') {
     const row = await lookup();
     return reply({ progress: row ? JSON.parse(row.state) : {}, revision: row?.revision ?? 0 });
   }
   if (!Number.isSafeInteger(body.revision) || body.revision < 0) reject(422, 'Invalid progress revision');
-  const patch = JSON.stringify(progressPatch(body.patch, JSON.parse(book.content), reject));
+  const patch = JSON.stringify(progressPatch(body.patch, book, reject));
   if (new TextEncoder().encode(patch).byteLength > 64 * 1024) reject(413, 'Progress update exceeds 64 KiB');
   let row;
   try {

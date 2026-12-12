@@ -1,5 +1,7 @@
 import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
 import { activityPage, deleteActivity } from './user-activity.js';
+import { bookIdPattern, bookPurchasePrice } from '../booksenginex/permissions.mjs';
+import { evaluateBookAccess, publishedBook } from './book-access.js';
 // subscriptionx/worker.js
 // Cloudflare Worker for SubscriptionX: plans, packages, entitlement engine,
 // Razorpay lifecycle, LoggerX, CRMX, analytics, recommendations and notifications.
@@ -27,6 +29,8 @@ const newId = (prefix, length = 18) => prefix + crypto.randomUUID().replace(/-/g
 const round2 = (value) => Math.round(Number(value || 0) * 100) / 100;
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 const fromPaise = (value) => Math.round(Number(value || 0)) / 100;
+const booksCheckoutReady = env => env.BOOKS_ENGINE_ENABLED === 'true' && env.BOOKS_CHECKOUT_ENABLED === 'true' &&
+  Boolean(env.SUBSCRIPTION_GATEWAY_SECRET);
 
 // ---------------------------------------------------------------------------
 // Fresh commercial generation
@@ -131,7 +135,7 @@ function normalizeContentItems(content) {
 // evaluated against live catalog metadata at request time, never against the
 // browser. Supported fields are intentionally limited to values the catalog
 // actually exposes.
-const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'subcategory', 'folder', 'tag', 'year', 'free', 'title']);
+const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'subcategory', 'folder', 'tag', 'year', 'free', 'title', 'book_id']);
 const CONDITION_OPERATORS = new Set(['in', 'not_in', 'equals', 'contains']);
 
 export function normalizeConditions(value) {
@@ -154,6 +158,7 @@ export function normalizeConditions(value) {
 
 function conditionValues(resource, field) {
   if (field === 'type') return [normalizeResourceType(resource.type)];
+  if (field === 'book_id') return resource.type === 'book' ? [resource.id] : [];
   if (field === 'category') return [resource.category];
   if (field === 'subject') return [resource.subject];
   if (field === 'subcategory') return [resource.subcategory];
@@ -457,6 +462,11 @@ export async function evaluateAccess(db, {
   generation = DEFAULT_GENERATION
 }) {
   const type = normalizeResourceType(resourceType);
+  if (type === 'book') {
+    const book = await publishedBook(db, resourceId);
+    return book ? evaluateBookAccess(db, { book, userId, generation, scopeMatches, conditionMatches })
+      : { allowed: false, reason: 'not_found' };
+  }
   const id = String(resourceId ?? '');
   const resource = { type, id, category, subject, folderId, folders, subcategory, tags, year, title, free: isFreeResource };
   const gen = /^[a-z0-9][a-z0-9-]{1,31}$/.test(String(generation))
@@ -546,13 +556,26 @@ async function grantEntitlements(db, {
   excludedContent = [],
   downloadAllowed = true,
   adFree = false,
+  bookPermissions = 0,
   generation = DEFAULT_GENERATION
 }) {
   const exclusions = JSON.stringify(normalizeContentItems(excludedContent));
   const items = normalizeContentItems(content);
   const granted = [];
+  const bookIds = items.filter(item => item.type === 'book').map(item => item.id);
+  if (bookIds.length && (bookPermissions || adFree)) {
+    const base = { userId, sourceType, sourceId, orderId, startsAt, expiresAt, excludedContent, adFree, generation };
+    const typeCondition = { field: 'type', operator: 'equals', values: ['book'] };
+    const scopes = bookIds.includes('*') ? [[]] : Array.from({ length: Math.ceil(bookIds.length / 50) },
+      (_, index) => bookIds.slice(index * 50, (index + 1) * 50));
+    for (const ids of scopes) {
+      const conditions = ids.length ? [typeCondition, { field: 'book_id', operator: 'in', values: ids }] : [typeCondition];
+      const rule = await grantDynamicRule(db, { ...base, conditions, bookPermissions: bookPermissions ?? 0 });
+      if (rule) granted.push(rule);
+    }
+  }
 
-  for (const item of items) {
+  for (const item of items.filter(item => item.type !== 'book')) {
     const existing = await first(
       db,
       `SELECT * FROM sub_entitlements
@@ -611,6 +634,7 @@ async function grantDynamicRule(db, {
   downloadAllowed = false,
   adFree = false,
   explanationAllowed = false,
+  bookPermissions = null,
   startsAt,
   expiresAt,
   generation = DEFAULT_GENERATION
@@ -618,24 +642,27 @@ async function grantDynamicRule(db, {
   const normalized = normalizeConditions(conditions);
   if (!normalized.length || normalized.length !== conditions.length || conditions.some(c => c.operator && !CONDITION_OPERATORS.has(c.operator))) return null;
   const exclusions = JSON.stringify(normalizeContentItems(excludedContent));
-  const id = 'rule_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}|${conditionOperator}|${exclusions}`);
+  const id = 'rule_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}|${conditionOperator}|${exclusions}` +
+    (bookPermissions === null ? '' : '|books'));
   await run(
     db,
     `INSERT INTO sub_entitlement_rules
      (id, user_id, source_type, source_id, order_id, rule_version, conditions, condition_operator,
       excluded_content, starts_at, expires_at, download_allowed, ad_free, explanation_allowed,
-      status, created_at, updated_at, generation)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
+      status, created_at, updated_at, generation, book_permissions)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        expires_at=excluded.expires_at, status='active',
        download_allowed=MAX(sub_entitlement_rules.download_allowed, excluded.download_allowed),
        ad_free=MAX(sub_entitlement_rules.ad_free, excluded.ad_free),
        explanation_allowed=MAX(sub_entitlement_rules.explanation_allowed, excluded.explanation_allowed),
+       book_permissions=CASE WHEN excluded.book_permissions IS NULL THEN sub_entitlement_rules.book_permissions
+         ELSE COALESCE(sub_entitlement_rules.book_permissions,0) | excluded.book_permissions END,
        updated_at=excluded.updated_at`,
     id, userId, sourceType, sourceId, orderId, ruleVersion,
     JSON.stringify(normalized), String(conditionOperator || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
     exclusions, startsAt, expiresAt, downloadAllowed ? 1 : 0, adFree ? 1 : 0,
-    explanationAllowed ? 1 : 0, nowMs(), nowMs(), generation
+    explanationAllowed ? 1 : 0, nowMs(), nowMs(), generation, bookPermissions
   );
   return { id, conditions: normalized };
 }
@@ -1182,7 +1209,7 @@ function reservationResources(snapshot) {
   const add = (type, id) => {
     const t = String(type || '').toLowerCase();
     const value = String(id || '');
-    if (!['file', 'mock', 'quiz'].includes(t) || !value || value.length > 250) return;
+    if (!['file', 'mock', 'quiz', 'book'].includes(t) || !value || value.length > 250) return;
     out.set(t + '\u0000' + value, { type: t, id: value });
   };
   if (!snapshot || typeof snapshot !== 'object') return [];
@@ -1199,7 +1226,7 @@ function reservationResources(snapshot) {
 async function reservePurchaseResources(db, { userId, orderId, resources, now = nowMs() }) {
   const unique = [];
   for (const resource of resources || []) {
-    if (!resource || !['file', 'mock', 'quiz'].includes(resource.type)) continue;
+    if (!resource || !['file', 'mock', 'quiz', 'book'].includes(resource.type)) continue;
     if (!resource.id || String(resource.id).length > 250) continue;
     unique.push({ type: resource.type, id: String(resource.id) });
   }
@@ -1497,12 +1524,22 @@ async function cartQuote(db, env, userId, body) {
 
 async function resolveIndividualProduct(db, env, resourceType, resourceId) {
   const type = normalizeResourceType(resourceType);
-  if (!['file', 'mock', 'quiz'].includes(type) || !resourceId) {
+  if (!['file', 'mock', 'quiz', 'book'].includes(type) || !resourceId) {
     throw new RequestError('Unsupported individual content type', 400);
   }
   const settings = await loadSettings(db);
   if (String(settings.individual_sales_enabled || 'true') === 'false') {
     throw new RequestError('Individual purchases are currently unavailable', 404);
+  }
+  if (type === 'book') {
+    if (!booksCheckoutReady(env) || !bookIdPattern.test(resourceId)) {
+      throw new RequestError('Book is not available for purchase', 404);
+    }
+    const book = await publishedBook(db, resourceId);
+    const price = book && bookPurchasePrice(book);
+    if (!price) throw new RequestError('Book is not available for purchase', 404);
+    return { id: 'book:' + resourceId, resourceType: 'book', resourceId, name: book.title,
+      category: book.category, selling_price: fromPaise(price), currency: 'INR', bookPermissions: book.purchase_permissions };
   }
   let row = await first(db, 'SELECT * FROM sub_content_prices WHERE content_type=? AND content_id=?', type, resourceId);
   const stale = !row || Number(row.synced_at || 0) < nowMs() - 6 * 3600000;
@@ -1976,7 +2013,7 @@ async function grantForOrder(db, order, now, settings) {
 
       granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
         orderId:order.id,content,startsAt:now,expiresAt,excludedContent:arrayFrom(pkg.excluded_content),downloadAllowed:bool(pkg.download_permissions),
-        adFree:bool(pkg.ad_free_benefits),generation}));
+        adFree:bool(pkg.ad_free_benefits),bookPermissions:pkg.book_permissions,generation}));
       if (pkg.inclusion_mode === 'dynamic') {
         const rule = await grantDynamicRule(db, {
           userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
@@ -1987,6 +2024,7 @@ async function grantForOrder(db, order, now, settings) {
           downloadAllowed: bool(pkg.download_permissions),
           adFree: bool(pkg.ad_free_benefits),
           explanationAllowed: bool(pkg.explanation_benefits),
+          bookPermissions: pkg.book_permissions,
           startsAt: now, expiresAt, generation
         });
         if (rule) granted.push(rule);
@@ -2008,9 +2046,11 @@ async function grantForOrder(db, order, now, settings) {
 
     const activeCurrent = await first(
       db,
-      `SELECT MAX(expires_at) AS expires_at FROM sub_entitlements
-       WHERE user_id=? AND source_type='package' AND source_id=? AND status='active' AND expires_at IS NOT NULL
-         AND generation=?`,
+      `SELECT MAX(expires_at) AS expires_at FROM (
+        SELECT expires_at FROM sub_entitlements WHERE user_id=?1 AND source_type='package' AND source_id=?2 AND status='active' AND generation=?3
+        UNION ALL
+        SELECT expires_at FROM sub_entitlement_rules WHERE user_id=?1 AND source_type='package' AND source_id=?2 AND status='active' AND generation=?3
+      )`,
       userId, pkg.id, generation
     );
     const base = Math.max(now, Number(activeCurrent?.expires_at || 0));
@@ -2029,6 +2069,7 @@ async function grantForOrder(db, order, now, settings) {
       excludedContent: arrayFrom(pkg.excluded_content),
       downloadAllowed: bool(pkg.download_permissions),
       adFree: bool(pkg.ad_free_benefits),
+      bookPermissions: pkg.book_permissions,
       generation
     });
     if (pkg.inclusion_mode === 'dynamic') {
@@ -2041,6 +2082,7 @@ async function grantForOrder(db, order, now, settings) {
         downloadAllowed: bool(pkg.download_permissions),
         adFree: bool(pkg.ad_free_benefits),
         explanationAllowed: bool(pkg.explanation_benefits),
+        bookPermissions: pkg.book_permissions,
         startsAt: now, expiresAt, generation
       });
       if (rule) granted.push(rule);
@@ -2228,8 +2270,11 @@ async function grantForOrder(db, order, now, settings) {
 
     const resourceType = normalizeResourceType(snapshot.resourceType || order.item_id.split(':')[0]);
     const resourceId = String(snapshot.resourceId || order.item_id.split(':').slice(1).join(':'));
-    if (!['file', 'mock', 'quiz'].includes(resourceType) || !resourceId) {
+    if (!['file', 'mock', 'quiz', 'book'].includes(resourceType) || !resourceId) {
       throw new RequestError('Unsupported individual product', 400);
+    }
+    if (resourceType === 'book' && (![1,3,5,7].includes(product.bookPermissions) || !bookIdPattern.test(resourceId))) {
+      throw new RequestError('Missing purchased book permissions', 409);
     }
     const granted = await grantEntitlements(db, {
       userId,
@@ -2241,6 +2286,7 @@ async function grantForOrder(db, order, now, settings) {
       expiresAt: null,
       downloadAllowed: resourceType === 'file' && bool(product.downloadAllowed),
       adFree: false,
+      bookPermissions: resourceType === 'book' ? product.bookPermissions : 0,
       generation
     });
     return { individualId: `${resourceType}:${resourceId}`, expiresAt: null, granted, snapshot, settings, renewal: false };
@@ -3264,15 +3310,17 @@ function containsFolderBenefit(content) {
 }
 
 async function enforceProductBenefits(db, env, itemType, item) {
-  if (env.FOLDER_SALES_ENABLED === 'true' && env.REQUIRE_VERIFIED_BENEFITS !== 'true') return;
   const packages = itemType === 'package' ? [item] : await all(db,
     "SELECT pkg.* FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id=pkg.id WHERE pp.plan_id=? AND pkg.status='active'",
     item.id);
+  if (!booksCheckoutReady(env) && packages.some(pkg => pkg.book_permissions != null)) {
+    throw new RequestError('Onlibry Books sales are unavailable', 409);
+  }
   if (env.FOLDER_SALES_ENABLED !== 'true' && packages.some(pkg => containsFolderBenefit(pkg.included_content))) {
     throw new RequestError('Folder access sales are paused until the file catalog is verified', 409);
   }
   if (env.REQUIRE_VERIFIED_BENEFITS !== 'true') return;
-  const supported = new Set(['file','mock','quiz','category','subject','folder','all_website','ad_free']);
+  const supported = new Set(['file','mock','quiz','book','category','subject','folder','all_website','ad_free']);
   const hasUnimplementedRules = packages.some(pkg=>{
     const included = normalizeContentItems(arrayFrom(pkg.included_content));
     return arrayFrom(pkg.excluded_content).some(entry => {
@@ -3280,7 +3328,8 @@ async function enforceProductBenefits(db, env, itemType, item) {
       return normalized.length !== 1 || !supported.has(normalized[0].type);
     }) ||
       included.some(entry=>!supported.has(entry.type)) ||
-      (!included.length && (!bool(pkg.ad_free_benefits) || pkg.inclusion_mode==='dynamic'));
+      (!included.length && (!bool(pkg.ad_free_benefits) || pkg.inclusion_mode==='dynamic') &&
+        !(pkg.book_permissions != null && pkg.inclusion_mode==='dynamic' && arrayFrom(pkg.conditions).length));
   });
   if (hasUnimplementedRules) {
     throw new RequestError('This product includes benefits that are unavailable for checkout', 409);
@@ -3301,7 +3350,19 @@ async function savePackage(db, adminId, body) {
   const validityUnit = body.validity_unit === 'weeks' ? 'days' : body.validity_unit;
   const duration = validityUnit === 'lifetime' ? 1 : Number(body.validity_duration) * (body.validity_unit === 'weeks' ? 7 : 1);
   const content = normalizeContentItems(body.included_content || []).map((item) => ({ type: item.type, id: item.id }));
+  const exclusions = normalizeContentItems(body.excluded_content || []);
+  const bookPermissions = body.book_permissions ?? null;
+  const bookSelectors = content.filter(item => item.type === 'book');
+  if ((bookPermissions !== null && (!Number.isInteger(bookPermissions) || bookPermissions < 0 || bookPermissions > 7 ||
+      (!bookPermissions && !bool(body.ad_free_benefits)) || (!bookSelectors.length && body.inclusion_mode !== 'dynamic'))) ||
+      (bookSelectors.length && bookPermissions === null) ||
+      [...bookSelectors, ...exclusions.filter(item => item.type === 'book')].some(item => item.id !== '*' && !bookIdPattern.test(item.id))) {
+    throw new RequestError('Select valid book scopes and at least one book benefit');
+  }
   const conditions = normalizeConditions(body.conditions || []);
+  if (bookPermissions !== null && body.inclusion_mode === 'dynamic' && !conditions.length) {
+    throw new RequestError('Add at least one dynamic book condition');
+  }
   const conditionOperator = String(body.condition_operator || 'AND').toUpperCase();
   if (!['AND','OR'].includes(conditionOperator) || (body.conditions != null &&
       (!Array.isArray(body.conditions) || conditions.length !== body.conditions.length ||
@@ -3314,9 +3375,9 @@ async function savePackage(db, adminId, body) {
      (id, name, description, thumbnail, original_price, selling_price, currency,
       validity_duration, validity_unit, is_lifetime, is_featured, display_order, status, visibility,
       inclusion_mode, included_content, excluded_content, ad_free_benefits, download_permissions,
-      conditions, condition_operator, explanation_benefits,
+      conditions, condition_operator, explanation_benefits, book_permissions,
       created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+     VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        name=excluded.name, description=excluded.description, thumbnail=excluded.thumbnail,
        original_price=excluded.original_price, selling_price=excluded.selling_price,
@@ -3327,7 +3388,7 @@ async function savePackage(db, adminId, body) {
        excluded_content=excluded.excluded_content, ad_free_benefits=excluded.ad_free_benefits,
        download_permissions=excluded.download_permissions,
        conditions=excluded.conditions, condition_operator=excluded.condition_operator,
-       explanation_benefits=excluded.explanation_benefits, updated_at=excluded.updated_at`,
+       explanation_benefits=excluded.explanation_benefits, book_permissions=excluded.book_permissions, updated_at=excluded.updated_at`,
     id, name, String(body.description || ''), String(body.thumbnail || ''),
     round2(body.original_price || 0), round2(body.selling_price || 0),
     duration, validityUnit,
@@ -3337,12 +3398,13 @@ async function savePackage(db, adminId, body) {
     body.visibility === 'hidden' ? 'hidden' : 'public',
     body.inclusion_mode === 'dynamic' ? 'dynamic' : 'static',
     JSON.stringify(content),
-    JSON.stringify(normalizeContentItems(body.excluded_content || [])),
+    JSON.stringify(exclusions),
     bool(body.ad_free_benefits) ? 1 : 0,
     body.download_permissions === false ? 0 : 1,
     JSON.stringify(conditions),
     conditionOperator,
     bool(body.explanation_benefits) ? 1 : 0,
+    bookPermissions,
     now, now
   );
 
@@ -3739,7 +3801,8 @@ async function handleRequest(request, env) {
       const plans = await all(
         db,
         `SELECT p.*,
-          (SELECT json_group_array(json_object('id', pkg.id, 'name', pkg.name, 'inclusion_mode', pkg.inclusion_mode))
+          (SELECT json_group_array(json_object('id', pkg.id, 'name', pkg.name, 'inclusion_mode', pkg.inclusion_mode,
+            'book_permissions',pkg.book_permissions))
            FROM sub_packages pkg JOIN sub_plan_packages pp ON pp.package_id = pkg.id
            WHERE pp.plan_id = p.id) AS packages
          FROM sub_plans p
@@ -3752,6 +3815,7 @@ async function handleRequest(request, env) {
         success: true,
         plans: plans
           .filter((plan) => {
+            if (!booksCheckoutReady(env) && parseJson(plan.packages, []).some(pkg => pkg.book_permissions != null)) return false;
             const start = plan.start_date ? Date.parse(plan.start_date) : null;
             const end = plan.end_date ? Date.parse(plan.end_date) : null;
             return (!start || Number.isNaN(start) || now >= start) && (!end || Number.isNaN(end) || now <= end);
@@ -3792,7 +3856,7 @@ async function handleRequest(request, env) {
       );
       return json({
         success: true,
-        packages: packages.map((pkg) => ({
+        packages: packages.filter(pkg => pkg.book_permissions == null || booksCheckoutReady(env)).map((pkg) => ({
           ...pkg,
           included_content: arrayFrom(pkg.included_content),
           excluded_content: arrayFrom(pkg.excluded_content),
@@ -3842,11 +3906,19 @@ async function handleRequest(request, env) {
       Object.assign(body,parseJson(row?.scope_metadata,{}),{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:freeMark===1});
     }
     if (method === 'POST' && action === 'evaluate_access') {
+      if (normalizeResourceType(body.resourceType) === 'book' &&
+          (env.BOOKS_ENGINE_ENABLED !== 'true' || !env.SUBSCRIPTION_GATEWAY_SECRET)) {
+        throw new RequestError('Onlibry Books access is unavailable', 503);
+      }
       const decision = await evaluateAccess(db, {
         ...body,
         userId: request.headers.get('X-User-Id'),
         generation: commercialGeneration(env)
       });
+      if (normalizeResourceType(body.resourceType) === 'book') {
+        decision.checkoutAvailable = Boolean(decision.pricePaise) && booksCheckoutReady(env) &&
+          env.COMMERCIAL_CHECKOUT_PAUSED !== 'true' && (await loadSettings(db)).individual_sales_enabled !== 'false';
+      }
       return json({ success: true, decision });
     }
 
@@ -4175,6 +4247,25 @@ async function handleRequest(request, env) {
         if (!item || item.visibility !== 'public') throw new RequestError('Item is not available', 404);
       } else if (productType === 'individual') {
         item = await resolveIndividualProduct(db, env, String(body.resourceType || ''), String(body.itemId || ''));
+        if (item.resourceType === 'book') {
+          const owned = await first(db, `SELECT 1 FROM sub_entitlement_rules WHERE user_id=? AND generation=? AND status='active'
+            AND source_type='individual' AND source_id=? AND starts_at<=? AND expires_at IS NULL`,
+            uid, commercialGeneration(env), item.id, nowMs());
+          if (owned) throw new RequestError('You already purchased this book', 409);
+          if (env.COMMERCIAL_CHECKOUT_PAUSED !== 'true') {
+            const pending = await first(db, `SELECT o.id,o.razorpay_order_id,o.amount,o.currency,o.snapshot
+              FROM sub_purchase_reservations r JOIN sub_orders o ON o.id=r.order_id
+              WHERE r.user_id=? AND r.resource_type='book' AND r.resource_id=? AND r.status='held'
+                AND o.user_id=r.user_id AND o.item_id=? AND o.status='created' AND o.generation=?`,
+              uid, item.resourceId, item.id, commercialGeneration(env));
+            if (pending?.razorpay_order_id && !body.couponCode && toPaise(pending.amount) === toPaise(item.selling_price) &&
+                parseJson(pending.snapshot, {}).product?.bookPermissions === item.bookPermissions) {
+              return json({ success: true, order: { id: pending.id, razorpayOrderId: pending.razorpay_order_id,
+                keyId: razorpayCredentials(env).keyId, amount: pending.amount, amountPaise: toPaise(pending.amount),
+                currency: pending.currency, itemName: item.name, itemType, itemId: item.id } });
+            }
+          }
+        }
         itemId = item.id;
       } else {
         const itemTable = itemType === 'package' ? 'sub_packages' : 'sub_plans';
@@ -4945,6 +5036,9 @@ async function handleRequest(request, env) {
         }
         const testItems = tests.tests || [];
         const quizItems = quizzes.quizzes || [];
+        const books = env.BOOKS_ENGINE_ENABLED === 'true' ? await all(db, `SELECT 'book' AS type,b.id,v.title AS name,v.category
+          FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+          WHERE b.status='published' ORDER BY b.slug LIMIT 80`) : [];
         const categories = new Set();
         for (const item of [...fileItems, ...testItems, ...quizItems]) {
           if (item.category) categories.add(item.category);
@@ -4955,6 +5049,7 @@ async function handleRequest(request, env) {
             files: fileItems.map((f) => ({ type: 'file', id: String(f.id), name: f.display_name || f.name, category: f.category })),
             mocktests: testItems.map((t) => ({ type: 'mock', id: String(t.id), name: t.display_name || t.name, category: t.category })),
             quizzes: quizItems.map((q) => ({ type: 'quiz', id: String(q.id), name: q.display_name || q.name, category: q.category })),
+            ...(books.length ? { books } : {}),
             categories: [...categories].sort()
           }
         });
@@ -5012,6 +5107,9 @@ async function handleRequest(request, env) {
              WHERE source_type='subscription' AND source_id=? AND status='active'`,
             expiresAt, now, subId
           );
+          await run(db, `UPDATE sub_entitlement_rules SET expires_at=?, updated_at=?
+            WHERE source_type='subscription' AND source_id=? AND status='active' AND book_permissions IS NOT NULL`,
+            expiresAt, now, subId);
         } else {
           throw new RequestError('Unsupported subscription action');
         }

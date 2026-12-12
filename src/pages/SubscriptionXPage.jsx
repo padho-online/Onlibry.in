@@ -119,6 +119,11 @@ function PackageCard({ pkg, onBuy, busy }) {
       </div>
       <div className="mb-4 space-y-1.5 text-xs text-gray-600">
         <p className="flex items-center gap-2"><BadgeCheck size={14} className="text-green-600" /> {content.length} selected resource{content.length === 1 ? '' : 's'}</p>
+        {pkg.book_permissions != null && <ul>
+          {Boolean(pkg.book_permissions & 1) && <li>Book reading</li>}
+          {Boolean(pkg.book_permissions & 2) && <li>Book PDF downloads</li>}
+          {Boolean(pkg.book_permissions & 4) && <li>Book offline access</li>}
+        </ul>}
         {pkg.download_permissions && <p className="flex items-center gap-2"><ShieldCheck size={14} className="text-green-600" /> Downloads enabled</p>}
         {pkg.ad_free_benefits && <p className="flex items-center gap-2"><Gift size={14} className="text-green-600" /> Ad-free browsing</p>}
       </div>

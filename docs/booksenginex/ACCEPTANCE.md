@@ -102,17 +102,18 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 
 | Requirement | Status |
 |---|---|
-| SubscriptionX recognizes books. | NOT TESTED |
-| Package Maker supports books. | NOT TESTED |
-| Dynamic book packages work. | NOT TESTED |
+| SubscriptionX recognizes books. | PASS (local) |
+| Package Maker supports books. | PASS (local API and build) |
+| Dynamic book packages work. | PASS (local) |
 | Free reading works. | PASS |
-| Premium reading works. | NOT TESTED |
+| Premium reading works. | PASS (local API) |
 | Public previews work. | NOT TESTED |
-| PDF entitlement is independent. | NOT TESTED |
-| Ad-free entitlement is independent. | NOT TESTED |
-| Subscription expiry is enforced. | NOT TESTED |
-| Permanent purchases are preserved. | NOT TESTED |
-| Unauthorized premium access is rejected. | NOT TESTED |
+| PDF entitlement is independent. | PASS (local decision) |
+| Offline entitlement is independent. | PASS (local decision) |
+| Ad-free entitlement is independent. | PASS (local decision) |
+| Subscription expiry is enforced. | PASS (local grant window) |
+| Permanent purchases are preserved. | PASS (local mocked settlement and refund) |
+| Unauthorized premium access is rejected. | PASS (local API and Chromium lock state) |
 | AdsManagerX integration works. | NOT TESTED |
 
 ## PDF and offline

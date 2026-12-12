@@ -44,7 +44,7 @@ export async function normalizeMedia(bytes, reject) {
   return { id, mime, bytes };
 }
 
-export async function mediaRoute({ action, request, url, query, bucket, reject, reply, admin }) {
+export async function mediaRoute({ action, request, url, query, bucket, reject, reply, admin, book }) {
   if (!bucket) reject(503, 'Books media storage is unavailable');
   if (action === 'media-list') {
     const prefix = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
@@ -105,8 +105,9 @@ export async function mediaRoute({ action, request, url, query, bucket, reject, 
   const asset = admin
     ? await query('SELECT mime FROM books_media WHERE id=? AND retired=0', id).first()
     : await query(`SELECT m.mime FROM books_catalog b JOIN books_media_refs r ON r.book_id=b.id AND r.version=b.published_version
-      JOIN books_media m ON m.id=r.asset_id WHERE b.slug=? AND b.status='published' AND b.reading_access='free' AND r.asset_id=? AND m.retired=0`,
-      url.searchParams.get('slug') ?? '', id).first();
+      JOIN books_media m ON m.id=r.asset_id WHERE b.id=? AND b.published_version=? AND b.status='published'
+        AND b.reading_access=? AND r.asset_id=? AND m.retired=0`,
+      book.id, book.version, book.reading_access, id).first();
   if (!asset) reject(404, 'Image not found');
   const object = await bucket.get('books/media/' + id);
   if (!object) reject(404, 'Image not found');

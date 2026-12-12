@@ -19,3 +19,9 @@ Next define the book-scoped media reference and authorization contract, reuse th
 Continued from 8863a58. Migration 0017 adds the media library, immutable reference protection and template snapshots. Migration 0018 adds revisioned authenticated progress and saved books. The authoring UI adds the media view, template builder, and reviewed bulk import. The reader uses publication-scoped image URLs and keeps a local pending queue for authenticated progress. Production flags, checkout, resources and records were untouched. The shared handbook chapter and its control inventory were updated. The downloadable PDF is deferred until release acceptance.
 
 Next define and implement the authoritative SubscriptionX grant contract for reading, PDF download and offline access. Test revocation, expiry and independent benefit grants before connecting restricted media delivery. Confirm the shared R2 bucket is private through isolated staging checks. Then implement book PDF jobs and caching, package and ad integration, offline reading and remaining ecosystem/staging acceptance.
+
+## 13 December 2026 — SubscriptionX and restricted reading
+
+Continued from verified baseline `3f3232d`. Migration 0019 extends the shared D1 schema for book prices and versioned package and purchase permissions. SubscriptionX keeps book entitlements in its existing scoped rule, order, reservation and refund lifecycle. BookAdminX sets prices and purchase terms. The Books Worker uses verified identity and current publication state for reading, managed media and account progress. Both Books and Books checkout flags are unset in production configuration.
+
+Continue with secure publication manifests, opt-in samples and protected server search. Add AdsManagerX placements wired to the independent ad-free decision, then implement server-side PDF jobs and offline delivery. Run isolated Firebase and R2 acceptance before enabling Books anywhere public.

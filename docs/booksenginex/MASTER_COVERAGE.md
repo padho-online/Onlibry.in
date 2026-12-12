@@ -35,8 +35,8 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 29. SELF STUDY MODE | PARTIAL | Local answer reveal and MCQ practice. Full mode pending. |
 | 30. REVISION MODE | PARTIAL | Local difficult-question filter. Full revision tools pending. |
 | 31. MY BOOKS AND USER PROFILE INTEGRATION | PARTIAL | Authenticated My Books and account navigation wired. Broader profile integration remains open. |
-| 32. SUBSCRIPTIONX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
-| 33. BOOK MONETIZATION AND ACCESS CONTROL | NOT TESTED | Implementation and acceptance pending. |
+| 32. SUBSCRIPTIONX INTEGRATION | PARTIAL | Package Maker supports exact book IDs, all books, exclusions and dynamic conditions. Verified local payment fulfillment, independent capabilities, refund and expiry. Staging acceptance pending. |
+| 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public catalog metadata, gated canonical content, gated account progress and publication-scoped media. Server-priced individual sales use SubscriptionX. Public sample content and delivery acceptance pending. |
 | 34. ADSMANAGERX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
 | 35. SERVER-SIDE PDF GENERATION ENGINE | NOT TESTED | Implementation and acceptance pending. |
 | 36. OFFLINE READING AND CACHING | NOT TESTED | Implementation and acceptance pending. |
@@ -45,7 +45,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 39. SEO AND PUBLIC BOOK PREVIEWS | NOT TESTED | Implementation and acceptance pending. |
 | 40. USER ACTIVITY AND BOOK ANALYTICS | NOT TESTED | Implementation and acceptance pending. |
 | 41. CONTENT QUALITY AND REPORTING | NOT TESTED | Implementation and acceptance pending. |
-| 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Premium grants pending. |
+| 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Book grants reuse versioned SubscriptionX rules and existing purchase reservations. |
 | 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books assets reuse the existing R2 prefix with private Worker routes. Verify bucket public-access settings before using premium assets. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |
 | 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | Bounded catalog and document size. Large books and measured workloads pending. |

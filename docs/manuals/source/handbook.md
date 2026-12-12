@@ -30,13 +30,15 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 # BookAdminX
 @overview|BookAdmin,MediaLibrary,BulkImport|/admin/books|books
 
-BookAdminX is a development feature for free structured books. Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
+Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
 
 1. In **Visual Editor**, add a unit, topic and block. Choose a block type and fill in its text. For multiple-choice questions, enter the choices and select the correct one.
 2. Use **Move up** or **Move down** to reorder items. **Remove** edits the draft and asks for confirmation.
 3. Use **Draft preview** to see the reading layout. **JSON Editor** accepts schema version 1 content and preserves IDs when the content is reordered. **HTML Editor** accepts the structured HTML shown in that mode. Keep its element structure and ID attributes. Resolve validation errors before switching back to Visual Editor.
 4. Choose **Save draft**, then **Publish saved draft**. Every unit and topic must contain readable content. Use **Version history** to copy an old version back to the draft. Save any further edits and publish when ready.
 5. **Unpublish** removes the public reading link. **Archive** hides the entry from public reading. **Restore archived book** brings it back to the editorial workflow.
+
+Open **Book access and price** to copy the Book ID, choose **Free** or **SubscriptionX or purchase**, and set the individual price in rupees. A zero price limits restricted reading to SubscriptionX grants. Paid individual purchases always include reading. Use the separate options to include PDF downloads or offline access in new purchases. Choose **Save book access** to apply the settings to the current publication. Existing orders retain the terms captured at checkout.
 
 Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Redo edit** apply to recent visual changes in this editing session. Turn on **Autosave draft** to save valid changes after a short pause. Resolve any error or editing conflict before attempting another save.
 
@@ -158,6 +160,8 @@ From owned submitted result **ⓘ Explanation** is on demand. Admin per-question
 4. **Individual Pricing** identifies sellable individual resources. Collection purchase amount tracked server quote. **File Requests** support queue is reader intent, automatic grant nahi.
 5. **Payments** and **Orders** reconcile capture, signature and fulfillment. **Refunds** irreversible money effect. Amount and provider reference review before **Create refund**. **Coupons** scope, dates, redemption rules. **Notifications** audience and content review karein. **Audit Logs** read after change.
 6. Live one-time purchase test pending. Existing subscriptions, Razorpay charge and verified ownership status change na karein for documentation/demo.
+
+In a Books-enabled environment, open **Package Manager → Onlibry Books benefits**. Enable **Include book benefits**, then choose **Book reading**, **Book PDF downloads**, or **Book offline access** independently. **Ad-free** applies to books covered by that package. Choose **All books**, select books in the live catalog, or enter a Book ID to add or exclude an exact book. For a dynamic package that covers books only, select **Match all conditions** and set **Content type** equal to `book` before adding category or title conditions. Check the validity period before saving.
 
 **Troubleshooting.** Paid but locked: check exact payment/UID/item, captured status, grant scope, expiry and partial fulfillment. Replay should be idempotent. Second checkout mat open karein. Failed verification or webhook conflict provider record se reconcile. Refund and revoke different effects. Ad-free, download and reading separate permissions.
 

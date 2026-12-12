@@ -6,6 +6,8 @@ import ReaderSettings from './ReaderSettings';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
 import { requestBooks } from './client';
+import { createSubscriptionOrder, verifySubscriptionPayment } from '../services/subscriptionService';
+import { loadRazorpayScript } from '../services/razorpay';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
@@ -103,7 +105,8 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
           </details>
         </>}
         {topic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
-          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} studyMode={readingMode !== 'read'}
+          .map(block => <BookBlock key={block.id} block={block} slug={book.slug}
+            user={book.reading_access === 'restricted' ? user : null} studyMode={readingMode !== 'read'}
             questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
             difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
         {readingMode === 'revision' && !topic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
@@ -121,22 +124,49 @@ export default function PublicBooks({ reading = false }) {
   const { hash, search } = useLocation();
   const { user, loading } = useAuth();
   const savedView = !bookSlug && new URLSearchParams(search).get('view') === 'saved';
-  const scope = savedView ? user?.uid : null;
+  const scope = savedView || bookSlug ? user?.uid : null;
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
+  const [refresh, setRefresh] = useState(0);
+  const [payment, setPayment] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     setResult(null);
     setError('');
-    if (savedView && !user) return () => controller.abort();
+    if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
     requestBooks(bookSlug ? 'book' : savedView ? 'my-books' : 'catalog', {
-      params: bookSlug ? { slug: bookSlug } : {}, signal: controller.signal, user: savedView ? user : undefined,
+      params: bookSlug ? { slug: bookSlug } : {}, signal: controller.signal, user: savedView || bookSlug ? user : undefined,
     }).then(data => setResult({ ...data, savedView, scope })).catch(error => {
       if (!controller.signal.aborted) setError(error.message);
     });
     return () => controller.abort();
-  }, [bookSlug, savedView, user]);
+  }, [bookSlug, savedView, scope, user, loading, refresh]);
+
+  async function checkout(book) {
+    const update = (busy, message = '') => setPayment({ id: book.id, uid: user.uid, busy, message });
+    update(true);
+    try {
+      if (!await loadRazorpayScript() || !window.Razorpay) throw Error('Could not load secure checkout');
+      const order = await createSubscriptionOrder({ itemType: 'individual', resourceType: 'book', itemId: book.id });
+      const razorpay = new window.Razorpay({
+        key: order.keyId, order_id: order.razorpayOrderId, amount: order.amountPaise, currency: order.currency,
+        name: 'Onlibry', description: order.itemName, modal: { ondismiss: () => update(false) },
+        handler: async response => {
+          try {
+            await verifySubscriptionPayment({ orderId: order.id, razorpayPaymentId: response.razorpay_payment_id,
+              razorpayOrderId: response.razorpay_order_id, razorpaySignature: response.razorpay_signature });
+            update(false, 'Payment verified.');
+          } catch {
+            update(false, 'Payment verification is pending. Check My Plans before retrying.');
+          }
+          setRefresh(value => value + 1);
+        },
+      });
+      razorpay.on('payment.failed', () => update(false, 'The payment could not be completed.'));
+      razorpay.open();
+    } catch (error) { update(false, error.message); }
+  }
 
   async function loadMore() {
     setMore(true);
@@ -150,7 +180,17 @@ export default function PublicBooks({ reading = false }) {
     finally { setMore(false); }
   }
 
-  const book = result?.book?.slug === bookSlug ? result?.book : null;
+  const book = result?.book && result.book.slug === bookSlug && result.scope === scope ? result.book : null;
+  const paymentState = payment?.id === book?.id && payment?.uid === user?.uid ? payment : null;
+  const readExpiry = result?.capabilities?.read?.expiresAt;
+  useEffect(() => {
+    if (!book?.content || book.reading_access !== 'restricted' || !readExpiry) return;
+    const delay = Math.min(2147483647, Math.max(0, readExpiry - Date.now()));
+    const timer = setTimeout(() => {
+      if (Date.now() >= readExpiry) setRefresh(value => value + 1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [book, readExpiry]);
   useEffect(() => {
     if (reading && book && /^#[a-zA-Z0-9_-]{1,80}$/.test(hash)) {
       document.getElementById(hash.slice(1))?.scrollIntoView({ block: 'center' });
@@ -176,9 +216,22 @@ export default function PublicBooks({ reading = false }) {
       {result.next && <button type="button" disabled={more} onClick={loadMore}>Load more books</button>}
     </>}
     {book && <>
-      {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
-      {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents book={book} reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
-        <BookContents book={book} reading={false} />}
+      {paymentState?.message && <p role="status">{paymentState.message}</p>}
+      {book.content ? <>
+        {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
+        {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + scope} book={book}
+          reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
+          <BookContents key={book.id + ':' + scope} book={book} reading={false} />}
+      </> : <div className="books-actions">
+        <p>Reading access is required.</p>
+        {user ? <Link to="/subscriptionx">See plans and packages</Link> : <Link to="/login">Sign in to check access</Link>}
+        {user && result.capabilities?.checkoutAvailable && book.pricePaise > 0 &&
+          <button type="button" disabled={paymentState?.busy} onClick={() => checkout(book)}>
+            {paymentState?.busy ? 'Opening checkout…' : 'Buy book for ' + new Intl.NumberFormat('en-IN', {
+              style: 'currency', currency: 'INR', maximumFractionDigits: 2,
+            }).format(book.pricePaise / 100)}
+          </button>}
+      </div>}
     </>}
   </main>;
 }

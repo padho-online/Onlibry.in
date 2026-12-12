@@ -38,3 +38,13 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Build and existing regressions | PASS | Feature-enabled Cloudflare production build plus Books, Cloudflare routing/host/method, ExamEngineX, AdsManagerX and SubscriptionX tests passed. Existing cover pre-render skipped an unavailable fetch. |
 | Chromium fixture | PASS | Managed-image zoom, narrow-screen layout, canonical settings/media HTML round-trip, real XLSX browser-worker preview, and draft autosave. The browser sync fixture simulated a stale revision and merged a remote bookmark with new local completion and note updates. |
 | Staging and premium media | NOT TESTED | No remote R2 privacy check, real Firebase multi-device staging, premium entitlements, book PDF generation or production deployment. |
+
+## SubscriptionX and protected reading
+
+| Check | Status | Evidence |
+|---|---|---|
+| Commercial access | PASS | SubscriptionX SQLite fixture covers static and dynamic packages, exclusions, cross-account isolation, active generation, independent PDF/offline/ad-free grants, expiry, server-side price and permission snapshots, signed payment verification, repeat checkout, idempotent confirmation and refund. Razorpay calls were intercepted. |
+| Authorization and managed media | PASS | API fixture covers restricted metadata without content, capability isolation, authenticated media, revocation, stale admin revisions and denied account progress. |
+| Chromium | PASS | Local Chromium fixture covers the free reading and admin flows and a restricted direct reader URL with neither content nor search controls. |
+| Existing suites and build | PASS | ExamEngineX smoke/parser, AdsManagerX config/GPT, Cloudflare API policy and SPA routes, Books Node tests, SubscriptionX and Vite build. |
+| External fallback and staging | PENDING | The upstream test's external fallback could not resolve example.com. Remote Firebase, R2 privacy, real staging sessions and all production checks remain pending. |

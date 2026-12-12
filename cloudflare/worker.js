@@ -75,6 +75,10 @@ async function handler(request, env, context) {
       return routeBooks(request, {
         db: env.BOOKS_DB,
         bucket: env.RENDER_JOBS,
+        async verifyAccess(uid, id) {
+          const { verifyBookEntitlement } = await import('../lib/subscriptionx-core.js');
+          return verifyBookEntitlement(uid, id);
+        },
         async verifyIdentity(token) {
           const { auth } = await import('../lib/firebase-admin.js');
           return auth.verifyIdToken(token, true);

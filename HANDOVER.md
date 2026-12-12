@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX SubscriptionX checkpoint (13 December 2026)
+
+Started at verified `3f3232d` on `main`. Apply migration 0019 only to disposable local D1 during development. The change spans BookAdminX, SmartReaderX, the Books API and media/progress checks, SubscriptionX Package Maker and its settlement/access rules, local fixtures, and the handbook source. Existing payment verification, reservations and refunds are reused. No remote migration, payment, checkout activation, or deployment took place.
+
+Next implement secure manifest and search endpoints, explicit public preview content and AdsManagerX using the independent ad-free decision. Then continue with server PDF jobs, offline leases and remaining integrations in the Books coverage checklist. Real Firebase and the reused R2 binding must pass isolated staging acceptance. Generate the handbook PDF during final acceptance.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 Release `acfa803` is live. Blog ran `4396f9c8-817d-477f-ae0f-82c057c9ee3f` and SubscriptionX ran `dc25ba15-1ed0-479c-9180-621b22f11327`. The frontend pause was set to false, and an anonymous collection order request returned 401 without placing an order.

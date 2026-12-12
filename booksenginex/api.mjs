@@ -3,18 +3,19 @@ import { newBookContent, newId, slugPattern, validateBook } from './content.mjs'
 
 import { findTemplate, instantiateTemplate, templatesRoute } from './templates.mjs';
 import { mediaRoute } from './media.mjs';
+import { bookIdPattern, bookPurchasePrice } from './permissions.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
   'progress-get': 'GET', 'progress-save': 'POST', 'my-books': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
   catalog: 'GET', book: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
-  create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST',
+  create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
 };
 const pageSize = 24;
-const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version';
+const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version, b.reading_access';
 const publicJoin = 'FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version';
-const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at';
+const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at, reading_access, sale_price_paise, purchase_permissions';
 
 function reject(status, message) { throw Object.assign(new Error(message), { booksStatus: status }); }
 function draftBook(row) {
@@ -57,7 +58,7 @@ function validated(input, publishing) {
   catch (error) { reject(422, error.message); }
 }
 
-export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity }) {
+export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {
     status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
   });
@@ -68,33 +69,71 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
   if (request.method !== methods[action]) return reply({ error: 'Method not allowed' }, 405, { Allow: methods[action] });
   const query = (sql, ...params) => db.prepare(sql).bind(...params);
   try {
+    async function account() {
+      const authorization = request.headers.get('Authorization');
+      if (!authorization?.startsWith('Bearer ') || !verifyIdentity) return null;
+      try { return await verifyIdentity(authorization.slice(7)); }
+      catch { return null; }
+    }
+    const published = (key, value) => query('SELECT ' + publicFields + ', b.sale_price_paise ' + publicJoin +
+      " WHERE b.status='published' AND b." + key + '=?', value).first();
+    async function access(book, identity) {
+      const free = book.reading_access === 'free';
+      const denied = { allowed: false, expiresAt: null };
+      const fallback = { read: { allowed: free, expiresAt: null }, pdf: denied, offline: denied, ads: denied };
+      if (!identity?.uid) return fallback;
+      try {
+        const decision = await verifyAccess?.(identity.uid, book.id);
+        return decision?.version === book.version && decision.readingAccess === book.reading_access
+          ? { read: decision.read, pdf: decision.pdf, offline: decision.offline, ads: decision.ads,
+            checkoutAvailable: decision.checkoutAvailable === true }
+          : fallback;
+      } catch {
+        return fallback;
+      }
+    }
+    const content = async book => {
+      const row = await query('SELECT v.content ' + publicJoin +
+        " WHERE b.status='published' AND b.id=? AND b.published_version=? AND b.reading_access=?",
+        book.id, book.version, book.reading_access).first();
+      if (!row) reject(404, 'Book not found');
+      return JSON.parse(row.content);
+    };
     if (action === 'catalog') {
       const after = url.searchParams.get('after') ?? '';
       if (after && (after.length > 100 || !slugPattern.test(after))) reject(400, 'Invalid catalog cursor');
       const { results } = await query(
-        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.reading_access='free' AND b.slug>? ORDER BY b.slug LIMIT ?",
+        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.slug>? ORDER BY b.slug LIMIT ?",
         after, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
     }
     if (action === 'book') {
       const slug = url.searchParams.get('slug') ?? '';
-      const row = await query('SELECT ' + publicFields + ', v.content ' + publicJoin +
-        " WHERE b.status='published' AND b.reading_access='free' AND b.slug=?", slug).first();
-      if (!row) reject(404, 'Book not found');
-      return reply({ book: { ...row, content: JSON.parse(row.content) } });
+      const book = await published('slug', slug);
+      if (!book) reject(404, 'Book not found');
+      const capabilities = await access(book, await account());
+      const { sale_price_paise: salePrice, ...metadata } = book;
+      return reply({ book: { ...metadata, pricePaise: bookPurchasePrice({ ...metadata, sale_price_paise: salePrice }),
+        ...(capabilities.read.allowed ? { content: await content(book) } : {}) }, capabilities });
     }
 
-    if (action === 'media-public') return await mediaRoute({ action, request, url, query, bucket, reject, reply });
+    if (action === 'media-public') {
+      const book = await published('slug', url.searchParams.get('slug') ?? '');
+      if (!book || (book.reading_access !== 'free' && !(await access(book, await account())).read.allowed)) {
+        reject(404, 'Image not found');
+      }
+      return await mediaRoute({ action, request, url, query, bucket, reject, reply, book });
+    }
     if (['progress-get', 'progress-save', 'my-books'].includes(action)) {
-      const authorization = request.headers.get('Authorization');
-      if (!authorization?.startsWith('Bearer ') || !verifyIdentity) reject(401, 'Sign in to sync reading progress');
-      let identity;
-      try { identity = await verifyIdentity(authorization.slice(7)); }
-      catch { reject(401, 'Sign in to sync reading progress'); }
+      const identity = await account();
       if (!identity?.uid) reject(401, 'Sign in to sync reading progress');
       const body = request.method === 'POST' ? await readBody(request) : null;
-      return await accountProgressRoute({ action, url, query, body, identity, reject, reply });
+      return await accountProgressRoute({ action, url, query, body, identity, reject, reply, async authorizedBook(id) {
+        const book = await published('id', id);
+        if (!book || !(await access(book, identity)).read.allowed) reject(404, 'Book not found');
+        return action === 'progress-save' ? content(book) : null;
+      } });
     }
     const admin = await verifyAdmin({ headers: Object.fromEntries(request.headers) });
     if (!admin.allowed) reject(admin.status, 'Book administrator authorization required');
@@ -128,7 +167,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       return reply({ id }, 201);
     }
     const id = body?.id ?? url.searchParams.get('id');
-    if (typeof id !== 'string' || !/^[\da-f-]{36}$/i.test(id)) reject(400, 'Invalid book ID');
+    if (typeof id !== 'string' || !bookIdPattern.test(id)) reject(400, 'Invalid book ID');
     const row = await query('SELECT ' + adminFields + ', draft FROM books_catalog WHERE id=?', id).first();
     if (!row) reject(404, 'Book not found');
     if (action === 'draft') return reply({ book: draftBook(row) });
@@ -156,6 +195,14 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       if (book.slug !== row.slug) reject(422, 'Book slug is fixed after creation');
       result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
         book.title, book.description, book.category, JSON.stringify(book.content), admin.uid, id, body.revision).run();
+    } else if (action === 'commerce') {
+      const { readingAccess, pricePaise, permissions } = body;
+      if (!['free', 'restricted'].includes(readingAccess) || !Number.isInteger(pricePaise) ||
+          pricePaise < 0 || pricePaise > 10000000 || (readingAccess === 'free' && pricePaise !== 0) ||
+          ![1, 3, 5, 7].includes(permissions)) reject(422, 'Invalid book access or purchase settings');
+      result = await query(`UPDATE books_catalog SET reading_access=?, sale_price_paise=?, purchase_permissions=?,
+        revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?`,
+        readingAccess, pricePaise, permissions, admin.uid, id, body.revision).run();
     } else if (action === 'status') {
       const allowed = { draft: ['archived'], archived: [row.published_version ? 'unpublished' : 'draft'],
         published: ['unpublished', 'archived'], unpublished: ['archived'] };

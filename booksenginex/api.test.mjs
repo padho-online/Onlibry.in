@@ -9,6 +9,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0016_books.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0017_books_authoring.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0018_books_progress.sql', import.meta.url), 'utf8'));
+  sql.exec('CREATE TABLE sub_packages(id TEXT); CREATE TABLE sub_entitlement_rules(id TEXT)');
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0019_books_commerce.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -36,6 +38,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
       }
     },
   };
+  let allowedReader = 'reader1';
   const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account } = {}) => {
     const query = new URLSearchParams({ action, ...params });
     const request = new Request('https://test.invalid/api/books?' + query, {
@@ -45,6 +48,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     });
     const response = await routeBooks(request, { db, bucket, enabled, blocked,
       verifyIdentity: async token => ({ uid: token }),
+      verifyAccess: async uid => ({ version: 1, readingAccess: 'restricted', read: { allowed: uid === allowedReader } }),
       verifyAdmin: async () => admin ? { allowed: true, uid: 'test-admin' } : { allowed: false, status: 401 } });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     return [response.status, response.headers.get('content-type')?.startsWith('image/') ? await response.text() : await response.json()];
@@ -137,13 +141,25 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 1 } }))[0], 200);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 200);
   assert.equal((await call('media-public', { params: { ...mediaParams, slug: 'physics' }, admin: false }))[0], 404);
-  sql.prepare("UPDATE books_catalog SET reading_access='restricted' WHERE id=?").run(mediaBook.id);
+  const commerce = { id: mediaBook.id, revision: 2, readingAccess: 'restricted', pricePaise: 4100, permissions: 1 };
+  assert.equal((await call('commerce', { body: commerce, admin: false }))[0], 401);
+  assert.equal((await call('commerce', { body: { ...commerce, permissions: 2 } }))[0], 422);
+  assert.equal((await call('commerce', { body: commerce }))[0], 200);
+  assert.equal((await call('commerce', { body: commerce }))[0], 409);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
-  assert.equal((await call('book', { params: { slug: 'media-book' }, admin: false }))[0], 404);
+  const lockedParams = { slug: 'media-book' };
+  const [, locked] = await call('book', { params: lockedParams, admin: false, account: 'reader2' });
+  assert.equal(locked.book.pricePaise, 4100);
+  assert.equal(locked.book.content, undefined);
+  assert.equal((await call('progress-get', { params: { id: mediaBook.id }, account: 'reader2' }))[0], 404);
+  assert.ok((await call('book', { params: lockedParams, account: 'reader1' }))[1].book.content);
+  assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 200);
+  allowedReader = null;
+  assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('template-delete', { body: { id: savedTemplate.id, revision: 2 } }))[0], 200);
   const replacement = { title: 'Media book', slug: 'media-book', content };
-  assert.equal((await call('save', { body: { id: mediaBook.id, revision: 2, book: replacement } }))[0], 200);
-  assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 3 } }))[0], 200);
+  assert.equal((await call('save', { body: { id: mediaBook.id, revision: 3, book: replacement } }))[0], 200);
+  assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 4 } }))[0], 200);
   assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
   const spare = (await call('media-upload', { raw: '<svg viewBox="0 0 1 1"><line x1="0" y1="0" x2="1" y2="1"/></svg>' }))[1].asset;
   assert.equal((await call('media-retire', { params: { asset: spare.id }, body: {} }))[0], 200);

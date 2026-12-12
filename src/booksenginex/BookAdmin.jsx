@@ -12,6 +12,35 @@ const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
 const fields = ({ title, slug, description, category, content }) => ({ title, slug, description, category, content });
 
+function BookCommerce({ book, onSave, disabled }) {
+  const [readingAccess, setReadingAccess] = useState(book.reading_access ?? 'free');
+  const [price, setPrice] = useState(String((book.sale_price_paise || 0) / 100));
+  const [permissions, setPermissions] = useState(book.purchase_permissions ?? 1);
+  return <details>
+    <summary>Book access and price</summary>
+    <div className="books-form">
+      <p>Book ID <code>{book.id}</code></p>
+      <label>Reading access <select value={readingAccess} onChange={event => setReadingAccess(event.target.value)}>
+        <option value="free">Free</option><option value="restricted">SubscriptionX or purchase</option>
+      </select></label>
+      {readingAccess === 'restricted' && <>
+        <label>Individual price (₹) <input type="number" min="0" max="100000" step="0.01" value={price}
+          onChange={event => setPrice(event.target.value)} /></label>
+        <p>A zero price limits access to SubscriptionX grants.</p>
+        <label className="books-check"><input type="checkbox" checked={Boolean(permissions & 2)}
+          onChange={() => setPermissions(value => value ^ 2)} /> Include PDF downloads with individual purchases</label>
+        <label className="books-check"><input type="checkbox" checked={Boolean(permissions & 4)}
+          onChange={() => setPermissions(value => value ^ 4)} /> Include offline access with individual purchases</label>
+      </>}
+      <button type="button" disabled={disabled || (readingAccess === 'restricted' && !/^\d+(\.\d{1,2})?$/.test(price))}
+        onClick={() => onSave({ readingAccess, pricePaise: readingAccess === 'free' ? 0 : Math.round(Number(price) * 100), permissions })}>
+        Save book access
+      </button>
+      {disabled && <p>Save your draft edits before changing access.</p>}
+    </div>
+  </details>;
+}
+
 function Metadata({ value, change, creating = false }) {
   return <>
     <label>Title<input required maxLength={180} value={value.title} onChange={event => change('title', event.target.value)} /></label>
@@ -391,7 +420,8 @@ export function DraftEditor({ initial, user }) {
       setSource(mode === 'html' ? contentToHtml(updated.content) : JSON.stringify(updated.content, null, 2));
       setSourceChanged(false);
       if (action === 'publish') setHistory(null);
-      setNotice({ save: 'Draft saved', publish: 'Book published', restore: 'Version copied to draft', status: 'Status updated' }[action]);
+      setNotice({ save: 'Draft saved', publish: 'Book published', restore: 'Version copied to draft', status: 'Status updated',
+        commerce: 'Book access saved' }[action]);
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
@@ -425,6 +455,7 @@ export function DraftEditor({ initial, user }) {
         <button onClick={() => run('versions')}>Version history</button>
       </div>
       <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
+      <BookCommerce key={saved.id} book={saved} disabled={dirty} onSave={settings => run('commerce', settings)} />
       {dirty && <p>{autosave && !error ? 'Waiting to autosave...' : 'Unsaved edits'}</p>}
       {busy && <p role="status">Working...</p>}
       {notice && <p role="status">{notice}</p>}

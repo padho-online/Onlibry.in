@@ -4,6 +4,8 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { booksEnabled } from '../../booksenginex/client';
+import { bookIdPattern, bookPermissions } from '../../../booksenginex/permissions.mjs';
 import {
   Activity, AlertTriangle, BarChart3, Bell, Brain, Check, CreditCard, Download,
   Eye, FileText, Gift, LayoutDashboard, Loader2, Package, Pencil, Plus,
@@ -929,7 +931,7 @@ const emptyPackage = {
   validity_unit: 'days', is_lifetime: false, is_featured: false, display_order: 0,
   status: 'active', visibility: 'hidden', inclusion_mode: 'static', included_content: [],
   excluded_content: [], ad_free_benefits: false, download_permissions: true,
-  explanation_benefits: false, conditions: [], condition_operator: 'AND'
+  explanation_benefits: false, conditions: [], condition_operator: 'AND', book_permissions: null
 };
 
 const CONDITION_FIELD_OPTIONS = [
@@ -979,6 +981,7 @@ function PackageEditor({ pkg, onClose, onSaved }) {
   const [catalog, setCatalog] = useState(null);
   const [catalogBusy, setCatalogBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const [bookId, setBookId] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
 
@@ -1008,12 +1011,14 @@ function PackageEditor({ pkg, onClose, onSaved }) {
     ...(catalog?.categories || []).map(category=>({type:'category',id:category,name:category})),
     ...(catalog?.files || []),
     ...(catalog?.mocktests || []),
-    ...(catalog?.quizzes || [])
+    ...(catalog?.quizzes || []),
+    ...(catalog?.books || [])
   ], [catalog]);
   const catalogScopes = [
     { type: 'file', id: '*', name: 'All PDFs' },
     { type: 'mock', id: '*', name: 'All mock tests' },
-    { type: 'quiz', id: '*', name: 'All quizzes' }
+    { type: 'quiz', id: '*', name: 'All quizzes' },
+    ...(booksEnabled ? [{ type: 'book', id: '*', name: 'All books' }] : []),
   ];
   const labelFor = item => [...catalogScopes, ...allItems].find(entry=>entry.type===item.type && entry.id===item.id)?.name || item.id;
 
@@ -1081,6 +1086,18 @@ function PackageEditor({ pkg, onClose, onSaved }) {
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.download_permissions)} onChange={(e) => update('download_permissions', e.target.checked)} /> Downloads</label>
           <label className="flex items-center gap-2 text-xs font-medium text-gray-700"><input type="checkbox" checked={Boolean(form.explanation_benefits)} onChange={(e) => update('explanation_benefits', e.target.checked)} /> Explanations</label>
         </div>
+        {booksEnabled && <fieldset className="sm:col-span-2">
+          <legend>Onlibry Books benefits</legend>
+          <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={form.book_permissions != null}
+            onChange={event => update('book_permissions', event.target.checked ? bookPermissions.read : null)} /> Include book benefits</label>
+          {form.book_permissions != null && <>
+            {Object.entries({ read: 'Book reading', pdf: 'Book PDF downloads', offline: 'Book offline access' }).map(([key, label]) =>
+              <label key={key} className="flex items-center gap-2 text-xs"><input type="checkbox"
+                checked={Boolean(form.book_permissions & bookPermissions[key])}
+                onChange={() => update('book_permissions', form.book_permissions ^ bookPermissions[key])} /> {label}</label>)}
+            <p className="text-xs text-gray-500">Select books below or use dynamic conditions. The Ad-free setting also applies to matching books.</p>
+          </>}
+        </fieldset>}
         {form.inclusion_mode === 'dynamic' && (
           <div className="sm:col-span-2">
             <Field
@@ -1133,6 +1150,18 @@ function PackageEditor({ pkg, onClose, onSaved }) {
             <Button variant="secondary" icon={catalogBusy ? Loader2 : Download} onClick={loadCatalog} disabled={catalogBusy}>{catalogBusy ? 'Loading…' : 'Load live catalog'}</Button>
             {catalog && <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search catalog…" className="flex-1 rounded-lg border border-gray-300 px-2 py-1.5 text-xs" />}
           </div>
+          {booksEnabled && form.book_permissions != null && <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input className={inputClass} aria-label="Book ID" placeholder="Book ID" value={bookId}
+              onChange={event => setBookId(event.target.value.trim())} />
+            <Button variant="secondary" disabled={!bookIdPattern.test(bookId) || content.some(item => item.type === 'book' && item.id === bookId)}
+              onClick={() => { toggleContent({ type: 'book', id: bookId }); setBookId(''); }}>Add book by ID</Button>
+            <Button variant="secondary" disabled={!bookIdPattern.test(bookId) || form.excluded_content.some(item => item.type === 'book' && item.id === bookId)}
+              onClick={() => { update('excluded_content', [...form.excluded_content, { type: 'book', id: bookId }]); setBookId(''); }}>Exclude book by ID</Button>
+            {form.excluded_content.filter(item => item.type === 'book').map(item => <button type="button" key={item.id}
+              onClick={() => update('excluded_content', form.excluded_content.filter(entry => entry !== item))}>
+              Remove book exclusion {labelFor(item)}
+            </button>)}
+          </div>}
           {catalog && (
             <div className="mt-2 max-h-44 space-y-1 overflow-y-auto rounded-lg border border-gray-200 p-2">
               {catalogItems.map(item=>(

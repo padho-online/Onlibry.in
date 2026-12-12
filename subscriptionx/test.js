@@ -18,7 +18,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql','0014_fresh_commercial_epoch.sql','0015_purchase_reservations.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql','0014_fresh_commercial_epoch.sql','0015_purchase_reservations.sql','0016_books.sql','0017_books_authoring.sql','0018_books_progress.sql','0019_books_commerce.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -1877,6 +1877,100 @@ async function runTests() {
     globalThis.fetch = restoreReservationFetch;
   }
 
+  const bookId = 'f1234567-0000-4000-8000-000000000001';
+  const anotherBook = 'f1234567-0000-4000-8000-000000000002';
+  const addBook = (id, slug) => {
+    sql.prepare(`INSERT INTO books_catalog (id,slug,title,category,draft,updated_by,status,published_version,
+      reading_access,sale_price_paise,purchase_permissions) VALUES (?,?,?,'Science','{}','admin','published',1,'restricted',4200,5)`)
+      .run(id, slug, slug);
+    sql.prepare(`INSERT INTO books_versions (book_id,version,title,description,category,content,published_by)
+      VALUES (?,1,?,'','Science','{}','admin')`).run(id, slug);
+  };
+  addBook(bookId, 'fixture-physics');
+  addBook(anotherBook, 'fixture-chemistry');
+  const bookEnv = { ...secureEnv, BOOKS_ENGINE_ENABLED: 'true', BOOKS_CHECKOUT_ENABLED: 'true', COMMERCIAL_CHECKOUT_PAUSED: 'false',
+    RAZORPAY_KEY_ID: 'rzp_test_book_fixture', RAZORPAY_KEY_SECRET: 'book-payment-fixture' };
+  const bookCall = async (action, body, uid = 'book-buyer', config = bookEnv) => {
+    const response = await worker.fetch(workerRequest(action, { method: 'POST', body, headers: {
+      Authorization: 'Bearer ' + bookEnv.SUBSCRIPTION_GATEWAY_SECRET, 'X-User-Id': uid, 'X-Admin-Id': 'admin-fixture',
+    } }), config);
+    return { status: response.status, data: await response.json() };
+  };
+  const bookDecision = async (uid, resourceId = bookId) => (await bookCall('evaluate_access',
+    { resourceType: 'book', resourceId, category: 'UNTRUSTED', isFreeResource: true }, uid)).data.decision;
+  const capabilities = decision => [decision.read.allowed, decision.pdf.allowed, decision.offline.allowed, decision.ads.allowed];
+  assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,false,false]);
+  const staticPackage = await bookCall('admin_save_package', {
+    name: 'Book PDF and ad-free', selling_price: 0, validity_duration: 1, validity_unit: 'days', status: 'active',
+    inclusion_mode: 'static', included_content: [{ type: 'book', id: bookId }],
+    book_permissions: 2, ad_free_benefits: true, visibility: 'public',
+  });
+  assert.equal(staticPackage.status, 200, JSON.stringify(staticPackage.data));
+  const packageCheckout = { itemType: 'package', itemId: staticPackage.data.packageId };
+  assert.equal((await bookCall('create_order', packageCheckout, 'book-buyer',
+    { ...bookEnv, BOOKS_CHECKOUT_ENABLED: 'false' })).status, 409);
+  assert.equal((await bookCall('create_order', packageCheckout)).status, 200);
+  assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,true,false,true]);
+  assert.deepEqual(capabilities(await bookDecision('someone-else')), [false,false,false,false]);
+  assert.deepEqual(capabilities(await bookDecision('book-buyer', anotherBook)), [false,false,false,false]);
+  const dynamicBooks = await bookCall('admin_save_package', {
+    name: 'Science book offline', selling_price: 0, validity_duration: 1, validity_unit: 'days', status: 'active',
+    inclusion_mode: 'dynamic', conditions: [{ field: 'type', values: ['book'] }, { field: 'category', values: ['Science'] }],
+    excluded_content: [{ type: 'book', id: anotherBook }], book_permissions: 4, visibility: 'public',
+  });
+  assert.equal(dynamicBooks.status, 200, JSON.stringify(dynamicBooks.data));
+  assert.equal((await bookCall('create_order', { itemType: 'package', itemId: dynamicBooks.data.packageId })).status, 200);
+  assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,true,true,true]);
+  assert.deepEqual(capabilities(await bookDecision('book-buyer', anotherBook)), [false,false,false,false]);
+  sql.prepare('UPDATE sub_entitlement_rules SET expires_at=? WHERE source_id=?').run(Date.now() - 1, staticPackage.data.packageId);
+  assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,true,false]);
+
+  const originalBookFetch = globalThis.fetch;
+  let bookCharges = 0;
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(input);
+    if (url.hostname === 'api.razorpay.com' && url.pathname === '/v1/orders' && options?.method === 'POST') {
+      bookCharges++;
+      const order = JSON.parse(options.body);
+      assert.equal(order.amount, 4200);
+      return Response.json({ id: 'order_book_fixture' });
+    }
+    if (url.hostname === 'api.razorpay.com' && url.pathname === '/v1/payments/pay_book_fixture') {
+      return Response.json({ id: 'pay_book_fixture', order_id: 'order_book_fixture', amount: 4200, currency: 'INR', status: 'captured' });
+    }
+    throw Error('Unexpected network request in Books checkout fixture');
+  };
+  try {
+    const request = { itemType: 'individual', resourceType: 'book', itemId: bookId, amount: 1, bookPermissions: 7 };
+    const sale = await bookCall('create_order', request);
+    assert.equal(sale.status, 200, JSON.stringify(sale.data));
+    const { order } = sale.data;
+    assert.equal((await bookCall('create_order', request)).data.order.id, order.id);
+    assert.equal(bookCharges, 1);
+    const verify = {
+      orderId: order.id, razorpayPaymentId: 'pay_book_fixture', razorpayOrderId: 'order_book_fixture',
+      razorpaySignature: await hmacSha256Hex(bookEnv.RAZORPAY_KEY_SECRET, 'order_book_fixture|pay_book_fixture'),
+    };
+    assert.equal((await bookCall('verify_payment', { ...verify, razorpaySignature: '0'.repeat(64) })).status, 400);
+    assert.equal((await bookCall('verify_payment', verify)).status, 200);
+    assert.equal((await bookCall('verify_payment', verify)).status, 200);
+    assert.equal((await bookCall('create_order', request)).status, 409);
+    const access = await bookDecision('book-buyer');
+    assert.deepEqual(capabilities(access), [true,false,true,false]);
+    assert.equal(access.read.expiresAt, null);
+    assert.equal(access.offline.expiresAt, null);
+    const body = JSON.stringify({ event: 'refund.processed', payload: { refund: { entity: {
+      id: 'refund_book_fixture', payment_id: 'pay_book_fixture', amount: 4200, currency: 'INR', status: 'processed',
+    } } } });
+    const signature = await hmacSha256Hex(bookEnv.RAZORPAY_WEBHOOK_SECRET, body);
+    const refund = await worker.fetch(workerRequest('razorpay_webhook', { method: 'POST',
+      headers: { 'X-Razorpay-Signature': signature }, body: JSON.parse(body) }), bookEnv);
+    assert.equal(refund.status, 200);
+    assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,true,false]);
+  } finally {
+    globalThis.fetch = originalBookFetch;
+  }
+  console.log('PASS: Books package and individual entitlement isolation');
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 

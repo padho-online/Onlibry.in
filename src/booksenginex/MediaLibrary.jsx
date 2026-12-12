@@ -9,25 +9,26 @@ export function mediaUrl(asset, slug) {
 export function useMediaSource(asset, slug, user) {
   const [result, setResult] = useState(null);
   useEffect(() => {
-    if (!asset || slug || !user) return;
+    if (!asset || !user) return;
     const controller = new AbortController();
     let objectUrl;
     async function load() {
       const token = await user.getIdToken();
-      const response = await fetch(mediaUrl(asset), {
+      const response = await fetch(mediaUrl(asset, slug), {
         signal: controller.signal, headers: { Authorization: 'Bearer ' + token },
       });
       if (!response.ok) throw new Error('Image unavailable');
       const blob = await response.blob();
       if (controller.signal.aborted) return;
       objectUrl = URL.createObjectURL(blob);
-      setResult({ asset, user, url: objectUrl });
+      setResult({ asset, slug, user, url: objectUrl });
     }
-    load().catch(() => { if (!controller.signal.aborted) setResult({ asset, user, url: '' }); });
+    load().catch(() => { if (!controller.signal.aborted) setResult({ asset, slug, user, url: '' }); });
     return () => { controller.abort(); if (objectUrl) URL.revokeObjectURL(objectUrl); };
   }, [asset, slug, user]);
   if (!asset) return '';
-  return slug ? mediaUrl(asset, slug) : result?.asset === asset && result.user === user ? result.url : '';
+  if (!user) return slug ? mediaUrl(asset, slug) : '';
+  return result?.asset === asset && result.slug === slug && result.user === user ? result.url : '';
 }
 
 function MediaThumbnail({ asset, user }) {

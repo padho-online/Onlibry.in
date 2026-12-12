@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX SubscriptionX checkpoint (13 December 2026)
+
+Book reading, PDF, offline and ad-free capability decisions are evaluated independently from SubscriptionX rules. Static books, dynamic packages, server-priced individual purchases and protected content/media pass local fixtures. See `docs/booksenginex/PROGRESS.md` and `TEST_REPORT.md`. Continue with secure manifests and search, public samples and AdsManagerX before PDF and offline delivery. Keep production Books and checkout disabled.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 The production frontend and SubscriptionX pause settings are false. The InstaPublishX Firestore REST regression fix quotes numeric approval and transfer keys before sending write masks and transforms.
