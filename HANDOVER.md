@@ -1285,3 +1285,7 @@ Baseline `6b75ffc`. The lookup error came from the shared PDF/Word download in `
 ## 12 December 2026 — Stable PDF Branding preview
 
 `PdfTemplatePicker.jsx` retains the last prepared preview blob for the same source and cancels superseded preparation. `PdfViewer.jsx` keeps that document active while loading its replacement, swaps finished page pixels in place, and releases obsolete PDF.js tasks and blob URLs. Public URL-based viewer behavior and template generation are unchanged. Baseline `0841f7f`. Verify with an uploaded multi-page PDF and rapid edits on page two, checking that the page, scroll and zoom remain stable.
+
+## 12 December 2026 — Satavahana MBA/MCA notice verification
+
+The `0841f7f` transport downloaded the exact two-page source PDF in workerd, and browser Manual Studio on production generated four preview slides. Keep the dashboard render retry pending until its automatic publishing behavior is authorized. There was no production D1 scan, upload, or publish. The preceding PDF preview stability change was pushed and verified at `b6cba5a`.

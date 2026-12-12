@@ -857,3 +857,5 @@ Fixed the Cloudflare notice PDF/Word source download previously blocked by the u
 ## PDF Branding live preview stability (12 December 2026)
 
 Keep the last rendered document visible while the editor applies debounced changes. Replace page pixels when the new render is complete and retain the viewer's scroll and zoom. The upload preview still starts from the selected original PDF, and the save flow uses the full template. Baseline `0841f7f`. Verify a multi-page preview by going to page two, zooming in, and editing the header repeatedly.
+
+Satavahana MBA/MCA exact-source verification passed in local workerd and signed-in production Manual Studio. The existing dashboard retry remains pending because approval and transfer are automatic. See `docs/instapublishx/PROGRESS.md`.

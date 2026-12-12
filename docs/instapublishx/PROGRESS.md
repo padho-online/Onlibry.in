@@ -125,3 +125,7 @@ The previous verified main commit was `db92cea`. Local tests passed for combined
 ## Cloudflare notice file transport (12 December 2026)
 
 The manual and automated notice renderers share the PDF/Word downloader. Workers no longer pass the unsupported custom lookup option to the Node compatibility HTTP client. Native fetch checks the source hosts and redirects and keeps the 4 MiB cap. All six hostnames observed in the live university feed are supported. Existing Google Drive API downloads and Node DNS-pinned downloads retain their paths. Previous verified main commit `6b75ffc`. Verify an affected URL-backed notice render after the frontend Worker rollout. No D1 scan or social post was run.
+
+## Satavahana MBA/MCA notice verification (12 December 2026)
+
+The exact original PDF for *MBA_MCA_CBCS_III SEM Notification_DEC_2026* downloaded successfully through the `0841f7f` Worker transport in local workerd. Both PDF pages rasterized. The signed-in production Manual Studio generated four slides from the original URL with the saved exam template. The Post dashboard record remained in Needs attention with no slides from the earlier failure. Automatic approval and queue transfer were enabled, so the production dashboard retry was left pending to avoid publishing while verifying. No D1 scan, upload, or social publishing was triggered.
