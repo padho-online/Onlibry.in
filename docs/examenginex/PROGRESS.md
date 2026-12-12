@@ -1,5 +1,11 @@
 # ExamEngineX progress
 
+## Authoritative exam pricing marks (12 December 2026, local)
+
+The legacy D1 fallback used by `/mock-tests` and `/quizzes` invented a price when a row had none (`price || 49` / `|| 29`) and treated only `is_free === 1` as free, so a free exam could display and charge a fee. `lib/content-price.js` now exposes `examFreeMark`, `examSalePrice` and `examPriceLabel`: ExamEngineX's explicit `free` boolean and the legacy `is_free`/`isFree` 1/0 marks are normalized, contradictory or missing marks resolve to "Administrator review", and no fee is ever synthesized. `src/services/mockTestService.js` and `src/services/quizService.js` use the helpers for `isFree`, `price` and `displayPrice`. SubscriptionX resolves `isFreeResource` for mock/quiz from the published ExamEngineX `/access/paper` record (60s cache) before falling back to its cached `sub_content_prices.free_mark`, and `verifyExamEntitlement` forwards the published `free` flag instead of hardcoding `false`.
+
+Verification: `node --test lib/exam-pricing.test.mjs` (new), `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node subscriptionx/test.js`, `npm run build`.
+
 ## Gateway credential rotation (10 December 2026)
 
 `EXAM_GATEWAY_SECRET` was rotated in place. The Worker accepts the previous value and the deployed `EXAM_GATEWAY_SECRET_NEXT` overlap binding, and a foreign value is rejected before any D1 access. Source-upload grants, guest tokens, the separate SubscriptionX internal key and the student cutover guard are unchanged. The caller `onlibry-web` now holds the new value; the old value was not retired. See the [rotation plan](../CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan).

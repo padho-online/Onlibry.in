@@ -28,6 +28,33 @@ const round2 = (value) => Math.round(Number(value || 0) * 100) / 100;
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 const fromPaise = (value) => Math.round(Number(value || 0)) / 100;
 
+// ---------------------------------------------------------------------------
+// Fresh commercial generation
+// ---------------------------------------------------------------------------
+// A commercial generation isolates the current commercial system from every
+// record written before the cutover. Only rows stamped with the active
+// generation can authorize access, appear in My Purchases / My Subscriptions,
+// or count as owned. Legacy rows are preserved untouched for support, refund
+// and audit purposes.
+//
+// `legacy` is the default for unstamped writes, so a missed stamp fails closed
+// (no access) instead of silently inheriting fresh access.
+const LEGACY_GENERATION = 'legacy';
+const DEFAULT_GENERATION = 'fresh-1';
+
+function commercialGeneration(env) {
+  const override = env?.COMMERCIAL_GENERATION;
+  return typeof override === 'string' && /^[a-z0-9][a-z0-9-]{1,31}$/.test(override)
+    ? override
+    : DEFAULT_GENERATION;
+}
+
+// SQL fragment for the active generation. The value is validated above, so it
+// is safe to interpolate (and keeps the many existing bind lists unchanged).
+function generationSql(env) {
+  return `generation='${commercialGeneration(env)}'`;
+}
+
 const first = (db, sql, ...params) => db.prepare(sql).bind(...params).first();
 const all = (db, sql, ...params) => db.prepare(sql).bind(...params).all().then((res) => res.results || []);
 const run = (db, sql, ...params) => db.prepare(sql).bind(...params).run();
@@ -426,29 +453,32 @@ export async function evaluateAccess(db, {
   isFreeResource = false,
   tags = [],
   year = null,
-  title = null
+  title = null,
+  generation = DEFAULT_GENERATION
 }) {
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId ?? '');
   const resource = { type, id, category, subject, folderId, folders, subcategory, tags, year, title, free: isFreeResource };
+  const gen = /^[a-z0-9][a-z0-9-]{1,31}$/.test(String(generation))
+    ? String(generation) : DEFAULT_GENERATION;
 
   const now=nowMs();
   if (type === 'mock_explanation' || type === 'quiz_explanation') {
-    const grant = userId && await matchingExplanation(db, userId, type, id, now);
+    const grant = userId && await matchingExplanation(db, userId, type, id, now, gen);
     return {allowed:!!grant,reason:grant?'active_entitlement':'explanation_access_required',
       expiresAt:grant?.expires_at ?? null,downloadAllowed:false,adFree:false};
   }
   const adGrants=userId ? await all(db,`SELECT resource_type,resource_id,excluded_content FROM sub_entitlements WHERE user_id=?
     AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    AND ad_free=1`,userId,now,now) : [];
+    AND ad_free=1 AND generation=?`,userId,now,now,gen) : [];
   const globalAds = adGrants.some(grant => {
     if (scopeMatches(resource, arrayFrom(grant.excluded_content))) return false;
     if (grant.resource_type !== 'ad_free') return scopeMatches(resource, [grant]);
     return grant.resource_id === '*' || scopeMatches(resource, arrayFrom(grant.resource_id));
   });
   const activeRules = userId ? await all(db, `SELECT * FROM sub_entitlement_rules
-    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
-    userId, now, now) : [];
+    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?`,
+    userId, now, now, gen) : [];
   const ruleMatches = activeRules.filter((rule) => {
     if (scopeMatches(resource,arrayFrom(rule.excluded_content))) return false;
     return conditionMatches(arrayFrom(rule.conditions), rule.condition_operator, resource);
@@ -459,8 +489,8 @@ export async function evaluateAccess(db, {
   let standaloneDownload;
   if (userId && type === 'file') {
       const permissions = await all(db, `SELECT * FROM sub_download_permissions
-        WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)`,
-        userId, now, now);
+        WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?`,
+        userId, now, now, gen);
       standaloneDownload = permissions.find((row) => {
         const scope = arrayFrom(row.scope);
         return scopeMatches(resource, scope);
@@ -476,6 +506,7 @@ export async function evaluateAccess(db, {
 
   const direct=await all(db,`SELECT * FROM sub_entitlements
     WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
+      AND generation=?
       AND (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
         OR (resource_type='category' AND lower(resource_id)=lower(?))
         OR (resource_type='subject' AND lower(resource_id)=lower(?))
@@ -483,7 +514,7 @@ export async function evaluateAccess(db, {
         OR (resource_type='folder' AND resource_id IN (SELECT value FROM json_each(?)))
         OR (source_type='individual' AND resource_type=? AND resource_id=?))
     ORDER BY (expires_at IS NULL) DESC, expires_at DESC`,
-    userId,now,now,type,id,category||'',subject||'',subcategory||'',JSON.stringify(type==='file'?conditionValues(resource,'folder').filter(Boolean):[]),identityResourceType||'',id);
+    userId,now,now,gen,type,id,category||'',subject||'',subcategory||'',JSON.stringify(type==='file'?conditionValues(resource,'folder').filter(Boolean):[]),identityResourceType||'',id);
   const excludesRequestedResource = grant => scopeMatches(resource,arrayFrom(grant.excluded_content));
   const matches=direct.filter(grant => !excludesRequestedResource(grant)).map(grant=>({reason:grant.source_type==='subscription'?'active_subscription':'active_entitlement',
     entitlementSource:grant.source_type+':'+grant.source_id,expiresAt:grant.expires_at,
@@ -514,7 +545,8 @@ async function grantEntitlements(db, {
   expiresAt,
   excludedContent = [],
   downloadAllowed = true,
-  adFree = false
+  adFree = false,
+  generation = DEFAULT_GENERATION
 }) {
   const exclusions = JSON.stringify(normalizeContentItems(excludedContent));
   const items = normalizeContentItems(content);
@@ -525,9 +557,9 @@ async function grantEntitlements(db, {
       db,
       `SELECT * FROM sub_entitlements
        WHERE user_id=? AND source_type=? AND source_id=? AND resource_type=? AND resource_id=?
-         AND status='active' AND order_id IS ? AND excluded_content=?
+         AND status='active' AND order_id IS ? AND excluded_content=? AND generation=?
        ORDER BY (expires_at IS NULL) DESC, expires_at DESC LIMIT 1`,
-      userId, sourceType, sourceId, item.type, item.id, orderId, exclusions
+      userId, sourceType, sourceId, item.type, item.id, orderId, exclusions, generation
     );
 
     if (existing) {
@@ -549,15 +581,15 @@ async function grantEntitlements(db, {
       db,
       `INSERT INTO sub_entitlements
        (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at,
-        download_allowed, ad_free, status, order_id, created_at, updated_at, excluded_content)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+        download_allowed, ad_free, status, order_id, created_at, updated_at, excluded_content, generation)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          expires_at=excluded.expires_at, status='active',
          download_allowed=excluded.download_allowed, ad_free=excluded.ad_free,
          order_id=COALESCE(sub_entitlements.order_id, excluded.order_id),
          updated_at=excluded.updated_at`,
       entitlementId, userId, sourceType, sourceId, item.type, item.id, startsAt, expiresAt,
-      downloadAllowed ? 1 : 0, adFree ? 1 : 0, orderId, nowMs(), nowMs(), exclusions
+      downloadAllowed ? 1 : 0, adFree ? 1 : 0, orderId, nowMs(), nowMs(), exclusions, generation
     );
     granted.push({ id: entitlementId, resourceType: item.type, resourceId: item.id });
   }
@@ -580,7 +612,8 @@ async function grantDynamicRule(db, {
   adFree = false,
   explanationAllowed = false,
   startsAt,
-  expiresAt
+  expiresAt,
+  generation = DEFAULT_GENERATION
 }) {
   const normalized = normalizeConditions(conditions);
   if (!normalized.length || normalized.length !== conditions.length || conditions.some(c => c.operator && !CONDITION_OPERATORS.has(c.operator))) return null;
@@ -591,8 +624,8 @@ async function grantDynamicRule(db, {
     `INSERT INTO sub_entitlement_rules
      (id, user_id, source_type, source_id, order_id, rule_version, conditions, condition_operator,
       excluded_content, starts_at, expires_at, download_allowed, ad_free, explanation_allowed,
-      status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+      status, created_at, updated_at, generation)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        expires_at=excluded.expires_at, status='active',
        download_allowed=MAX(sub_entitlement_rules.download_allowed, excluded.download_allowed),
@@ -602,25 +635,26 @@ async function grantDynamicRule(db, {
     id, userId, sourceType, sourceId, orderId, ruleVersion,
     JSON.stringify(normalized), String(conditionOperator || 'AND').toUpperCase() === 'OR' ? 'OR' : 'AND',
     exclusions, startsAt, expiresAt, downloadAllowed ? 1 : 0, adFree ? 1 : 0,
-    explanationAllowed ? 1 : 0, nowMs(), nowMs()
+    explanationAllowed ? 1 : 0, nowMs(), nowMs(), generation
   );
   return { id, conditions: normalized };
 }
 
 async function grantDownloadPermission(db, {
-  userId, sourceType, sourceId, orderId = null, scope = [], startsAt, expiresAt
+  userId, sourceType, sourceId, orderId = null, scope = [], startsAt, expiresAt,
+  generation = DEFAULT_GENERATION
 }) {
   const normalized = normalizeContentItems(scope);
   const id = 'dl_' + hashKey(`${userId}|${sourceId}|${orderId}|${JSON.stringify(normalized)}`);
   await run(
     db,
     `INSERT INTO sub_download_permissions
-     (id, user_id, source_type, source_id, order_id, scope, starts_at, expires_at, status, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)
+     (id, user_id, source_type, source_id, order_id, scope, starts_at, expires_at, status, created_at, updated_at, generation)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
        expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
     id, userId, sourceType, sourceId, orderId, JSON.stringify(normalized),
-    startsAt, expiresAt, nowMs(), nowMs()
+    startsAt, expiresAt, nowMs(), nowMs(), generation
   );
   return { id };
 }
@@ -634,7 +668,8 @@ export function explanationTargets(scope) {
 }
 
 export async function grantExplanationPermission(db, {
-  userId, sourceId, orderId = null, scope, pkg, startsAt, expiresAt
+  userId, sourceId, orderId = null, scope, pkg, startsAt, expiresAt,
+  generation = DEFAULT_GENERATION
 }) {
   const granted = [];
   const terms = {
@@ -652,11 +687,11 @@ export async function grantExplanationPermission(db, {
     await run(
       db,
       `INSERT INTO sub_explanation_permissions
-       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at, scope_terms, order_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)
+       (id, user_id, resource_type, resource_id, source_id, starts_at, expires_at, status, created_at, updated_at, scope_terms, order_id, generation)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          expires_at=excluded.expires_at, status='active', updated_at=excluded.updated_at`,
-      id, userId, type, resourceId, sourceId, startsAt, expiresAt, nowMs(), nowMs(), JSON.stringify(terms), orderId
+      id, userId, type, resourceId, sourceId, startsAt, expiresAt, nowMs(), nowMs(), JSON.stringify(terms), orderId, generation
     );
     granted.push({ id, resourceType: type, resourceId });
   }
@@ -777,6 +812,42 @@ async function examCatalogItems(env, kind) {
   if (!response.ok) throw new RequestError('Exam catalog is unavailable', 502);
   const data = await response.json();
   return Array.isArray(data.items) ? data.items : [];
+}
+
+// Authoritative free/paid mark for a single published exam.
+// The cached `sub_content_prices` row can lag an admin change, which previously
+// produced a "₹29" label on an exam that opened without payment. The published
+// ExamEngineX version is the source of truth; the cached row is only a fallback
+// when the exam service cannot be reached.
+const examFreeCache = new Map();
+
+async function authoritativeExamFree(env, type, id, fallbackMark = null) {
+  if (!['mock', 'quiz'].includes(type) || !env?.EXAM_SERVICE) return fallbackMark;
+  const paperId = String(id || '');
+  if (!paperId) return fallbackMark;
+  const key = type + ':' + paperId;
+  const cached = examFreeCache.get(key);
+  if (cached && Date.now() < cached.expiresAt) return cached.mark;
+  const internal = env.SUBSCRIPTION_INTERNAL_SECRET || '';
+  const gateway = env.EXAM_GATEWAY_SECRET || '';
+  if (!internal && !gateway) return fallbackMark;
+  try {
+    const url = new URL('/access/paper', 'https://examenginex');
+    url.search = new URLSearchParams({ kind: type, id: paperId });
+    const response = await env.EXAM_SERVICE.fetch(new Request(url, {
+      headers: internal
+        ? { 'X-Subscription-Service': internal }
+        : { Authorization: 'Bearer ' + gateway },
+      signal: AbortSignal.timeout(6000)
+    }));
+    if (!response.ok) return fallbackMark;
+    const paper = await response.json();
+    const mark = paper?.free === true ? 1 : paper?.free === false ? 0 : fallbackMark;
+    examFreeCache.set(key, { mark, expiresAt: Date.now() + 60000 });
+    return mark;
+  } catch {
+    return fallbackMark;
+  }
 }
 
 export function scopeMetadata(item) {
@@ -1089,6 +1160,163 @@ async function resolveFreshCartProduct(
 
 // Server-authoritative quotation for mixed Cart items.
 
+// ---------------------------------------------------------------------------
+// Concurrency-safe purchase reservations
+// ---------------------------------------------------------------------------
+// A permanent-access purchase reserves its canonical resources before a
+// Razorpay order is created. Overlapping checkouts (individual file vs a
+// collection/cart that contains the same file, or two different carts) cannot
+// both be charged for the same permanent access.
+//
+// Reservations are keyed by (user, resource type, resource id) and are never
+// released merely because time passed: a Razorpay order can still be paid.
+// `held` -> `consumed` on settlement, or `released` only when the Worker knows
+// the order can no longer be paid (failed/refunded order, verified no captured
+// payment and explicitly abandoned, or a stale order that never reached the
+// gateway).
+
+function reservationResources(snapshot) {
+  const out = new Map();
+  const add = (type, id) => {
+    const t = String(type || '').toLowerCase();
+    const value = String(id || '');
+    if (!['file', 'mock', 'quiz'].includes(t) || !value || value.length > 250) return;
+    out.set(t + '\u0000' + value, { type: t, id: value });
+  };
+  if (!snapshot || typeof snapshot !== 'object') return [];
+  if (snapshot.productType === 'cart' && Array.isArray(snapshot.items)) {
+    for (const item of snapshot.items) if (item && item.amountPaise > 0) add(item.type, item.id);
+  } else if (snapshot.productType === 'collection' && Array.isArray(snapshot.files)) {
+    for (const item of snapshot.files) if (item && item.amountPaise > 0) add('file', item.id);
+  } else if (snapshot.productType === 'individual' && snapshot.resourceType) {
+    add(snapshot.resourceType, snapshot.resourceId);
+  }
+  return [...out.values()];
+}
+
+async function reservePurchaseResources(db, { userId, orderId, resources, now = nowMs() }) {
+  const unique = [];
+  for (const resource of resources || []) {
+    if (!resource || !['file', 'mock', 'quiz'].includes(resource.type)) continue;
+    if (!resource.id || String(resource.id).length > 250) continue;
+    unique.push({ type: resource.type, id: String(resource.id) });
+  }
+  if (!unique.length) return { reserved: true, resources: [] };
+
+  // Keep the reservation set small and bounded: one order can never reserve
+  // more than the checkout limits allow.
+  if (unique.length > 60) throw new RequestError('Too many items in one purchase', 400);
+
+  // A fresh reservation only needs to consider held reservations belonging to
+  // another order for the same user. Existing entitlements are already excluded
+  // from chargeable items by the quote, so they need no reservation.
+  const rows = await all(db, `SELECT resource_type, resource_id, order_id FROM sub_purchase_reservations
+    WHERE user_id=? AND status='held' AND order_id<>?`, userId, orderId);
+  const blocked = rows.filter((row) => unique.some((r) => r.type === row.resource_type && r.id === row.resource_id));
+  if (blocked.length) {
+    return { reserved: false, conflict: blocked.map((row) => ({ type: row.resource_type, id: row.resource_id })) };
+  }
+
+  const payload = unique.map((r) => ({ ...r, orderId }));
+  await run(db, `INSERT INTO sub_purchase_reservations
+    (user_id, resource_type, resource_id, order_id, status, created_at, updated_at)
+    SELECT ?, json_extract(value,'$.type'), json_extract(value,'$.id'), ?, 'held', ?, ?
+    FROM json_each(?) WHERE 1
+    ON CONFLICT(user_id, resource_type, resource_id) DO UPDATE SET
+      order_id=excluded.order_id, status='held', updated_at=excluded.updated_at
+    WHERE sub_purchase_reservations.order_id=excluded.order_id OR sub_purchase_reservations.status<>'held'`,
+    userId, orderId, now, now, JSON.stringify(payload));
+
+  // Verify the whole set landed. A concurrent request may have won a subset;
+  // in that case release our own rows so no partial reservation is left behind.
+  const held = await all(db, `SELECT resource_type, resource_id FROM sub_purchase_reservations
+    WHERE user_id=? AND order_id=? AND status='held'`, userId, orderId);
+  const complete = unique.every((r) => held.some((row) => row.resource_type === r.type && row.resource_id === r.id));
+  if (!complete) {
+    await releasePurchaseReservations(db, orderId, 'released', now);
+    return { reserved: false, conflict: unique };
+  }
+  return { reserved: true, resources: unique };
+}
+
+async function releasePurchaseReservations(db, orderId, status = 'released', now = nowMs()) {
+  await run(db, `UPDATE sub_purchase_reservations SET status=?, updated_at=?
+    WHERE order_id=? AND status='held'`, status, now, orderId);
+}
+
+async function consumePurchaseReservations(db, orderId, now = nowMs()) {
+  await releasePurchaseReservations(db, orderId, 'consumed', now);
+}
+
+// Remove an order row this request created but could not hand to the gateway.
+// Without this a failed checkout would leave a `created` row that blocks the
+// deterministic order id forever.
+async function discardUnpaidOrder(db, orderId) {
+  try {
+    await run(db, `DELETE FROM sub_orders
+      WHERE id=? AND status='created' AND razorpay_order_id IS NULL`, orderId);
+  } catch (error) {
+    console.error('Checkout cleanup failed:', error);
+  }
+}
+
+async function reservationsBlocking(db, userId, resources) {
+  if (!resources.length) return [];
+  const rows = await all(db, `SELECT resource_type, resource_id, order_id FROM sub_purchase_reservations
+    WHERE user_id=? AND status='held'`, userId);
+  return rows.filter((row) => resources.some((r) => r.type === row.resource_type && r.id === row.resource_id));
+}
+
+// Confirm with Razorpay that a pending order has no payment before releasing
+// its reservation. A populated list is left alone so a captured-but-unverified
+// payment can still be settled (and can never be lost to a timer).
+async function razorpayOrderHasPayment(env, razorpayOrderId) {
+  if (!razorpayOrderId) return false;
+  const result = await razorpayRequest(env, `/orders/${encodeURIComponent(razorpayOrderId)}/payments`);
+  const items = Array.isArray(result?.items) ? result.items : [];
+  return items.length > 0;
+}
+
+async function sweepPurchaseReservations(db, env, limit = 15) {
+  if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) return { checked: 0, released: 0 };
+  const now = nowMs();
+  const staleBefore = now - 24 * 3600000;
+  const rows = await all(db, `SELECT r.order_id, MIN(r.created_at) AS held_since, o.status, o.razorpay_order_id
+    FROM sub_purchase_reservations r LEFT JOIN sub_orders o ON o.id=r.order_id
+    WHERE r.status='held' AND r.created_at<?
+    GROUP BY r.order_id ORDER BY held_since ASC LIMIT ?`, staleBefore, limit);
+  let released = 0;
+  for (const row of rows) {
+    try {
+      if (['refunded', 'partially_refunded'].includes(row.status)) {
+        await releasePurchaseReservations(db, row.order_id, 'released', now);
+        released++;
+        continue;
+      }
+      if (row.status === 'paid') {
+        await consumePurchaseReservations(db, row.order_id, now);
+        continue;
+      }
+      if (!row.razorpay_order_id) {
+        await releasePurchaseReservations(db, row.order_id, 'released', now);
+        released++;
+        continue;
+      }
+      // `failed` is not proof that the order can no longer be paid: a new
+      // attempt can be made against the same Razorpay order. Only release when
+      // the gateway confirms it has no payment at all.
+      if (!await razorpayOrderHasPayment(env, row.razorpay_order_id)) {
+        await releasePurchaseReservations(db, row.order_id, 'released', now);
+        released++;
+      }
+    } catch {
+      // Leave the reservation held: an unverified gateway read must not release
+      // access protection.
+    }
+  }
+  return { checked: rows.length, released };
+}
+
 async function cartQuote(db, env, userId, body) {
   requireUser(userId);
 
@@ -1309,11 +1537,11 @@ async function resolveIndividualProduct(db, env, resourceType, resourceId) {
 // Explanation allowance
 // ---------------------------------------------------------------------------
 
-async function matchingExplanation(db, userId, type, id, now) {
+async function matchingExplanation(db, userId, type, id, now, generation = DEFAULT_GENERATION) {
   const grants = await all(db, `SELECT * FROM sub_explanation_permissions
     WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*') AND status='active'
-    AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    ORDER BY expires_at IS NULL DESC, expires_at DESC`, userId, type, id, now, now);
+    AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?
+    ORDER BY expires_at IS NULL DESC, expires_at DESC`, userId, type, id, now, now, generation);
   if (!grants.length) return null;
   const kind = type.replace('_explanation', '');
   const catalog = await first(db, 'SELECT category,subject,name AS title,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, id);
@@ -1327,14 +1555,14 @@ async function matchingExplanation(db, userId, type, id, now) {
   });
 }
 
-async function explanationState(db, userId, kind, paperId, questionId = '') {
+async function explanationState(db, userId, kind, paperId, questionId = '', generation = DEFAULT_GENERATION) {
   const type = normalizeResourceType(kind) + '_explanation';
   if (!['mock_explanation', 'quiz_explanation'].includes(type) || !paperId) {
     throw new RequestError('Invalid explanation request', 400);
   }
   const settings = await loadSettings(db);
   const now = nowMs();
-  const purchased = await matchingExplanation(db, userId, type, paperId, now);
+  const purchased = await matchingExplanation(db, userId, type, paperId, now, generation);
   const limit = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
   const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
     ? settings.explanation_reset_policy : 'lifetime';
@@ -1358,8 +1586,8 @@ async function explanationState(db, userId, kind, paperId, questionId = '') {
   };
 }
 
-async function consumeExplanationAllowance(db, userId, kind, paperId, questionId) {
-  const state = await explanationState(db, userId, kind, paperId, questionId);
+async function consumeExplanationAllowance(db, userId, kind, paperId, questionId, generation = DEFAULT_GENERATION) {
+  const state = await explanationState(db, userId, kind, paperId, questionId, generation);
   if (state.purchased || state.alreadyUnlocked) return { ...state, consumed: false };
   if (state.remaining <= 0) return { ...state, consumed: false };
   const questionKey = String(questionId || '').slice(0, 240);
@@ -1374,19 +1602,19 @@ async function consumeExplanationAllowance(db, userId, kind, paperId, questionId
     ON CONFLICT DO NOTHING`,
     id, userId, resourceType, paperId, questionKey, now,
     userId, explanationPeriodStart(state.resetPolicy, now), state.freeAllowance);
-  return { ...(await explanationState(db, userId, kind, paperId, questionId)), consumed: Number(result?.meta?.changes || 0) > 0 };
+  return { ...(await explanationState(db, userId, kind, paperId, questionId, generation)), consumed: Number(result?.meta?.changes || 0) > 0 };
 }
 
 // ---------------------------------------------------------------------------
 // Contextual unlock options
 // ---------------------------------------------------------------------------
 
-async function unlockOptions(db, env, { userId = null, resourceType, resourceId, action = 'access', category, subject, subcategory, folderId, folders = [], tags, year, title, questionId }) {
+async function unlockOptions(db, env, { userId = null, resourceType, resourceId, action = 'access', category, subject, subcategory, folderId, folders = [], tags, year, title, questionId, isFreeResource = false }) {
   const settings = await loadSettings(db);
   if (String(settings.recommendations_enabled || 'true') === 'false') return { options: [], message: 'Recommendations are currently disabled.' };
   const type = normalizeResourceType(resourceType);
   const id = String(resourceId || '');
-  const resource = { type, id, category, subject, subcategory, folderId, folders, title, tags, year, free: false };
+  const resource = { type, id, category, subject, subcategory, folderId, folders, title, tags, year, free: isFreeResource };
   const options = [];
   const now = nowMs();
 
@@ -1452,7 +1680,7 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
       if ([...(packagesByPlan.get(plan.id)||[])].some(packageId => capableIds.has(packageId))) await offer('plan', plan);
     }
   } else {
-    const individual = (userId || type === 'file') && String(settings.individual_sales_enabled || 'true') !== 'false'
+    const individual = !isFreeResource && (userId || type === 'file') && String(settings.individual_sales_enabled || 'true') !== 'false'
       ? await first(db, `SELECT * FROM sub_content_prices
       WHERE content_type=? AND content_id=? AND sellable=1`, type, id) : null;
     if (individual && (type !== 'file' || individual.review !== 'missing_mark') && Number(individual.free_mark) === 0) {
@@ -1482,7 +1710,8 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
 
   if (userId) {
     const owned = new Set();
-    const rows = await all(db, `SELECT source_id FROM sub_entitlements WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at>?)`, userId, now);
+    const rows = await all(db, `SELECT source_id FROM sub_entitlements WHERE user_id=? AND status='active'
+      AND (expires_at IS NULL OR expires_at>?) AND generation=?`, userId, now, commercialGeneration(env));
     for (const row of rows) owned.add(row.source_id);
     for (const option of options) if (owned.has(option.id)) option.owned = true;
   }
@@ -1528,46 +1757,46 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
 }
 
 
-async function sweepExpired(db, settings = null) {
+async function sweepExpired(db, settings = null, generation = DEFAULT_GENERATION) {
   const now = nowMs();
   const soonDays = Number(settings?.expiring_soon_days || 7);
   await run(
     db,
     `UPDATE sub_subscriptions SET status='expired', updated_at=?
      WHERE status IN ('active','trial','expiring_soon') AND is_lifetime=0
-       AND expires_at IS NOT NULL AND expires_at<=?`,
-    now, now
+       AND expires_at IS NOT NULL AND expires_at<=? AND generation=?`,
+    now, now, generation
   );
   await run(
     db,
     `UPDATE sub_entitlements SET status='expired', updated_at=?
-     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
-    now, now
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=? AND generation=?`,
+    now, now, generation
   );
   await run(
     db,
     `UPDATE sub_entitlement_rules SET status='expired', updated_at=?
-     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
-    now, now
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=? AND generation=?`,
+    now, now, generation
   );
   await run(
     db,
     `UPDATE sub_download_permissions SET status='expired', updated_at=?
-     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
-    now, now
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=? AND generation=?`,
+    now, now, generation
   );
   await run(
     db,
     `UPDATE sub_explanation_permissions SET status='revoked', updated_at=?
-     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=?`,
-    now, now
+     WHERE status='active' AND expires_at IS NOT NULL AND expires_at<=? AND generation=?`,
+    now, now, generation
   );
   await run(
     db,
     `UPDATE sub_subscriptions SET status='expiring_soon', updated_at=?
      WHERE status IN ('active','trial') AND is_lifetime=0
-       AND expires_at IS NOT NULL AND expires_at>? AND expires_at<=?`,
-    now, now, now + soonDays * 86400000
+       AND expires_at IS NOT NULL AND expires_at>? AND expires_at<=? AND generation=?`,
+    now, now, now + soonDays * 86400000, generation
   );
 }
 
@@ -1684,6 +1913,16 @@ async function revokeOrderCapabilities(db, subscription, now) {
 async function grantForOrder(db, order, now, settings) {
   const snapshot = parseJson(order.snapshot, {});
   const userId = order.user_id;
+  // Grants inherit their order's commercial generation. A pre-cutover order can
+  // therefore never mint fresh access, even if its entitlement rows are written
+  // after the cutover. Callers may pass a partially loaded order, so fall back
+  // to the stored row before assuming legacy.
+  let generation = order.generation;
+  if (!generation && order.id) {
+    const stored = await first(db, 'SELECT generation FROM sub_orders WHERE id=?', order.id);
+    generation = stored?.generation;
+  }
+  generation = generation || LEGACY_GENERATION;
 
   if (order.item_type === 'plan') {
     const plan = snapshot.product;
@@ -1698,8 +1937,8 @@ async function grantForOrder(db, order, now, settings) {
       db,
       `SELECT MAX(expires_at) AS expires_at FROM sub_subscriptions
        WHERE user_id=? AND plan_id=? AND status IN ('active','trial','expiring_soon') AND is_lifetime=0
-         AND expires_at IS NOT NULL`,
-      userId, plan.id
+         AND expires_at IS NOT NULL AND generation=?`,
+      userId, plan.id, generation
     );
     const base = Math.max(now, Number(activeCurrent?.expires_at || 0));
     const expiresAt = bool(plan.is_lifetime) ? null : expiryFrom(plan.validity_duration, plan.validity_unit, base);
@@ -1708,12 +1947,12 @@ async function grantForOrder(db, order, now, settings) {
     await run(
       db,
       `INSERT INTO sub_subscriptions
-       (id, user_id, plan_id, plan_version_id, status, starts_at, expires_at, is_lifetime, auto_renew, order_id, created_at, updated_at)
-       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 0, ?, ?, ?)
+       (id, user_id, plan_id, plan_version_id, status, starts_at, expires_at, is_lifetime, auto_renew, order_id, created_at, updated_at, generation)
+       VALUES (?, ?, ?, ?, 'active', ?, ?, ?, 0, ?, ?, ?, ?)
        ON CONFLICT(id) DO UPDATE SET
          status='active', expires_at=excluded.expires_at, updated_at=excluded.updated_at`,
       subscriptionId, userId, plan.id, plan.active_version_id || null,
-      now, expiresAt, bool(plan.is_lifetime) ? 1 : 0, order.id, now, now
+      now, expiresAt, bool(plan.is_lifetime) ? 1 : 0, order.id, now, now, generation
     );
 
     const content = [];
@@ -1728,14 +1967,14 @@ async function grantForOrder(db, order, now, settings) {
 
     const granted=await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
       orderId:order.id,content,startsAt:now,expiresAt,downloadAllowed:bool(plan.download_permissions),
-      adFree:bool(plan.ad_free_benefits)});
+      adFree:bool(plan.ad_free_benefits),generation});
     for(const pkg of packages){
       const items=normalizeContentItems(parseJson(pkg.included_content,[]));
       const content=items;
 
       granted.push(...await grantEntitlements(db,{userId,sourceType:'subscription',sourceId:subscriptionId,
         orderId:order.id,content,startsAt:now,expiresAt,excludedContent:arrayFrom(pkg.excluded_content),downloadAllowed:bool(pkg.download_permissions),
-        adFree:bool(pkg.ad_free_benefits)}));
+        adFree:bool(pkg.ad_free_benefits),generation}));
       if (pkg.inclusion_mode === 'dynamic') {
         const rule = await grantDynamicRule(db, {
           userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
@@ -1746,14 +1985,14 @@ async function grantForOrder(db, order, now, settings) {
           downloadAllowed: bool(pkg.download_permissions),
           adFree: bool(pkg.ad_free_benefits),
           explanationAllowed: bool(pkg.explanation_benefits),
-          startsAt: now, expiresAt
+          startsAt: now, expiresAt, generation
         });
         if (rule) granted.push(rule);
       }
       if (bool(pkg.explanation_benefits)) {
         granted.push(...await grantExplanationPermission(db, {
           pkg, userId, sourceType: 'subscription', sourceId: subscriptionId, orderId: order.id,
-          startsAt: now, expiresAt
+          startsAt: now, expiresAt, generation
         }));
       }
     }
@@ -1768,8 +2007,9 @@ async function grantForOrder(db, order, now, settings) {
     const activeCurrent = await first(
       db,
       `SELECT MAX(expires_at) AS expires_at FROM sub_entitlements
-       WHERE user_id=? AND source_type='package' AND source_id=? AND status='active' AND expires_at IS NOT NULL`,
-      userId, pkg.id
+       WHERE user_id=? AND source_type='package' AND source_id=? AND status='active' AND expires_at IS NOT NULL
+         AND generation=?`,
+      userId, pkg.id, generation
     );
     const base = Math.max(now, Number(activeCurrent?.expires_at || 0));
     const expiresAt = bool(pkg.is_lifetime) ? null : expiryFrom(pkg.validity_duration, pkg.validity_unit, base);
@@ -1786,7 +2026,8 @@ async function grantForOrder(db, order, now, settings) {
       expiresAt,
       excludedContent: arrayFrom(pkg.excluded_content),
       downloadAllowed: bool(pkg.download_permissions),
-      adFree: bool(pkg.ad_free_benefits)
+      adFree: bool(pkg.ad_free_benefits),
+      generation
     });
     if (pkg.inclusion_mode === 'dynamic') {
       const rule = await grantDynamicRule(db, {
@@ -1798,13 +2039,13 @@ async function grantForOrder(db, order, now, settings) {
         downloadAllowed: bool(pkg.download_permissions),
         adFree: bool(pkg.ad_free_benefits),
         explanationAllowed: bool(pkg.explanation_benefits),
-        startsAt: now, expiresAt
+        startsAt: now, expiresAt, generation
       });
       if (rule) granted.push(rule);
     }
     if (bool(pkg.explanation_benefits)) {
       granted.push(...await grantExplanationPermission(db, {
-        pkg, userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id, startsAt: now, expiresAt
+        pkg, userId, sourceType: 'package', sourceId: pkg.id, orderId: order.id, startsAt: now, expiresAt, generation
       }));
     }
 
@@ -1891,7 +2132,8 @@ async function grantForOrder(db, order, now, settings) {
           order_id,
           created_at,
           updated_at,
-          excluded_content
+          excluded_content,
+          generation
         )
         SELECT
           json_extract(value,'$.id'),
@@ -1908,7 +2150,8 @@ async function grantForOrder(db, order, now, settings) {
           ?,
           ?,
           ?,
-          '[]'
+          '[]',
+          ?
         FROM json_each(?)
         WHERE 1
         ON CONFLICT(id) DO NOTHING
@@ -1919,6 +2162,7 @@ async function grantForOrder(db, order, now, settings) {
         order.id,
         now,
         now,
+        generation,
         JSON.stringify(granted)
       );
 
@@ -1941,10 +2185,10 @@ async function grantForOrder(db, order, now, settings) {
       const granted = items.map(item => ({id:'ent_collection_'+order.id+':'+item.id,resourceType:'file',resourceId:item.id}));
       await run(db,`INSERT INTO sub_entitlements
         (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,
-          download_allowed,ad_free,status,order_id,created_at,updated_at,excluded_content)
+          download_allowed,ad_free,status,order_id,created_at,updated_at,excluded_content,generation)
         SELECT json_extract(value,'$.id'),?,'individual',?,'file',json_extract(value,'$.resourceId'),?,
-          NULL,0,0,'active',?,?,?,'[]' FROM json_each(?) WHERE 1 ON CONFLICT(id) DO NOTHING`,
-        userId,order.item_id,now,order.id,now,now,JSON.stringify(granted));
+          NULL,0,0,'active',?,?,?,'[]',? FROM json_each(?) WHERE 1 ON CONFLICT(id) DO NOTHING`,
+        userId,order.item_id,now,order.id,now,now,generation,JSON.stringify(granted));
       return { individualId:order.item_id, expiresAt:null, granted, snapshot, settings, renewal:false };
     }
     if (snapshot.productType === 'benefit') {
@@ -1952,29 +2196,29 @@ async function grantForOrder(db, order, now, settings) {
       if (!benefit?.id) throw new RequestError('Benefit no longer exists', 409);
       const previous = benefit.benefit_type === 'download'
         ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_download_permissions
-             WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active'`, userId, benefit.id)
+             WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active' AND generation=?`, userId, benefit.id, generation)
         : benefit.benefit_type === 'explanation'
           ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_explanation_permissions
-               WHERE user_id=? AND source_id=? AND status='active'`, userId, benefit.id)
+               WHERE user_id=? AND source_id=? AND status='active' AND generation=?`, userId, benefit.id, generation)
           : await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_entitlements
-               WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active'`, userId, benefit.id);
+               WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active' AND generation=?`, userId, benefit.id, generation);
       const base = Math.max(now, Number(previous?.expires_at || 0));
       const expiresAt = bool(benefit.is_lifetime) ? null : expiryFrom(benefit.validity_duration, benefit.validity_unit, base);
       const granted = [];
       if (benefit.benefit_type === 'download') {
         granted.push(await grantDownloadPermission(db, {
           userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id,
-          scope: parseJson(benefit.scope, []), startsAt: now, expiresAt
+          scope: parseJson(benefit.scope, []), startsAt: now, expiresAt, generation
         }));
       } else if (benefit.benefit_type === 'ad_free') {
         granted.push(...await grantEntitlements(db, {
           userId, sourceType: 'individual', sourceId: benefit.id, orderId: order.id,
           content: [{ type: 'ad_free', id: JSON.stringify(arrayFrom(benefit.scope)) }], startsAt: now, expiresAt,
-          downloadAllowed: false, adFree: true
+          downloadAllowed: false, adFree: true, generation
         }));
       } else if (benefit.benefit_type === 'explanation') {
         granted.push(...await grantExplanationPermission(db, {
-          scope: arrayFrom(benefit.scope), userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, startsAt: now, expiresAt
+          scope: arrayFrom(benefit.scope), userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, startsAt: now, expiresAt, generation
         }));
       }
       return { benefitId: benefit.id, expiresAt, granted, benefit, snapshot, settings, renewal: false };
@@ -1994,7 +2238,8 @@ async function grantForOrder(db, order, now, settings) {
       startsAt: now,
       expiresAt: null,
       downloadAllowed: resourceType === 'file' && bool(product.downloadAllowed),
-      adFree: false
+      adFree: false,
+      generation
     });
     return { individualId: `${resourceType}:${resourceId}`, expiresAt: null, granted, snapshot, settings, renewal: false };
   }
@@ -2119,23 +2364,39 @@ export async function fulfillOrder(db, env, order, {
   }
 
   const now = nowMs();
+  const generation = commercialGeneration(env);
+  // Resolve the order's stored generation when the caller passed a partially
+  // loaded order (webhook recovery, tests). Absent on the row means legacy.
+  let orderGeneration = order.generation;
+  if (!orderGeneration && order.id) {
+    const stored = await first(db, 'SELECT generation FROM sub_orders WHERE id=?', order.id);
+    orderGeneration = stored?.generation;
+  }
+  orderGeneration = orderGeneration || LEGACY_GENERATION;
+  // A pre-cutover order can still be paid late by Razorpay (delayed webhook,
+  // retried verification, interrupted settlement). The money is real, so the
+  // payment and order are preserved, but it must not mint fresh commercial
+  // access. It is flagged for support/refund resolution instead.
+  const legacySettlement = orderGeneration !== generation;
   const payment = await run(
     db,
     `INSERT INTO sub_payments
-     (id, order_id, razorpay_payment_id, razorpay_signature, amount, currency, method, status, created_at)
-     VALUES (?, ?, ?, ?, ?, 'INR', ?, ?, ?)
+     (id, order_id, razorpay_payment_id, razorpay_signature, amount, currency, method, status, created_at, generation)
+     VALUES (?, ?, ?, ?, ?, 'INR', ?, ?, ?, ?)
      ON CONFLICT(razorpay_payment_id) DO UPDATE SET
        status=excluded.status, razorpay_signature=COALESCE(sub_payments.razorpay_signature,excluded.razorpay_signature)
      WHERE sub_payments.order_id=excluded.order_id`,
     newId('subpay_'), order.id, paymentId, signature, order.amount,
-    method, paymentStatus, now
+    method, paymentStatus, now, orderGeneration
   );
   if (!payment.meta?.changes) {
     throw new RequestError('Payment already used for another order', 409);
   }
 
   const settings = await loadSettings(db);
-  const grant = await grantForOrder(db, order, now, settings);
+  const grant = legacySettlement
+    ? { granted: [], legacySettlement: true, snapshot: parseJson(order.snapshot, {}) }
+    : await grantForOrder(db, order, now, settings);
 
   if (order.coupon_code) {
     const coupon = await first(db, 'SELECT * FROM sub_coupons WHERE code=?', order.coupon_code);
@@ -2172,9 +2433,10 @@ export async function fulfillOrder(db, env, order, {
   const settled = await run(
     db,
     `UPDATE sub_orders
-     SET status='paid', razorpay_payment_id=?, fulfilled_at=COALESCE(fulfilled_at, ?), updated_at=?
+     SET status='paid', razorpay_payment_id=?, fulfilled_at=COALESCE(fulfilled_at, ?), updated_at=?,
+         legacy_settlement=?
      WHERE id=? AND status IN ('created','failed')`,
-    paymentId, now, now, order.id
+    paymentId, now, now, legacySettlement ? 1 : 0, order.id
   );
   if (!settled.meta?.changes) {
     const current = await first(db,'SELECT status,razorpay_payment_id FROM sub_orders WHERE id=?',order.id);
@@ -2203,12 +2465,46 @@ export async function fulfillOrder(db, env, order, {
   await run(
     db,
     `INSERT INTO sub_notifications (id, user_id, title, message, type, link, is_read, created_at)
-     VALUES (?, ?, 'Payment successful', ?, 'payment', '/my-subscriptions', 0, ?)
+     VALUES (?, ?, ?, ?, 'payment', '/my-subscriptions', 0, ?)
      ON CONFLICT(id) DO NOTHING`,
     'notif_pay_' + order.id, order.user_id,
-    `Your purchase was verified. ${grant.subscriptionId ? 'Your subscription is now active.' : 'Your content access is now active.'}`,
+    legacySettlement ? 'Payment received for an earlier order' : 'Payment successful',
+    legacySettlement
+      ? 'Your payment was captured for an order placed before the current commercial system went live. Support will confirm access or a refund. No duplicate charge was made.'
+      : `Your purchase was verified. ${grant.subscriptionId ? 'Your subscription is now active.' : 'Your content access is now active.'}`,
     now
   );
+
+  if (legacySettlement) {
+    // Preserve the financial record and give support a clear resolution path
+    // without silently granting fresh access or issuing an automatic refund.
+    try {
+      await run(db, `INSERT INTO sub_ops_alerts
+        (id, kind, reference, user_id, title, details, created_at)
+        VALUES (?, 'late_legacy_settlement', ?, ?, 'Late settlement for a pre-cutover order', ?, ?)
+        ON CONFLICT(kind, reference) DO NOTHING`,
+        'alert_late_' + order.id, order.id, order.user_id,
+        JSON.stringify({ orderId: order.id, paymentId, amount: order.amount, generation: orderGeneration }),
+        now);
+    } catch (error) {
+      console.error('Late settlement alert write failed:', error);
+    }
+    await recordEvent(db, {
+      userId: order.user_id, eventType: 'late_legacy_settlement', module: 'commerce',
+      resourceType: order.item_type, resourceId: order.item_id, status: 'pending',
+      metadata: { order_id: order.id, payment_id: paymentId, amount: order.amount, generation: orderGeneration }
+    });
+    await releasePurchaseReservations(db, order.id, 'released', now).catch(() => null);
+    return {
+      success: true,
+      orderId: order.id,
+      amount: order.amount,
+      access: 'legacy_settlement_review',
+      message: 'Payment recorded. Support will confirm access or a refund for this earlier order.'
+    };
+  }
+
+  await consumePurchaseReservations(db, order.id, now).catch(() => null);
 
   const orderSnapshot = parseJson(order.snapshot, {});
   const itemName = grant?.benefit?.name || grant?.plan?.name || grant?.package?.name || orderSnapshot?.name || order.item_id;
@@ -3221,10 +3517,12 @@ async function handleWebhook(request, env, db) {
         await run(db, "UPDATE sub_orders SET status='failed', updated_at=? WHERE id=? AND status='created'", now, order.id);
         const inserted = await run(
           db,
-          `INSERT INTO sub_payments (id, order_id, razorpay_payment_id, amount, currency, method, status, created_at)
-           SELECT ?, ?, ?, ?, 'INR', ?, 'failed', ? WHERE EXISTS(SELECT 1 FROM sub_orders WHERE id=? AND status='failed')
+          `INSERT INTO sub_payments (id, order_id, razorpay_payment_id, amount, currency, method, status, created_at, generation)
+           SELECT ?, ?, ?, ?, 'INR', ?, 'failed', ?,
+             COALESCE((SELECT generation FROM sub_orders WHERE id=?), 'legacy')
+           WHERE EXISTS(SELECT 1 FROM sub_orders WHERE id=? AND status='failed')
            ON CONFLICT(razorpay_payment_id) DO NOTHING`,
-          newId('subpay_'), order.id, entity.id, order.amount, entity.method || 'razorpay', now, order.id
+          newId('subpay_'), order.id, entity.id, order.amount, entity.method || 'razorpay', now, order.id, order.id
         );
         if (inserted.meta?.changes) {
           await notify(db, order.user_id, {
@@ -3535,10 +3833,18 @@ async function handleRequest(request, env) {
       const type = normalizeResourceType(body.resourceType);
       const row = await first(db, 'SELECT name,category,subject,free_mark,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id=?',
         type, String(body.resourceId || ''));
-      Object.assign(body,parseJson(row?.scope_metadata,{}),{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:row?.free_mark===1});
+      // The published exam configuration is authoritative for mock/quiz
+      // free/paid status. A stale cached row must never decide whether a paid
+      // exam is free (or the reverse) after an admin change.
+      const freeMark = await authoritativeExamFree(env, type, body.resourceId, row?.free_mark ?? null);
+      Object.assign(body,parseJson(row?.scope_metadata,{}),{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:freeMark===1});
     }
     if (method === 'POST' && action === 'evaluate_access') {
-      const decision = await evaluateAccess(db, { ...body, userId:request.headers.get('X-User-Id') });
+      const decision = await evaluateAccess(db, {
+        ...body,
+        userId: request.headers.get('X-User-Id'),
+        generation: commercialGeneration(env)
+      });
       return json({ success: true, decision });
     }
 
@@ -3547,14 +3853,16 @@ async function handleRequest(request, env) {
       const state = await explanationState(db, uid,
         url.searchParams.get('kind'),
         url.searchParams.get('paperId') || url.searchParams.get('resourceId'),
-        url.searchParams.get('questionId') || '');
+        url.searchParams.get('questionId') || '',
+        commercialGeneration(env));
       return json({ success: true, ...state });
     }
 
     if (method === 'POST' && action === 'consume_explanation') {
       const uid = requireUser(userId);
       const state = await consumeExplanationAllowance(db, uid,
-        String(body.kind || ''), String(body.paperId || body.resourceId || ''), String(body.questionId || ''));
+        String(body.kind || ''), String(body.paperId || body.resourceId || ''), String(body.questionId || ''),
+        commercialGeneration(env));
       return json({ success: true, ...state });
     }
 
@@ -3567,7 +3875,8 @@ async function handleRequest(request, env) {
         category: body.category,
         subject: body.subject,
         subcategory:body.subcategory, folderId: body.folderId,
-        questionId: body.questionId, folders: body.folders, tags: body.tags, year: body.year, title: body.title
+        questionId: body.questionId, folders: body.folders, tags: body.tags, year: body.year, title: body.title,
+        isFreeResource: body.isFreeResource === true
       });
       return json({ success: true, ...options });
     }
@@ -3797,14 +4106,10 @@ async function handleRequest(request, env) {
 
     if (action === 'create_order' && method === 'POST') {
       const uid = requireUser(userId);
-
-      // Strict maintenance gate for commercial cutover.
-      // Existing payment verification and refunds remain available.
       if (env.COMMERCIAL_CHECKOUT_PAUSED === 'true') {
-        throw new RequestError(
-          'Checkout is temporarily unavailable', 503
-        );
+        throw new RequestError('Checkout is temporarily unavailable', 503);
       }
+      const generation = commercialGeneration(env);
       const requestedType = String(body.itemType || 'plan');
       const productType = requestedType === 'benefit' ? 'benefit'
         : ['individual','collection','cart'].includes(requestedType) ? requestedType : null;
@@ -3904,6 +4209,7 @@ async function handleRequest(request, env) {
       }
 
       const finalAmount = round2(Math.max(0, price - discount));
+      let createdOrderRow = false;
       const orderId = restrictedCheckout ? 'subverify_'+hashKey(uid+'|'+itemId)
         : productType === 'collection'
           ? 'subcart_' + item.quoteKey.slice(0,32)
@@ -3941,14 +4247,14 @@ async function handleRequest(request, env) {
           db,
           `INSERT INTO sub_orders
            (id, user_id, item_type, item_id, amount, currency, discount_amount, coupon_code,
-            status, snapshot, created_at, updated_at)
-           VALUES (?, ?, ?, ?, 0, 'INR', ?, ?, 'created', ?, ?, ?)`,
-          orderId, uid, itemType, itemId, discount, coupon?.code || null, JSON.stringify(snapshot), now, now
+            status, snapshot, created_at, updated_at, generation)
+           VALUES (?, ?, ?, ?, 0, 'INR', ?, ?, 'created', ?, ?, ?, ?)`,
+          orderId, uid, itemType, itemId, discount, coupon?.code || null, JSON.stringify(snapshot), now, now, generation
         );
         const result = await fulfillOrder(db, env, {
           id: orderId, user_id: uid, item_type: itemType, item_id: itemId,
           amount: 0, discount_amount: discount, coupon_code: coupon?.code || null,
-          snapshot: JSON.stringify(snapshot), status: 'created'
+          snapshot: JSON.stringify(snapshot), status: 'created', generation
         }, { paymentId: 'free_' + orderId, method: 'free', paymentStatus: 'free' });
         await recordEvent(db, {
           userId: uid, eventType: 'checkout_started', module: 'commerce',
@@ -3983,12 +4289,13 @@ async function handleRequest(request, env) {
           throw new RequestError('The existing verification order is unavailable', 409);
         }
         const reservation=await run(db,`INSERT INTO sub_orders
-          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
-          VALUES (?, ?, 'plan', ?, 1, 'INR', 'created', ?, ?, ?)
-          ON CONFLICT(id) DO NOTHING`,orderId,uid,itemId,JSON.stringify(snapshot),now,now);
+          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at,generation)
+          VALUES (?, ?, 'plan', ?, 1, 'INR', 'created', ?, ?, ?, ?)
+          ON CONFLICT(id) DO NOTHING`,orderId,uid,itemId,JSON.stringify(snapshot),now,now,generation);
         if (!reservation?.meta?.changes) {
           throw new RequestError('Verification order is pending review. A second order was not started',409);
         }
+        createdOrderRow = true;
       }
 
       if (['collection','cart'].includes(productType)) {
@@ -4018,19 +4325,49 @@ async function handleRequest(request, env) {
             keyId:env.RAZORPAY_KEY_ID,amount:finalAmount,amountPaise:toPaise(finalAmount),currency:'INR',itemName:item.name,itemType,itemId}});
         }
         const reservation = await run(db,`INSERT INTO sub_orders
-          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
-          VALUES (?,?,'individual',?,?,'INR','created',?,?,?) ON CONFLICT(id) DO NOTHING`,
-          orderId,uid,itemId,finalAmount,JSON.stringify(snapshot),now,now);
+          (id,user_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at,generation)
+          VALUES (?,?,'individual',?,?,'INR','created',?,?,?,?) ON CONFLICT(id) DO NOTHING`,
+          orderId,uid,itemId,finalAmount,JSON.stringify(snapshot),now,now,generation);
         if (!reservation?.meta?.changes) {
           throw new RequestError('Checkout preparation is pending. Retry shortly or contact support if it persists.',409);
         }
+        createdOrderRow = true;
+        const reserved = await reservePurchaseResources(db, {
+          userId: uid, orderId, resources: reservationResources(snapshot), now
+        });
+        if (!reserved.reserved) {
+          await discardUnpaidOrder(db, orderId);
+          throw new RequestError(
+            'Another checkout for the same content is still pending. Finish or abandon it before starting a new payment.',
+            409
+          );
+        }
       }
 
-      const gatewayOrder = await createRazorpayOrder(env, {
-        amountPaise: toPaise(finalAmount),
-        receipt: orderId,
-        notes: { orderId, userId: uid, itemType, itemId }
-      });
+      let gatewayOrder;
+      try {
+        if (productType === 'individual') {
+          const resources = reservationResources(snapshot);
+          const reserved = resources.length
+            ? await reservePurchaseResources(db, { userId: uid, orderId, resources, now })
+            : { reserved: true };
+          if (!reserved.reserved) {
+            throw new RequestError(
+              'Another checkout for the same content is still pending. Finish or abandon it before starting a new payment.',
+              409
+            );
+          }
+        }
+        gatewayOrder = await createRazorpayOrder(env, {
+          amountPaise: toPaise(finalAmount),
+          receipt: orderId,
+          notes: { orderId, userId: uid, itemType, itemId }
+        });
+      } catch (error) {
+        await releasePurchaseReservations(db, orderId, 'released', now).catch(() => null);
+        if (createdOrderRow) await discardUnpaidOrder(db, orderId);
+        throw error;
+      }
 
       if (
         restrictedCheckout ||
@@ -4043,10 +4380,10 @@ async function handleRequest(request, env) {
           db,
           `INSERT INTO sub_orders
            (id, user_id, razorpay_order_id, item_type, item_id, amount, currency, discount_amount,
-            coupon_code, status, snapshot, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, 'created', ?, ?, ?)`,
+            coupon_code, status, snapshot, created_at, updated_at, generation)
+           VALUES (?, ?, ?, ?, ?, ?, 'INR', ?, ?, 'created', ?, ?, ?, ?)`,
           orderId, uid, gatewayOrder.order.id, itemType, itemId, finalAmount, discount,
-          coupon?.code || null, JSON.stringify(snapshot), now, now
+          coupon?.code || null, JSON.stringify(snapshot), now, now, generation
         );
       }
 
@@ -4145,34 +4482,63 @@ async function handleRequest(request, env) {
       return json({ success: true, ...result });
     }
 
+    if (action === 'abandon_order' && method === 'POST') {
+      const uid = requireUser(userId);
+      const order = await first(db, 'SELECT * FROM sub_orders WHERE id=?', String(body.orderId || ''));
+      if (!order) throw new RequestError('Order not found', 404);
+      if (order.user_id !== uid) throw new RequestError('Order does not belong to this user', 403);
+      if (order.status !== 'created') {
+        throw new RequestError('This order can no longer be abandoned', 409);
+      }
+      if (order.razorpay_order_id) {
+        // Only release the reservation when the gateway confirms nothing was paid
+        // or authorised. An unreachable gateway must not unlock access protection.
+        const payments = await razorpayRequest(env, `/orders/${encodeURIComponent(order.razorpay_order_id)}/payments`);
+        const items = Array.isArray(payments?.items) ? payments.items : [];
+        if (items.some((payment) => ['captured', 'authorized'].includes(payment?.status))) {
+          throw new RequestError('A payment already exists for this order. Verify it instead.', 409);
+        }
+      }
+      const now = nowMs();
+      await releasePurchaseReservations(db, order.id, 'released', now);
+      await run(db, 'UPDATE sub_orders SET updated_at=? WHERE id=?', now, order.id);
+      await recordEvent(db, {
+        userId: uid, eventType: 'checkout_abandoned', module: 'commerce',
+        resourceType: order.item_type, resourceId: order.item_id, status: 'abandoned',
+        metadata: { order_id: order.id }
+      });
+      return json({ success: true, abandoned: true, orderId: order.id });
+    }
+
     if (action === 'my_subscriptions' && method === 'GET') {
       const uid = requireUser(userId);
       const settings = await loadSettings(db);
-      await sweepExpired(db, settings);
+      await sweepExpired(db, settings, commercialGeneration(env));
+      const generation = commercialGeneration(env);
       const subs = await all(
         db,
         `SELECT s.*, p.name AS plan_name, p.category AS plan_category, p.included_benefits,
                 p.plan_type, p.is_lifetime AS plan_lifetime
          FROM sub_subscriptions s JOIN sub_plans p ON p.id = s.plan_id
-         WHERE s.user_id=? ORDER BY s.created_at DESC`,
-        uid
+         WHERE s.user_id=? AND s.generation=? ORDER BY s.created_at DESC`,
+        uid, generation
       );
       const entitlements = await all(
         db,
         `SELECT * FROM sub_entitlements
-         WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at > ?)
+         WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at > ?) AND generation=?
          ORDER BY (expires_at IS NULL) DESC, expires_at ASC`,
-        uid, nowMs()
+        uid, nowMs(), generation
       );
       const [orders,orderGrants,orderDownloads,orderRules,orderExplanations,packageEvents] = await Promise.all([
         all(db, `SELECT o.*,
           (SELECT MIN(p.created_at) FROM sub_payments p WHERE p.order_id=o.id AND p.status='captured') AS paid_at
           FROM sub_orders o WHERE o.user_id=? AND o.status IN ('paid','refunded','partially_refunded')
           ORDER BY o.created_at DESC`,uid),
-        all(db,'SELECT order_id,expires_at FROM sub_entitlements WHERE user_id=? AND order_id IS NOT NULL',uid),
-        all(db,'SELECT order_id,expires_at FROM sub_download_permissions WHERE user_id=? AND order_id IS NOT NULL',uid),
-        all(db,'SELECT order_id,expires_at FROM sub_entitlement_rules WHERE user_id=? AND order_id IS NOT NULL',uid),
-        all(db,'SELECT id,expires_at FROM sub_explanation_permissions WHERE user_id=?',uid),
+        all(db,'SELECT order_id,expires_at FROM sub_entitlements WHERE user_id=? AND order_id IS NOT NULL AND generation=?',uid,generation),
+        all(db,'SELECT order_id,expires_at FROM sub_download_permissions WHERE user_id=? AND order_id IS NOT NULL AND generation=?',uid,generation),
+        all(db,'SELECT order_id,expires_at FROM sub_entitlement_rules WHERE user_id=? AND order_id IS NOT NULL AND generation=?',uid,generation),
+        all(db,'SELECT id,expires_at FROM sub_explanation_permissions WHERE user_id=? AND generation=?',uid,generation),
         all(db,"SELECT metadata FROM sub_activity_events WHERE user_id=? AND event_type='package_purchased' ORDER BY timestamp DESC",uid)
       ]);
       const grantByOrder=new Map();
@@ -4194,30 +4560,33 @@ async function handleRequest(request, env) {
           .map(target => explanationById.get('exp_'+hashKey([uid,benefitId,order.id,target.type,target.id].join('|'))))
           .find(Boolean);
         const grant=subByOrder.get(order.id)||explanationGrant||grantByOrder.get(order.id);
-        return {...order,snapshot,validity:orderValidity(order,snapshot,grant,packageExpiry.get(order.id))};
+        return {...order,snapshot,
+          commercialGeneration: order.generation || LEGACY_GENERATION,
+          accessActive: (order.generation || LEGACY_GENERATION) === generation && Number(order.legacy_settlement || 0) === 0,
+          validity:orderValidity(order,snapshot,grant,packageExpiry.get(order.id))};
       });
       const unread = await first(db, 'SELECT COUNT(*) AS count FROM sub_notifications WHERE user_id=? AND is_read=0', uid);
       const purchases = await all(
         db,
         `SELECT * FROM sub_entitlements
          WHERE user_id=? AND source_type IN ('package','individual') AND status='active'
-           AND (expires_at IS NULL OR expires_at > ?)
+           AND (expires_at IS NULL OR expires_at > ?) AND generation=?
          ORDER BY created_at DESC`,
-        uid, nowMs()
+        uid, nowMs(), generation
       );
       const downloads = await all(
         db,
         `SELECT * FROM sub_download_permissions
-         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?)
+         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?) AND generation=?
          ORDER BY created_at DESC`,
-        uid, nowMs(), nowMs()
+        uid, nowMs(), nowMs(), generation
       );
       const explanations = await all(
         db,
         `SELECT * FROM sub_explanation_permissions
-         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?)
+         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?) AND generation=?
          ORDER BY created_at DESC`,
-        uid, nowMs(), nowMs()
+        uid, nowMs(), nowMs(), generation
       );
       const allowance = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
       const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
@@ -4382,7 +4751,7 @@ async function handleRequest(request, env) {
 
       if (action === 'admin_analytics' && method === 'GET') {
         const section = url.searchParams.get('section') || 'overview';
-        await sweepExpired(db, await loadSettings(db));
+        await sweepExpired(db, await loadSettings(db), commercialGeneration(env));
         let data;
         if (section === 'overview') data = await analyticsOverview(db);
         else if (section === 'revenue') data = await analyticsRevenue(db);
@@ -4849,8 +5218,8 @@ async function handleRequest(request, env) {
         if (['mock_explanation','quiz_explanation'].includes(resourceType)) {
           const id = newId('explain_',16);
           await run(db,`INSERT INTO sub_explanation_permissions
-            (id,user_id,resource_type,resource_id,source_id,starts_at,expires_at,status,created_at,updated_at)
-            VALUES (?,?,?,?,?,?,?,'active',?,?)`,id,targetUser,resourceType,resourceId,admin,now,expiresAt,now,now);
+            (id,user_id,resource_type,resource_id,source_id,starts_at,expires_at,status,created_at,updated_at,generation)
+            VALUES (?,?,?,?,?,?,?,'active',?,?,?)`,id,targetUser,resourceType,resourceId,admin,now,expiresAt,now,now,commercialGeneration(env));
           await logAudit(db,admin,'access_granted','explanation',id,{userId:targetUser,resourceType,resourceId,expiresAt});
           return json({success:true,entitlementId:id});
         }
@@ -4859,10 +5228,10 @@ async function handleRequest(request, env) {
           db,
           `INSERT INTO sub_entitlements
            (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at,
-            download_allowed, ad_free, status, created_at, updated_at)
-           VALUES (?, ?, 'admin_grant', ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)`,
+            download_allowed, ad_free, status, created_at, updated_at, generation)
+           VALUES (?, ?, 'admin_grant', ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?)`,
           id, targetUser, admin, resourceType, resourceId || '*', now, expiresAt,
-          body.downloadAllowed === false ? 0 : 1, bool(body.adFree) ? 1 : 0, now, now
+          body.downloadAllowed === false ? 0 : 1, bool(body.adFree) ? 1 : 0, now, now, commercialGeneration(env)
         );
         await logAudit(db, admin, 'access_granted', 'entitlement', id, {
           userId: targetUser, resourceType, resourceId, expiresAt
@@ -5153,7 +5522,13 @@ async function handleRequest(request, env) {
 
 export default {
   async scheduled(event, env) {
-    if (event.cron === '17 * * * *') await rebuildTrends(env.DB);
+    if (event.cron === '17 * * * *') {
+      await rebuildTrends(env.DB);
+      // Bounded maintenance: expire fresh commercial records and release
+      // reservations only where Razorpay confirms no payment can be pending.
+      await sweepExpired(env.DB, await loadSettings(env.DB), commercialGeneration(env)).catch(() => null);
+      await sweepPurchaseReservations(env.DB, env).catch(() => null);
+    }
   },
   async fetch(request, env) {
     return handleRequest(request, env);

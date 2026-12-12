@@ -11,6 +11,9 @@ import {verifyIndexXAdmin} from '../lib/indexx-auth.js';
 import {templateLibrary,readTemplate,writeTemplate} from '../lib/instagram-template-store.js';
 import {manualTemplateRender,renderPage,renderOne,renderOverview,configureRender,manageRender,overrideRender} from '../lib/autorender-core.js';
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{if(req.method==='POST'&&['tick','compose-tick'].includes(req.query.action)){const a=Buffer.from(process.env.SCHEDULERX_SECRET||''),v=req.headers['x-scheduler-secret'];if(typeof v!=='string'||a.length<32||a.length!==Buffer.byteLength(v)||!timingSafeEqual(a,Buffer.from(v)))return res.status(401).json({error:'Unauthorized scheduler'});if(req.query.action==='compose-tick'){const combined=await currentAffairsTick({budgetMs:75000}).catch(error=>({error:String(error.message).slice(0,200)}));const compose=await composeAction({action:'compose-generate'},false);const approval=await autoApproveTick();const transfer=await publishAction({action:'transfer'},false);await cleanupDeletedAssets().catch(()=>{});return res.json({data:{...compose,combined,approval,transfer}});}return res.json({data:await renderOne()});}const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
+// Every admin POST here carries JSON settings. A host that forgets to parse
+// the body must fail loudly instead of validating an empty object.
+if(req.method==='POST'&&(!req.body||typeof req.body!=='object'))return res.status(400).json({error:'Request body was not received; reload the page and try again'});
 if(req.query.action==='templates'){
   if(req.method==='GET')return res.json({data:req.query.id?await readTemplate(req.query.id,true):await templateLibrary()});
   if(req.method==='POST')return res.json({data:req.body?.action==='render-manual'?await manualTemplateRender(req.body):await writeTemplate(req.body||{},admin.uid)});

@@ -1,6 +1,15 @@
 
 // RecruitFetchX AI V3.3 — Grounded research drafts; verified summary publishing only.
 
+import {
+  acquireSchedulerLease, releaseSchedulerLease, recoverStaleClaims,
+  queueRetryState, retryEntry, retryEligible, saveQueueRetryState, claimDraftGeneration,
+  failDraftGeneration, markDraftQueued, markDraftPublished, markNoticeDuplicate,
+  saveDraftPost, publishDraftPost
+} from './queue.js';
+
+const SETTINGS = 'settings';
+
 const json = (x, status = 200) =>
   new Response(JSON.stringify(x), {
     status,
@@ -707,19 +716,22 @@ async function researchWithRecovery(env,current,job,token){
 }
 async function scheduler(env){
  const settings=await readSettings(env);if(!automationReady(settings)||settings.auto_blog!=='true'){if(settings[RETRY_KEY])await clearRetry(env);return {status:'disabled'};}
- const token=crypto.randomUUID(), now=Date.now(), lease=String(now+16*60000)+':'+token;
- const lock=await env.DB.prepare("INSERT INTO settings(key,value) VALUES('autoblogx_job_lock',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(substr(settings.value,1,instr(settings.value,':')-1) AS INTEGER)<?").bind(lease,now).run();if(!lock.meta.changes)return {status:'busy'};
+ const token=crypto.randomUUID(), now=Date.now();
+ const lease=await acquireSchedulerLease(env.DB,SETTINGS,now,token);if(!lease)return {status:'busy'};
  let job=null,result={};
  try{
  const current=await readSettings(env);try{job=JSON.parse(current.autoblogx_pending_job||'null')}catch{}
  if(job){await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:'running',phase:'Starting',at:new Date().toISOString()}));await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_pending_job' AND value=?").bind(current.autoblogx_pending_job).run();}
  const phase=async phase=>{if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:'running',phase,at:new Date().toISOString()}));};
+ // The lease serialises cycles, so any claim still marked generating belongs
+ // to an interrupted cycle and must be released before new work is claimed.
+ const recovered=await recoverStaleClaims(env.DB,SETTINGS,Date.now(),queueRetryState(current));if(recovered.length)result.queueRecovered=recovered.length;
  await phase('Researching notifications');result.research=await researchWithRecovery(env,current,job,token);
  await phase('Generating blogs');result.blogs=[];
  if(job?.mode!=='research-now'){for(let i=0;i<batchSize(current);i++){if(Date.now()-now>8*60000)break;const blog=await generateDraft(env,current);result.blogs.push(blog);if(!['draft','published','duplicate'].includes(blog.status))break;}}
  await phase('Publishing');result.publishing=await publishPending(env);
  }catch(err){result.error=String(err.message).slice(0,300);}
- finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify({...result,trigger:job?'manual':'automation'})).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await env.DB.prepare("DELETE FROM settings WHERE key='autoblogx_job_lock' AND value=?").bind(lease).run();}}
+ finally{try{const failed=!!result.error||result.research?.status==='error'||result.blogs?.some(x=>x.status==='error');if(job||result.research?.status!=='interval_wait'||result.blogs?.some(x=>x.status!=='no_eligible_notice')||result.publishing?.published){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 cycle',?,?)").bind(token,failed?'ERROR':'OK',JSON.stringify({...result,trigger:job?'manual':'automation'})).run();}if(job)await putSetting(env,'autoblogx_job_state',JSON.stringify({id:job.id,status:failed?'failed':'completed',result,at:new Date().toISOString()}));}finally{await releaseSchedulerLease(env.DB,SETTINGS,lease);}}
  return result;
 }
 function cleanUrl(value) {
@@ -734,20 +746,25 @@ async function generateDraft(env, initial) {
   const active = async()=>{const s=await readSettings(env);return automationReady(s)&&s.auto_blog==='true'&&s.activation_at===initial.activation_at;};
   if(!await active())return {status:'disabled'};
  
-  const rows=(await env.DB.prepare("SELECT * FROM notices WHERE source_id='AUTOBLOGX' AND verification_status='research' AND blog_status='blocked' AND NOT EXISTS(SELECT 1 FROM blog_queue q WHERE q.notice_id=notices.id) ORDER BY published_at DESC LIMIT 100").all()).results;
-  const n=rows.find(x=>freshness(x,initial)==='draft_candidate');
+  const queueState=queueRetryState(await readSettings(env));
+  const rows=(await env.DB.prepare("SELECT * FROM notices WHERE source_id='AUTOBLOGX' AND verification_status='research' AND blog_status='blocked' AND NOT EXISTS(SELECT 1 FROM blog_queue q WHERE q.notice_id=notices.id AND q.status<>'error') ORDER BY published_at DESC LIMIT 100").all()).results;
+  const n=rows.find(x=>freshness(x,initial)==='draft_candidate'&&retryEligible(retryEntry(queueState,x.id),Date.now()));
   if(!n)return {status:'no_eligible_notice'};
   let slug=n.title.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,140);
   if(!slug)return {status:'invalid_title'};
   const words=t=>new Set(String(t).toLowerCase().match(/[a-z0-9]+/g)||[]);
   const near=(a,b)=>{const x=words(a),y=words(b);return x.size>=5&&y.size>=5&&[...x].filter(w=>y.has(w)).length/Math.max(x.size,y.size)>=0.85;};
+  const marker=n.pdf_url||("urn:onlibry:notice:"+n.id), id='rfx_'+n.id;
   const recent=await readBlogs(env);
   const similar=recent.find(p=>near(p.title,n.title));
-  const dup=similar||await env.BLOG_DB.prepare("SELECT id FROM posts WHERE lower(title)=lower(?) OR slug=? OR instr(content,?)>0 LIMIT 1").bind(n.title,slug,n.pdf_url||("urn:onlibry:notice:"+n.id)).first();
-  if(dup){await env.DB.prepare("UPDATE notices SET blog_status='duplicate' WHERE id=?").bind(n.id).run();return {status:'duplicate'};}
+  const dup=similar||await env.BLOG_DB.prepare("SELECT id FROM posts WHERE id=? OR lower(title)=lower(?) OR slug=? OR instr(content,?)>0 LIMIT 1").bind(id,n.title,slug,marker).first();
+  if(dup){await markNoticeDuplicate(env.DB,SETTINGS,n.id);return {status:'duplicate'};}
   const run=crypto.randomUUID(), day=new Date().toISOString().slice(0,10),month=day.slice(0,7);
-  const claim=await env.DB.prepare("INSERT OR IGNORE INTO blog_queue(notice_id,status,attempts) SELECT ?,'generating',1 WHERE (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?").bind(n.id,initial.activation_at).run();
-  if(!claim.meta.changes)return {status:'already_claimed_or_limit'};
+  const attempts=(retryEntry(queueState,n.id)?.attempts||0)+1;
+  const claim=await claimDraftGeneration(env.DB,SETTINGS,{noticeId:n.id,activationAt:initial.activation_at,attempts});
+  if(!claim)return {status:'already_claimed_or_limit'};
+  queueState[n.id]={attempts,at:Date.now(),due:0,error:''};
+  await saveQueueRetryState(env.DB,SETTINGS,queueState);
   try {
     const reserve=await env.DB.prepare("INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,'blog_research',10,5 WHERE (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?").bind(run,env.GEMINI_MODEL,initial.activation_at).run();
     if(!reserve.meta.changes||!await active())throw Error('Budget or automation blocked');
@@ -802,19 +819,25 @@ async function generateDraft(env, initial) {
     const content=[['Published',publishedLabel],['Category',category],['Conducting Authority',n.authority],['Recruitment Level',a.recruitmentLevel==='State'?'State':'National']].map(([k,v])=>'<p style="text-align:left"><strong>'+esc(k)+':</strong> '+esc(v)+'</p>').join('')+'<p>'+esc(a.intro)+'</p><h2>Recruitment Overview</h2>'+table(['Particulars','Details'],[['Conducting Authority',n.authority],['Notice',n.title],...overview])+(dates.length?'<h2>Important Dates</h2>'+table(['Event','Date'],dates):'')+sections.filter(t=>! /^(overview|important dates|important links)$/i.test(t.heading)).map(t=>'<h2>'+esc(t.heading.slice(0,150))+'</h2>'+t.paragraphs.filter(p=>typeof p==='string').slice(0,8).map(p=>'<p>'+esc(p.slice(0,4000))+'</p>').join('')+list('ul',t.bullets)+list('ol',t.steps)).join('')+'<h2>Important Links</h2><table style="border-collapse:collapse;width:100%;'+border+'"><tbody><tr><th style="'+border+'">Description</th><th style="'+border+'">Link</th></tr>'+[["Official website / notice",n.official_url],["Official PDF",n.pdf_url],...leads.map(t=>[t.title||"Research reference",t.url])].map(r=>[r[0],cleanUrl(r[1])]).filter((r,i,all)=>r[1]&&all.findIndex(x=>x[1]===r[1])===i).map(r=>'<tr><td style="'+border+'">'+esc(r[0])+'</td><td style="'+border+'"><a href="'+esc(r[1])+'" target="_blank" rel="noopener noreferrer">Open source</a></td></tr>').join('')+'</tbody></table><p>For the latest recruitment notifications and examination updates, stay connected with <strong><a href="https://onlibry.in">Onlibry.in</a></strong>.</p>';
 
     if(!await active())throw Error('Automation paused before saving');
-    const now=new Date().toISOString(),id='rfx_'+n.id;
-    const saved=await env.BLOG_DB.prepare("INSERT OR IGNORE INTO posts(id,title,slug,content,excerpt,meta_title,meta_description,og_image,tags,author_id,author_name,status,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,'draft',?,? WHERE NOT EXISTS(SELECT 1 FROM posts WHERE lower(title)=lower(?) OR slug=? OR instr(content,?)>0)").bind(id,n.title,slug,content,shortText(a.description||a.intro,150),shortText(a.metaTitle||n.title,60),shortText(a.description||a.intro,160),cleanUrl(env.BLOG_DEFAULT_OG_IMAGE)||'',Array.isArray(a.tags)?a.tags.map(String).join(', ').slice(0,500):'',String(env.BLOG_AUTHOR_ID).split(',')[0].trim(),'Onlibry',now,now,n.title,slug,n.pdf_url||("urn:onlibry:notice:"+n.id)).run();
-    if(!saved.meta.changes)throw Error('Duplicate or slug conflict');
-    await env.DB.batch([env.DB.prepare("UPDATE blog_queue SET status='draft',generated_content=?,seo_json=? WHERE notice_id=?").bind(content,JSON.stringify(audit),n.id),env.DB.prepare("UPDATE notices SET blog_status='draft',blog_id=? WHERE id=?").bind(id,n.id)]);
+    const now=new Date().toISOString();
+    const saved=await saveDraftPost(env.BLOG_DB,{id,title:n.title,slug,content,excerpt:shortText(a.description||a.intro,150),metaTitle:shortText(a.metaTitle||n.title,60),metaDescription:shortText(a.description||a.intro,160),ogImage:cleanUrl(env.BLOG_DEFAULT_OG_IMAGE)||'',tags:Array.isArray(a.tags)?a.tags.map(String).join(', ').slice(0,500):'',authorId:String(env.BLOG_AUTHOR_ID).split(',')[0].trim(),authorName:'Onlibry',now,marker});
+    let finalContent=content;
+    if(!saved.saved){
+      // Another post owns this title/slug: never create a second article.
+      if(saved.existingId!==id){await markNoticeDuplicate(env.DB,SETTINGS,n.id);return {status:'duplicate'};}
+      // A retried cycle adopts the post it already wrote instead of duplicating it.
+      if(saved.existingStatus==='published'){await markDraftPublished(env.DB,SETTINGS,n.id);return {status:'published',id,recovered:true};}
+      finalContent=saved.existingContent||content;
+    }
+    await markDraftQueued(env.DB,SETTINGS,n.id,finalContent,audit,id);
     // Research claims and model-provided links are not independently verified.
     // Preserve the full draft and require editorial review instead of replacing it with a summary.
     const latest=await readSettings(env);
     if(verified&&officialConfirmed&&n.verification_status==='research'&&initial.auto_publish==='true'&&latest.auto_publish==='true'&&await active()){
-      const pub=await env.BLOG_DB.prepare("UPDATE posts SET status='published',published_at=?,updated_at=? WHERE id=? AND status='draft' AND content=? AND NOT EXISTS(SELECT 1 FROM posts p WHERE p.id!=? AND (lower(p.title)=lower(?) OR p.slug=? OR instr(p.content,?)>0))").bind(now,now,id,content,id,n.title,slug,n.pdf_url||('urn:onlibry:notice:'+n.id)).run();
-      if(pub.meta.changes){await env.DB.batch([env.DB.prepare("UPDATE blog_queue SET status='published' WHERE notice_id=?").bind(n.id),env.DB.prepare("UPDATE notices SET blog_status='published' WHERE id=?").bind(n.id)]);return {status:'published',id};}
+      if(await publishDraftPost(env.BLOG_DB,{id,title:n.title,slug,content:finalContent,now,marker})){await markDraftPublished(env.DB,SETTINGS,n.id);return {status:'published',id};}
     }
     return {status:'draft',id,verified,reviewRequired:!verified||!officialConfirmed||n.verification_status!=='research'};
-  }catch(e){await env.DB.prepare("UPDATE blog_queue SET status='error',error_message=? WHERE notice_id=?").bind(String(e.message).slice(0,300),n.id).run();return {status:'error',error:String(e.message).slice(0,300)};}
+  }catch(e){const failure=await failDraftGeneration(env.DB,SETTINGS,n.id,e.message,Date.now(),queueState);return {status:failure.permanent?'failed':'error',error:failure.error,attempts:failure.attempts,...(failure.due?{retryAt:new Date(failure.due).toISOString()}:{}),permanent:failure.permanent};}
 }
 
 export default {
@@ -906,26 +929,33 @@ export default {
       if (r.method === "POST" && p === "/control") {
         const b = await r.json();
         if (typeof b.enabled !== "boolean") return json({success:false,error:"Invalid switch"},400);
-        await e.DB.batch([
-          e.DB.prepare("UPDATE settings SET value=? WHERE key='activation_at' AND (SELECT value FROM settings WHERE key='engine_enabled')='false' AND ?='true'").bind(new Date().toISOString(),String(b.enabled)),
-          e.DB.prepare("UPDATE settings SET value=? WHERE key IN ('engine_enabled','auto_discovery')").bind(String(b.enabled)),
-          e.DB.prepare("UPDATE settings SET value='false' WHERE key IN ('historical_blog_allowed','university_blog_allowed')")
-        ]);
+        const before=await readSettings(e);
+        const upsert=(key,value)=>e.DB.prepare("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,String(value));
+        const statements=[
+          upsert('engine_enabled',b.enabled),
+          upsert('auto_discovery',b.enabled),
+          upsert('historical_blog_allowed','false'),
+          upsert('university_blog_allowed','false')
+        ];
+        // Enabling must (re)stamp activation_at even when the row was never
+        // created; a missing row keeps automationReady() false forever.
+        if(b.enabled&&before.engine_enabled!=='true')statements.push(upsert('activation_at',new Date().toISOString()));
+        await e.DB.batch(statements);
         if(!b.enabled)await clearRetry(e);
         return json({success:true,settings:await readSettings(e)});
       }
       if (r.method === "POST" && p === "/blog-control") {
         const b=await r.json(); if(typeof b.enabled!=="boolean") return json({success:false,error:"Invalid switch"},400);
-        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_blog'").bind(String(b.enabled)).run(); if(!b.enabled)await clearRetry(e); return json({success:true});
+        await putSetting(e,'auto_blog',String(b.enabled)); if(!b.enabled)await clearRetry(e); return json({success:true});
       }
       if(r.method==='POST' && p==='/publish-all-control'){
  const b=await r.json();if(typeof b.enabled!=='boolean')return json({success:false,error:'Invalid switch'},400);
- await e.DB.prepare("INSERT INTO settings(key,value) VALUES('auto_publish_all',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(String(b.enabled)).run();
+ await putSetting(e,'auto_publish_all',String(b.enabled));
  if(b.enabled)ctx.waitUntil(publishPending(e));return json({success:true});
  }
  if (r.method === "POST" && p === "/publish-control") {
         const b=await r.json(); if(typeof b.enabled!=="boolean") return json({success:false,error:"Invalid switch"},400);
-        await e.DB.prepare("UPDATE settings SET value=? WHERE key='auto_publish'").bind(String(b.enabled)).run(); if(b.enabled)ctx.waitUntil(publishPending(e)); return json({success:true});
+        await putSetting(e,'auto_publish',String(b.enabled)); if(b.enabled)ctx.waitUntil(publishPending(e)); return json({success:true});
       }
       if (r.method === "GET" && p === "/drafts") return json({success:true,data:(await e.DB.prepare("SELECT q.notice_id,n.title,q.status,q.error_message FROM blog_queue q JOIN notices n ON n.id=q.notice_id ORDER BY q.id DESC LIMIT 100").all()).results});
       if (r.method === "POST" && p === "/sources") {

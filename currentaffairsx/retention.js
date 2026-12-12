@@ -1,4 +1,4 @@
-import {istWindow,pibPublicationTime} from './daily-generation.js';
+import {istWindow,pibPublicationDate,pibPublicationTime} from './daily-generation.js';
 
 const DAY=86400000;
 const BATCH_SIZE=100;
@@ -51,7 +51,8 @@ export async function reviewSourceDates(db,fetchPIB,now=Date.now()){
     let date=null;
     if(numericId(id)){
       try{
-        date=pibPublicationTime(await fetchPIB('https://www.pib.gov.in/PressReleasePage.aspx?PRID='+id+'&lang=1&reg=1'));
+        const html=await fetchPIB('https://www.pib.gov.in/PressReleasePage.aspx?PRID='+id+'&lang=1&reg=1');
+        date=pibPublicationTime(html)??pibPublicationDate(html);
       }catch{/* Retry only the source timestamp lookup. */}
     }
     if(date&&date<=now){

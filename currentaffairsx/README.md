@@ -9,3 +9,5 @@ Limitations: RSS URL and HTML extraction not live tested; extraction is basic te
 ## Daily generation quota
 
 Apply migration-daily-generation.sql to onlibry-currentaffairs-db before deploying the Worker with this directory's Wrangler configuration. CurrentAffairsX reserves durable IST-day slots and saves a counted draft atomically. The existing cron and credentials are managed on the production Worker.
+
+The batch time is the `daily_generation_time` setting (`HH:MM` in IST, default `17:00`) and the cap is `daily_generation_limit`. A later same-day tick recovers a missed batch without duplicating releases. Discovery identity is the PIB PRID, and a discovered release stays a source until generation creates a separate article.

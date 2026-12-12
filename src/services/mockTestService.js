@@ -1,4 +1,5 @@
 import { isRetiredExam } from '../../examenginex/retired-papers';
+import { examFreeMark, examPriceLabel, examSalePrice } from '../../lib/content-price.js';
 import { getMockTestsFromD1 } from './d1Service';
 import { getCatalog } from './examEngineService';
 
@@ -62,12 +63,12 @@ export async function getAllPapers(forceRefresh = false) {
             duration: test.duration || 90,
             positiveMark: test.positive_mark || 1,
             negativeMark: test.negative_mark || 0,
-            isFree: test.is_free === 1,
-            price: test.price || 49,
+            isFree: examFreeMark(test) === true,
+            price: examSalePrice(test),
             totalQuestions: test.total_questions || 0,
             sheetName: test.sheet_name || test.name,
             instructions: test.instructions || '',
-            displayPrice: test.is_free === 1 ? 'Free' : `₹${test.price || 49}`,
+            displayPrice: examPriceLabel(test),
             link: test.Link || null
           }));
         cachedPapers = papers;

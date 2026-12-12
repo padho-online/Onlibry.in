@@ -1,5 +1,15 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## Fresh commercial generation + atomic purchase reservations (12 December 2026, local)
+
+Commercial records are now split by generation. Migration `0014_fresh_commercial_epoch.sql` adds `generation TEXT NOT NULL DEFAULT 'legacy'` to orders, payments, subscriptions, entitlements, entitlement rules, download permissions and explanation permissions, plus `sub_orders.legacy_settlement`, an indexed epoch record (`sub_commercial_epoch`, constant `fresh-1`) and an operator alert table (`sub_ops_alerts`). Every commercial insert stamps the active generation, every access/list/ownership query filters on it, and a grant inherits the generation of its order — so a historical order settled late is preserved as a paid financial record with `legacy_settlement=1`, raises one `late_legacy_settlement` alert, grants no access and does not refund automatically. Legacy rows are never deleted; My Purchases still shows them with `commercialGeneration` and `accessActive:false`.
+
+Migration `0015_purchase_reservations.sql` adds `sub_purchase_reservations` keyed by `(user_id, resource_type, resource_id)`. Individual, cart and collection checkouts reserve their canonical resources before a Razorpay order is created; an overlapping checkout for the same account is refused with 409 and its just-created order row is removed, while an identical retry reuses the pending order. Reservations move to `consumed` on settlement and are released only when the order cannot be paid: refunded, never handed to the gateway, explicitly abandoned after Razorpay confirms no captured/authorized payment (`abandon_order`), or by the hourly bounded sweep after 24h with a gateway confirmation. A failed payment attempt is *not* treated as proof; the same Razorpay order may still be paid.
+
+`subscriptionx/wrangler.toml` now pins `COMMERCIAL_CHECKOUT_PAUSED = "true"`. A deploy therefore cannot re-open checkout; only an explicit founder decision may flip it.
+
+Verification: `node subscriptionx/test.js` (adds fresh-generation isolation, late-settlement and reservation concurrency coverage) exits 0. Migrations were registered in the local migration list; they have **not** been applied to production D1 and nothing was deployed.
+
 ## Gateway credential rotation (10 December 2026)
 
 `SUBSCRIPTION_GATEWAY_SECRET` was rotated in place. The Worker verifies the previous value and the deployed `SUBSCRIPTION_GATEWAY_SECRET_NEXT` overlap binding through one pre-dispatch check, and a foreign value is rejected before dispatch. `SUBSCRIPTION_INTERNAL_SECRET`, the EXAM, Catalog and Blog service bindings and the separate Razorpay webhook HMAC configuration are unchanged. The caller `onlibry-web` holds the new value; the old value was not retired. See the [rotation plan](../CLOUDFLARE_MIGRATION.md#gateway-credential-recovery-and-rotation-plan).

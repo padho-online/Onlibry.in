@@ -13,3 +13,4 @@ CREATE TABLE IF NOT EXISTS cax_auto_generation (
 );
 CREATE INDEX IF NOT EXISTS cax_auto_generation_day ON cax_auto_generation(day,generated,lease_until);
 INSERT OR IGNORE INTO settings(key,value) VALUES ('daily_generation_limit','10');
+INSERT OR IGNORE INTO settings(key,value) VALUES ('daily_generation_time','17:00');

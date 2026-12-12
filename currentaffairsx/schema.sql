@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value TEXT NOT NULL);
-INSERT OR IGNORE INTO settings VALUES ('engine','false'),('auto_publish','false'),('feed',''),('model','gemini-3.5-flash-lite');
+INSERT OR IGNORE INTO settings VALUES ('engine','false'),('auto_publish','false'),('feed',''),('model','gemini-3.5-flash-lite'),('daily_generation_time','17:00');
 CREATE TABLE IF NOT EXISTS releases (id TEXT PRIMARY KEY,url TEXT NOT NULL,title TEXT NOT NULL,body TEXT, tables TEXT, status TEXT DEFAULT 'new', created TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS articles (id TEXT PRIMARY KEY,slug TEXT UNIQUE NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,category TEXT NOT NULL,body TEXT NOT NULL,mcqs TEXT DEFAULT '[]',source TEXT NOT NULL,status TEXT DEFAULT 'draft',scheduled TEXT,published TEXT,updated TEXT DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS versions (id INTEGER PRIMARY KEY AUTOINCREMENT,article_id TEXT,snapshot TEXT,created TEXT DEFAULT CURRENT_TIMESTAMP);

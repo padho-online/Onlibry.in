@@ -18,7 +18,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql']) {
+for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql','0014_fresh_commercial_epoch.sql','0015_purchase_reservations.sql']) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -113,9 +113,12 @@ async function runTests() {
 
   // 3. Direct entitlement grant
   const now = Date.now();
+  // Fixture rows carry the active commercial generation explicitly: the
+  // migration default is `legacy`, which never grants fresh access.
+  const GENERATION = 'fresh-1';
   const scoped=sql.prepare(`INSERT INTO sub_entitlements
-    (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,status,created_at,updated_at,download_allowed,ad_free)
-    VALUES (?,?, 'admin_grant', ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`);
+    (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,status,created_at,updated_at,download_allowed,ad_free,generation)
+    VALUES (?,?, 'admin_grant', ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?, '${GENERATION}')`);
   scoped.run('overlap-read','overlap-user','reading','file','overlap-file',now-1000,now+20000,now,now,0,0);
   scoped.run('overlap-download','overlap-user','download','file','overlap-file',now-1000,now+10000,now,now,1,0);
   scoped.run('overlap-ads','overlap-user','no-ads','ad_free','*',now-1000,now+15000,now,now,0,1);
@@ -153,8 +156,8 @@ async function runTests() {
   assert.equal(forged.data.decision.allowed,false);
 
   sql.prepare(
-    `INSERT INTO sub_entitlements (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at, status, created_at, updated_at)
-     VALUES (?, ?, 'admin_grant', 'manual', 'file', 'f1', ?, ?, 'active', ?, ?)`
+    `INSERT INTO sub_entitlements (id, user_id, source_type, source_id, resource_type, resource_id, starts_at, expires_at, status, created_at, updated_at, generation)
+     VALUES (?, ?, 'admin_grant', 'manual', 'file', 'f1', ?, ?, 'active', ?, ?, '${GENERATION}')`
   ).run('ent_1', 'user_123', now - 1000, now + 86400000, now, now);
 
   const directAccess = await evaluateAccess(db, {
@@ -384,8 +387,8 @@ async function runTests() {
     status: 'created'
   };
   sql.prepare(
-    `INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, 'INR', 'created', ?, ?, ?)`
+    `INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at, generation)
+     VALUES (?, ?, ?, ?, ?, 'INR', 'created', ?, ?, ?, '${GENERATION}')`
   ).run(paidOrder.id, paidOrder.user_id, paidOrder.item_type, paidOrder.item_id, paidOrder.amount, paidOrder.snapshot, now, now);
 
   const { fulfillOrder } = await import('./worker.js');
@@ -432,8 +435,8 @@ async function runTests() {
   assert.equal(dynamicPlan.status, 200);
   sql.prepare(
     `INSERT INTO sub_subscriptions
-     (id, user_id, plan_id, status, starts_at, expires_at, is_lifetime, auto_renew, created_at, updated_at)
-     VALUES ('sub_dynamic', 'buyer_dynamic', ?, 'active', ?, ?, 0, 0, ?, ?)`
+     (id, user_id, plan_id, status, starts_at, expires_at, is_lifetime, auto_renew, created_at, updated_at, generation)
+     VALUES ('sub_dynamic', 'buyer_dynamic', ?, 'active', ?, ?, 0, 0, ?, ?, '${GENERATION}')`
   ).run(dynamicPlan.data.planId, now, now + 86400000, now, now);
 
   const dynamicDenied = await evaluateAccess(db, {
@@ -510,8 +513,8 @@ async function runTests() {
 
   const recoveryId='subord_capture_guard';
   sql.prepare(`INSERT INTO sub_orders
-    (id,user_id,razorpay_order_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
-    VALUES (?, 'capture_buyer', 'order_expected', 'plan', ?, 99, 'INR', 'created', ?, ?, ?)`)
+    (id,user_id,razorpay_order_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at,generation)
+    VALUES (?, 'capture_buyer', 'order_expected', 'plan', ?, 99, 'INR', 'created', ?, ?, ?, '${GENERATION}')`)
     .run(recoveryId,planId,JSON.stringify({ product: sql.prepare('SELECT * FROM sub_plans WHERE id=?').get(planId), packages: [] }),now,now);
   const paymentEnv={...secureEnv,RAZORPAY_KEY_ID:'test_key',RAZORPAY_KEY_SECRET:'test_secret'};
   const recoveryRequest=()=>workerRequest('reconcile_payment',{
@@ -715,8 +718,8 @@ async function runTests() {
     item_id: dynamicRow.id, amount: 149, discount_amount: 0, coupon_code: null,
     snapshot: JSON.stringify({ name: dynamicRow.name, product: dynamicRow }), status: 'created'
   };
-  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
-    VALUES (?, ?, 'package', ?, 149, 'INR', 'created', ?, ?, ?)`)
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at, generation)
+    VALUES (?, ?, 'package', ?, 149, 'INR', 'created', ?, ?, ?, '${GENERATION}')`)
     .run(dynamicOrder.id, dynamicOrder.user_id, dynamicOrder.item_id, dynamicOrder.snapshot, now, now);
   await fulfillOrder(db, env, dynamicOrder, { paymentId: 'pay_dynamic_rule' });
   const ruleAllowed = await evaluateAccess(db, {
@@ -736,8 +739,8 @@ async function runTests() {
       productType: 'individual', resourceType: 'file', resourceId: 'paid-file', name: 'Paid file'
     }), status: 'created'
   };
-  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
-    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?)`)
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at, generation)
+    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?, '${GENERATION}')`)
     .run(individualOrder.id, individualOrder.user_id, individualOrder.item_id, individualOrder.snapshot, now, now);
   await fulfillOrder(db, env, individualOrder, { paymentId: 'pay_individual' });
   const individualAccess = await evaluateAccess(db, {
@@ -752,8 +755,8 @@ async function runTests() {
 
   const readingOrder = {...individualOrder, id:'subord_reading_file', user_id:'reading_buyer',
     snapshot:JSON.stringify({...JSON.parse(individualOrder.snapshot),product:{downloadAllowed:false}})};
-  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at)
-    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?)`)
+  sql.prepare(`INSERT INTO sub_orders (id, user_id, item_type, item_id, amount, currency, status, snapshot, created_at, updated_at, generation)
+    VALUES (?, ?, 'individual', ?, 49, 'INR', 'created', ?, ?, ?, '${GENERATION}')`)
     .run(readingOrder.id, readingOrder.user_id, readingOrder.item_id, readingOrder.snapshot, now, now);
   await fulfillOrder(db, env, readingOrder, {paymentId:'pay_reading_fixture'});
   const readingOnly = await evaluateAccess(db, {userId:'reading_buyer',resourceType:'file',resourceId:'paid-file'});
@@ -1697,6 +1700,183 @@ async function runTests() {
   } finally {
     globalThis.fetch = restoreFetch;
   }
+  // ==========================================
+  // FRESH COMMERCIAL GENERATION ISOLATION
+  // ==========================================
+
+  // Historical (pre-cutover) records must never grant fresh access, even when
+  // they are active, unexpired and marked admin_grant.
+  sql.prepare(`INSERT INTO sub_entitlements
+    (id,user_id,source_type,source_id,resource_type,resource_id,starts_at,expires_at,status,created_at,updated_at,download_allowed,ad_free)
+    VALUES ('legacy-ent','legacy-user','admin_grant','legacy','file','legacy-file',?,NULL,'active',?,?,1,1)`)
+    .run(now - 1000, now, now);
+  const legacyAccess = await evaluateAccess(db, {
+    userId:'legacy-user', resourceType:'file', resourceId:'legacy-file'
+  });
+  assert.equal(legacyAccess.allowed, false);
+  assert.equal(legacyAccess.adFree, false);
+
+  // A late-settled pre-cutover order is preserved financially but grants no
+  // fresh access and raises an operator alert instead.
+  const legacyOrderId = 'subord_legacy_late';
+  sql.prepare(`INSERT INTO sub_orders
+    (id,user_id,razorpay_order_id,item_type,item_id,amount,currency,status,snapshot,created_at,updated_at)
+    VALUES (?, 'legacy-user', 'order_legacy_checkout', 'plan', 'legacy_plan', 199, 'INR', 'created', ?, ?, ?)`)
+    .run(legacyOrderId, JSON.stringify({ name:'Legacy plan' }), now, now);
+  const legacySettlement = await fulfillOrder(db, env,
+    sql.prepare('SELECT * FROM sub_orders WHERE id=?').get(legacyOrderId),
+    { paymentId:'pay_legacy_late', paymentStatus:'captured' });
+  assert.equal(legacySettlement.access, 'legacy_settlement_review');
+  const settledLegacyOrder = sql.prepare('SELECT * FROM sub_orders WHERE id=?').get(legacyOrderId);
+  assert.equal(settledLegacyOrder.status, 'paid');
+  assert.equal(settledLegacyOrder.legacy_settlement, 1);
+  assert.equal(settledLegacyOrder.generation, 'legacy');
+  assert.equal(sql.prepare("SELECT generation FROM sub_payments WHERE razorpay_payment_id='pay_legacy_late'").get().generation, 'legacy');
+  assert.equal(sql.prepare('SELECT COUNT(*) AS n FROM sub_ops_alerts WHERE kind=? AND reference=?')
+    .get('late_legacy_settlement', legacyOrderId).n, 1);
+  assert.equal((await evaluateAccess(db, {
+    userId:'legacy-user', resourceType:'file', resourceId:'legacy-file'
+  })).allowed, false);
+
+  // Purchase history stays visible but is explicitly marked inactive.
+  const historyResponse = await worker.fetch(workerRequest('my_subscriptions', {
+    headers:{ Authorization:'Bearer ' + collectionEnv.SUBSCRIPTION_GATEWAY_SECRET, 'X-User-Id':'legacy-user' }
+  }), collectionEnv);
+  assert.equal(historyResponse.status, 200);
+  const history = await historyResponse.json();
+  const legacyReceipt = history.orders.find(receipt => receipt.id === legacyOrderId);
+  assert.ok(legacyReceipt);
+  assert.equal(legacyReceipt.accessActive, false);
+  assert.equal(legacyReceipt.commercialGeneration, 'legacy');
+
+  // The current generation still grants access normally.
+  assert.equal((await evaluateAccess(db, {
+    userId:'collection-owner', resourceType:'file', resourceId:collectionFiles[0]
+  })).allowed, true);
+
+  console.log('PASS: Fresh commercial generation isolation');
+
+  // ==========================================
+  // ATOMIC PURCHASE RESERVATIONS
+  // ==========================================
+
+  const reservationFiles = [
+    { id:'res-a', name:'Reservation A', is_premium:1, price:25, category:'Reserved', folders:[] },
+    { id:'res-b', name:'Reservation B', is_premium:1, price:30, category:'Reserved', folders:[] }
+  ];
+  for (const file of reservationFiles) {
+    sql.prepare(`INSERT INTO sub_content_prices
+      (content_type,content_id,name,free_mark,individual_price,source_price,sellable,synced_at,updated_at)
+      VALUES ('file',?,?,0,?,?,1,?,?)`)
+      .run(file.id, file.name, file.price, file.price, now, now);
+  }
+  const reservationEnv = {
+    ...env,
+    COMMERCIAL_CHECKOUT_PAUSED: 'false',
+    SUBSCRIPTION_GATEWAY_SECRET: 'reservation-gateway',
+    RAZORPAY_KEY_ID: 'rzp_test_reservation',
+    RAZORPAY_KEY_SECRET: 'reservation-secret',
+    RAZORPAY_WEBHOOK_SECRET: 'reservation-webhook',
+    CATALOG_SERVICE: {
+      fetch: async () => Response.json({ success:true, pagination:{ totalPages:1 }, files:reservationFiles })
+    }
+  };
+  async function reservationCall(action, body, uid = 'res-user') {
+    const response = await worker.fetch(workerRequest(action, {
+      method:'POST', body,
+      headers:{ Authorization:'Bearer reservation-gateway', 'X-User-Id':uid }
+    }), reservationEnv);
+    return { status:response.status, data:await response.json() };
+  }
+
+  const reservationInput = { items:[{type:'file',id:'res-a'},{type:'file',id:'res-b'}] };
+  const reservationQuote = await reservationCall('cart_quote', reservationInput);
+  assert.equal(reservationQuote.status, 200, JSON.stringify(reservationQuote.data));
+  assert.equal(reservationQuote.data.amountPaise, 5500);
+  const reservationCartOptions = {
+    itemType:'cart', items:reservationInput.items, quoteKey:reservationQuote.data.quoteKey
+  };
+
+  const restoreReservationFetch = globalThis.fetch;
+  let reservationGatewayOrders = 0;
+  let reservationAuthorized = false;
+  globalThis.fetch = async (url, init = {}) => {
+    const pathname = new URL(url).pathname;
+    if (pathname === '/v1/orders' && (init.method || 'GET') === 'POST') {
+      reservationGatewayOrders++;
+      return Response.json({ id:'order_reservation_' + reservationGatewayOrders });
+    }
+    const paymentsMatch = pathname.match(/^\/v1\/orders\/([^/]+)\/payments$/);
+    if (paymentsMatch) {
+      return Response.json({ items: reservationAuthorized
+        ? [{ id:'pay_authorized', order_id:paymentsMatch[1], status:'authorized' }]
+        : [] });
+    }
+    throw new Error('Unexpected gateway call in reservation test: ' + pathname);
+  };
+
+  try {
+    // Tab A: buy one file individually.
+    const individualOrder = await reservationCall('create_order', {
+      itemType:'individual', itemId:'res-a', resourceType:'file'
+    });
+    assert.equal(individualOrder.status, 200, JSON.stringify(individualOrder.data));
+    assert.equal(reservationGatewayOrders, 1);
+
+    // Tab B: a Cart that contains the same file must not start a second payment.
+    const overlappingCart = await reservationCall('create_order', reservationCartOptions);
+    assert.equal(overlappingCart.status, 409);
+    assert.match(overlappingCart.data.error, /still pending/i);
+    assert.equal(reservationGatewayOrders, 1);
+    assert.equal(sql.prepare(`SELECT COUNT(*) AS n FROM sub_orders
+      WHERE user_id='res-user' AND status='created' AND razorpay_order_id IS NULL`).get().n, 0);
+
+    // Reservations are per user: another account is unaffected.
+    const otherBuyer = await reservationCall('create_order', {
+      itemType:'individual', itemId:'res-a', resourceType:'file'
+    }, 'res-user-2');
+    assert.equal(otherBuyer.status, 200, JSON.stringify(otherBuyer.data));
+
+    // Abandoning is only allowed when the gateway confirms no payment exists;
+    // then the held resources are released and the Cart can proceed.
+    const blockedAbandon = await (async () => {
+      reservationAuthorized = true;
+      const result = await reservationCall('abandon_order', { orderId:individualOrder.data.order.id });
+      reservationAuthorized = false;
+      return result;
+    })();
+    assert.equal(blockedAbandon.status, 409);
+    assert.equal(sql.prepare(`SELECT COUNT(*) AS n FROM sub_purchase_reservations
+      WHERE user_id='res-user' AND status='held'`).get().n, 1);
+
+    const abandoned = await reservationCall('abandon_order', { orderId:individualOrder.data.order.id });
+    assert.equal(abandoned.status, 200, JSON.stringify(abandoned.data));
+    assert.equal(sql.prepare(`SELECT COUNT(*) AS n FROM sub_purchase_reservations
+      WHERE user_id='res-user' AND status='held'`).get().n, 0);
+
+    const cartOrder = await reservationCall('create_order', reservationCartOptions);
+    assert.equal(cartOrder.status, 200, JSON.stringify(cartOrder.data));
+    const cartOrderId = cartOrder.data.order.id;
+    assert.deepEqual(
+      sql.prepare(`SELECT resource_id,status FROM sub_purchase_reservations
+        WHERE user_id='res-user' ORDER BY resource_id`).all().map(row => [row.resource_id, row.status]),
+      [['res-a','held'],['res-b','held']]
+    );
+    assert.equal(sql.prepare(`SELECT COUNT(*) AS n FROM sub_purchase_reservations
+      WHERE order_id=?`).get(cartOrderId).n, 2);
+
+    // An identical retry reuses the same pending order instead of charging twice.
+    const gatewayBeforeRetry = reservationGatewayOrders;
+    const repeatedCart = await reservationCall('create_order', reservationCartOptions);
+    assert.equal(repeatedCart.status, 200, JSON.stringify(repeatedCart.data));
+    assert.equal(repeatedCart.data.order.id, cartOrderId);
+    assert.equal(reservationGatewayOrders, gatewayBeforeRetry);
+
+    console.log('PASS: Atomic purchase reservations');
+  } finally {
+    globalThis.fetch = restoreReservationFetch;
+  }
+
   console.log('✅ SubscriptionX Unit Tests Passed Successfully!');
 }
 

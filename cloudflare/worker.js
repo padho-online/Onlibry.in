@@ -123,6 +123,13 @@ async function handler(request, env, context) {
     } else if (path === '/api/instagram-autorender') {
       const refusal = apiRefusal({ path, method: request.method, staging, isolatedPreview, env });
       if (refusal) return unavailable();
+      // Admin actions on this route are POSTs with a JSON body. The handler is
+      // the same module Vercel served with a parsed body, so the Worker must
+      // parse it too or every settings save reaches the module as `{}`.
+      if (hasRequestBody(request.method)) {
+        const text = await readRequestBodyText(request);
+        req.body = parseLegacyBody(text);
+      }
       const { default: autorender } = await import('../api/instagram-autorender.js');
       await withRenderSession(() => autorender(req, res));
     } else if (gatewayPaths.has(path)) {
