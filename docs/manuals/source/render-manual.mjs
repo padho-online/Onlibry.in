@@ -185,6 +185,7 @@ export function createManual({ assetUrl = path => pathToFileURL(path).href, web 
   const overrides={headerSize:50,footerSize:50,headerPadding:40,footerPadding:40,headerLogoSize:80,footerLogoSize:80,headerBorderWidth:12,footerBorderWidth:12,leftStripWidth:60,rightStripWidth:60,pageBorderWidth:12,marginLeft:100,marginRight:100,marginTop:100,marginBottom:100,contentSpacing:80,watermarkSize:50};
   function pdfInfo(key,value){
    const type=typeof value;
+   if(key==='placement')return [key,type,'overlay/outside',value,'Page layout — Keep the page size or extend its margins for branding.'];
    const role=key.startsWith('header')?'Header':key.startsWith('footer')?'Footer':key.startsWith('watermark')?'Watermark':/Strip/.test(key)?'Side strip':'Page layout';
    const notes={ Enabled:'Show/hide band or watermark.', Height:'Reserved band height in points.', Width:'Width; band width uses percentage, strip/border uses points.', Align:'Placement within available space.', TextAlign:'Text alignment within band.', Opacity:'Transparency percentage.', Color:'Fill, strip, edge or watermark colour.', Gradient:'Switch for gradient fill.', GradientColor:'Gradient end colour.', Text:'Copy, optionally with supported variables.', TextColor:'Text ink colour.', Font:'Choose preset font family.', Size:'Text size in points.', Weight:'Regular or bold.', Logo:'Show Onlibry mark.', LogoSize:'Logo size in points.', LogoAlign:'Logo placement in band.', Padding:'Space inside band.', Border:'Show band edge or page border.', BorderColor:'Colour of edge.', BorderWidth:'Edge thickness in points.' };
    const suffix=Object.keys(notes).sort((a,b)=>b.length-a.length).find(k=>key.endsWith(k));
@@ -211,6 +212,7 @@ export function createManual({ assetUrl = path => pathToFileURL(path).href, web 
    if(type==='number'){schema.minimum=0;schema.maximum=/Opacity$|^(header|footer)Width$/.test(key)?100:180;}
    if(type==='string'){
      if(/Color$|pageBackground/.test(key))schema.pattern=colorSchema.pattern;
+     else if(key==='placement')schema.enum=['overlay','outside'];
      else if(/Align$/.test(key))schema.enum=['left','center','right'];
      else if(/Font$/.test(key))schema.enum=['Sans serif','Serif','Monospace'];
      else if(/Weight$/.test(key))schema.enum=['normal','bold'];

@@ -1,5 +1,6 @@
 {
   "brandingDefaults": {
+    "placement": "overlay",
     "leftStripGradient": false,
     "leftStripGradientColor": "#065f46",
     "rightStripGradient": false,

@@ -83,9 +83,9 @@ Collection library discovery aur files grouping ke liye hai. SubscriptionX packa
 @overview|PdfBrandingPage,PdfTemplatePicker|/admin/pdf-branding|pdf,pdf-properties
 
 1. Upload page ka **PDF templates** link open karein. **Template** dropdown se starter choose karein. **Create** ya **Duplicate** new working design.
-2. Name, Header, Footer, Side margins, Page design aur Watermark groups edit karein. **Original PDF > Generate preview**. First/last page, landscape and selectable content check karein.
+2. Name, **Branding placement**, Header, Footer, Side margins, Page design aur Watermark edit karein. **Overlay** default hai aur original page size rakhta hai. **Outside** branding ke liye page badhata hai. **Original PDF > Generate preview** se edits, landscape and selectable content check karein.
 3. **Save template** library mein stores. **Save as upload default** subsequent upload selector change karta hai. **Reset design to default** working form resets. **Delete** unused designs ke liye with confirmation.
-4. Upload queue mein saved template choose karein. PDF branding source content ke bahar margin mein permanently embed hoti hai. Existing readers content directly render karte hain. Original selectable text preserved; template glyphs ka browser-rendered artwork fallback supported hai.
+4. Upload queue mein saved template choose karein. Branding saved placement ke hisaab se embed hoti hai. Overlay mein original content se overlap preview mein check karein. Original text selectable rehta hai.
 
 No owner-facing Import JSON/Export JSON in this PDF Studio. Appendix JSON keys reference hain; values form mein set karein. Same processed PDF pe different template retry reject ho sakta hai. Original se process karein. Existing PDFs individually untouched by new default. Revision conflict ho toh reload and reapply.
 
@@ -97,6 +97,8 @@ No owner-facing Import JSON/Export JSON in this PDF Studio. Appendix JSON keys r
 3. **Quality Audit** and source check first. **Run Gemini Verification** is optional paid AI action. Official final key verify karke **Attach verified official final answer key**. Unclear answer mein **Needs Review**. Check single correct option, source and marks.
 4. **Approve this question** after review. **Approve All Questions** applicable state mein only after full check. **Publish Exam** new publication; **Publish Update** version update. Prior attempts snapshot se linked rehte hain.
 5. **Edit**, **Preview**, **Duplicate**, **Archive**, **Restore**, **Unpublish**, eligible **Delete draft**. Publication/attempt dependencies block destructive cleanup.
+
+Question, option aur explanation text mein KaTeX equations ke saath SVG shapes paste kar sakte hain. SVG mein `viewBox` ya numeric `width` aur `height` dein, phir **Preview questions** mein diagram check karein.
 
 | Import format | Example shape aur workflow |
 |---|---|

@@ -657,14 +657,16 @@ function freshness(notice, settings) {
   return "draft_candidate"; // Research must independently confirm release date before publication.
 }
 async function readBlogs(env){
- const rows=[]; let cursor='';
- for(;;){const batch=(await env.BLOG_DB.prepare("SELECT id,title,slug,published_at FROM posts WHERE id>? ORDER BY id LIMIT 500").bind(cursor).all()).results;rows.push(...batch);if(batch.length<500)return rows;cursor=batch[batch.length-1].id;if(rows.length>=10000)throw Error('Blog inventory exceeds safe research context');}
+ return (await env.BLOG_DB.prepare(
+   "SELECT id,substr(title,1,500) AS title,substr(slug,1,160) AS slug,published_at FROM posts ORDER BY rowid DESC LIMIT 120"
+ ).all()).results;
 }
 async function researchNew(env,settings,manual=false,retry=false){
- const blogs=await readBlogs(env), now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_'+run:'autoblogx_auto_'+run;
+ const now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_'+run:'autoblogx_auto_'+run;
  const active=async()=>{const x=await readSettings(env);return automationReady(x)&&x.auto_blog==='true'&&x.activation_at===settings.activation_at;};
  if(!await active())return {status:'disabled'};
  if(!manual&&!retry){const last=await env.DB.prepare("SELECT created_at FROM api_usage WHERE operation LIKE 'autoblogx_auto_%' OR operation LIKE 'autoblogx_20%' OR operation LIKE 'autoblogx_manual_%' ORDER BY created_at DESC LIMIT 1").first();if(last&&Date.now()-Date.parse(last.created_at.replace(' ','T')+(last.created_at.endsWith('Z')?'':'Z'))<intervalHours(settings)*3600000)return {status:'interval_wait'};}
+ const blogs=await readBlogs(env);
  const inventory=JSON.stringify(blogs.map(({title,slug,published_at})=>({title,slug,published_at})));if(inventory.length>250000)throw Error('Blog inventory too large for safe budget');
  const reserved=await env.DB.prepare(`INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,?,10,5 WHERE NOT EXISTS(SELECT 1 FROM api_usage WHERE operation=?) AND (SELECT value FROM recruit_settings WHERE key='engine_enabled')='true' AND (SELECT value FROM recruit_settings WHERE key='auto_blog')='true' AND (SELECT value FROM recruit_settings WHERE key='activation_at')=?`).bind(run,env.GEMINI_MODEL,slot,slot,settings.activation_at).run();
  if(!reserved.meta.changes)return {status:'slot_or_budget_blocked'};
@@ -757,7 +759,8 @@ async function generateDraft(env, initial) {
   const marker=n.pdf_url||("urn:onlibry:notice:"+n.id), id='rfx_'+n.id;
   const recent=await readBlogs(env);
   const similar=recent.find(p=>near(p.title,n.title));
-  const dup=similar||await env.BLOG_DB.prepare("SELECT id FROM posts WHERE id=? OR lower(title)=lower(?) OR slug=? OR instr(content,?)>0 LIMIT 1").bind(id,n.title,slug,marker).first();
+  const dup=similar||await env.BLOG_DB.prepare("SELECT id FROM posts WHERE id=? OR slug=? LIMIT 1").bind(id,slug).first()
+    ||await env.BLOG_DB.prepare("SELECT id FROM (SELECT id,content FROM posts ORDER BY rowid DESC LIMIT 120) WHERE instr(content,?)>0 LIMIT 1").bind(marker).first();
   if(dup){await markNoticeDuplicate(env.DB,SETTINGS,n.id);return {status:'duplicate'};}
   // A draft deleted by an editor is never regenerated.
   if(await env.DB.prepare("SELECT 1 AS hit FROM recruit_deleted_drafts WHERE post_id=?").bind(id).first()){await env.DB.prepare("UPDATE notices SET blog_status='deleted' WHERE id=?").bind(n.id).run();return {status:'deleted'};}

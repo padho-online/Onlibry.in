@@ -1,4 +1,5 @@
 {
+  "placement": "overlay",
   "leftStripGradient": true,
   "leftStripGradientColor": "#065f46",
   "rightStripGradient": false,

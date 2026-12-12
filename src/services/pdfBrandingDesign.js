@@ -1,4 +1,5 @@
 export const brandingDefaults = {
+  placement:'overlay',
   leftStripGradient:false, leftStripGradientColor:'#065f46',
   rightStripGradient:false, rightStripGradientColor:'#065f46',
   headerEnabled:true, headerHeight:28, headerWidth:100, headerAlign:'left',
@@ -42,6 +43,7 @@ export function brandingText(text, {title,number,total,url}){
 export function normalizeDesign(input={}){
   return Object.fromEntries(Object.entries(brandingDefaults).map(([key,fallback])=>{
     const value=input[key];
+    if(key==='placement')return [key,value==='outside'?'outside':fallback];
     if(typeof fallback==='boolean')return [key,typeof value==='boolean'?value:fallback];
     if(typeof fallback==='number'){
       const max=key.endsWith('Opacity')||key.endsWith('Width')&&['headerWidth','footerWidth'].includes(key)?100:180;

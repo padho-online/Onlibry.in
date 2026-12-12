@@ -3794,7 +3794,7 @@
       {
         "type": "button",
         "label": "Edit",
-        "line": 510,
+        "line": 509,
         "fields": {
           "type": "button",
           "onClick": "() => startEdit(file)"
@@ -3805,7 +3805,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 511,
+        "line": 510,
         "fields": {
           "type": "button",
           "onClick": "() => { if (details) setDetailsId(null); handleDeleteFile(file); }"
@@ -3816,7 +3816,7 @@
       {
         "type": "button",
         "label": "Details",
-        "line": 512,
+        "line": 511,
         "fields": {
           "type": "button",
           "aria-label": "`Preview details: ${file.name}`",
@@ -3827,8 +3827,8 @@
       },
       {
         "type": "h2",
-        "label": "ðŸ“ Files Manager",
-        "line": 518,
+        "label": "📁 Files Manager",
+        "line": 517,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -3836,7 +3836,7 @@
       {
         "type": "button",
         "label": "+ Upload New File",
-        "line": 522,
+        "line": 521,
         "fields": {
           "onClick": "() => setShowUploadModal(true)"
         },
@@ -3845,8 +3845,8 @@
       },
       {
         "type": "button",
-        "label": "â³ Updating... / ðŸ“¥ Bulk Update from Sheet",
-        "line": 528,
+        "label": "⏳ Updating... / 📥 Bulk Update from Sheet",
+        "line": 527,
         "fields": {
           "disabled": "bulkUpdating",
           "onClick": "handleBulkUpdateFromSheet"
@@ -3856,8 +3856,8 @@
       },
       {
         "type": "button",
-        "label": "ðŸ—‘ï¸ Clear Editor Sheet",
-        "line": 535,
+        "label": "🗑️ Clear Editor Sheet",
+        "line": 534,
         "fields": {
           "onClick": "handleClearEditorSheet"
         },
@@ -3866,8 +3866,8 @@
       },
       {
         "type": "button",
-        "label": "ðŸ”„ Refresh",
-        "line": 541,
+        "label": "🔄 Refresh",
+        "line": 540,
         "fields": {
           "onClick": "loadFiles"
         },
@@ -3877,7 +3877,7 @@
       {
         "type": "input",
         "label": "Search files by name...",
-        "line": 582,
+        "line": 581,
         "fields": {
           "type": "text",
           "value": "searchTerm",
@@ -3890,7 +3890,7 @@
       {
         "type": "input",
         "label": "editForm.name",
-        "line": 616,
+        "line": 615,
         "fields": {
           "type": "text",
           "value": "editForm.name",
@@ -3902,7 +3902,7 @@
       {
         "type": "input",
         "label": "editForm.price",
-        "line": 627,
+        "line": 626,
         "fields": {
           "type": "number",
           "value": "editForm.price",
@@ -3914,7 +3914,7 @@
       {
         "type": "toggle",
         "label": "editForm.isPremium",
-        "line": 635,
+        "line": 634,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.isPremium",
@@ -3926,7 +3926,7 @@
       {
         "type": "toggle",
         "label": "editForm.showOnWebsite",
-        "line": 643,
+        "line": 642,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.showOnWebsite",
@@ -3938,7 +3938,7 @@
       {
         "type": "input",
         "label": "subject:Maths",
-        "line": 651,
+        "line": 650,
         "fields": {
           "type": "text",
           "value": "editForm.tags",
@@ -3951,7 +3951,7 @@
       {
         "type": "button",
         "label": "Save",
-        "line": 660,
+        "line": 659,
         "fields": {
           "onClick": "() => handleUpdateFile(file)"
         },
@@ -3961,7 +3961,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 666,
+        "line": 665,
         "fields": {
           "onClick": "() => setEditingFile(null)"
         },
@@ -3971,7 +3971,7 @@
       {
         "type": "h3",
         "label": "File details",
-        "line": 751,
+        "line": 750,
         "fields": {
           "id": "fm-detail-title"
         },
@@ -3980,8 +3980,8 @@
       },
       {
         "type": "button",
-        "label": "âœ•",
-        "line": 751,
+        "label": "✕",
+        "line": 750,
         "fields": {
           "type": "button",
           "aria-label": "Close details",
@@ -3993,15 +3993,15 @@
       {
         "type": "h3",
         "label": "Upload New File",
-        "line": 763,
+        "line": 762,
         "fields": {},
         "options": [],
         "confirm": ""
       },
       {
         "type": "button",
-        "label": "âœ•",
-        "line": 764,
+        "label": "✕",
+        "line": 763,
         "fields": {
           "onClick": "() => setShowUploadModal(false)"
         },
@@ -4011,7 +4011,7 @@
       {
         "type": "button",
         "label": "Preview PDF",
-        "line": 781,
+        "line": 780,
         "fields": {
           "type": "button",
           "disabled": "uploading",
@@ -4023,7 +4023,7 @@
       {
         "type": "input",
         "label": "File display name",
-        "line": 792,
+        "line": 791,
         "fields": {
           "type": "text",
           "value": "editForm.name",
@@ -4036,7 +4036,7 @@
       {
         "type": "input",
         "label": "subject:Maths, course:BCA",
-        "line": 813,
+        "line": 812,
         "fields": {
           "type": "text",
           "value": "editForm.tags",
@@ -4049,7 +4049,7 @@
       {
         "type": "toggle",
         "label": "Premium File",
-        "line": 824,
+        "line": 823,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.isPremium",
@@ -4061,7 +4061,7 @@
       {
         "type": "toggle",
         "label": "Show on Website",
-        "line": 832,
+        "line": 831,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.showOnWebsite",
@@ -4072,8 +4072,8 @@
       },
       {
         "type": "button",
-        "label": "Uploading... / â¬†ï¸ Upload to Cloudflare",
-        "line": 841,
+        "label": "Uploading... / ⬆️ Upload to Cloudflare",
+        "line": 840,
         "fields": {
           "disabled": "uploading || !selectedFile",
           "onClick": "handleUpload"
@@ -5437,7 +5437,7 @@
       {
         "type": "h1",
         "label": "PDF Branding Template Studio",
-        "line": 103,
+        "line": 105,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5445,7 +5445,7 @@
       {
         "type": "h2",
         "label": "Templates",
-        "line": 107,
+        "line": 109,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5453,7 +5453,7 @@
       {
         "type": "select",
         "label": "Template",
-        "line": 108,
+        "line": 110,
         "fields": {
           "value": "id",
           "disabled": "saving",
@@ -5465,7 +5465,7 @@
       {
         "type": "option",
         "label": "(default)",
-        "line": 109,
+        "line": 111,
         "fields": {
           "value": "key"
         },
@@ -5475,7 +5475,7 @@
       {
         "type": "option",
         "label": "(unsaved)",
-        "line": 110,
+        "line": 112,
         "fields": {
           "value": "id"
         },
@@ -5485,7 +5485,7 @@
       {
         "type": "input",
         "label": "Template name",
-        "line": 112,
+        "line": 114,
         "fields": {
           "maxLength": "80",
           "value": "name",
@@ -5497,7 +5497,7 @@
       {
         "type": "button",
         "label": "Create",
-        "line": 114,
+        "line": 116,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>create(false)"
@@ -5508,7 +5508,7 @@
       {
         "type": "button",
         "label": "Duplicate",
-        "line": 115,
+        "line": 117,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>create(true)"
@@ -5519,7 +5519,7 @@
       {
         "type": "button",
         "label": "Reset design to default",
-        "line": 116,
+        "line": 118,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>setDesign({...brandingDefaults})"
@@ -5530,7 +5530,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 117,
+        "line": 119,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>{if(confirm('Delete this unused template?'))save('delete');}"
@@ -5541,7 +5541,7 @@
       {
         "type": "h2",
         "label": "Processed PDF preview",
-        "line": 122,
+        "line": 124,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5549,7 +5549,7 @@
       {
         "type": "input",
         "label": "Original PDF",
-        "line": 123,
+        "line": 125,
         "fields": {
           "type": "file",
           "accept": "application/pdf,.pdf",
@@ -5561,7 +5561,7 @@
       {
         "type": "button",
         "label": "Generate preview",
-        "line": 125,
+        "line": 127,
         "fields": {
           "type": "button",
           "disabled": "!local",
@@ -5573,15 +5573,26 @@
       {
         "type": "h2",
         "label": "Design properties",
-        "line": 130,
+        "line": 133,
         "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Control",
+        "label": "Branding placement",
+        "line": 134,
+        "fields": {
+          "id": "placement",
+          "label": "Branding placement"
+        },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Section",
         "label": "Side margins",
-        "line": 132,
+        "line": 139,
         "fields": {
           "title": "Side margins"
         },
@@ -5591,7 +5602,7 @@
       {
         "type": "Section",
         "label": "Page design",
-        "line": 143,
+        "line": 150,
         "fields": {
           "title": "Page design"
         },
@@ -5601,7 +5612,7 @@
       {
         "type": "Section",
         "label": "Watermark",
-        "line": 149,
+        "line": 156,
         "fields": {
           "title": "Watermark"
         },
@@ -5611,7 +5622,7 @@
       {
         "type": "button",
         "label": "Save template",
-        "line": 159,
+        "line": 166,
         "fields": {
           "disabled": "saving||!name.trim()",
           "onClick": "()=>save('save')"
@@ -5622,7 +5633,7 @@
       {
         "type": "button",
         "label": "Save as upload default",
-        "line": 160,
+        "line": 167,
         "fields": {
           "disabled": "saving||!name.trim()",
           "onClick": "()=>save('apply')"

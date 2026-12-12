@@ -3,6 +3,15 @@
   "title": "Onlibry PDF design normalized reference",
   "type": "object",
   "properties": {
+    "placement": {
+      "type": "string",
+      "description": "Page layout — Keep the page size or extend its margins for branding.",
+      "default": "overlay",
+      "enum": [
+        "overlay",
+        "outside"
+      ]
+    },
     "leftStripGradient": {
       "type": "boolean",
       "description": "Side strip — Switch for gradient fill.",

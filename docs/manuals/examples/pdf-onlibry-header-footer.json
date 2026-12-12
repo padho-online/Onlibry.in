@@ -1,4 +1,5 @@
 {
+  "placement": "overlay",
   "headerText": "{title}",
   "footerText": "{website}",
   "pageFormat": "{page} / {pages}",

@@ -1,4 +1,5 @@
 {
+  "placement": "outside",
   "headerGradient": true,
   "headerGradientColor": "#059669",
   "leftStrip": true,

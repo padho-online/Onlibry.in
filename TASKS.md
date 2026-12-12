@@ -1,5 +1,10 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Admin recovery and checkout activation (12 December 2026)
+
+Files Manager encoding, PDF Overlay and Outside placement, Exam SVG dimensions, bounded AutoBlogX inventory, and Current Affairs plan transaction guards are covered by the admin recovery release. The owner authorized public checkout. Set the frontend pause binding to false after verification.
+
+
 ## Production infrastructure and security (12 December 2026)
 
 The Blog Dashboard author endpoints require Firebase identity through the same-origin gateway. The backend binds draft reads and edits to the verified author, signs existing service-binding requests, and leaves public published post reads available.

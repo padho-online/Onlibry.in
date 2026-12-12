@@ -14,7 +14,7 @@ fs.writeFileSync(outHtml,html);
 fs.writeFileSync(resolve(root,'coverage-inventory.md'),coverage+'\n');
 fs.writeFileSync(resolve(source,'verification-counts.json'),JSON.stringify({...counts,revision,chapterList},null,2));
 
-const browser=await puppeteer.launch({executablePath:'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,
+const browser=await puppeteer.launch({executablePath:process.env.ONLIBRY_MANUAL_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',headless:true,
  args:['--no-sandbox','--disable-gpu','--allow-file-access-from-files']});
 try{
  const page=await browser.newPage();

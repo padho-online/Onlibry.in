@@ -46,11 +46,11 @@ function FilesManager() {
   const loadFiles = async () => {
     // Preserve the existing list during refresh; initial loading is already true.
     try {
-      console.log('ðŸ“¡ Loading ALL files from sheet...');
+      console.log('📡 Loading ALL files from sheet...');
       const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`);
       const data = await response.json();
       
-      console.log('âœ… Raw data received:', data);
+      console.log('✅ Raw data received:', data);
       
       if (data.success && data.files) {
         const allFiles = data.files.map(file => ({
@@ -59,14 +59,14 @@ function FilesManager() {
           downloadUrl: `${WORKER_URL}/${encodeURIComponent(file.cloudflareKey || file.id)}`,
           viewerUrl: `${WORKER_URL}/view/${encodeURIComponent(file.cloudflareKey || file.id)}`
         }));
-        console.log(`ðŸ“Š Loaded ${allFiles.length} files`);
+        console.log(`📊 Loaded ${allFiles.length} files`);
         setFiles(allFiles);
       } else {
-        console.log('âš ï¸ No files found or API issue');
+        console.log('⚠️ No files found or API issue');
         setFiles([]);
       }
     } catch (error) {
-      console.error('âŒ Error loading files:', error);
+      console.error('❌ Error loading files:', error);
       setMessage({ type: 'error', text: 'Failed to load files: ' + error.message });
     }
     setLoading(false);
@@ -115,7 +115,7 @@ function FilesManager() {
       const urlParams = new URLSearchParams(params);
       const response = await fetch(`${SHEET_API_URL}?${urlParams.toString()}&t=${Date.now()}`);
       const result = await response.json();
-      console.log(`ðŸ“¥ Response for ${params.action}:`, result);
+      console.log(`📥 Response for ${params.action}:`, result);
       if (!result.success) throw new Error(result.error || "Sheet rejected the change");
       return result;
     } catch (error) {
@@ -127,10 +127,10 @@ function FilesManager() {
   // Get Editor Data from Sheet
   const getEditorData = async () => {
     try {
-      console.log('ðŸ“¡ Fetching editor data from sheet...');
+      console.log('📡 Fetching editor data from sheet...');
       const response = await fetch(`${SHEET_API_URL}?action=getEditorData&t=${Date.now()}`);
       const data = await response.json();
-      console.log('ðŸ“Š Editor data:', data);
+      console.log('📊 Editor data:', data);
       return data;
     } catch (error) {
       console.error('Error fetching editor data:', error);
@@ -143,7 +143,7 @@ function FilesManager() {
     if (!fileId) return false;
     
     try {
-      console.log(`ðŸ—‘ï¸ Deleting from Cloudflare R2: ${fileId}`);
+      console.log(`🗑️ Deleting from Cloudflare R2: ${fileId}`);
       const response = await requestFileAdmin(`/delete/${encodeURIComponent(fileId)}`, {
         method: 'DELETE'
       });
@@ -161,7 +161,7 @@ function FilesManager() {
     if (!window.confirm('This will update files from "Editor" sheet. Only fields with values will be updated. Continue?')) return;
     
     setBulkUpdating(true);
-    setMessage({ type: 'info', text: 'ðŸ”„ Reading Editor sheet...' });
+    setMessage({ type: 'info', text: '🔄 Reading Editor sheet...' });
     
     try {
       const userIp = await getClientIP();
@@ -169,17 +169,17 @@ function FilesManager() {
       // Get editor data using GET
       const editorData = await getEditorData();
       
-      console.log('ðŸ“Š Full editor data:', editorData);
+      console.log('📊 Full editor data:', editorData);
       
       if (!editorData.success) {
         throw new Error(editorData.error || 'Failed to read Editor sheet');
       }
       
       const rows = editorData.files || [];
-      console.log(`ðŸ“‹ Total rows in editor: ${rows.length}`);
+      console.log(`📋 Total rows in editor: ${rows.length}`);
       
       if (rows.length === 0) {
-        setMessage({ type: 'info', text: 'ðŸ“­ No data found in Editor sheet.' });
+        setMessage({ type: 'info', text: '📭 No data found in Editor sheet.' });
         setBulkUpdating(false);
         return;
       }
@@ -197,17 +197,17 @@ function FilesManager() {
         const fileId = row.fileId || row.fileid || row.FileId;
         
         if (!fileId || fileId === '' || fileId === 'fileId') {
-          console.log(`âš ï¸ Row ${i + 1}: No fileId found, skipping:`, row);
+          console.log(`⚠️ Row ${i + 1}: No fileId found, skipping:`, row);
           skipped++;
           continue;
         }
         
         const status = (row.status || '').toLowerCase();
-        console.log(`ðŸ“ Row ${i + 1}: Processing ${fileId}, status: ${status || 'update'}`);
+        console.log(`📝 Row ${i + 1}: Processing ${fileId}, status: ${status || 'update'}`);
         
         // DELETE operation
         if (status === 'deleted') {
-          console.log(`ðŸ—‘ï¸ Deleting file: ${fileId}`);
+          console.log(`🗑️ Deleting file: ${fileId}`);
           const cloudflareDeleted = await deleteFromCloudflare(fileId);
           
           if (cloudflareDeleted) {
@@ -224,14 +224,14 @@ function FilesManager() {
             
             if (result.success) {
               deleted++;
-              console.log(`âœ… Deleted: ${fileId}`);
+              console.log(`✅ Deleted: ${fileId}`);
             } else {
               failed++;
-              console.log(`âŒ Delete failed: ${fileId}`, result);
+              console.log(`❌ Delete failed: ${fileId}`, result);
             }
           } else {
             failed++;
-            console.log(`âŒ Cloudflare delete failed: ${fileId}`);
+            console.log(`❌ Cloudflare delete failed: ${fileId}`);
           }
         }
         // UPDATE operation - ONLY send fields that have values in Editor
@@ -249,7 +249,7 @@ function FilesManager() {
           // File Name - ONLY if not empty
           if (row.fileName && row.fileName.toString().trim() !== '') {
             updateParams.fileName = row.fileName.toString().trim();
-            console.log(`  ðŸ“ Updating name: ${updateParams.fileName}`);
+            console.log(`  📝 Updating name: ${updateParams.fileName}`);
           }
           
           // Price - ONLY if not empty and is valid number
@@ -257,14 +257,14 @@ function FilesManager() {
             const priceNum = contentPrice(row.price);
             if (priceNum !== null) {
               updateParams.price = priceNum;
-              console.log(`  ðŸ’° Updating price: ${priceNum}`);
+              console.log(`  💰 Updating price: ${priceNum}`);
             }
           }
           
           // Tags - ONLY if not empty
           if (row.tags && row.tags.toString().trim() !== '') {
             updateParams.tags = row.tags.toString().trim();
-            console.log(`  ðŸ·ï¸ Updating tags: ${updateParams.tags}`);
+            console.log(`  🏷️ Updating tags: ${updateParams.tags}`);
           }
           
           // Is Premium - ONLY if not empty
@@ -272,10 +272,10 @@ function FilesManager() {
             const premiumStr = row.isPremium.toString().toLowerCase().trim();
             if (!['true','false','yes','no','1','0'].includes(premiumStr)) throw new Error('Unrecognized Free/Paid marking');
             updateParams.isPremium = (premiumStr === 'true' || premiumStr === 'yes' || premiumStr === '1');
-            console.log(`  â­ Updating isPremium: ${updateParams.isPremium}`);
+            console.log(`  ⭐ Updating isPremium: ${updateParams.isPremium}`);
           }
           
-          // ðŸ”¥ FIXED: Show On Website - Handle BOTH true AND false
+          // 🔥 FIXED: Show On Website - Handle BOTH true AND false
           if (row.showOnWebsite !== undefined && row.showOnWebsite !== null && row.showOnWebsite.toString().trim() !== '') {
             const showStr = row.showOnWebsite.toString().toLowerCase().trim();
             // Handle both true and false cases
@@ -285,35 +285,35 @@ function FilesManager() {
               // "false", "FALSE", "no", "0", or any other value -> false
               updateParams.showOnWebsite = false;
             }
-            console.log(`  ðŸ‘ï¸ Updating showOnWebsite: ${updateParams.showOnWebsite} (from: "${showStr}")`);
+            console.log(`  👁️ Updating showOnWebsite: ${updateParams.showOnWebsite} (from: "${showStr}")`);
           }
           
-          console.log(`ðŸ“¤ Sending update for ${fileId}:`, updateParams);
+          console.log(`📤 Sending update for ${fileId}:`, updateParams);
           
           const result = await sendToSheetGet(updateParams);
           
           if (result.success) {
             updated++;
-            console.log(`âœ… Updated: ${fileId}, changes: ${result.changes?.join(', ') || 'none'}`);
+            console.log(`✅ Updated: ${fileId}, changes: ${result.changes?.join(', ') || 'none'}`);
           } else {
             failed++;
-            console.log(`âŒ Update failed: ${fileId}`, result);
+            console.log(`❌ Update failed: ${fileId}`, result);
           }
         }
       }
       
       // Clear the editor sheet after processing
-      console.log('ðŸ§¹ Clearing Editor sheet...');
+      console.log('🧹 Clearing Editor sheet...');
       await sendToSheetGet({ action: 'clearEditor' });
       
       let resultText = '';
-      if (updated > 0) resultText += `âœ… Updated: ${updated} files. `;
-      if (deleted > 0) resultText += `ðŸ—‘ï¸ Deleted: ${deleted} files. `;
-      if (skipped > 0) resultText += `âš ï¸ Skipped: ${skipped} (no fileId). `;
-      if (failed > 0) resultText += `âŒ Failed: ${failed}. `;
+      if (updated > 0) resultText += `✅ Updated: ${updated} files. `;
+      if (deleted > 0) resultText += `🗑️ Deleted: ${deleted} files. `;
+      if (skipped > 0) resultText += `⚠️ Skipped: ${skipped} (no fileId). `;
+      if (failed > 0) resultText += `❌ Failed: ${failed}. `;
       
       if (updated === 0 && deleted === 0 && skipped === 0 && failed === 0) {
-        resultText = 'ðŸ“­ No changes were made. Make sure Editor sheet has data with fileId column.';
+        resultText = '📭 No changes were made. Make sure Editor sheet has data with fileId column.';
       } else {
         resultText += ' Refreshing files...';
       }
@@ -323,7 +323,7 @@ function FilesManager() {
       
     } catch (error) {
       console.error('Bulk update error:', error);
-      setMessage({ type: 'error', text: 'âŒ Bulk update failed: ' + error.message });
+      setMessage({ type: 'error', text: '❌ Bulk update failed: ' + error.message });
     } finally {
       setBulkUpdating(false);
     }
@@ -333,17 +333,17 @@ function FilesManager() {
   const handleClearEditorSheet = async () => {
     if (!window.confirm('Clear all rows from "Editor" sheet? (Headers will remain)')) return;
     
-    setMessage({ type: 'info', text: 'ðŸ”„ Clearing Editor sheet...' });
+    setMessage({ type: 'info', text: '🔄 Clearing Editor sheet...' });
     try {
       const result = await sendToSheetGet({ action: 'clearEditor' });
       if (result.success) {
-        setMessage({ type: 'success', text: 'âœ… Editor sheet cleared!' });
+        setMessage({ type: 'success', text: '✅ Editor sheet cleared!' });
       } else {
-        setMessage({ type: 'error', text: 'âŒ Failed to clear Editor sheet: ' + (result.error || 'Unknown error') });
+        setMessage({ type: 'error', text: '❌ Failed to clear Editor sheet: ' + (result.error || 'Unknown error') });
       }
     } catch (error) {
       console.error('Clear editor error:', error);
-      setMessage({ type: 'error', text: 'âŒ Failed to clear Editor sheet: ' + error.message });
+      setMessage({ type: 'error', text: '❌ Failed to clear Editor sheet: ' + error.message });
     }
   };
 
@@ -384,7 +384,7 @@ function FilesManager() {
         userAgent: navigator.userAgent
       });
       
-      setMessage({ type: 'success', text: 'âœ… File uploaded successfully!' });
+      setMessage({ type: 'success', text: '✅ File uploaded successfully!' });
       
       setSelectedFile(null);
       setPreview(null);
@@ -394,7 +394,7 @@ function FilesManager() {
       
     } catch (error) {
       console.error('Upload error:', error);
-      setMessage({ type: 'error', text: 'âŒ Upload failed: ' + error.message });
+      setMessage({ type: 'error', text: '❌ Upload failed: ' + error.message });
     } finally {
       setUploading(false);
     }
@@ -429,13 +429,13 @@ function FilesManager() {
         userAgent: navigator.userAgent
       });
       
-      setMessage({ type: 'success', text: 'âœ… File updated successfully!' });
+      setMessage({ type: 'success', text: '✅ File updated successfully!' });
       setEditingFile(null);
       loadFiles();
       
     } catch (error) {
       console.error('Update error:', error);
-      setMessage({ type: 'error', text: 'âŒ Update failed: ' + error.message });
+      setMessage({ type: 'error', text: '❌ Update failed: ' + error.message });
     }
   };
 
@@ -502,7 +502,7 @@ function FilesManager() {
       tags: tagsToString(file.tags, file.tagsString) });
   };
   const sizeLabel = file => Number.isFinite(Number(file.size)) && file.size != null
-    ? Number(file.size) >= 1048576 ? `${(Number(file.size)/1048576).toFixed(2)} MB` : `${(Number(file.size)/1024).toFixed(2)} KB` : 'â€”';
+    ? Number(file.size) >= 1048576 ? `${(Number(file.size)/1048576).toFixed(2)} MB` : `${(Number(file.size)/1024).toFixed(2)} KB` : '—';
   const fileActions = (file, details = false) => (
     <div className="fm-actions">
       <a href={getFileUrl(file)} target="_blank" rel="noopener noreferrer">Open</a>
@@ -515,7 +515,7 @@ function FilesManager() {
     <div className="admin-responsive admin-files">
       <div className="flex justify-between items-center mb-6 flex-wrap gap-4">
         <h2 className="text-xl font-bold text-gray-800 dark:text-white">
-          ðŸ“ Files Manager
+          📁 Files Manager
         </h2>
         <div className="flex gap-2 flex-wrap">
           <button
@@ -529,19 +529,19 @@ function FilesManager() {
             disabled={bulkUpdating}
             className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-50"
           >
-            {bulkUpdating ? 'â³ Updating...' : 'ðŸ“¥ Bulk Update from Sheet'}
+            {bulkUpdating ? '⏳ Updating...' : '📥 Bulk Update from Sheet'}
           </button>
           <button
             onClick={handleClearEditorSheet}
             className="px-4 py-2 bg-orange-600 text-white rounded-lg hover:bg-orange-700"
           >
-            ðŸ—‘ï¸ Clear Editor Sheet
+            🗑️ Clear Editor Sheet
           </button>
           <button
             onClick={loadFiles}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
-            ðŸ”„ Refresh
+            🔄 Refresh
           </button>
         </div>
       </div>
@@ -676,7 +676,7 @@ function FilesManager() {
                         <div className="fm-compact-text">
                           <div className="fm-name">{file.name}</div>
                           <div className="fm-meta"><span>{sizeLabel(file)}</span><span>{filePremiumMark(file) === false ? 'Free' : file.price == null ? 'Price unavailable' : '₹'+file.price}</span><span>{filePremiumMark(file) === null || (filePremiumMark(file) && !(contentPrice(file.price) > 0)) ? 'Administrator review' : filePremiumMark(file) ? 'Paid' : 'Free'}</span><span>{file.showOnWebsite ? 'Visible' : 'Hidden'}</span></div>
-                          <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || 'â€”'}</div>
+                          <div className="fm-tags">{tagsToString(file.tags, file.tagsString) || '—'}</div>
                         </div>
                         {fileActions(file)}
                       </td>
@@ -722,7 +722,7 @@ function FilesManager() {
                               {displayTags}
                             </span>
                           ) : (
-                            <span className="text-gray-400 text-xs">â€”</span>
+                            <span className="text-gray-400 text-xs">—</span>
                           );
                         })()}
                        </td>
@@ -747,9 +747,9 @@ function FilesManager() {
       {detailFile && createPortal(
         <dialog ref={detailsRef} className="fm-detail-dialog" onCancel={() => setDetailsId(null)} onClick={e => { if (e.target === e.currentTarget) setDetailsId(null); }} aria-labelledby="fm-detail-title">
           <div className="fm-detail-inner">
-            <header><h3 id="fm-detail-title">File details</h3><button type="button" onClick={() => setDetailsId(null)} aria-label="Close details">âœ•</button></header>
+            <header><h3 id="fm-detail-title">File details</h3><button type="button" onClick={() => setDetailsId(null)} aria-label="Close details">✕</button></header>
             <dl>
-              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", filePremiumMark(detailFile) === false ? 'Free' : detailFile.price == null ? 'Price unavailable' : '₹'+detailFile.price], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || 'â€”'}</dd></React.Fragment>)}
+              {[["File name", detailFile.name], ["Size", sizeLabel(detailFile)], ["Price", filePremiumMark(detailFile) === false ? 'Free' : detailFile.price == null ? 'Price unavailable' : '₹'+detailFile.price], ["Premium", detailFile.isPremium ? 'Premium' : 'Free'], ["Visibility", detailFile.showOnWebsite ? 'Visible' : 'Hidden'], ["Tags", tagsToString(detailFile.tags, detailFile.tagsString)], ["File key", detailFile.cloudflareKey || detailFile.id], ...Object.entries(detailFile).filter(([key]) => !['name','size','price','isPremium','showOnWebsite','tags','tagsString','cloudflareKey','id'].includes(key)).map(([key,value]) => [key, typeof value === 'object' ? JSON.stringify(value) : String(value ?? '')])].map(([label,value]) => <React.Fragment key={label}><dt>{label}</dt><dd>{value || '—'}</dd></React.Fragment>)}
             </dl>
             {fileActions(detailFile, true)}
           </div>
@@ -760,7 +760,7 @@ function FilesManager() {
           <div className="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6">
             <div className="flex justify-between items-center mb-4">
               <h3 className="text-lg font-bold">Upload New File</h3>
-              <button onClick={() => setShowUploadModal(false)} className="text-gray-500 hover:text-gray-700">âœ•</button>
+              <button onClick={() => setShowUploadModal(false)} className="text-gray-500 hover:text-gray-700">✕</button>
             </div>
 
             <div className="space-y-4">
@@ -842,7 +842,7 @@ function FilesManager() {
                 disabled={uploading || !selectedFile}
                 className="w-full py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
               >
-                {uploading ? 'Uploading...' : 'â¬†ï¸ Upload to Cloudflare'}
+                {uploading ? 'Uploading...' : '⬆️ Upload to Cloudflare'}
               </button>
             </div>
           </div>

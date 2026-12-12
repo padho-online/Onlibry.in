@@ -15,7 +15,7 @@ for (let index = 0; index < 82; index++) {
 }
 const original = await source.save();
 const template = { id: 'test', design: {
-  ...brandingDefaults, headerGradient: true, pageBorder: true, leftStrip: true, rightStrip: true,
+  ...brandingDefaults, placement:'outside', headerGradient: true, pageBorder: true, leftStrip: true, rightStrip: true,
   footerText: '{website} • {url}', pageFormat: 'Page {page} of {pages}', watermarkEnabled: true,
   watermarkText: 'Onlibry study collection'
 } };
@@ -32,12 +32,18 @@ assert.equal(await embedPdfTemplate(original), original);
 await assert.rejects(embedPdfTemplate(processed, { ...options, template: { ...template, id: 'other' } }), /original source PDF/);
 await assert.rejects(embedPdfTemplate(new Uint8Array([1, 2, 3]), options));
 const result = await PDFDocument.load(processed);
+const overlay = await PDFDocument.load(await embedPdfTemplate(original, {
+  ...options, template: { ...template, design: { ...template.design, placement:'overlay' } },
+}));
 assert.equal(result.getPageCount(), 82);
 for (const [index, page] of result.getPages().entries()) {
   const before = source.getPage(index);
   assert.equal(page.getRotation().angle, before.getRotation().angle);
   assert.ok(page.getCropBox().width > before.getCropBox().width);
   assert.ok(page.getCropBox().height > before.getCropBox().height);
+  assert.deepEqual(overlay.getPage(index).getCropBox(), before.getCropBox());
+  assert.deepEqual(overlay.getPage(index).getMediaBox(), before.getMediaBox());
+  assert.equal(overlay.getPage(index).getRotation().angle, before.getRotation().angle);
 }
 if (process.argv[2]) {
   await mkdir(process.argv[2], { recursive: true });

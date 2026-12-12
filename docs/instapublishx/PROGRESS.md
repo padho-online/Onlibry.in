@@ -1,3 +1,8 @@
+
+## Admin recovery and checkout activation (12 December 2026)
+
+Combined Current Affairs checks both the saved mode and the state of the current batch inside the plan transaction. This also applies to empty batches, preventing an overlapping tick from clearing a newer plan.
+
 ## Production infrastructure and security (12 December 2026)
 
 SchedulerX production was deployed as `e19b5be2-f7c9-4458-8283-8439ccecd0e4` from baseline `79a17a1`, with its two-minute trigger. SubscriptionX has no pending migrations. The Blog database already has the required Current Affairs tables and indexes.

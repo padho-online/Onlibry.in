@@ -1,5 +1,10 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## Admin recovery and checkout activation (12 December 2026)
+
+The owner authorized changing `COMMERCIAL_CHECKOUT_PAUSED` to false. The gateway emergency pause is a separate production binding. Continue to use local settlement fixtures for testing and verify a real purchase before deploying the pending Firestore rules.
+
+
 ## Production infrastructure and security (12 December 2026)
 
 The production SubscriptionX migration ledger shows no pending migrations. Saved Files now uses the verified Firebase identity through the account gateway. Local fresh-generation and reservation checks passed.

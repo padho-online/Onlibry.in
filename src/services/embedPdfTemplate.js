@@ -136,7 +136,11 @@ export async function embedPdfTemplate(bytes, { template, title, loadLogo, rende
   if (!pages.length) throw new Error('PDF contains no pages.');
   if (!template) return bytes;
   const design = normalizeDesign(template.design);
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify([template.id, design, title])));
+  // Keep fingerprints for existing outside templates compatible with old PDFs.
+  const { placement, ...legacyDesign } = design;
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
+    JSON.stringify([template.id, placement === 'overlay' ? design : legacyDesign, title])
+  ));
   const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const previous = pdf.catalog.lookupMaybe(marker, PDFString);
   if (previous?.asString() === fingerprint) return bytes;
@@ -164,14 +168,22 @@ export async function embedPdfTemplate(bytes, { template, title, loadLogo, rende
   const above = border + design.marginTop + design.contentSpacing + header;
   for (const [index, page] of pages.entries()) {
     const { crop, transform, width, height } = pageSpace(page);
-    const bounds = { x: -left, y: -below, width: width + left + right, height: height + below + above };
-    extendPage(pdf, page, crop, transform, bounds);
-    for (const box of [
+    const overlay = placement === 'overlay';
+    const bounds = overlay ? { x: 0, y: 0, width, height }
+      : { x: -left, y: -below, width: width + left + right, height: height + below + above };
+    if (overlay) page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...transform),
+      rectangle(0, 0, width, height), clip(), endPath());
+    else extendPage(pdf, page, crop, transform, bounds);
+    if (!overlay) for (const box of [
       { x: -left, y: 0, width: left, height }, { x: width, y: 0, width: right, height },
       { x: -left, y: height, width: bounds.width, height: above },
       { x: -left, y: -below, width: bounds.width, height: below }
     ]) paint(page, box, design.pageBackground);
-    const inner = { x: bounds.x + border, width: bounds.width - 2 * border };
+    const insetLeft = overlay ? Math.min(design.marginLeft + design.contentSpacing, width / 4) : 0;
+    const insetRight = overlay ? Math.min(design.marginRight + design.contentSpacing, width / 4) : 0;
+    const insetTop = overlay ? Math.min(design.marginTop + design.contentSpacing, height / 4) : 0;
+    const insetBottom = overlay ? Math.min(design.marginBottom + design.contentSpacing, height / 4) : 0;
+    const inner = { x: bounds.x + border + insetLeft, width: bounds.width - 2 * border - insetLeft - insetRight };
     for (const side of ['left', 'right']) {
       if (!design[side + 'Strip']) continue;
       const stripWidth = design[side + 'StripWidth'];
@@ -181,10 +193,10 @@ export async function embedPdfTemplate(bytes, { template, title, loadLogo, rende
       design[side + 'StripOpacity'] / 100, true);
     }
     const context = { title, number: index + 1, total: pages.length, url: design.websiteUrl };
-    await drawBand(page, design, 'header', inner, height + above - border - header, headerFont, logo, context, textImage);
-    await drawBand(page, design, 'footer', inner, bounds.y + border, footerFont, logo, context, textImage);
+    await drawBand(page, design, 'header', inner, bounds.y + bounds.height - border - insetTop - header, headerFont, logo, context, textImage);
+    await drawBand(page, design, 'footer', inner, bounds.y + border + insetBottom, footerFont, logo, context, textImage);
     if (watermark) await write(page, brandingText(design.watermarkText, context),
-      { ...inner, y: bounds.y + border + footer, height: watermark },
+      { ...inner, y: bounds.y + border + insetBottom + footer, height: watermark },
       { font: headerFont, family: design.headerFont, weight: design.headerWeight, textImage, size: design.watermarkSize,
         ink: design.watermarkColor, opacity: design.watermarkOpacity / 100, position: 'center' });
     if (border) page.drawRectangle({

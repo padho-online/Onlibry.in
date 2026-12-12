@@ -51,8 +51,16 @@ export default function ExamDiagram({svg}) {
     'http://www.w3.org/2000/svg'
   );
 
-  if (!root.hasAttribute('viewBox')) {
-    return null;
+  const viewBox = root.getAttribute('viewBox')?.trim().split(/[\s,]+/).map(Number);
+  if (viewBox) {
+    if (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0) return null;
+  } else {
+    const dimensions = ['width', 'height'].map(key => {
+      const match = root.getAttribute(key)?.trim().match(/^(\d+(?:\.\d+)?|\.\d+)(?:px)?$/);
+      return match ? Number(match[1]) : 0;
+    });
+    if (dimensions.some(value => !Number.isFinite(value) || value <= 0)) return null;
+    root.setAttribute('viewBox', `0 0 ${dimensions[0]} ${dimensions[1]}`);
   }
 
   for (const node of [root, ...root.querySelectorAll('*')]) {

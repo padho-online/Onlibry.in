@@ -68,9 +68,11 @@ export default function PdfBrandingPage(){
 
   function select(key,library=studio){
     const record=library.templates[key];
+    setSample(null);
     setId(key);setName(record.name);setDesign(normalizeDesign(record.design));
   }
   function create(duplicate){
+    setSample(null);
     setId(crypto.randomUUID());
     setName(duplicate?name+' copy':'New template');
     setDesign({... (duplicate?design:brandingDefaults)});
@@ -124,10 +126,15 @@ export default function PdfBrandingPage(){
           onChange={event=>{setLocal(event.target.files[0]||null);setSample(null);}}/></label>
         <button type="button" className={button} disabled={!local}
           onClick={()=>setSample({file:local,template:{id,design},key:crypto.randomUUID()})}>Generate preview</button>
+        {sample&&sample.template.design!==design&&<p role="status" className="text-sm text-slate-600">Design changed. Generate preview to see the edits.</p>}
         {sample&&<PdfUploadPreview key={sample.key} file={sample.file} template={sample.template} title={sample.file.name}/>}
       </section>
       <section className="min-w-0 space-y-3">
         <h2 className="font-semibold">Design properties</h2>
+        <Control {...{design,change}} id="placement" label="Branding placement" options={['outside','overlay']}/>
+        <p className="text-xs text-slate-600">{design.placement==='overlay'
+          ? 'Keep the original page size. Branding can cover content near the edges.'
+          : 'Extend the page to place branding outside the original PDF.'}</p>
         {['header','footer'].map(band=><BandControls key={band} {...{band,design,change}}/>)}
         <Section title="Side margins">
           {control('linkedMargins','Link margins','checkbox')}
@@ -141,13 +148,13 @@ export default function PdfBrandingPage(){
           </fieldset>)}
         </Section>
         <Section title="Page design">
-          {control('pageBackground','Page background','color')}
+          {design.placement==='outside'&&control('pageBackground','Page background','color')}
           {control('contentSpacing','Content spacing (pt)','number',80)}
           {control('pageBorder','Page border','checkbox')}
           {design.pageBorder&&<>{control('pageBorderColor','Border colour','color')}{control('pageBorderWidth','Border thickness (pt)','number',12)}</>}
         </Section>
         <Section title="Watermark">
-          {control('watermarkEnabled','Add a watermark in the page margin','checkbox')}
+          {control('watermarkEnabled','Show watermark','checkbox')}
           {design.watermarkEnabled&&<>
             {control('watermarkText','Text')}
             {control('watermarkColor','Colour','color')}

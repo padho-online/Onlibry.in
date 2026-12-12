@@ -786,6 +786,9 @@ async function collectionQuote(db, env, userId, slug, { permanentAccess } = {}, 
     }
     plans.sort((a,b) => b.covered-a.covered || a.price/a.covered-b.price/b.covered || a.id.localeCompare(b.id));
   }
+  const unavailableReason = ownershipVerificationPending ? 'ownership_pending'
+    : env.COMMERCIAL_CHECKOUT_PAUSED === 'true' ? 'checkout_paused'
+    : String(settings.individual_sales_enabled || 'true') === 'false' ? 'individual_sales_disabled' : null;
   return { collectionId:catalog.collection.id, name:catalog.collection.name, free:catalog.collection.free,
     files:files.map(({resource,...file}) => file),
     items:ownershipVerificationPending ? [] : eligible.map(({id,name,amountPaise}) => ({id,name,amountPaise})),
@@ -793,8 +796,7 @@ async function collectionQuote(db, env, userId, slug, { permanentAccess } = {}, 
     amountPaise:ownershipVerificationPending ? null : amountPaise,
     quoteKey:ownershipVerificationPending ? null : quoteKey,
     plans:plans.slice(0,6),
-    available:!ownershipVerificationPending && env.COMMERCIAL_CHECKOUT_PAUSED !== 'true' &&
-      String(settings.individual_sales_enabled || 'true') !== 'false' };
+    available:!unavailableReason, unavailableReason };
 }
 
 async function examCatalogItems(env, kind) {

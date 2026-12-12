@@ -29,7 +29,7 @@
     // Production served the ExamEngineX student catalog and attempt engine on
     // Vercel (see docs/examenginex/PROGRESS.md). Without this the public
     // catalog, attempts, autosave, submission and explanations all return 503.
-    // Public checkout stays paused through ONLIBRY_PUBLIC_CHECKOUT_PAUSED.
+    // The storefront emergency pause uses the ONLIBRY_PUBLIC_CHECKOUT_PAUSED binding.
     "EXAM_STUDENT_CUTOVER": "true"
   },
   "assets": {

@@ -322,7 +322,11 @@ function CollectionCommerce({ slug, onAccess }) {
           {busy ? 'Opening checkout…' : 'Buy All Paid Files'}
         </button> :
         <Link to="/login" state={{ from:'/files/collections/' + slug }} className="text-sm font-semibold text-emerald-700">Sign in to purchase</Link>)}
-      {!quote.available && <p className="text-sm text-slate-600">Collection checkout is currently unavailable.</p>}
+      {!quote.available && <p className="text-sm text-slate-600">
+        {quote.unavailableReason === 'individual_sales_disabled'
+          ? 'Individual file sales are currently disabled.'
+          : 'Collection checkout is temporarily paused.'}
+      </p>}
       {paymentMessage && <p role="status" className="text-sm">{paymentMessage} <Link className="underline" to="/my-subscriptions">My Plans</Link></p>}
     </div>
   </section>;

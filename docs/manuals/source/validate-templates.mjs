@@ -36,11 +36,11 @@ const { execFileSync }=await import('node:child_process');
 const staging=path.join(root,'source','template-preview.tmp.pdf');
 const pdfExamples=[
   ['minimal-professional',{...starters.minimal.design},['headerColor','headerTextColor','footerColor','footerTextColor','headerBorder','footerBorder','headerLogo','contentSpacing']],
-  ['onlibry-header-footer',starters.classic.design,['headerText','footerText','pageFormat']],
+  ['onlibry-header-footer',starters.classic.design,['placement','headerText','footerText','pageFormat']],
   ['logo-and-numbering',{...brandingDefaults,footerLogo:true,pageFormat:'Page {page} of {pages}'},['footerLogo','pageFormat']],
   ['watermark',{...brandingDefaults,watermarkEnabled:true,watermarkText:'ONLIBRY STUDY COPY'},['watermarkEnabled','watermarkText','watermarkColor','watermarkOpacity']],
   ['previous-year-paper',starters.exam.design,['headerText','headerColor','headerSize','headerHeight','footerText','pageFormat']],
-  ['study-notes',starters.emerald.design,['headerGradient','headerGradientColor','leftStrip','rightStrip']],
+  ['study-notes',{...starters.emerald.design,placement:'outside'},['placement','headerGradient','headerGradientColor','leftStrip','rightStrip']],
   ['premium-education',starters.royal.design,['headerColor','footerColor','headerTextColor','footerTextColor','headerFont','footerFont','pageBorder','pageBorderColor','pageBorderWidth','leftStrip','rightStrip','leftStripColor','rightStripColor']],
   ['university-material',starters.academic.design,['headerColor','footerColor','footerTextColor','headerFont','pageBorder']],
   ['feature-rich',{...starters.emerald.design,footerLogo:true,pageBorder:true,watermarkEnabled:true,leftStripGradient:true,footerGradient:true,footerBorder:true,headerBorder:true},null]

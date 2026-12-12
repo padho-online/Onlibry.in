@@ -1,5 +1,10 @@
 # FileCollectionsX
 
+## Admin recovery and checkout activation (12 December 2026)
+
+Collection quotes distinguish the emergency pause from disabled individual file sales. The owner authorized public checkout. The live checkout flow still requires a signed-in user and the verified quote and ownership checks.
+
+
 ## Production infrastructure and security (12 December 2026)
 
 Release the authenticated Saved Files client and gateway before activating the Catalog guard. The file-admin client uses its existing Firebase-authenticated endpoint.

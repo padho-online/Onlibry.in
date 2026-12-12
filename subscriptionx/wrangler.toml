@@ -5,10 +5,8 @@ workers_dev = true
 preview_urls = false
 
 [vars]
-# Commercial checkout stays paused until the fresh-generation cutover, the
-# migrations and the reservation fix are verified in production. Do not flip
-# this to "false" as part of a routine deploy.
-COMMERCIAL_CHECKOUT_PAUSED = "true"
+# Public checkout was enabled by the owner after the fresh-generation release.
+COMMERCIAL_CHECKOUT_PAUSED = "false"
 ALGORITHMX_BLOG_ORIGIN = "https://onlibry-blog-api.mdhabibul12212141.workers.dev"
 
 [[d1_databases]]
