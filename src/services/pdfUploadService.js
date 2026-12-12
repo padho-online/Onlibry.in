@@ -3,7 +3,7 @@ const SHEET_URL = import.meta.env.VITE_SHEET_API_URL;
 const sessions = new WeakMap();
 const report = () => {};
 
-function processPdf(bytes, template, title, onProgress, signal) {
+function processPdf(bytes, template, title, onProgress, signal, previewOnly = false) {
   signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('./pdfTemplateWorker.js', import.meta.url), { type: 'module' });
@@ -22,14 +22,14 @@ function processPdf(bytes, template, title, onProgress, signal) {
     };
     worker.onerror = () => finish(null, new Error('PDF processor could not start.'));
     worker.onmessageerror = () => finish(null, new Error('PDF processor returned an invalid response.'));
-    worker.postMessage({ bytes, template, title }, [bytes]);
+    worker.postMessage({ bytes, template, title, previewOnly }, [bytes]);
   });
 }
 
-export async function preparePdf(file, template, title, onProgress = report, signal) {
+export async function preparePdf(file, template, title, onProgress = report, signal, previewOnly = false) {
   onProgress('Preparing PDF');
   const bytes = await file.arrayBuffer();
-  const result = await processPdf(bytes, template, title, onProgress, signal);
+  const result = await processPdf(bytes, template, title, onProgress, signal, previewOnly);
   return new Blob([result], { type: 'application/pdf' });
 }
 

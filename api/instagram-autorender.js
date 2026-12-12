@@ -33,7 +33,7 @@ if(['delete-post','delete-published-record','reconcile-post'].includes(req.query
   const removePublished=req.query.action==='delete-published-record';
   if(reconcile&&req.body?.confirmedUnpublished!==true)return res.status(400).json({error:'Confirm that you checked Instagram and Facebook history'});
   if(removePublished&&req.body?.confirmedInternalDeletion!==true)return res.status(400).json({error:'Confirm permanent deletion of the Onlibry record'});
-  const data=await deletePendingPost(req.body?.id,{reconcile,removePublished,uid:admin.uid});
+  const data=await deletePendingPost(req.body?.id,{reconcile,removePublished,internalAny:removePublished&&req.body?.allStatuses===true,uid:admin.uid});
   invalidateDashboard();
   return res.json({data});
 }

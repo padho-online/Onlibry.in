@@ -18,10 +18,10 @@ async function renderText(text, { family, weight, ink }) {
   return (await canvas.convertToBlob({ type: 'image/png' })).arrayBuffer();
 }
 
-self.addEventListener('message', async ({ data: { bytes, template, title } }) => {
+self.addEventListener('message', async ({ data: { bytes, template, title, previewOnly } }) => {
   try {
     const result = await embedPdfTemplate(new Uint8Array(bytes), {
-      template, title, renderText,
+      template, title, renderText, previewOnly,
       loadLogo: async () => {
         const response = await fetch(logoUrl);
         if (!response.ok) throw new Error('Could not load the template logo.');

@@ -1,5 +1,5 @@
 import {
-  PDFDocument, PDFName, PDFString, StandardFonts, clip, concatTransformationMatrix,
+  PDFDocument, PDFName, PDFString, PDFOperator, StandardFonts, clip, concatTransformationMatrix,
   endPath, popGraphicsState, pushGraphicsState, rectangle, rgb
 } from 'pdf-lib';
 import { brandingText, fonts, normalizeDesign } from './pdfBrandingDesign.js';
@@ -20,15 +20,18 @@ function paint(page, box, from, to, opacity = 1, vertical = false) {
     page.drawRectangle({ ...box, color: color(from), opacity });
     return;
   }
-  const start = channels(from), end = channels(to);
-  const steps = 24;
-  const span = (vertical ? box.height : box.width) / steps;
-  for (let index = 0; index < steps; index++) {
-    const shade = rgb(...start.map((value, channel) => value + (end[channel] - value) * index / (steps - 1)));
-    page.drawRectangle(vertical
-      ? { ...box, y: box.y + span * index, height: span, color: shade, opacity }
-      : { ...box, x: box.x + span * index, width: span, color: shade, opacity });
-  }
+  const ctx = page.doc.context;
+  const coords = vertical ? [box.x,box.y,box.x,box.y+box.height] : [box.x,box.y,box.x+box.width,box.y];
+  const shading = ctx.register(ctx.obj({ShadingType:2,ColorSpace:'DeviceRGB',Coords:coords,Function:{FunctionType:2,Domain:[0,1],C0:channels(from),C1:channels(to),N:1},Extend:[true,true]}));
+  page.node.normalize();
+  const resources = page.node.Resources();
+  const key = PDFName.of('Shading');
+  if(!resources.has(key)) resources.set(key,ctx.obj({}));
+  const dict = resources.lookup(key);
+  const name = dict.uniqueKey('BrandGradient');
+  dict.set(name,shading);
+  const gs = page.node.newExtGState('BrandOpacity',ctx.obj({Type:'ExtGState',ca:opacity,CA:opacity}));
+  page.pushOperators(pushGraphicsState(),rectangle(box.x,box.y,box.width,box.height),clip(),endPath(),PDFOperator.of('gs',[gs]),PDFOperator.of('sh',[name]),popGraphicsState());
 }
 
 async function write(page, value, box, { font, size, position, ink, opacity, family, weight, textImage }) {
@@ -61,7 +64,8 @@ async function drawBand(page, design, band, bounds, y, font, logo, context, text
   const get = suffix => design[band + suffix];
   const height = get('Height'), width = bounds.width * get('Width') / 100;
   if (!get('Enabled') || width <= 0 || height <= 0) return;
-  const x = bounds.x + align(get('Align'), bounds.width - width);
+  const x = bounds.x + align(get('Align'), bounds.width - width) + get('OffsetX');
+  y -= get('OffsetY');
   paint(page, { x, y, width, height }, get('Color'), get('Gradient') && get('GradientColor'), get('Opacity') / 100);
   const border = get('Border') ? Math.min(height, get('BorderWidth')) : 0;
   paint(page, { x, y: band === 'header' ? y : y + height - border, width, height: border }, get('BorderColor'));
@@ -129,17 +133,21 @@ function extendPage(pdf, page, crop, transform, box) {
   page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...transform));
 }
 
-export async function embedPdfTemplate(bytes, { template, title, loadLogo, renderText, onProgress = () => {} } = {}) {
+export async function embedPdfTemplate(bytes, { template, title, loadLogo, renderText, previewOnly = false, onProgress = () => {} } = {}) {
   onProgress('Preparing PDF');
-  const pdf = await PDFDocument.load(bytes, { updateMetadata: false });
+  let pdf = await PDFDocument.load(bytes, { updateMetadata: false });
+  const originalTotal=pdf.getPageCount();
+  if(previewOnly&&originalTotal>1){const single=await PDFDocument.create();const [first]=await single.copyPages(pdf,[0]);single.addPage(first);pdf=single;}
   const pages = pdf.getPages();
   if (!pages.length) throw new Error('PDF contains no pages.');
   if (!template) return bytes;
   const design = normalizeDesign(template.design);
   // Keep fingerprints for existing outside templates compatible with old PDFs.
   const { placement, ...legacyDesign } = design;
+  const fingerprintDesign={...design};
+  for(const key of ['headerOffsetX','headerOffsetY','footerOffsetX','footerOffsetY'])if(!design[key]){delete legacyDesign[key];delete fingerprintDesign[key];}
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(
-    JSON.stringify([template.id, placement === 'overlay' ? design : legacyDesign, title])
+    JSON.stringify([template.id, placement === 'overlay' ? fingerprintDesign : legacyDesign, title])
   ));
   const fingerprint = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
   const previous = pdf.catalog.lookupMaybe(marker, PDFString);
@@ -192,7 +200,7 @@ export async function embedPdfTemplate(bytes, { template, title, loadLogo, rende
       design[side + 'StripColor'], design[side + 'StripGradient'] && design[side + 'StripGradientColor'],
       design[side + 'StripOpacity'] / 100, true);
     }
-    const context = { title, number: index + 1, total: pages.length, url: design.websiteUrl };
+    const context = { title, number: index + 1, total: originalTotal, url: design.websiteUrl };
     const bandBounds = { x: bounds.x, width: bounds.width };
     await drawBand(page, design, 'header', bandBounds, bounds.y + bounds.height - border - insetTop - header, headerFont, logo, context, textImage);
     await drawBand(page, design, 'footer', bandBounds, bounds.y + border + insetBottom, footerFont, logo, context, textImage);

@@ -50,6 +50,8 @@ function BandControls({band,design,change}){
     {field('Height','Height (pt)','number',null,180)}
     {field('Width','Strip width (%)','number',null,100)}
     {field('Align','Strip position','select',align)}
+    <Control {...{design,change}} id={band+'OffsetX'} label="Horizontal offset (pt)" type="number" min={-500} max={500}/>
+    <Control {...{design,change}} id={band+'OffsetY'} label="Vertical offset (pt)" type="number" min={-500} max={500}/>
     {field('Color','Background colour','color')}
     {field('Opacity','Background opacity (%)','number',null,100)}
     {field('Gradient','Use gradient','checkbox')}
@@ -134,11 +136,11 @@ export default function PdfBrandingPage(){
         </div>
       </aside>
       <section className="min-w-0 space-y-3">
-        <h2 className="font-semibold">Live PDF preview</h2>
+        <h2 className="font-semibold">Live PDF preview (first page)</h2>
         <label className="block text-sm">Original PDF<input className={field} type="file" accept="application/pdf,.pdf"
           onChange={event=>setLocal(event.target.files[0]||null)}/></label>
         {local&&<button type="button" className={button} onClick={()=>setLocal(null)}>Use sample PDF</button>}
-        {previewFile&&<PdfUploadPreview file={previewFile} template={template} title={previewFile.name} delay={250}/>}
+        {previewFile&&<PdfUploadPreview file={previewFile} template={template} title={previewFile.name} delay={40} previewOnly/>}
       </section>
       <section className="min-w-0 space-y-3">
         <h2 className="font-semibold">Design properties</h2>

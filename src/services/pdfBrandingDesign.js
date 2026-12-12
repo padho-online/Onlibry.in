@@ -1,5 +1,6 @@
 export const brandingDefaults = {
   placement:'overlay',
+  headerOffsetX:0, headerOffsetY:0, footerOffsetX:0, footerOffsetY:0,
   leftStripGradient:false, leftStripGradientColor:'#065f46',
   rightStripGradient:false, rightStripGradientColor:'#065f46',
   headerEnabled:true, headerHeight:28, headerWidth:100, headerAlign:'left',
@@ -46,6 +47,7 @@ export function normalizeDesign(input={}){
     if(key==='placement')return [key,value==='outside'?'outside':fallback];
     if(typeof fallback==='boolean')return [key,typeof value==='boolean'?value:fallback];
     if(typeof fallback==='number'){
+      if(key.endsWith('OffsetX')||key.endsWith('OffsetY'))return [key,typeof value==='number'&&Number.isFinite(value)?Math.max(-500,Math.min(500,value)):0];
       const max=key.endsWith('Opacity')||key.endsWith('Width')&&['headerWidth','footerWidth'].includes(key)?100:180;
       return [key,typeof value==='number'&&Number.isFinite(value)?Math.min(max,Math.max(0,value)):fallback];
     }

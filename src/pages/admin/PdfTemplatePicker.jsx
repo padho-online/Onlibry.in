@@ -44,21 +44,21 @@ export function PdfTemplatePicker({ library, value, onChange, disabled }) {
   </div>;
 }
 
-export function PdfUploadPreview({ file, template, title, delay = 0 }) {
+export function PdfUploadPreview({ file, template, title, delay = 0, previewOnly = false }) {
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState(null);
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(() => preparePdf(file, template, title, (stage, current, total) => {
       if (!controller.signal.aborted) setStatus({ file, template, title, stage: total ? stage + ' ' + current + ' / ' + total : stage });
-    }, controller.signal).then(blob => {
+    }, controller.signal, previewOnly).then(blob => {
       if (controller.signal.aborted) return;
       setResult({ file, template, title, blob });
     }).catch(error => {
       if (!controller.signal.aborted) setStatus({ file, template, title, error });
     }), delay);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [file, template, title, delay]);
+  }, [file, template, title, delay, previewOnly]);
   const visible = result?.file === file && result.title === title ? result : null;
   const active = status?.file === file && status.template === template && status.title === title ? status : null;
   return <div className="relative h-[36rem] overflow-hidden rounded-lg border" aria-label="Processed PDF preview">
