@@ -7,6 +7,13 @@ import { routeBooks } from './api.mjs';
 test('books lifecycle, publication isolation, authorization and stale updates', async () => {
   const sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0016_books.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0017_books_authoring.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0018_books_progress.sql', import.meta.url), 'utf8'));
+  const objects = new Map();
+  const bucket = {
+    async put(key, bytes) { objects.set(key, bytes); },
+    async get(key) { return objects.has(key) ? { body: objects.get(key) } : null; },
+  };
   const db = {
     prepare(statement) {
       const prepared = sql.prepare(statement);
@@ -29,17 +36,18 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
       }
     },
   };
-  const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method } = {}) => {
+  const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account } = {}) => {
     const query = new URLSearchParams({ action, ...params });
     const request = new Request('https://test.invalid/api/books?' + query, {
-      method: method ?? (body ? 'POST' : 'GET'),
-      headers: { 'content-type': 'application/json' },
-      body: body ? JSON.stringify(body) : undefined,
+      method: method ?? (body || raw ? 'POST' : 'GET'),
+      headers: { 'content-type': 'application/json', ...(account ? { authorization: 'Bearer ' + account } : {}) },
+      body: raw ?? (body ? JSON.stringify(body) : undefined),
     });
-    const response = await routeBooks(request, { db, enabled, blocked,
+    const response = await routeBooks(request, { db, bucket, enabled, blocked,
+      verifyIdentity: async token => ({ uid: token }),
       verifyAdmin: async () => admin ? { allowed: true, uid: 'test-admin' } : { allowed: false, status: 401 } });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
-    return [response.status, await response.json()];
+    return [response.status, response.headers.get('content-type')?.startsWith('image/') ? await response.text() : await response.json()];
   };
   const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample' };
   const content = { schemaVersion: 1, bookType: 'textbook', units: [{
@@ -76,5 +84,71 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('status', { body: { id, revision: 6, status: 'unpublished' } }))[0], 200);
   assert.equal((await call('book', { params }))[0], 404);
   assert.deepEqual((await call('catalog'))[1].books, []);
+  const progressParams = { id };
+  assert.equal((await call('progress-get', { params: progressParams }))[0], 401);
+  // Republish a free snapshot before exercising the account path.
+  assert.equal((await call('publish', { body: { id, revision: 7 } }))[0], 200);
+  assert.deepEqual((await call('progress-get', { params: progressParams, account: 'reader1' }))[1], { progress: {}, revision: 0 });
+  const progressBody = { id, revision: 0, patch: { saved: true, last: { unitId: 'unit', topicId: 'topic' },
+    notes: { topic: 'Personal note' }, questions: { q1: true } } };
+  assert.equal((await call('progress-save', { body: progressBody, account: 'reader1' }))[0], 200);
+  assert.equal((await call('progress-save', { body: progressBody, account: 'reader1' }))[0], 409);
+  assert.equal((await call('progress-get', { params: progressParams, account: 'reader2' }))[1].revision, 0);
+  assert.equal((await call('my-books', { account: 'reader1' }))[1].books[0].id, id);
+  assert.deepEqual((await call('my-books', { account: 'reader2' }))[1].books, []);
+  assert.equal((await call('progress-save', { body: { id, revision: 1, patch: { completed: { bogus: true } } }, account: 'reader1' }))[0], 422);
+  const [, merged] = await call('progress-save', { body: { id, revision: 1, patch: { completed: { topic: true }, notes: { topic: null } } }, account: 'reader1' });
+  assert.equal(merged.revision, 2);
+  assert.deepEqual(merged.progress.notes, {});
+  assert.deepEqual(merged.progress.questions, { q1: true });
+  const svg = '<svg viewBox="0 0 100 100"><script>unsafe_marker</script><circle onclick="bad()" fill="url(#other)" r="25"/></svg>';
+  assert.equal((await call('media-upload', { raw: svg, admin: false }))[0], 401);
+  const [uploaded, { asset }] = await call('media-upload', { raw: svg, params: { name: 'Circle' } });
+  assert.equal(uploaded, 201);
+  assert.equal((await call('media-upload', { raw: svg }))[1].asset.id, asset.id);
+  assert.equal(objects.size, 1);
+  assert.equal((await call('media-list', { params: { q: 'circle', mime: 'image/svg+xml' } }))[1].assets.length, 1);
+  const mediaParams = { asset: asset.id, slug: 'media-book' };
+  assert.equal((await call('media-admin', { params: mediaParams, admin: false }))[0], 401);
+  const [, cleanSvg] = await call('media-admin', { params: mediaParams });
+  assert.match(cleanSvg, /circle/);
+  assert.doesNotMatch(cleanSvg, /onclick|url\(|unsafe_marker/);
+  assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
+
+  assert.equal((await call('templates', { admin: false }))[0], 401);
+  assert.equal((await call('templates'))[1].templates.length, 9);
+  const mediaContent = structuredClone(content);
+  mediaContent.settings = { theme: 'sepia', contentsLabel: 'Navigation', paper: 'Letter' };
+  mediaContent.units[0].topics[0].blocks.push({ id: 'image-1', type: 'managed-image', text: 'A circle', assetId: asset.id });
+  const [createdTemplate, savedTemplate] = await call('template-save', { body: { name: 'Physics template', content: mediaContent } });
+  assert.equal(createdTemplate, 201);
+  const [createdBook, mediaBook] = await call('create', { body: { title: 'Media book', slug: 'media-book', templateId: savedTemplate.id } });
+  assert.equal(createdBook, 201);
+  const [, draft] = await call('draft', { params: { id: mediaBook.id } });
+  assert.notEqual(draft.book.content.units[0].id, mediaContent.units[0].id);
+  assert.deepEqual(draft.book.content.settings, mediaContent.settings);
+  const editedTemplate = { ...savedTemplate, name: 'Physics revision template',
+    content: { ...mediaContent, settings: { ...mediaContent.settings, theme: 'dark' } } };
+  assert.equal((await call('template-save', { body: editedTemplate }))[0], 200);
+  assert.equal((await call('template-save', { body: editedTemplate }))[0], 409);
+  assert.equal((await call('draft', { params: { id: mediaBook.id } }))[1].book.content.settings.theme, 'sepia');
+  assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
+  assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
+  assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 1 } }))[0], 200);
+  assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 200);
+  assert.equal((await call('media-public', { params: { ...mediaParams, slug: 'physics' }, admin: false }))[0], 404);
+  sql.prepare("UPDATE books_catalog SET reading_access='restricted' WHERE id=?").run(mediaBook.id);
+  assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
+  assert.equal((await call('book', { params: { slug: 'media-book' }, admin: false }))[0], 404);
+  assert.equal((await call('template-delete', { body: { id: savedTemplate.id, revision: 2 } }))[0], 200);
+  const replacement = { title: 'Media book', slug: 'media-book', content };
+  assert.equal((await call('save', { body: { id: mediaBook.id, revision: 2, book: replacement } }))[0], 200);
+  assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 3 } }))[0], 200);
+  assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
+  const spare = (await call('media-upload', { raw: '<svg viewBox="0 0 1 1"><line x1="0" y1="0" x2="1" y2="1"/></svg>' }))[1].asset;
+  assert.equal((await call('media-retire', { params: { asset: spare.id }, body: {} }))[0], 200);
+  const retired = structuredClone(mediaContent);
+  retired.units[0].topics[0].blocks.at(-1).assetId = spare.id;
+  assert.equal((await call('create', { body: { title: 'Retired', slug: 'retired', content: retired } }))[0], 422);
   sql.close();
 });

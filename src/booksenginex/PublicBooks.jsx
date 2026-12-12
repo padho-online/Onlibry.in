@@ -11,7 +11,7 @@ import './books.css';
 const basePath = slug => '/books/' + slug;
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 
-export function BookContents({ book, reading, unitId, topicId, questionId, preview = false }) {
+export function BookContents({ book, reading, unitId, topicId, questionId, preview = false, previewUser }) {
   const { units } = book.content;
   const { user, loading } = useAuth();
   const [search, setSearch] = useState('');
@@ -20,7 +20,7 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
   const unit = unitId ? units.find(item => item.id === unitId) : units[0];
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
   const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
-  const { progress, toggle, saveNote, progressReady, progressError } = useBookProgress(owner, book.id,
+  const { progress, toggle, saveNote, progressReady, progressError, retrySync } = useBookProgress(owner, book, user,
     reading ? unit?.id : null, reading ? topic?.id : null);
   const question = questionId && topic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
@@ -39,13 +39,14 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
   const lastTopic = lastUnit?.topics.find(item => item.id === progress.last.topicId);
   return <div className="books-reader">
     <nav aria-label="Book contents">
-      <h2>Contents</h2>
+      <h2>{book.content.settings?.contentsLabel || 'Contents'}</h2>
       {!preview && <>
         {progressReady && <div className="books-actions">
           {!reading && lastTopic && <Link to={topicPath(book.slug, lastUnit, lastTopic)}>Resume reading</Link>}
-          <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>{progress.saved ? 'Remove saved book' : 'Save book on this device'}</button>
+          <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>{progress.saved ? 'Remove saved book' : user ? 'Save book' : 'Save book on this device'}</button>
         </div>}
         {progressError && <p role="status">{progressError}</p>}
+        {retrySync && <button type="button" onClick={retrySync}>Retry sync</button>}
       </>}
       {reading && !preview && <div className="books-actions">
         <label>Reading mode <select value={readingMode} onChange={event => setReadingMode(event.target.value)}>
@@ -71,14 +72,15 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
         <ul>{group.topics.map(item => <li key={item.id}>
           {preview ? <a href={'#' + item.id}>{item.title}</a> :
             <Link aria-current={reading && item === topic ? 'location' : undefined} to={topicPath(book.slug, group, item)}>{item.title}</Link>}
-          {!preview && progressReady && (progress.completed[item.id] === true ? ' Ã‚Â· Completed' :
-            progress.viewed[item.id] === true ? ' Ã‚Â· Viewed' : '')}
+          {!preview && progressReady && (progress.completed[item.id] === true ? ' / Completed' :
+            progress.viewed[item.id] === true ? ' / Viewed' : '')}
+          {!preview && progress.bookmarks?.[item.id] === true && ' / Bookmarked'}
         </li>)}</ul>
       </section>)}
     </nav>
     {reading && <article className="books-reading" key={topic?.id}>
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
-        <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} />)}
+        <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
       </section>) : topic ? <>
         <p>{unit.title}</p><h2>{topic.title}</h2>
         {progressReady && <>
@@ -95,13 +97,14 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
               event.preventDefault();
               saveNote(topic.id, new FormData(event.currentTarget).get('note'));
             }} className="books-form">
-              <label>Note on this device<textarea name="note" maxLength={4000} defaultValue={Object.hasOwn(progress.notes ?? {}, topic.id) ? progress.notes[topic.id] : ''} /></label>
+              <label>{user ? 'Personal note' : 'Note on this device'}<textarea name="note" maxLength={4000} defaultValue={Object.hasOwn(progress.notes ?? {}, topic.id) ? progress.notes[topic.id] : ''} /></label>
               <button type="submit">Save note</button>
             </form>
           </details>
         </>}
         {topic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
-          .map(block => <BookBlock key={block.id} block={block} studyMode={readingMode !== 'read'}
+          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} studyMode={readingMode !== 'read'}
+            questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
             difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
         {readingMode === 'revision' && !topic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
         <div className="books-actions">
@@ -115,7 +118,10 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
 
 export default function PublicBooks({ reading = false }) {
   const { bookSlug, unitId, topicId, questionId } = useParams();
-  const { hash } = useLocation();
+  const { hash, search } = useLocation();
+  const { user, loading } = useAuth();
+  const savedView = !bookSlug && new URLSearchParams(search).get('view') === 'saved';
+  const scope = savedView ? user?.uid : null;
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
@@ -123,20 +129,23 @@ export default function PublicBooks({ reading = false }) {
     const controller = new AbortController();
     setResult(null);
     setError('');
-    requestBooks(bookSlug ? 'book' : 'catalog', {
-      params: bookSlug ? { slug: bookSlug } : {}, signal: controller.signal,
-    }).then(setResult).catch(error => {
+    if (savedView && !user) return () => controller.abort();
+    requestBooks(bookSlug ? 'book' : savedView ? 'my-books' : 'catalog', {
+      params: bookSlug ? { slug: bookSlug } : {}, signal: controller.signal, user: savedView ? user : undefined,
+    }).then(data => setResult({ ...data, savedView, scope })).catch(error => {
       if (!controller.signal.aborted) setError(error.message);
     });
     return () => controller.abort();
-  }, [bookSlug]);
+  }, [bookSlug, savedView, user]);
 
   async function loadMore() {
     setMore(true);
     setError('');
     try {
-      const page = await requestBooks('catalog', { params: { after: result.next } });
-      setResult(current => current?.books ? { ...page, books: [...current.books, ...page.books] } : current);
+      const page = await requestBooks(savedView ? 'my-books' : 'catalog', {
+        params: savedView ? result.next : { after: result.next }, user: savedView ? user : undefined,
+      });
+      setResult(current => current?.books && current.scope === scope && current.savedView === savedView ? { ...page, savedView, scope, books: [...current.books, ...page.books] } : current);
     } catch (error) { setError(error.message); }
     finally { setMore(false); }
   }
@@ -150,13 +159,17 @@ export default function PublicBooks({ reading = false }) {
   return <main className="books-shell">
     {bookSlug && <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? 'Book details' : 'Onlibry Books'}</Link>}
     <header className="books-hero"><BookOpen aria-hidden="true" />
-      <h1>{book?.title || 'Onlibry Books'}</h1>
+      <h1>{book?.title || (savedView ? 'My Books' : 'Onlibry Books')}</h1>
       <p>{book ? book.description : 'Explore textbooks, study notes and practice questions.'}</p>
     </header>
+    {!bookSlug && <nav className="books-actions" aria-label="Book library">
+      <Link to="/books">Onlibry Books</Link>{user && <Link to="/books?view=saved">My Books</Link>}
+    </nav>}
+    {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open My Books.</p>}
     {error && <p role="alert">{error}</p>}
-    {!result && !error && <p role="status">Loading booksÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦</p>}
-    {result?.books && !bookSlug && <>
-      {!result.books.length && <p>No books have been published yet.</p>}
+    {!result && !error && (!savedView || user || loading) && <p role="status">Loading books...</p>}
+    {result?.books && result.savedView === savedView && result.scope === scope && (!savedView || user) && !bookSlug && <>
+      {!result.books.length && <p>{savedView ? 'You have no saved books.' : 'No books have been published yet.'}</p>}
       <div className="books-grid">{result.books.map(item => <article key={item.id}>
         <p>{item.category}</p><h2><Link to={basePath(item.slug)}>{item.title}</Link></h2><p>{item.description}</p>
       </article>)}</div>
@@ -164,7 +177,7 @@ export default function PublicBooks({ reading = false }) {
     </>}
     {book && <>
       {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
-      {reading ? <ReaderSettings><BookContents book={book} reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
+      {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents book={book} reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
         <BookContents book={book} reading={false} />}
     </>}
   </main>;

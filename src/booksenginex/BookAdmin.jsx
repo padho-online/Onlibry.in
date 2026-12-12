@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { blockTypes, bookTypes, linkTypes, listTypes, newId, validateBook } from '../../booksenginex/content.mjs';
+import BulkImport from './BulkImport';
+import MediaLibrary from './MediaLibrary';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
 import { contentToHtml, htmlToContent } from './html';
@@ -73,6 +75,7 @@ function BlockEditor({ block, update }) {
   return <>
     <label>Block type<select value={block.type} onChange={event => {
       const type = event.target.value;
+      if (type === block.type) return;
       update({ id: block.id, type, text: block.text,
         ...(['question', 'mcq'].includes(type) ? { answer: block.answer ?? '' } : {}),
         ...(type === 'mcq' ? { options: ['', ''], correct: 0 } : {}),
@@ -80,7 +83,7 @@ function BlockEditor({ block, update }) {
         ...(listTypes.includes(type) ? { items: block.items ?? [''] } : {}),
         ...(type === 'table' ? { rows: [['', ''], ['', '']] } : {}),
       });
-    }}>{blockTypes.map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>
+    }}>{blockTypes.filter(type => type !== 'managed-image' || block.type === type).map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>
     {block.type === 'rich-text' && <div className="books-actions">
       <button type="button" onClick={() => format('strong')}>Bold selection</button>
       <button type="button" onClick={() => format('em')}>Italicize selection</button>
@@ -89,6 +92,13 @@ function BlockEditor({ block, update }) {
     </div>}
     {block.type !== 'separator' && <label>{fields[block.type] || (block.items ? 'List heading' : 'Text')}
       <textarea ref={textInput} value={block.text} onChange={event => changed('text', event.target.value)} /></label>}
+    {block.type === 'managed-image' && <>
+      <label>Caption<input value={block.caption || ''} onChange={event => changed('caption', event.target.value)} /></label>
+      <label>Image alignment<select value={block.alignment || 'center'} onChange={event => changed('alignment', event.target.value)}>
+        {['left','center','right'].map(value => <option key={value}>{value}</option>)}</select></label>
+      <label>Image size<select value={block.size || 'full'} onChange={event => changed('size', event.target.value)}>
+        {['small','medium','full'].map(value => <option key={value}>{value}</option>)}</select></label>
+    </>}
     {linkTypes.includes(block.type) && <label>{block.type === 'internal-link' ? 'Site path' : 'HTTPS URL'}
       <input value={block.url} onChange={event => changed('url', event.target.value)} /></label>}
     {block.items && <>
@@ -126,7 +136,15 @@ function BlockEditor({ block, update }) {
   </>;
 }
 
-function Structure({ content, change }) {
+function MediaPicker({ user, select }) {
+  const [open, setOpen] = useState(false);
+  return <details onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Add an uploaded image</summary>
+    {open && <MediaLibrary user={user} select={select} />}
+  </details>;
+}
+
+export function Structure({ content, change, user }) {
   return <>
     <label>Book type<select value={content.bookType} onChange={event => change({ ...content, bookType: event.target.value })}>
       {bookTypes.map(type => <option key={type} value={type}>{labels(type)}</option>)}
@@ -139,13 +157,109 @@ function Structure({ content, change }) {
             <label>Topic title<input value={topic.title} onChange={event => updateTopic({ ...topic, title: event.target.value })} /></label>
             <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block"
               make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <BlockEditor block={block} update={update} />} />
+            {user && <MediaPicker user={user} select={asset =>
+              updateTopic({ ...topic, blocks: [...topic.blocks, { id: newId(), type: 'managed-image', assetId: asset.id, text: asset.name }] })} />}
           </>} />
       </>} />
   </>;
 }
 
+function useTemplates(user) {
+  const [items, setItems] = useState([]);
+  const [next, setNext] = useState(null);
+  const [error, setError] = useState('');
+  async function load(after) {
+    try {
+      const result = await requestBooks('templates', { user, params: after ? { after } : {} });
+      setItems(current => after ? [...current, ...result.templates] : result.templates);
+      setNext(result.next);
+    } catch (error) { setError(error.message); }
+  }
+  useEffect(() => { load(); }, [user]);
+  return { items, next, error, load };
+}
+
+function TemplateLibrary({ user }) {
+  const { items, next, error: listingError, load } = useTemplates(user);
+  const [selected, setSelected] = useState(null);
+  const [preview, setPreview] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const defaults = selected?.content.settings || {};
+  async function perform(action) {
+    setBusy(true);
+    setError('');
+    try {
+      if (action === 'delete') {
+        await requestBooks('template-delete', { user, body: { id: selected.id, revision: selected.revision } });
+        setSelected(null);
+      } else {
+        const { id, revision } = await requestBooks('template-save', { user, body: {
+          name: selected.name, content: selected.content, id: selected.id, revision: selected.revision,
+        } });
+        setSelected({ ...selected, id, revision });
+      }
+      await load();
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  return <section>
+    <h2>Book templates</h2>
+    <fieldset className="books-form" disabled={busy}>
+      <label>Choose template<select value={selected?.id || ''} onChange={async event => {
+        const id = event.target.value;
+        setPreview(false);
+        setError('');
+        if (!id) { setSelected(null); return; }
+        setBusy(true);
+        try { setSelected((await requestBooks('template', { user, params: { id } })).template); }
+        catch (error) { setError(error.message); }
+        finally { setBusy(false); }
+      }}><option value="">Select template</option>{items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
+      {next && <button type="button" onClick={() => load(next)}>More templates</button>}
+      <button type="button" onClick={() => {
+        setPreview(false);
+        setSelected({ name: 'New template', content: { schemaVersion: 1, bookType: 'custom', units: [] } });
+      }}>Create custom template</button>
+      {selected && <>
+        <div className="books-actions">
+          <button type="button" onClick={() => setPreview(!preview)}>{preview ? 'Back to template' : 'Preview template'}</button>
+          <button type="button" onClick={() => setSelected({ name: selected.name + ' copy', content: structuredClone(selected.content) })}>Duplicate template</button>
+          {!selected.builtin && <button type="button" onClick={() => perform('save')}>Save template</button>}
+          {selected.id && !selected.builtin && <button type="button" onClick={() => {
+            if (window.confirm('Delete this reusable template? Existing books keep their content.')) perform('delete');
+          }}>Delete template</button>}
+        </div>
+        {preview ? <BookContents book={{ content: selected.content }} reading preview previewUser={user} /> :
+          <fieldset disabled={selected.builtin}>
+            <label>Template name<input value={selected.name} onChange={event => setSelected({ ...selected, name: event.target.value })} /></label>
+            <label>Contents label<input value={defaults.contentsLabel ?? ''} placeholder="Contents" onChange={event => {
+              const { contentsLabel, ...rest } = defaults;
+              const value = event.target.value;
+              setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...rest, contentsLabel: value } : rest } });
+            }} /></label>
+            {Object.entries({ theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
+              width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'], paper: ['A4','Letter'],
+              orientation: ['portrait','landscape'], pageNumbers: ['yes','no'] }).map(([field, values]) =>
+              <label key={field}>{field === 'pageNumbers' ? 'PDF page numbers' : labels(field)}<select value={typeof defaults[field] === 'boolean' ? (defaults[field] ? 'yes' : 'no') : defaults[field] || ''}
+                onChange={event => {
+                  const settings = { ...defaults };
+                  if (!event.target.value) delete settings[field];
+                  else settings[field] = field === 'pageNumbers' ? event.target.value === 'yes' : event.target.value;
+                  setSelected({ ...selected, content: { ...selected.content, settings } });
+                }}><option value="">Default</option>{values.map(value => <option key={value}>{value}</option>)}</select></label>)}
+            <Structure user={user} content={selected.content} change={content => setSelected({ ...selected, content })} />
+          </fieldset>}
+      </>}
+    </fieldset>
+    {(error || listingError) && <p role="alert">{error || listingError}</p>}
+  </section>;
+}
+
 function CreateBook({ user }) {
   const navigate = useNavigate();
+  const templates = useTemplates(user);
+  const [templateId, setTemplateId] = useState('');
   const [book, setBook] = useState({ title: '', slug: '', description: '', category: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -154,12 +268,17 @@ function CreateBook({ user }) {
     setBusy(true);
     setError('');
     try {
-      const { id } = await requestBooks('create', { body: book, user });
+      const { id } = await requestBooks('create', { body: { ...book, templateId }, user });
       navigate(root + '/' + id + '/edit', { replace: true });
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }}>
     <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} creating />
+    <label>Starting template<select value={templateId} onChange={event => setTemplateId(event.target.value)}>
+      <option value="">Empty book</option>{templates.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select></label>
+    {templates.next && <button type="button" onClick={() => templates.load(templates.next)}>More templates</button>}
+    {templates.error && <p role="alert">{templates.error}</p>}
     <button disabled={busy}>Create draft</button>
     {error && <p role="alert">{error}</p>}
   </form>;
@@ -287,7 +406,7 @@ export function DraftEditor({ initial, user }) {
 
   return <>
     <h2>{saved.title}</h2>
-    <p>Status: {saved.status}{saved.published_version ? ' Ã‚Â· Version ' + saved.published_version : ''}</p>
+    <p>Status: {saved.status}{saved.published_version ? ' / Version ' + saved.published_version : ''}</p>
     <fieldset disabled={busy} className="books-form">
       <div className="books-actions">
         <button aria-pressed={mode === 'visual'} onClick={() => switchMode('visual')}>Visual Editor</button>
@@ -306,14 +425,14 @@ export function DraftEditor({ initial, user }) {
         <button onClick={() => run('versions')}>Version history</button>
       </div>
       <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
-      {dirty && <p>{autosave && !error ? 'Waiting to autosaveâ€¦' : 'Unsaved edits'}</p>}
-      {busy && <p role="status">WorkingÃ¢â‚¬Â¦</p>}
+      {dirty && <p>{autosave && !error ? 'Waiting to autosave...' : 'Unsaved edits'}</p>}
+      {busy && <p role="status">Working...</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {history && <section><h3>Version history</h3>
         {!history.versions.length && <p>No publications yet.</p>}
         {history.versions.map(item => <div key={item.version} className="books-actions">
-          <span>Version {item.version} Ã‚Â· {item.title} Ã‚Â· {item.published_at} UTC</span>
+          <span>Version {item.version} / {item.title} / {item.published_at} UTC</span>
           <button disabled={dirty} onClick={() => {
             if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version });
           }}>Copy to draft</button>
@@ -321,7 +440,8 @@ export function DraftEditor({ initial, user }) {
         {history.next && <button onClick={() => run('versions', { before: history.next })}>Older versions</button>}
       </section>}
       {mode !== 'preview' && <Metadata value={book} change={edit} />}
-      {mode === 'visual' && <Structure content={book.content} change={content => edit('content', content)} />}
+      {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
+      {mode === 'visual' && <Structure user={user} content={book.content} change={content => edit('content', content)} />}
       {['json', 'html'].includes(mode) && <>
         <div className="books-actions">
           <button type="button" onClick={() => importing.current.click()}>Import {mode.toUpperCase()}</button>
@@ -332,12 +452,13 @@ export function DraftEditor({ initial, user }) {
           <textarea className="books-json" spellCheck={false} value={source}
             onChange={event => { setError(''); setSource(event.target.value); setSourceChanged(true); }} /></label>
       </>}
-      {mode === 'preview' && <BookContents book={book} reading preview />}
+      {mode === 'preview' && <BookContents book={book} reading preview previewUser={user} />}
     </fieldset>
   </>;
 }
 
 function AdminList({ user }) {
+  const [panel, setPanel] = useState('books');
   const [result, setResult] = useState({ books: [], next: null });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
@@ -349,13 +470,21 @@ function AdminList({ user }) {
     return () => controller.abort();
   }, [user]);
   return <>
+    <div className="books-actions">
+      <button onClick={() => setPanel('books')}>Books</button>
+      <button onClick={() => setPanel('templates')}>Templates</button>
+      <button onClick={() => setPanel('media')}>Media</button>
+    </div>
+    {panel === 'templates' && <TemplateLibrary user={user} />}
+    {panel === 'media' && <MediaLibrary user={user} />}
+    {panel === 'books' && <>
     <Link className="books-primary" to={root + '/create'}>Create book</Link>
     {error && <p role="alert">{error}</p>}
-    {busy && <p role="status">Loading booksÃ¢â‚¬Â¦</p>}
+    {busy && <p role="status">Loading books...</p>}
     {!busy && !error && !result.books.length && <p>No books yet.</p>}
     <div className="books-grid">{result.books.map(book => <article key={book.id}>
       <h2><Link to={root + '/' + book.id + '/edit'}>{book.title}</Link></h2>
-      <p>{book.status} Ã‚Â· {book.slug}</p>
+      <p>{book.status} / {book.slug}</p>
     </article>)}</div>
     {result.next && <button disabled={busy} onClick={async () => {
       setBusy(true);
@@ -366,6 +495,7 @@ function AdminList({ user }) {
       } catch (error) { setError(error.message); }
       finally { setBusy(false); }
     }}>Load more books</button>}
+    </>}
   </>;
 }
 
@@ -389,6 +519,6 @@ export default function BookAdmin({ create = false }) {
     {error && <p role="alert">{error}</p>}
     {user && (create ? <CreateBook user={user} /> : bookId ?
       draft?.id === bookId ? <DraftEditor key={bookId} initial={draft} user={user} /> :
-        !error && <p role="status">Loading draftÃ¢â‚¬Â¦</p> : <AdminList user={user} />)}
+        !error && <p role="status">Loading draft...</p> : <AdminList user={user} />)}
   </main>;
 }

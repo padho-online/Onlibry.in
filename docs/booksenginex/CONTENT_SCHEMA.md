@@ -32,3 +32,5 @@ The HTML Editor round-trips the canonical document through an article with neste
 | Lists | Optional heading in text and string items. Checklist ticks are temporary within the current view. |
 
 HTML uses the same block div. URLs are represented by a p with data-url, list values by li children of ol or ul, and table cells by tr and td children. Markup and TeX source remain escaped in the HTML envelope so parsing preserves the authored canonical string. Safe rendering may omit disallowed markup. The original source remains in the canonical document.
+
+Managed images use a `managed-image` block with a SHA-256 `assetId`. Text is alternative text. Optional fields are `caption`, `alignment` (left, center, right), and `size` (small, medium, full). These fields appear as separate `p data-media` elements in the canonical HTML envelope. Optional canonical `settings` appear as escaped JSON in the article's `data-settings` attribute and hold contents, reader and PDF presentation defaults.

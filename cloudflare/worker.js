@@ -74,6 +74,11 @@ async function handler(request, env, context) {
       const { routeBooks } = await import('../booksenginex/api.mjs');
       return routeBooks(request, {
         db: env.BOOKS_DB,
+        bucket: env.RENDER_JOBS,
+        async verifyIdentity(token) {
+          const { auth } = await import('../lib/firebase-admin.js');
+          return auth.verifyIdToken(token, true);
+        },
         enabled: env.BOOKS_ENGINE_ENABLED === 'true',
         blocked: staging && !(env.BOOKS_LOCAL_DEVELOPMENT === 'true' && ['localhost', '127.0.0.1'].includes(url.hostname)),
         async verifyAdmin(input) {

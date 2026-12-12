@@ -22,8 +22,8 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 |---|---|
 | Onlibry Books is available as a separate module. | PARTIAL |
 | Admin can create books. | PARTIAL |
-| Admin can select reusable templates. | NOT TESTED |
-| Admin can create custom templates. | NOT TESTED |
+| Admin can select reusable templates. | PARTIAL |
+| Admin can create custom templates. | PARTIAL |
 | Admin can manage units and topics. | PARTIAL |
 | Admin can create questions and answers. | PARTIAL |
 | Admin can create theory-based books. | PARTIAL |
@@ -31,7 +31,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Admin can insert SVG. | PARTIAL |
 | Admin can insert equations. | PARTIAL |
 | Admin can insert tables. | PARTIAL |
-| Admin can manage media. | NOT TESTED |
+| Admin can manage media. | PARTIAL |
 
 ## Editors
 
@@ -45,8 +45,8 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Invalid content is rejected. | PASS |
 | Autosave works. | PARTIAL |
 | Undo and redo work. | PARTIAL |
-| Excel import works. | NOT TESTED |
-| CSV import works. | NOT TESTED |
+| Excel import works. | PARTIAL |
+| CSV import works. | PARTIAL |
 | JSON import and export work. | PARTIAL |
 | HTML import and export work. | PARTIAL |
 
@@ -94,8 +94,8 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Difficult question tracking works. | PARTIAL |
 | Self Study Mode works. | PARTIAL |
 | Revision Mode works. | PARTIAL |
-| My Books works. | NOT TESTED |
-| Cross-device synchronization works. | NOT TESTED |
+| My Books works. | PARTIAL |
+| Cross-device synchronization works. | PARTIAL |
 | Content reporting works. | NOT TESTED |
 
 ## Commercial integration

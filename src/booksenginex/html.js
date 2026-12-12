@@ -4,7 +4,8 @@ const escape = value => String(value).replace(/[&<>"'\r]/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' })[character]);
 
 export function contentToHtml(content) {
-  const lines = ['<article data-schema-version="1" data-book-type="' + escape(content.bookType) + '">'];
+  const lines = ['<article data-schema-version="1" data-book-type="' + escape(content.bookType) + '"' +
+    (content.settings ? ' data-settings="' + escape(JSON.stringify(content.settings)) + '"' : '') + '>'];
   for (const unit of content.units) {
     lines.push('  <section data-unit="' + escape(unit.id) + '">', '    <h2>' + escape(unit.title) + '</h2>');
     for (const topic of unit.topics) {
@@ -12,6 +13,11 @@ export function contentToHtml(content) {
       for (const block of topic.blocks) {
         lines.push('      <div data-block="' + escape(block.id) + '" data-type="' + escape(block.type) + '">',
           '        <p>' + escape(block.text) + '</p>');
+        if (block.type === 'managed-image') {
+          for (const field of ['assetId', 'caption', 'alignment', 'size']) {
+            if (field in block) lines.push('        <p data-media="' + field + '">' + escape(block[field]) + '</p>');
+          }
+        }
         if (linkTypes.includes(block.type)) lines.push('        <p data-url="">' + escape(block.url) + '</p>');
         if (listTypes.includes(block.type)) {
           const tag = block.type === 'ordered-list' ? 'ol' : 'ul';
@@ -58,10 +64,13 @@ export function htmlToContent(source) {
     if ([...node.childNodes].some(child => child.nodeType !== 3)) throw new TypeError('Use plain text inside <' + tag + '>.');
     return node.textContent;
   }
-  const root = expect(document.documentElement, 'article', ['data-schema-version', 'data-book-type']);
+  const attributes = ['data-schema-version', 'data-book-type'];
+  if (document.documentElement?.hasAttribute('data-settings')) attributes.push('data-settings');
+  const root = expect(document.documentElement, 'article', attributes);
   return {
     schemaVersion: Number(root.getAttribute('data-schema-version')),
     bookType: root.getAttribute('data-book-type'),
+    ...(root.hasAttribute('data-settings') ? { settings: JSON.parse(root.getAttribute('data-settings')) } : {}),
     units: children(root).map(unit => {
       expect(unit, 'section', ['data-unit']);
       const [title, ...topics] = children(unit);
@@ -77,6 +86,11 @@ export function htmlToContent(source) {
               const type = block.getAttribute('data-type');
               const [body, ...fields] = children(block);
               const value = { id: block.getAttribute('data-block'), type, text: text(body, 'p') };
+              if (type === 'managed-image') {
+                for (const field of ['assetId', 'caption', 'alignment', 'size']) {
+                  if (fields[0]?.getAttribute('data-media') === field) value[field] = text(fields.shift(), 'p', ['data-media']);
+                }
+              }
               if (linkTypes.includes(type)) value.url = text(fields.shift(), 'p', ['data-url']);
               if (listTypes.includes(type)) {
                 const list = expect(fields.shift(), type === 'ordered-list' ? 'ol' : 'ul');

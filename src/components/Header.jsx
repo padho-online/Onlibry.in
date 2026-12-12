@@ -231,6 +231,7 @@ function Header() {
                       </div>
 
                       <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setAccountOpen(false)} />
+                      {booksEnabled && <NavLink to="/books?view=saved" icon={BookOpen} label="My Books" onClick={() => setAccountOpen(false)} />}
                       <NavLink to="/my-subscriptions" icon={Crown} label="My Subscription" onClick={() => setAccountOpen(false)} />
 
                       <button
@@ -295,6 +296,7 @@ function Header() {
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />
               )}
+              {user && booksEnabled && <NavLink to="/books?view=saved" icon={BookOpen} label="My Books" onClick={() => setMobileMenuOpen(false)} />}
               {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setMobileMenuOpen(false)} />)}
 
               <button

@@ -11,22 +11,23 @@ const defaults = { theme: 'system', font: 'standard', width: 'standard', spacing
 function read() {
   try {
     const stored = JSON.parse(localStorage.getItem(key));
-    return Object.fromEntries(Object.entries(controls).map(([field, { options }]) =>
-      [field, Object.hasOwn(options, stored?.[field]) ? stored[field] : defaults[field]]));
-  } catch { return defaults; }
+    return Object.fromEntries(Object.entries(controls).flatMap(([field, { options }]) =>
+      Object.hasOwn(options, stored?.[field]) ? [[field, stored[field]]] : []));
+  } catch { return {}; }
 }
 
-export default function ReaderSettings({ children }) {
-  const [value, setValue] = useState(read);
+export default function ReaderSettings({ children, defaultsForBook }) {
+  const [overrides, setOverrides] = useState(read);
+  const value = { ...defaults, ...defaultsForBook, ...overrides };
   useEffect(() => {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* Settings still apply to the current page. */ }
-  }, [value]);
+    try { localStorage.setItem(key, JSON.stringify(overrides)); } catch { /* Settings still apply to the current page. */ }
+  }, [overrides]);
   return <div className="books-preferences" data-theme={value.theme} data-font={value.font} data-width={value.width} data-spacing={value.spacing}>
     <details className="books-settings">
       <summary>Reader settings</summary>
       <div className="books-actions">
         {Object.entries(controls).map(([field, { label, options }]) => <label key={field}>{label}{' '}
-          <select value={value[field]} onChange={event => setValue({ ...value, [field]: event.target.value })}>
+          <select value={value[field]} onChange={event => setOverrides({ ...overrides, [field]: event.target.value })}>
             {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
           </select>
         </label>)}

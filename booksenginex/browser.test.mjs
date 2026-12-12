@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
-const server = await createServer({ server: { host: '127.0.0.1', port: 0 } });
+const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } });
 await server.listen();
 const origin = new URL(server.resolvedUrls.local[0]).origin;
 let browser;
@@ -18,7 +19,7 @@ try {
   const book = {
     id: 'test-book', slug: 'physics', title: 'Physics fundamentals', description: 'A sample reader book.',
     category: 'Science', version: 1,
-    content: { schemaVersion: 1, bookType: 'textbook', units: [{ id: 'mechanics', title: 'Mechanics', topics: [
+    content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light' }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
       { id: 'motion', title: 'Motion', blocks: [{ id: 'velocity', type: 'question',
         text: 'What is velocity?', answer: 'Rate of change of displacement.' },
         { id: 'matrix', type: 'table', text: 'Units', rows: [['Quantity', 'Symbol'], ['Velocity', 'm/s']] },
@@ -26,17 +27,47 @@ try {
         { id: 'equation', type: 'equation', text: 'v=x/t' },
         { id: 'diagram', type: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="25"/></svg>' },
         { id: 'formatted', type: 'html', text: '<strong>Key idea</strong><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
-        { id: 'external', type: 'external-link', text: 'Further reading', url: 'https://example.invalid/' }] },
+        { id: 'external', type: 'external-link', text: 'Further reading', url: 'https://example.invalid/' },
+        { id: 'managed', type: 'managed-image', text: 'Managed figure', assetId: 'a'.repeat(64), caption: 'A caption', size: 'small' }] },
       { id: 'forces', title: 'Forces', blocks: [{ id: 'force', type: 'paragraph', text: 'A push or a pull.' }] },
     ] }] },
   };
   let adminSave;
+  const progressCalls = [];
+  let progressSave;
+  let progressRevision = 1;
+  let progressState = { notes: { topic: 'From another device' } };
+  let conflict = true;
   await page.setRequestInterception(true);
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin !== origin) return request.abort();
-    if (url.pathname === '/books-admin-fixture.html') return request.respond({ status: 200, contentType: 'text/html',
+    if (['/books-admin-fixture.html', '/books-progress-fixture.html'].includes(url.pathname)) return request.respond({ status: 200, contentType: 'text/html',
       body: '<!doctype html><div id="root"></div><script type="module">import RefreshRuntime from "/@react-refresh"; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;</script><script type="module" src="/booksenginex/browser-admin-fixture.jsx"></script>' });
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'progress-get') {
+      progressCalls.push('get:' + progressRevision);
+      return request.respond({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ progress: progressState, revision: progressRevision }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'progress-save') {
+      progressSave = JSON.parse(request.postData());
+      progressCalls.push('save:' + progressSave.revision);
+      if (conflict) {
+        progressRevision++;
+        progressState = { ...progressState, bookmarks: { topic: true } };
+        conflict = false;
+        return request.respond({ status: 409, contentType: 'application/json', body: '{"error":"revision changed"}' });
+      }
+      assert.equal(progressSave.revision, progressRevision);
+      progressRevision++;
+      progressState = { ...progressState, ...progressSave.patch };
+      return request.respond({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ progress: progressState, revision: progressRevision }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'media-public') {
+      return request.respond({ status: 200, contentType: 'image/svg+xml',
+        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' });
+    }
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'save') {
       adminSave = JSON.parse(request.postData());
       return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: adminSave.revision + 1 }) });
@@ -55,6 +86,12 @@ try {
   await page.click('a[href="/books/physics/read"]');
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('#matrix th');
+  await page.waitForSelector('.books-preferences[data-theme=light]');
+  await page.waitForSelector('#managed .books-image-button');
+  await page.click('#managed .books-image-button');
+  await page.waitForSelector('#managed dialog[open]');
+  await page.click('#managed dialog button');
+  await page.waitForSelector('#managed dialog[open]', { hidden: true });
   await page.waitForSelector('#steps input[type=checkbox]');
   await page.waitForSelector('#equation .katex');
   await page.waitForSelector('#diagram img');
@@ -84,7 +121,13 @@ try {
   await page.waitForSelector('.books-preferences[data-theme=sepia]');
   await page.waitForSelector('button::-p-text(Mark as incomplete)');
   await page.waitForSelector('button::-p-text(Remove difficult mark)');
-  assert.equal(await page.$eval('.books-shell', node => node.scrollWidth <= node.clientWidth), true);
+  const layout = await page.$eval('.books-shell', node => {
+    const overflows = Math.max(0, node.scrollWidth - node.clientWidth);
+    return { overflows, viewport: [document.documentElement.clientWidth, document.documentElement.scrollWidth],
+      children: overflows ? [...node.querySelectorAll('*')].filter(el => el.scrollWidth - el.clientWidth > 10)
+        .slice(0, 20).map(el => [el.tagName, String(el.className), el.clientWidth, el.scrollWidth, getComputedStyle(el).overflowX]) : [] };
+  });
+  assert.equal(layout.overflows, 0, JSON.stringify(layout));
   await page.click('a[href="/books/physics/read/mechanics/forces"]');
   await page.waitForSelector('#force');
   await page.goBack();
@@ -105,6 +148,16 @@ try {
   assert.equal(htmlResult.rejected, true);
   await page.goto(origin + '/books-admin-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Add block)');
+  await page.click('summary::-p-text(Bulk import)');
+  const fileControl = await page.waitForSelector('section[aria-label="Bulk import"] input[type=file]');
+  await fileControl.uploadFile(fileURLToPath(new URL('../public/books-import-sample.xlsx', import.meta.url)));
+  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent === 'Review import')
+    || document.querySelector('section[aria-label="Bulk import"] [role="alert"]'));
+  const importError = await page.$eval('section[aria-label="Bulk import"]', node => node.querySelector('[role="alert"]')?.textContent);
+  assert.equal(importError, undefined);
+  await page.click('button::-p-text(Review import)');
+  await page.waitForSelector('p::-p-text(1 accepted rows, 0 skipped rows)');
+
   await page.click('button::-p-text(Add block)');
   await page.select('select:has(option[value="table"])', 'table');
   await page.type('input[aria-label="Header, column 1"]', 'Quantity');
@@ -116,8 +169,35 @@ try {
   await page.waitForSelector('p::-p-text(Draft saved)');
   assert.deepEqual(adminSave.book.content.units[0].topics[0].blocks[0].rows, [['Quantity', ''], ['', '']]);
   assert.equal(adminSave.revision, 1);
+  await page.goto(origin + '/books-progress-fixture.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => document.body.innerText.includes('From another device') ||
+    document.querySelector('[role="alert"]'), { timeout: 12000 }).catch(async error => {
+    throw new Error(JSON.stringify({ progressCalls, scriptErrors, body: await page.$eval('body', node => node.innerText) }), { cause: error });
+  });
+  assert.equal(await page.$eval('body', node => node.innerText.includes('From another device')), true,
+    JSON.stringify({ progressCalls, scriptErrors, body: await page.$eval('body', node => node.innerText) }));
+  await page.evaluate(() => {
+    const buttons = [...document.querySelectorAll('button')];
+    buttons.find(node => node.textContent === 'Toggle completion').click();
+    buttons.find(node => node.textContent === 'Save fixture note').click();
+  });
+  await page.waitForFunction(() => document.body.innerText.includes('Offline-safe fixture note'), { timeout: 10000 })
+    .catch(async error => {
+      throw new Error(JSON.stringify({ progressCalls, progressState, scriptErrors, body: await page.$eval('body', node => node.innerText) }), { cause: error });
+    });
+  await page.waitForFunction(() => new Promise(resolve => {
+    const request = indexedDB.open('onlibry-books', 1);
+    request.onsuccess = () => {
+      const lookup = request.result.transaction('progress').objectStore('progress').get(JSON.stringify(['user:fixture','fixture']));
+      lookup.onsuccess = () => { request.result.close(); resolve(lookup.result?.notes?.topic === 'Offline-safe fixture note' &&
+        Object.keys(lookup.result?.pending ?? {}).length === 0); };
+    };
+  }));
+  assert.equal(progressState.completed.topic, true);
+  assert.equal(progressState.bookmarks.topic, true);
+  assert.equal(progressState.notes.topic, 'Offline-safe fixture note');
   assert.deepEqual(scriptErrors, []);
-  console.log('Books browser fixture passed: catalog, details, reader, reader progress and settings, rich blocks, HTML round-trip and draft editor autosave');
+  console.log('Books browser fixture passed: catalog, details, reader, reader progress and settings, rich blocks, HTML round-trip, XLSX preview, draft autosave and account sync');
 } finally {
   await browser?.close();
   await server.close();

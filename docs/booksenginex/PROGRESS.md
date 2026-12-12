@@ -13,3 +13,9 @@ Continue from the existing implementation. Start with git status and run the Boo
 Continued from e39bf86. Added structured rich blocks, one preview and reader renderer, visual editing controls, opt-in autosave, canonical file transfer, reader preferences and IndexedDB study tools. No migrations or production settings changed. See the [57-section coverage index](MASTER_COVERAGE.md) for incomplete release areas.
 
 Next define the book-scoped media reference and authorization contract, reuse the existing R2 binding under a Books prefix, add template snapshots and mapped spreadsheet import, and verify real authenticated authoring with isolated Firebase and D1. Implement account-scoped synchronization before integrating paid Books access. Production BooksEngineX stays disabled.
+
+## 13 December 2026 — Media, templates, imports and free-book account progress
+
+Continued from 8863a58. Migration 0017 adds the media library, immutable reference protection and template snapshots. Migration 0018 adds revisioned authenticated progress and saved books. The authoring UI adds the media view, template builder, and reviewed bulk import. The reader uses publication-scoped image URLs and keeps a local pending queue for authenticated progress. Production flags, checkout, resources and records were untouched. The shared handbook chapter and its control inventory were updated. The downloadable PDF is deferred until release acceptance.
+
+Next define and implement the authoritative SubscriptionX grant contract for reading, PDF download and offline access. Test revocation, expiry and independent benefit grants before connecting restricted media delivery. Confirm the shared R2 bucket is private through isolated staging checks. Then implement book PDF jobs and caching, package and ad integration, offline reading and remaining ecosystem/staging acceptance.

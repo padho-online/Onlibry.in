@@ -28,7 +28,7 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 **Troubleshooting.** Invalid/locked source PDF ho toh unencrypted original select karein. Preview fail hone par unprocessed PDF silently store nahi hota. User access failure mein exact file ID, payment order and grants check karein. Duplicate charge ya blind deletion mat karein.
 
 # BookAdminX
-@overview|BookAdmin|/admin/books|books
+@overview|BookAdmin,MediaLibrary,BulkImport|/admin/books|books
 
 BookAdminX is a development feature for free structured books. Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
 
@@ -43,6 +43,12 @@ Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Re
 Choose a block type for fields such as table cells, list items, image descriptions, an HTTPS image URL, or a same-site link. Enter TeX in an equation block or paste SVG source into the SVG block. Rich text offers formatting buttons for selected text. Preview HTML and SVG to check how the allowed markup renders.
 
 In JSON or HTML mode use **Import** to load the corresponding structured file into the draft editor and **Export** to download it. Check imported content in Draft preview and save it before publishing. Book images currently use HTTPS URLs.
+
+Open **Media** to search, filter, preview or upload images. In a topic, open **Add an uploaded image** to use an existing asset or upload one. Edit alternative text, caption, alignment and size in the image block. Retirement is available only when no draft, template or publication references the asset. Retired bytes are retained for safe recovery.
+
+Open **Templates** to preview one of the nine presets, duplicate a preset or create your own. Set the starting structure, contents label, reader defaults and PDF preferences. When creating a book, select the template to copy its contents and settings. PDF preferences are stored for later book-to-PDF rendering.
+
+Open **Bulk import** in the Visual Editor. Use the sample file to prepare XLSX, CSV, TSV or pipe-delimited text, or choose canonical JSON or HTML. Review column mapping, group names and the validation report. Append accepted rows or explicitly confirm replacement. Review the edited draft before publishing.
 
 An editing conflict means another save, publication or status change ran first. Copy any unsaved work before refreshing and review the newer draft before applying your changes.
 

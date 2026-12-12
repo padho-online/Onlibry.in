@@ -25,3 +25,16 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Live auth, storage, PDF delivery and payment integration | NOT TESTED | New R2 media, cross-device state, commercial integration, book PDFs and offline content remain unimplemented. |
 | Builds and regressions | PASS | Default and feature-enabled Vite builds, Cloudflare production build, Books validation and API, Cloudflare routes/API policy, ExamEngineX, AdsManagerX and SubscriptionX passed. Existing cover pre-render could not fetch its source. |
 | Updated handbook | PASS | Local Chromium PDF export verified 193 pages, zero blanks and zero out-of-margin text lines. |
+
+## Media, templates, imports and account progress
+
+| Check | Status | Evidence |
+|---|---|---|
+| Books media API and reference rules | PASS | SQLite/D1 adapter and R2 fixture covered auth rejection, SVG normalization, hash deduplication, indexed name/type search, draft isolation, exact current free-version serving, restricted denial, retired asset rejection and historical publication protection. |
+| Template snapshots | PASS | API fixture covered nine presets, custom creation/deletion, fresh IDs and copied settings in book drafts. |
+| Tabular imports | PASS | Node fixtures covered quoted records, automatic mapping, valid-row application, duplicate checks and stable-ID replacement. Existing XLSX reader parsed the shipped sample. |
+| Account progress API | PASS | Fixture covered missing identity, cross-account isolation, stale revisions, merged updates, note deletion, question completion and My Books visibility. |
+| Local Cloudflare migrations and packaging | PASS | Wrangler applied 0016, 0017 and 0018 to disposable local D1. The media/template-stage Worker dry-run bundle completed without publishing. |
+| Build and existing regressions | PASS | Feature-enabled Cloudflare production build plus Books, Cloudflare routing/host/method, ExamEngineX, AdsManagerX and SubscriptionX tests passed. Existing cover pre-render skipped an unavailable fetch. |
+| Chromium fixture | PASS | Managed-image zoom, narrow-screen layout, canonical settings/media HTML round-trip, real XLSX browser-worker preview, and draft autosave. The browser sync fixture simulated a stale revision and merged a remote bookmark with new local completion and note updates. |
+| Staging and premium media | NOT TESTED | No remote R2 privacy check, real Firebase multi-device staging, premium entitlements, book PDF generation or production deployment. |

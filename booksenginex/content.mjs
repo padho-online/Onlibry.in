@@ -1,7 +1,7 @@
 export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definition', 'formula',
   'example', 'note', 'tip', 'warning', 'summary', 'quote', 'code', 'separator',
   'subheading', 'instruction', 'key-concept', 'explanation', 'answer', 'reference',
-  'rich-text', 'html', 'image', 'svg', 'inline-equation', 'equation', 'table',
+  'rich-text', 'html', 'image', 'managed-image', 'svg', 'inline-equation', 'equation', 'table',
   'ordered-list', 'unordered-list', 'checklist', 'internal-link', 'external-link'];
 
 export const listTypes = ['ordered-list', 'unordered-list', 'checklist'];
@@ -41,7 +41,7 @@ export function validateBook(input, { publishing = false } = {}) {
   }
   function array(value, path, limit, required = false) {
     if (!Array.isArray(value) || value.length > limit || (required && !value.length)) {
-      invalid(path, 'must contain ' + (required ? '1â€“' : 'at most ') + limit + ' items');
+      invalid(path, 'must contain ' + (required ? '1 to ' : 'at most ') + limit + ' items');
     }
     return value;
   }
@@ -59,9 +59,21 @@ export function validateBook(input, { publishing = false } = {}) {
   const description = string(input.description ?? '', 'description', 3000);
   const category = string(input.category ?? '', 'category', 120);
   const { content } = input;
-  object(content, 'content', ['schemaVersion', 'bookType', 'units']);
+  object(content, 'content', ['schemaVersion', 'bookType', 'units', 'settings']);
   if (content.schemaVersion !== 1) invalid('schemaVersion', 'must be 1');
   if (!bookTypes.includes(content.bookType)) invalid('bookType', 'is unsupported');
+  if ('settings' in content) {
+    const settings = content.settings;
+    object(settings, 'settings', ['contentsLabel', 'theme', 'font', 'width', 'spacing', 'paper', 'orientation', 'pageNumbers']);
+    const choices = { theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
+      width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'],
+      paper: ['A4','Letter'], orientation: ['portrait','landscape'] };
+    for (const [key, options] of Object.entries(choices)) {
+      if (key in settings && !options.includes(settings[key])) invalid('settings.' + key, 'is unsupported');
+    }
+    if ('contentsLabel' in settings) string(settings.contentsLabel, 'settings.contentsLabel', 80, true);
+    if ('pageNumbers' in settings && typeof settings.pageNumbers !== 'boolean') invalid('settings.pageNumbers', 'must be boolean');
+  }
   let counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
   array(content.units, 'units', 100, publishing).forEach((unit, u) => {
     const up = 'units[' + u + ']';
@@ -77,7 +89,7 @@ export function validateBook(input, { publishing = false } = {}) {
       counts.topics++;
       array(topic.blocks, tp + '.blocks', 150, publishing).forEach((block, b) => {
         const bp = tp + '.blocks[' + b + ']';
-        object(block, bp, ['id', 'type', 'text', 'answer', 'options', 'correct', 'items', 'rows', 'url']);
+        object(block, bp, ['id', 'type', 'text', 'answer', 'options', 'correct', 'items', 'rows', 'url', 'assetId', 'caption', 'alignment', 'size']);
         id(block.id, bp + '.id');
         if (!blockTypes.includes(block.type)) invalid(bp + '.type', 'is unsupported');
         const { type } = block;
@@ -88,6 +100,12 @@ export function validateBook(input, { publishing = false } = {}) {
           const url = string(block.url, bp + '.url', 2048, publishing);
           if (url && !supportedBookUrl(url, type === 'internal-link')) invalid(bp + '.url', 'must be an approved URL form');
         } else if ('url' in block) invalid(bp + '.url', 'requires an image or link');
+        if (type === 'managed-image') {
+          if (typeof block.assetId !== 'string' || !/^[a-f0-9]{64}$/.test(block.assetId)) invalid(bp + '.assetId', 'must identify an uploaded image');
+          if ('caption' in block) string(block.caption, bp + '.caption', 2000);
+          if ('alignment' in block && !['left','center','right'].includes(block.alignment)) invalid(bp + '.alignment', 'is unsupported');
+          if ('size' in block && !['small','medium','full'].includes(block.size)) invalid(bp + '.size', 'is unsupported');
+        } else if (['assetId','caption','alignment','size'].some(field => field in block)) invalid(bp, 'media fields require an uploaded image');
         if (list) {
           array(block.items, bp + '.items', 100, publishing)
             .forEach((item, i) => string(item, bp + '.items[' + i + ']', 2000, publishing));

@@ -22,3 +22,11 @@ Before enabling large-book production use, split content delivery by immutable v
 The v1 document now supports structured lists and tables, external image URLs, site links, restricted HTML, TeX and sanitized SVG. Draft preview and the reader share one block renderer. Rendering sanitizes markup while mode conversion preserves source text and stable IDs. No pending book image or SVG is fetched by the backend.
 
 Reader preferences are stored locally. IndexedDB progress is keyed by identity and stable book ID. Topic and question state is keyed by stable content IDs. Repeat views of the same topic skip redundant progress writes. These records do not enter D1 and do not provide offline content access or synchronization.
+
+## Media, templates, bulk import and account state
+
+Migration 0017 adds stable asset metadata, templates and reference tables. Triggers update draft, published-history and template references atomically with each content write. Reference-aware retirement removes an asset from the librarian's active results without deleting immutable bytes. Asset hashing happens after SVG normalization. The existing R2 binding stores only the `books/media/` prefix for this module. Public image requests check the exact free publication and never use an object key supplied by the browser. Before premium use, independently verify the shared bucket has no public custom domain or r2.dev access, then apply SubscriptionX entitlement checks at the same boundary.
+
+Templates instantiate canonical snapshots with new content IDs. Reader defaults are applied to new copies when the user has no local override. PDF paper, orientation and pagination settings are retained for a later renderer. Import parsing is client-side. XLSX runs in a separate worker and the editor previews accepted and rejected rows before updating the draft.
+
+Migration 0018 stores authenticated free-book state by verified Firebase UID and book. SQLite JSON merge patches update only changed fields, and revision checks serialize conflicting writes. IndexedDB keeps pending changes on the device until acknowledged. The client rebases when another device advances the revision. The last accepted write to the same field wins. Guest data stays device-local. Saved books use a partial D1 index.

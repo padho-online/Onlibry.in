@@ -9,6 +9,6 @@ export async function requestBooks(action, { params, body, user, signal } = {}) 
     method: body ? 'POST' : 'GET', headers, body: body ? JSON.stringify(body) : undefined, signal,
   });
   const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || 'Could not load Onlibry Books');
+  if (!response.ok) throw Object.assign(new Error(result.error || 'Could not load Onlibry Books'), { status: response.status });
   return result;
 }

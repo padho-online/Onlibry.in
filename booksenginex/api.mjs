@@ -1,6 +1,13 @@
+import { accountProgressRoute } from './account-progress.mjs';
 import { newBookContent, newId, slugPattern, validateBook } from './content.mjs';
 
+import { findTemplate, instantiateTemplate, templatesRoute } from './templates.mjs';
+import { mediaRoute } from './media.mjs';
+
 const methods = {
+  'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
+  'progress-get': 'GET', 'progress-save': 'POST', 'my-books': 'GET',
+  templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
   catalog: 'GET', book: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST',
 };
@@ -50,7 +57,7 @@ function validated(input, publishing) {
   catch (error) { reject(422, error.message); }
 }
 
-export async function routeBooks(request, { db, enabled, blocked, verifyAdmin }) {
+export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {
     status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
   });
@@ -65,7 +72,7 @@ export async function routeBooks(request, { db, enabled, blocked, verifyAdmin })
       const after = url.searchParams.get('after') ?? '';
       if (after && (after.length > 100 || !slugPattern.test(after))) reject(400, 'Invalid catalog cursor');
       const { results } = await query(
-        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.slug>? ORDER BY b.slug LIMIT ?",
+        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.reading_access='free' AND b.slug>? ORDER BY b.slug LIMIT ?",
         after, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
@@ -73,13 +80,25 @@ export async function routeBooks(request, { db, enabled, blocked, verifyAdmin })
     if (action === 'book') {
       const slug = url.searchParams.get('slug') ?? '';
       const row = await query('SELECT ' + publicFields + ', v.content ' + publicJoin +
-        " WHERE b.status='published' AND b.slug=?", slug).first();
+        " WHERE b.status='published' AND b.reading_access='free' AND b.slug=?", slug).first();
       if (!row) reject(404, 'Book not found');
       return reply({ book: { ...row, content: JSON.parse(row.content) } });
     }
 
+    if (action === 'media-public') return await mediaRoute({ action, request, url, query, bucket, reject, reply });
+    if (['progress-get', 'progress-save', 'my-books'].includes(action)) {
+      const authorization = request.headers.get('Authorization');
+      if (!authorization?.startsWith('Bearer ') || !verifyIdentity) reject(401, 'Sign in to sync reading progress');
+      let identity;
+      try { identity = await verifyIdentity(authorization.slice(7)); }
+      catch { reject(401, 'Sign in to sync reading progress'); }
+      if (!identity?.uid) reject(401, 'Sign in to sync reading progress');
+      const body = request.method === 'POST' ? await readBody(request) : null;
+      return await accountProgressRoute({ action, url, query, body, identity, reject, reply });
+    }
     const admin = await verifyAdmin({ headers: Object.fromEntries(request.headers) });
     if (!admin.allowed) reject(admin.status, 'Book administrator authorization required');
+    if (action.startsWith('media-')) return await mediaRoute({ action, request, url, query, bucket, reject, reply, admin });
     if (action === 'list') {
       const after = url.searchParams.get('after');
       const cursor = after ? await query('SELECT updated_at, id FROM books_catalog WHERE id=?', after).first() : null;
@@ -91,8 +110,16 @@ export async function routeBooks(request, { db, enabled, blocked, verifyAdmin })
       return reply({ books, next: results.length > pageSize ? books.at(-1).id : null });
     }
     const body = request.method === 'POST' ? await readBody(request) : null;
+    if (action.startsWith('template')) return await templatesRoute({ action, query, url, body, admin, reject, reply });
     if (action === 'create') {
-      const book = validated({ ...body, content: body.content ?? newBookContent() });
+      const { templateId, ...input } = body;
+      if (templateId) {
+        const template = await findTemplate(templateId, query);
+        if (!template) reject(404, 'Template not found');
+        if ('content' in input) reject(422, 'Select a template or provide content');
+        input.content = instantiateTemplate(template.content);
+      }
+      const book = validated({ ...input, content: input.content ?? newBookContent() });
       const id = newId();
       const result = await query(
         'INSERT INTO books_catalog (id, slug, title, description, category, draft, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO NOTHING',
@@ -152,6 +179,7 @@ export async function routeBooks(request, { db, enabled, blocked, verifyAdmin })
     return reply({ revision: body.revision + 1 });
   } catch (error) {
     if (error.booksStatus) return reply({ error: error.message }, error.booksStatus);
+    if (/books_(media_refs|template_media)\.asset_id/.test(error.message)) return reply({ error: 'Content references a missing or retired asset' }, 422);
     console.error('BooksEngineX request failed', action, error.name);
     return reply({ error: 'Book operation failed' }, 500);
   }

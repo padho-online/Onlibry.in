@@ -14,3 +14,5 @@ Release status is NO-GO. Both feature flags are absent from checked-in productio
 Record the active production Worker version and the remote D1 migration ledger read-only. Confirm the isolated staging database and staging hostname policy before making any staging write. Exercise publish, update, unpublish and withdrawal of access with disposable data. Finish paid entitlement, assets, caching, and full regression work before enabling public flags.
 
 On rollback, disable API access and rebuild with the UI flag absent or roll back to the independently verified prior Worker version. Retain Books D1 tables and version snapshots. A rollback drill must verify that existing student, PDF Files, account and payment routes continue to work.
+
+For a disposable local Books database apply 0016, 0017 and 0018 in order. The media routes require the existing RENDER_JOBS R2 binding. Set the UI and Worker feature flags only in the local environment. Verify R2 privacy independently before staging restricted book content. The current account and public reader paths accept free published books only.

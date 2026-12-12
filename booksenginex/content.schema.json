@@ -25,6 +25,61 @@
         "$ref": "#/$defs/unit"
       },
       "maxItems": 100
+    },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contentsLabel": {
+          "type": "string",
+          "maxLength": 80,
+          "minLength": 1
+        },
+        "theme": {
+          "enum": [
+            "system",
+            "light",
+            "dark",
+            "sepia"
+          ]
+        },
+        "font": {
+          "enum": [
+            "standard",
+            "large",
+            "larger"
+          ]
+        },
+        "width": {
+          "enum": [
+            "standard",
+            "narrow",
+            "wide"
+          ]
+        },
+        "spacing": {
+          "enum": [
+            "standard",
+            "compact",
+            "loose"
+          ]
+        },
+        "paper": {
+          "enum": [
+            "A4",
+            "Letter"
+          ]
+        },
+        "orientation": {
+          "enum": [
+            "portrait",
+            "landscape"
+          ]
+        },
+        "pageNumbers": {
+          "type": "boolean"
+        }
+      }
     }
   },
   "required": [
@@ -128,7 +183,8 @@
             "unordered-list",
             "checklist",
             "internal-link",
-            "external-link"
+            "external-link",
+            "managed-image"
           ]
         },
         "text": {
@@ -177,6 +233,28 @@
               "maxLength": 2000
             }
           }
+        },
+        "assetId": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "alignment": {
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "size": {
+          "enum": [
+            "small",
+            "medium",
+            "full"
+          ]
         }
       },
       "required": [
@@ -322,6 +400,46 @@
               "text": {
                 "maxLength": 12000
               }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "managed-image"
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "assetId"
+            ]
+          },
+          "else": {
+            "not": {
+              "anyOf": [
+                {
+                  "required": [
+                    "assetId"
+                  ]
+                },
+                {
+                  "required": [
+                    "caption"
+                  ]
+                },
+                {
+                  "required": [
+                    "alignment"
+                  ]
+                },
+                {
+                  "required": [
+                    "size"
+                  ]
+                }
+              ]
             }
           }
         }

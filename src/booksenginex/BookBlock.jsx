@@ -1,6 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
 import katex from 'katex';
+import { useMediaSource } from './MediaLibrary';
 import ExamDiagram from '../components/ExamDiagram';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
 import 'katex/dist/katex.min.css';
@@ -37,8 +38,24 @@ function StudyChoices({ id, options, correct }) {
   </>;
 }
 
-export default function BookBlock({ block, studyMode = false, difficult, toggleDifficult }) {
+function ManagedImage({ block, slug, user }) {
+  const source = useMediaSource(block.assetId, slug, user);
+  const zoom = useRef(null);
+  return <figure id={block.id} className="books-managed-image" data-align={block.alignment || 'center'} data-size={block.size || 'full'}>
+    {source ? <button type="button" className="books-image-button" aria-label={'Enlarge image: ' + block.text} onClick={() => zoom.current.showModal()}>
+      <img src={source} alt={block.text} loading="lazy" />
+    </button> : <p>{block.text}</p>}
+    {source && <dialog ref={zoom} className="books-image-dialog" aria-label={block.text}>
+      <form method="dialog"><button>Close image</button></form>
+      <img src={source} alt={block.text} loading="lazy" />
+    </dialog>}
+    {block.caption && <figcaption>{block.caption}</figcaption>}
+  </figure>;
+}
+
+export default function BookBlock({ block, slug, user, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
   const { id, type, text, answer, options, correct, items, rows, url } = block;
+  if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} />;
   if (type === 'separator') return <hr id={id} />;
   if (type === 'heading') return <h3 id={id}>{text}</h3>;
   if (type === 'subheading') return <h4 id={id}>{text}</h4>;
@@ -77,6 +94,9 @@ export default function BookBlock({ block, studyMode = false, difficult, toggleD
     {options && (studyMode ? <StudyChoices id={id} options={options} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}>{option}</li>)}</ol>)}
     <details key={studyMode ? 'study' : 'read'}><summary>{studyMode ? 'Reveal answer when ready' : 'Show answer'}</summary>{options && <p>Correct answer: {options[correct]}</p>}{answer && <p>{answer}</p>}</details>
+    {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
+      {questionComplete ? 'Mark question incomplete' : 'Mark question complete'}
+    </button>}
     {toggleDifficult && <button type="button" aria-pressed={difficult} onClick={toggleDifficult}>
       {difficult ? 'Remove difficult mark' : 'Mark question difficult'}
     </button>}
