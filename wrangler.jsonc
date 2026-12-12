@@ -23,7 +23,7 @@
     { "binding": "SCHEDULER_SERVICE", "service": "onlibry-schedulerx" }
   ],
   "vars": {
-    "ONLIBRY_DEPLOYMENT_ENV": "preview",
+    "ONLIBRY_DEPLOYMENT_ENV": "production",
     "ONLIBRY_FIRESTORE_REST": "true",
     "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev",
     // Production served the ExamEngineX student catalog and attempt engine on
