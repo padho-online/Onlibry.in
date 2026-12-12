@@ -83,7 +83,7 @@ function undoSent(pending, sent) {
   return result;
 }
 
-export function useBookProgress(owner, book, user, unitId, topicId) {
+export function useBookProgress(owner, book, user, unitId, topicId, offline = false) {
   const [record, setRecord] = useState(null);
   const [error, setError] = useState('');
   const [syncIssue, setSyncIssue] = useState('');
@@ -108,10 +108,11 @@ export function useBookProgress(owner, book, user, unitId, topicId) {
     let active = true;
     const controller = new AbortController();
     const options = { user, signal: controller.signal };
+    const params = { id: book.id, ...(offline ? { mode: 'offline' } : {}) };
     async function sync() {
       try {
         const local = await storage(key);
-        let remote = await requestBooks('progress-get', { ...options, params: { id: book.id } });
+        let remote = await requestBooks('progress-get', { ...options, params });
         if (!local.synced) {
           const seed = {};
           if (local.saved && !('saved' in remote.progress)) seed.saved = true;
@@ -129,10 +130,10 @@ export function useBookProgress(owner, book, user, unitId, topicId) {
           const patch = pendingPatch(book, current.pending ?? {});
           if (!Object.keys(patch).length) break;
           try {
-            remote = await requestBooks('progress-save', { ...options, body: { id: book.id, revision: remote.revision, patch } });
+            remote = await requestBooks('progress-save', { ...options, body: { ...params, revision: remote.revision, patch } });
           } catch (error) {
             if (error.status !== 409 || attempt === 2) throw error;
-            remote = await requestBooks('progress-get', { ...options, params: { id: book.id } });
+            remote = await requestBooks('progress-get', { ...options, params });
             continue;
           }
           await storage(key, currentState => ({ ...currentState, synced: true, pending: undoSent(currentState.pending ?? {}, patch) }));
@@ -153,7 +154,7 @@ export function useBookProgress(owner, book, user, unitId, topicId) {
     }
     const timer = setTimeout(sync, 650);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
-  }, [key, user, book, revision]);
+  }, [key, user, book, revision, offline]);
 
   useEffect(() => { setSyncIssue(''); }, [key]);
 

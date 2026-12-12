@@ -38,8 +38,9 @@ function StudyChoices({ id, options, correct }) {
   </>;
 }
 
-function ManagedImage({ block, slug, user, version }) {
-  const source = useMediaSource(block.assetId, slug, user, version);
+function ManagedImage({ block, slug, user, version, offlineAssets }) {
+  const remote = useMediaSource(offlineAssets ? null : block.assetId, slug, user, version);
+  const source = offlineAssets ? offlineAssets.get(block.assetId) : remote;
   const zoom = useRef(null);
   return <figure id={block.id} className="books-managed-image" data-align={block.alignment || 'center'} data-size={block.size || 'full'}>
     {source ? <button type="button" className="books-image-button" aria-label={'Enlarge image: ' + block.text} onClick={() => zoom.current.showModal()}>
@@ -53,9 +54,9 @@ function ManagedImage({ block, slug, user, version }) {
   </figure>;
 }
 
-export default function BookBlock({ block, slug, user, version, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
+export default function BookBlock({ block, slug, user, version, offlineAssets, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
   const { id, type, text, answer, options, correct, items, rows, url } = block;
-  if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} />;
+  if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
   if (type === 'heading') return <h3 id={id}>{text}</h3>;
   if (type === 'subheading') return <h4 id={id}>{text}</h4>;
@@ -66,7 +67,7 @@ export default function BookBlock({ block, slug, user, version, studyMode = fals
   if (type === 'svg') return <figure id={id}><ExamDiagram svg={text} alt="Book diagram" /></figure>;
   if (linkTypes.includes(type)) {
     if (!supportedBookUrl(url, type === 'internal-link')) return <p id={id}>{text}</p>;
-    if (type === 'image') return <figure id={id}>
+    if (type === 'image' && !offlineAssets) return <figure id={id}>
       <a href={url} target="_blank" rel="noopener noreferrer" aria-label={'Open full-size image: ' + text}>
         <img src={url} alt={text} loading="lazy" referrerPolicy="no-referrer" />
       </a>

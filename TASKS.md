@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX offline checkpoint (13 December 2026)
+
+Offline packages and the scoped reader shell are available in a Books-enabled build. Finish existing-environment Firebase, R2 and synchronization tests. Continue with remaining study tools and ecosystem integration before final handbook and release assessment.
+
 ## BooksEngineX PDF checkpoint (13 December 2026)
 
 The PDF template renderer, persisted jobs and secure downloads are wired locally. Next implement offline packages and resume/sync, then complete study and ecosystem integrations. Finish authenticated hosted PDF and offline verification in the existing isolated environment before release.

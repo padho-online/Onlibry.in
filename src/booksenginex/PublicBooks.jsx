@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
+import OfflineBookDownload from './OfflineBookDownload';
 import ReaderSettings from './ReaderSettings';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
@@ -12,19 +13,30 @@ import { loadRazorpayScript } from '../services/razorpay';
 import { useAdsConfig } from '../adsmanagerx/context/AdsContext';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
+import { createReaderIndex, searchBookIndex } from '../../booksenginex/reader-index.mjs';
+import { offlineBookPath } from './offline-storage';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 
-export function BookContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload }) {
+export function BookContents(props) {
+  const session = useAuth();
+  return <ReaderContents {...props} session={session} />;
+}
+
+export function ReaderContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload, session, offlineAssets }) {
   const { units } = book.content;
-  const { user, loading } = useAuth();
+  const { user, loading } = session;
   const [search, setSearch] = useState('');
   const [readingMode, setReadingMode] = useState('read');
   const [topicResult, setTopicResult] = useState(null);
   const [searchResult, setSearchResult] = useState(null);
   const term = search.trim();
+  const offlineIndex = useMemo(() => offlineAssets ? createReaderIndex(book.content).search : null, [offlineAssets, book]);
+  const locationFor = (group, item, question) => offlineAssets
+    ? offlineBookPath(book.slug, group.id, item.id, question)
+    : topicPath(book.slug, group, item) + (question ? '/' + question : '');
   const unit = unitId ? units.find(item => item.id === unitId) : units[0];
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
   const topicKey = reading && !preview && topic && !topic.blocks ? String(book.version) + ':' + topic.id : null;
@@ -40,7 +52,7 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
     return () => controller.abort();
   }, [topicKey, book.slug, book.version, user, unit?.id, topic?.id]);
   useEffect(() => {
-    if (preview || term.length < 2) return;
+    if (preview || offlineAssets || term.length < 2) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       requestBooks('search', { user, signal: controller.signal, params: { slug: book.slug, version: book.version, q: term } })
@@ -48,10 +60,10 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
         .catch(error => { if (!controller.signal.aborted) setSearchResult({ term, error: error.message }); });
     }, 250);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [preview, term, user, book.slug, book.version]);
+  }, [preview, offlineAssets, term, user, book.slug, book.version]);
   const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
   const { progress, toggle, saveNote, progressReady, progressError, retrySync } = useBookProgress(owner, book, user,
-    reading && currentTopic ? unit?.id : null, reading ? currentTopic?.id : null);
+    reading && currentTopic ? unit?.id : null, reading ? currentTopic?.id : null, Boolean(offlineAssets));
   const question = questionId && currentTopic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
     const blockId = question?.id || (/^#[a-zA-Z0-9_-]{1,80}$/.test(hash ?? '') ? hash.slice(1) : null);
@@ -61,7 +73,8 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
     return <p role="alert">This reading location could not be found.</p>;
   }
   const topics = units.flatMap(group => group.topics.map(item => ({ group, item })));
-  const results = searchResult?.term === term ? searchResult : null;
+  const results = offlineIndex && term.length >= 2 ? { matches: searchBookIndex(offlineIndex, term) } :
+    searchResult?.term === term ? searchResult : null;
   const current = topics.findIndex(({ item }) => item === topic);
   const next = topics[current + 1];
   const previous = topics[current - 1];
@@ -72,7 +85,7 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
       <h2>{book.content.settings?.contentsLabel || 'Contents'}</h2>
       {!preview && <>
         {progressReady && <div className="books-actions">
-          {!reading && lastTopic && <Link to={topicPath(book.slug, lastUnit, lastTopic)}>Resume reading</Link>}
+          {!reading && lastTopic && <Link to={locationFor(lastUnit, lastTopic)}>Resume reading</Link>}
           <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>{progress.saved ? 'Remove saved book' : user ? 'Save book' : 'Save book on this device'}</button>
         </div>}
         {progressError && <p role="status">{progressError}</p>}
@@ -87,15 +100,15 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
       {readingMode === 'revision' && progressReady && <ul aria-label="Difficult questions">
         {topics.flatMap(({ group, item }) => (item.questions ?? item.blocks.filter(block => ['question', 'mcq'].includes(block.type)))
           .filter(block => progress.difficult?.[block.id] === true).map(block =>
-          <li key={block.id}><Link to={topicPath(book.slug, group, item) + '/' + block.id}>{block.text}</Link></li>))}
+          <li key={block.id}><Link to={locationFor(group, item, block.id)}>{block.text}</Link></li>))}
       </ul>}
       {!preview && <div className="books-search">
         <label>Search this book<input type="search" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} /></label>
         {term.length >= 2 && (results?.error ? <p role="alert">{results.error}</p> :
           <ul aria-label="Book search results">{results?.matches?.length ? results.matches.map(match => {
-            const target = topicPath(book.slug, { id: match.unitId }, { id: match.topicId });
+            const target = locationFor({ id: match.unitId }, { id: match.topicId }, match.question ? match.blockId : undefined);
             return <li key={match.blockId}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); }}
-              to={target + (match.question ? '/' : '#') + match.blockId}>{match.label}</Link></li>;
+              to={target + (match.question ? '' : '#' + match.blockId)}>{match.label}</Link></li>;
           }) : <li>{results ? 'No matches' : 'Searching…'}</li>}</ul>)}
       </div>}
       {units.map(group => <section key={group.id}>
@@ -103,7 +116,7 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
         {!preview && progressReady && <p>{group.topics.filter(item => progress.completed[item.id] === true).length} / {group.topics.length} completed</p>}
         <ul>{group.topics.map(item => <li key={item.id}>
           {preview ? <a href={'#' + item.id}>{item.title}</a> :
-            <Link aria-current={reading && item === topic ? 'location' : undefined} to={topicPath(book.slug, group, item)}>{item.title}</Link>}
+            <Link aria-current={reading && item === topic ? 'location' : undefined} to={locationFor(group, item)}>{item.title}</Link>}
           {!preview && progressReady && (progress.completed[item.id] === true ? ' / Completed' :
             progress.viewed[item.id] === true ? ' / Viewed' : '')}
           {!preview && progress.bookmarks?.[item.id] === true && ' / Bookmarked'}
@@ -135,14 +148,14 @@ export function BookContents({ book, reading, unitId, topicId, questionId, hash,
           </details>
         </>}
         {currentTopic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
-          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version}
+          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
             user={book.reading_access === 'restricted' ? user : null} studyMode={readingMode !== 'read'}
             questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
             difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
         {readingMode === 'revision' && !currentTopic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
         <div className="books-actions">
-          {previous && <Link to={topicPath(book.slug, previous.group, previous.item)}>Previous topic</Link>}
-          {next && <Link to={topicPath(book.slug, next.group, next.item)}>Next topic</Link>}
+          {previous && <Link to={locationFor(previous.group, previous.item)}>Previous topic</Link>}
+          {next && <Link to={locationFor(next.group, next.item)}>Next topic</Link>}
         </div>
       </> : topicError ? <p role="alert">{topicError} <button type="button" onClick={onReload}>Reload book</button></p> :
         <p role="status">{topic ? 'Loading topic…' : 'This book has no topics yet.'}</p>}
@@ -239,6 +252,7 @@ export default function PublicBooks({ reading = false }) {
     </header>
     {!bookSlug && <nav className="books-actions" aria-label="Book library">
       <Link to="/books">Onlibry Books</Link>{user && <Link to="/books?view=saved">My Books</Link>}
+      <a href={offlineBookPath()}>Offline books</a>
     </nav>}
     {!bookSlug && !savedView && <SurfaceAd placement="books_catalog" />}
     {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open My Books.</p>}
@@ -261,6 +275,8 @@ export default function PublicBooks({ reading = false }) {
       {paymentState?.message && <p role="status">{paymentState.message}</p>}
       {user && result.capabilities?.pdf?.allowed &&
         <BookPdfDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
+      {result.capabilities?.offline?.allowed &&
+        <OfflineBookDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
       {book.content ? <>
         {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
         {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + book.version + ':' + scope} book={book}

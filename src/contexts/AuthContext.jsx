@@ -182,6 +182,9 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
       setUser(currentUser);
+      if (import.meta.env.VITE_BOOKS_ENGINE_ENABLED === 'true') {
+        import('../booksenginex/offline-storage').then(({ discardOtherAccounts }) => discardOtherAccounts(currentUser?.uid ?? null)).catch(() => {});
+      }
 
       if (currentUser) {
         console.log('✅ User logged in:', currentUser.email);

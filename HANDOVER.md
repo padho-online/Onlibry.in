@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX offline checkpoint (13 December 2026)
+
+Continued from verified `666a495`. Migration 0022 and the feature-enabled Vite offline entry add browser-local offline copies with rechecked leases and synchronized progress. The existing Books and SubscriptionX bindings authorize packages. The service worker is scoped to the offline shell. Finish authenticated staging with real Firebase and R2 before release.
+
+Continue with highlights and remaining study tools, ExamEngineX and FileCollectionsX links, global title search, SEO and activity. See the Books acceptance and coverage documents for pending items.
+
 ## BooksEngineX PDF checkpoint (13 December 2026)
 
 Continued from verified commit `e243d70`. Migration 0021, BooksEngineX and the existing browser queue add three book PDF layouts, template variables, independent PDF authorization, and a version-scoped private R2 cache. Local API, queue and Chromium fixtures exercise it. Continue with offline reader packages and synchronization. Hosted queue, capacity and private R2 acceptance are pending.

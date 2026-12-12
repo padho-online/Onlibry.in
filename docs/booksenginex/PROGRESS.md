@@ -37,3 +37,9 @@ Next build server-side book PDFs with the existing Browser Rendering governor an
 Continued from verified `e243d70`. Migration 0021 and the existing render-queue entry support entitlement-gated PDF generation, status and download from a publication-scoped private R2 cache. BookAdminX snapshots three PDF layouts and plain-text header/footer variables. The Chromium renderer embeds managed assets and blocks external resource loads. No production PDF jobs or publishing took place.
 
 Continue with account-scoped offline packages, expiry and progress reconciliation, followed by remaining reader, ExamEngineX, FileCollectionsX, global search, SEO and activity integration. Run authenticated staging acceptance and final handbook generation before production assessment.
+
+## 13 December 2026 — Offline books
+
+Continued from verified `666a495`. Migration 0022 allows explicit offline access for free books. The versioned offline endpoint reuses SubscriptionX permissions and the existing managed media binding. The offline shell reuses the reader and its IndexedDB progress pipeline. Account-scoped copies can be read within their lease and are revalidated on reconnect.
+
+Next implement remaining study tools, ExamEngineX and FileCollectionsX links, global title search, SEO and activity. Finish authenticated offline synchronization and revocation in the existing staging environment. Production remains disabled.

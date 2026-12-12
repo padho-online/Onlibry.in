@@ -6,11 +6,13 @@ import { mediaRoute } from './media.mjs';
 import { bookIdPattern, bookPurchasePrice } from './permissions.mjs';
 import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
 import { pdfRoute } from './pdf-jobs.mjs';
+import { offlineRoute } from './offline.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
   'progress-get': 'GET', 'progress-save': 'POST', 'my-books': 'GET',
   'pdf-request': 'POST', 'pdf-status': 'GET', 'pdf-download': 'GET',
+  'offline-package': 'GET', 'offline-status': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
   catalog: 'GET', book: 'GET', manifest: 'GET', topic: 'GET', search: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
@@ -18,7 +20,7 @@ const methods = {
 const pageSize = 24;
 const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version, b.reading_access';
 const publicJoin = 'FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version';
-const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at, reading_access, sale_price_paise, purchase_permissions, sample_text';
+const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at, reading_access, sale_price_paise, purchase_permissions, sample_text, free_offline';
 
 function reject(status, message) { throw Object.assign(new Error(message), { booksStatus: status }); }
 function draftBook(row) {
@@ -79,17 +81,19 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       try { return await verifyIdentity(authorization.slice(7)); }
       catch { return null; }
     }
-    const published = (key, value) => query('SELECT ' + publicFields + ', b.sale_price_paise, v.sample_text ' + publicJoin +
+    const published = (key, value) => query('SELECT ' + publicFields + ', b.sale_price_paise, v.sample_text, b.free_offline ' + publicJoin +
       " WHERE b.status='published' AND b." + key + '=?', value).first();
     async function access(book, identity) {
       const free = book.reading_access === 'free';
       const denied = { allowed: false, expiresAt: null };
-      const fallback = { read: { allowed: free, expiresAt: null }, pdf: denied, offline: denied, ads: denied, adsResolved: !request.headers.has('Authorization') };
+      const freeOffline = free && book.free_offline === 1;
+      const fallback = { read: { allowed: free, expiresAt: null }, pdf: denied, offline: { allowed: freeOffline, expiresAt: null },
+        ads: denied, adsResolved: !request.headers.has('Authorization') };
       if (!identity?.uid) return fallback;
       try {
         const decision = await verifyAccess?.(identity.uid, book.id);
         return decision?.version === book.version && decision.readingAccess === book.reading_access
-          ? { read: decision.read, pdf: decision.pdf, offline: decision.offline, ads: decision.ads, adsResolved: true,
+          ? { read: decision.read, pdf: decision.pdf, offline: freeOffline ? fallback.offline : decision.offline ?? denied, ads: decision.ads, adsResolved: true,
             checkoutAvailable: decision.checkoutAvailable === true }
           : fallback;
       } catch {
@@ -131,6 +135,14 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       if (!(await access(book, identity)).pdf?.allowed) reject(403, 'Book PDF download permission is required');
       return await pdfRoute({ action, book, query, bucket, dispatch: dispatchPdf, reply, reject });
     }
+    if (action.startsWith('offline-')) {
+      const identity = await account();
+      if (request.headers.has('Authorization') && !identity?.uid) reject(401, 'Sign in to refresh offline access');
+      const book = await published('slug', url.searchParams.get('slug') ?? '');
+      if (!book || url.searchParams.get('version') !== String(book.version)) reject(404, 'Book publication not found');
+      return await offlineRoute({ action, book, identity, capability: (await access(book, identity)).offline,
+        query, bucket, content, reply, reject });
+    }
     if (['book', 'manifest', 'topic', 'search'].includes(action)) {
       const slug = url.searchParams.get('slug') ?? '';
       const book = await published('slug', slug);
@@ -151,7 +163,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         if (!topic) reject(404, 'Topic not found');
         return reply({ topic });
       }
-      const { sale_price_paise: salePrice, ...metadata } = book;
+      const { sale_price_paise: salePrice, free_offline: _offline, ...metadata } = book;
       return reply({ book: { ...metadata, pricePaise: bookPurchasePrice({ ...metadata, sale_price_paise: salePrice }),
         ...(capabilities.read.allowed ? { content: action === 'manifest' ? await index(book, 'manifest') : await content(book) } : {}) }, capabilities });
     }
@@ -171,7 +183,10 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const body = request.method === 'POST' ? await readBody(request) : null;
       return await accountProgressRoute({ action, url, query, body, identity, reject, reply, async authorizedBook(id) {
         const book = await published('id', id);
-        if (!book || !(await access(book, identity)).read.allowed) reject(404, 'Book not found');
+        if (!book) reject(404, 'Book not found');
+        const capabilities = await access(book, identity);
+        const offlineMode = (body?.mode ?? url.searchParams.get('mode')) === 'offline';
+        if (!capabilities.read.allowed && !(offlineMode && capabilities.offline.allowed)) reject(404, 'Book not found');
         return action === 'progress-save' ? content(book) : null;
       } });
     }
@@ -236,17 +251,18 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, sample_text=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
         book.title, book.description, book.category, JSON.stringify(book.content), book.sample_text ?? row.sample_text, admin.uid, id, body.revision).run();
     } else if (action === 'commerce') {
-      const { readingAccess, pricePaise, permissions } = body;
+      const { readingAccess, pricePaise, permissions, freeOffline = false } = body;
       if (!['free', 'restricted'].includes(readingAccess) || !Number.isInteger(pricePaise) ||
           pricePaise < 0 || pricePaise > 10000000 || (readingAccess === 'free' && pricePaise !== 0) ||
-          ![1, 3, 5, 7].includes(permissions)) reject(422, 'Invalid book access or purchase settings');
+          ![1, 3, 5, 7].includes(permissions) || typeof freeOffline !== 'boolean' ||
+          (readingAccess === 'restricted' && freeOffline)) reject(422, 'Invalid book access or purchase settings');
       if (readingAccess === 'restricted' && row.reading_access === 'free' && row.status === 'published') {
         const current = await currentVersion({ ...row, version: row.published_version }, 'v.content');
         if (hasExternalImages(current)) reject(422, 'Unpublish this book before restricting it and replace external images with uploaded media');
       }
-      result = await query(`UPDATE books_catalog SET reading_access=?, sale_price_paise=?, purchase_permissions=?,
+      result = await query(`UPDATE books_catalog SET reading_access=?, sale_price_paise=?, purchase_permissions=?, free_offline=?,
         revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?`,
-        readingAccess, pricePaise, permissions, admin.uid, id, body.revision).run();
+        readingAccess, pricePaise, permissions, Number(freeOffline), admin.uid, id, body.revision).run();
     } else if (action === 'status') {
       const allowed = { draft: ['archived'], archived: [row.published_version ? 'unpublished' : 'draft'],
         published: ['unpublished', 'archived'], unpublished: ['archived'] };

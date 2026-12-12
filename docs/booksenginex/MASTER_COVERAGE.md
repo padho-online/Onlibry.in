@@ -39,7 +39,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public metadata and authored samples. Manifests, topics, search, media and account progress are gated. Individual sales use SubscriptionX. Staging acceptance pending. |
 | 34. ADSMANAGERX INTEGRATION | PARTIAL | Default-off Books catalog, detail and reader placements. Independent ad-free decision and premium suppression. Authenticated staging and configured inventory acceptance pending. |
 | 35. SERVER-SIDE PDF GENERATION ENGINE | PARTIAL | Shared Browser Rendering governor, version-bound jobs, three layouts, template variables and private R2 caching. Hosted quota and multilingual/layout acceptance pending. |
-| 36. OFFLINE READING AND CACHING | NOT TESTED | Implementation and acceptance pending. |
+| 36. OFFLINE READING AND CACHING | PARTIAL | Account-scoped local copies, scoped app shell, managed images, offline expiry/renewal and progress sync. Hosted Firebase and revocation acceptance pending. |
 | 37. EXAMENGINEX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
 | 38. FILECOLLECTIONSX AND GLOBAL SEARCH INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
 | 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Plain-text author-selected samples on book detail pages. IndexX, sitemap and search metadata pending. |

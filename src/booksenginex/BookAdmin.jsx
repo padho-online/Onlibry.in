@@ -42,6 +42,7 @@ function BookCommerce({ book, onSave, disabled }) {
   const [readingAccess, setReadingAccess] = useState(book.reading_access ?? 'free');
   const [price, setPrice] = useState(String((book.sale_price_paise || 0) / 100));
   const [permissions, setPermissions] = useState(book.purchase_permissions ?? 1);
+  const [freeOffline, setFreeOffline] = useState(book.free_offline === 1);
   return <details>
     <summary>Book access and price</summary>
     <div className="books-form">
@@ -49,6 +50,8 @@ function BookCommerce({ book, onSave, disabled }) {
       <label>Reading access <select value={readingAccess} onChange={event => setReadingAccess(event.target.value)}>
         <option value="free">Free</option><option value="restricted">SubscriptionX or purchase</option>
       </select></label>
+      {readingAccess === 'free' && <label className="books-check"><input type="checkbox" checked={freeOffline}
+        onChange={event => setFreeOffline(event.target.checked)} /> Allow offline copies of this free book</label>}
       {readingAccess === 'restricted' && <>
         <label>Individual price (₹) <input type="number" min="0" max="100000" step="0.01" value={price}
           onChange={event => setPrice(event.target.value)} /></label>
@@ -59,7 +62,8 @@ function BookCommerce({ book, onSave, disabled }) {
           onChange={() => setPermissions(value => value ^ 4)} /> Include offline access with individual purchases</label>
       </>}
       <button type="button" disabled={disabled || (readingAccess === 'restricted' && !/^\d+(\.\d{1,2})?$/.test(price))}
-        onClick={() => onSave({ readingAccess, pricePaise: readingAccess === 'free' ? 0 : Math.round(Number(price) * 100), permissions })}>
+        onClick={() => onSave({ readingAccess, pricePaise: readingAccess === 'free' ? 0 : Math.round(Number(price) * 100), permissions,
+          freeOffline: readingAccess === 'free' && freeOffline })}>
         Save book access
       </button>
       {disabled && <p>Save your draft edits before changing access.</p>}

@@ -125,9 +125,9 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | PDF caching works. | PASS (local job/object fixture) |
 | Secure PDF delivery works. | PASS (local API) |
 | Unauthorized PDF access is rejected. | PASS (local API) |
-| Free offline reading works when enabled. | NOT TESTED |
-| Premium offline policy is enforced within documented technical limitations. | NOT TESTED |
-| Offline synchronization works. | NOT TESTED |
+| Free offline reading works when enabled. | PASS (local API and Chromium) |
+| Premium offline policy is enforced within documented technical limitations. | PASS (local independent grant and capped lease) |
+| Offline synchronization works. | PARTIAL (queued device progress and API checks, authenticated staging pending) |
 
 ## Integration and infrastructure
 

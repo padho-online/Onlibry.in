@@ -6,6 +6,7 @@ import tailwindcss from '@tailwindcss/vite'
 import { renameSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { adminManual } from './docs/manuals/source/vite-manual.mjs'
+import { offlineBookAssets } from './booksenginex/offline-build.mjs'
 
 function renderXTemplate() {
   return {
@@ -51,6 +52,7 @@ export default defineConfig(({ mode }) => {
     `import.meta.env.${key}`,
     JSON.stringify(env[key]) ?? 'undefined',
   ]))
+  const offlineBooks = env.VITE_BOOKS_ENGINE_ENABLED === 'true'
 
   return {
     envPrefix: [],
@@ -59,8 +61,12 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       adminManual(),
-      renderXTemplate()
+      renderXTemplate(),
+      ...(offlineBooks ? [offlineBookAssets()] : []),
     ],
+    ...(offlineBooks ? { build: { rolldownOptions: { input: {
+      main: resolve('index.html'), offline: resolve('books/offline/index.html'),
+    } } } } : {}),
 
     server: {
       proxy: {

@@ -14,10 +14,16 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0019_books_commerce.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0020_books_reader_index.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0021_books_pdf_jobs.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0022_books_offline.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
-    async get(key) { return objects.has(key) ? { body: objects.get(key), size: objects.get(key).byteLength } : null; },
+    async get(key) {
+      const bytes = objects.get(key);
+      return bytes ? { body: bytes, size: bytes.byteLength, async arrayBuffer() {
+        return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+      } } : null;
+    },
     async head(key) { return objects.has(key) ? { size: objects.get(key).byteLength } : null; },
   };
   const db = {
@@ -44,6 +50,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   };
   let allowedReader = 'reader1';
   let allowedPdf = 'pdf-only';
+  let allowedOffline = 'offline-only';
+  const offlineExpiry = Date.now() + 120000;
   const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account } = {}) => {
     const query = new URLSearchParams({ action, ...params });
     const request = new Request('https://test.invalid/api/books?' + query, {
@@ -54,7 +62,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     const response = await routeBooks(request, { db, bucket, enabled, blocked,
       verifyIdentity: async token => ({ uid: token }),
       verifyAccess: async uid => ({ version: 1, readingAccess: 'restricted', read: { allowed: uid === allowedReader },
-        pdf: { allowed: uid === allowedPdf } }),
+        pdf: { allowed: uid === allowedPdf }, offline: { allowed: uid === allowedOffline, expiresAt: offlineExpiry } }),
       verifyAdmin: async () => admin ? { allowed: true, uid: 'test-admin' } : { allowed: false, status: 401 } });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const type = response.headers.get('content-type');
@@ -179,6 +187,22 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.ok((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[1].topic.blocks.length);
   assert.equal((await call('media-public', { params: { ...mediaParams, version: '2' }, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 200);
+  assert.equal((await call('offline-package', { params: { ...lockedParams, version: 1 }, account: 'reader1' }))[0], 403);
+  const [offlineStatus, pack] = await call('offline-package', { params: { ...lockedParams, version: 1 }, account: 'offline-only' });
+  assert.equal(offlineStatus, 200);
+  assert.equal(pack.lease.uid, 'offline-only');
+  assert.equal(pack.lease.expiresAt, offlineExpiry);
+  assert.equal(pack.assets[0].id, asset.id);
+  assert.equal((await call('book', { params: lockedParams, account: 'offline-only' }))[1].book.content, undefined);
+  assert.equal((await call('progress-get', { params: { id: mediaBook.id, mode: 'offline' }, account: 'offline-only' }))[0], 200);
+  assert.equal((await call('progress-get', { params: { id: mediaBook.id }, account: 'offline-only' }))[0], 404);
+  allowedOffline = null;
+  assert.equal((await call('offline-status', { params: { ...lockedParams, version: 1 }, account: 'offline-only' }))[0], 403);
+  const physicsBefore = (await call('draft', { params: { id } }))[1].book;
+  assert.equal((await call('offline-package', { params: { slug: 'physics', version: physicsBefore.published_version } }))[0], 401);
+  assert.equal((await call('commerce', { body: { id, revision: physicsBefore.revision, readingAccess: 'free', pricePaise: 0,
+    permissions: 1, freeOffline: true } }))[0], 200);
+  assert.equal((await call('offline-package', { params: { slug: 'physics', version: physicsBefore.published_version } }))[1].lease.uid, null);
   const pdfParams = { ...lockedParams, version: 1 };
   assert.equal((await call('pdf-request', { body: pdfParams }))[0], 401);
   assert.equal((await call('pdf-request', { body: pdfParams, account: 'reader1' }))[0], 403);
