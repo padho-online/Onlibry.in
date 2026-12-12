@@ -2,6 +2,8 @@
 
 ## Production infrastructure and security (12 December 2026)
 
+The first security release `b05c522` activated frontend version `2b887034-69db-4505-bc40-5c1229e07c20` and Catalog version `54fa10de-37ac-46cd-97a2-449db4c5a3c8`. Production returned 401 for anonymous Saved Files, file administration, and legacy purchase creation. The follow-up protects blog author reads, writes, and uploads with Firebase identity and author ownership. It reuses the existing Blog binding and signing credential. Allow the follow-up frontend build to finish before deploying `blog-api/wrangler.toml` with `--keep-vars`.
+
 SchedulerX production was deployed as `e19b5be2-f7c9-4458-8283-8439ccecd0e4` from baseline `79a17a1`, with its two-minute trigger. SubscriptionX has no pending migrations. The Blog database already has the required Current Affairs tables and indexes.
 
 Saved Files uses the Firebase-authenticated gateway. Catalog requires server credentials for saved files and legacy purchase operations. Release the frontend through its existing Git integration before deploying `catalog-api/wrangler.toml` with `--keep-vars`. Vite now exposes only allowlisted public settings.

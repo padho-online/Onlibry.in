@@ -2,6 +2,7 @@ import {cleanupSlide} from './instagram-cleanup.js';
 import {deleteBlogDraft} from './draft-deletion.js';
 import currentAffairs from '../../currentaffairsx/worker.js';
 import recruit from '../../recruitfetchx/worker.js';
+import { isAuthorRoute, verifiedAuthor } from './author-access.js';
 // blog-api/src/index.js
 // Onlibry Blog API with Cloudflare D1 + Cloudinary
 
@@ -64,6 +65,13 @@ export default {
     
     if (method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders });
+    }
+    const authorRoute = isAuthorRoute(url.pathname, method);
+    const author = authorRoute ? await verifiedAuthor(request, env.INSTAGRAM_CLEANUP_SECRET?.trim()) : null;
+    if (authorRoute && !author) {
+      return Response.json({ error: 'Blog author authorization required' }, {
+        status: 401, headers: { ...corsHeaders, 'Cache-Control': 'private, no-store' },
+      });
     }
     
 // ============================================
@@ -186,7 +194,6 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         likes: post.likes || 0,
         authorId: post.author_id,
         authorName: post.author_name,
-        authorEmail: post.author_email,
         status: post.status,
         meta: {
           title: post.meta_title,
@@ -203,12 +210,12 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     }
     
     // GET /api/post/id/:postId - Single post by ID (for editing)
-    if (method === 'GET' && url.pathname.startsWith('/api/post/id/')) {
+    if (authorRoute && method === 'GET' && url.pathname.startsWith('/api/post/id/')) {
       const postId = url.pathname.split('/api/post/id/')[1];
       
       const post = await env.DB.prepare(`
-        SELECT * FROM posts WHERE id = ?
-      `).bind(postId).first();
+        SELECT * FROM posts WHERE id = ? AND author_id = ?
+      `).bind(postId, author.uid).first();
       
       if (!post) {
         return new Response(JSON.stringify({ success: false, error: 'Post not found' }), {
@@ -248,17 +255,20 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     }
     
     // GET /api/user/posts/:userId - User's posts
-    if (method === 'GET' && url.pathname.startsWith('/api/user/posts/')) {
+    if (authorRoute && method === 'GET' && url.pathname.startsWith('/api/user/posts/')) {
       const userId = url.pathname.split('/api/user/posts/')[1];
+      if (userId !== encodeURIComponent(author.uid)) {
+        return Response.json({ error: 'Blog author authorization required' }, { status: 403, headers: corsHeaders });
+      }
       
       if (url.searchParams.has('page')) {
         const page = Math.max(0, Math.min(1000000, Math.floor(Number(url.searchParams.get('page')) || 0)));
         const status = url.searchParams.get('status') === 'draft' ? 'draft' : 'published';
         const search = String(url.searchParams.get('search') || '').trim().slice(0,200).toLowerCase();
         const where = "author_id=? AND status=? AND (instr(lower(title),?)>0 OR instr(lower(slug),?)>0)";
-        const args = [userId,status,search,search];
+        const args = [author.uid,status,search,search];
         const [stats, count, result] = await env.DB.batch([
-          env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts WHERE author_id=?").bind(userId),
+          env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts WHERE author_id=?").bind(author.uid),
           env.DB.prepare('SELECT COUNT(*) total FROM posts WHERE '+where).bind(...args),
           env.DB.prepare('SELECT id,title,slug,status,published_at AS publishedAt,updated_at AS updatedAt,views FROM posts WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET ?').bind(...args,page*25)
         ]);
@@ -267,7 +277,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       const result = await env.DB.prepare(`
         SELECT id, title, slug, status, published_at, updated_at, views
         FROM posts WHERE author_id = ? ORDER BY updated_at DESC
-      `).bind(userId).all();
+      `).bind(author.uid).all();
       
       const posts = result.results.map(post => ({
         id: post.id,
@@ -288,7 +298,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     if (method === 'POST' && url.pathname === '/api/posts') {
       try {
         const body = await request.json();
-        const { title, content, meta, authorId, authorName, authorEmail, status } = body;
+        const { title, content, meta, status } = body;
         
         if (!title || !content) {
           return new Response(JSON.stringify({ success: false, error: 'Title and content required' }), {
@@ -310,7 +320,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         `).bind(
           id, title, slug, content, excerpt,
           meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-          authorId, authorName, authorEmail,
+          author.uid, author.name, author.email,
           status, status === 'published' ? now : null, now, now
         ).run();
         
@@ -327,7 +337,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     }
     
     // PUT /api/posts/:id - Update post
-    if (method === 'PUT' && url.pathname.startsWith('/api/posts/')) {
+    if (authorRoute && method === 'PUT') {
       try {
         const postId = url.pathname.split('/api/posts/')[1];
         const body = await request.json();
@@ -337,18 +347,19 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         const slug = meta?.slug || generateSlug(title);
         const excerpt = cleanExcerpt(content);
         
-        await env.DB.prepare(`
+        const result = await env.DB.prepare(`
           UPDATE posts SET
             title = ?, slug = ?, content = ?, excerpt = ?,
             meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
             status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
             updated_at = ?
-          WHERE id = ?
+          WHERE id = ? AND author_id = ?
         `).bind(
           title, slug, content, excerpt,
           meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-          status, status, now, now, postId
+          status, status, now, now, postId, author.uid
         ).run();
+        if (!result.meta.changes) return Response.json({ error: 'Post not found' }, { status: 404, headers: corsHeaders });
         
         return new Response(JSON.stringify({ success: true }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -371,7 +382,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     // POST /api/posts/:id/like - Like post
     if (method === 'POST' && url.pathname.match(/\/api\/posts\/.+\/like/)) {
       const postId = url.pathname.split('/api/posts/')[1].split('/like')[0];
-      await env.DB.prepare(`UPDATE posts SET likes = likes + 1 WHERE id = ?`).bind(postId).run();
+      await env.DB.prepare(`UPDATE posts SET likes = likes + 1 WHERE id = ? AND status = 'published'`).bind(postId).run();
       
       return new Response(JSON.stringify({ success: true }), {
         headers: { ...corsHeaders, 'Content-Type': 'application/json' }

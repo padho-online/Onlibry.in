@@ -3,6 +3,14 @@ import {auth} from '../../config/firebase';
 
 const API_URL = import.meta.env.VITE_BLOG_API_URL;
 
+async function authorFetch(path, options = {}) {
+  const user = auth.currentUser;
+  if (!user) throw new Error('Sign in to manage your posts');
+  const headers = new Headers(options.headers);
+  headers.set('Authorization', 'Bearer ' + await user.getIdToken());
+  return fetch('/api/blog-author' + path, { ...options, headers, cache: 'no-store' });
+}
+
 // Helper: Get auth token
 function getAuthToken() {
   const user = JSON.parse(localStorage.getItem('user') || '{}');
@@ -55,7 +63,7 @@ export async function getBlogPostById(postId) {
   }
 
   try {
-    const response = await fetch(`${API_URL}/api/post/id/${postId}`);
+    const response = await authorFetch(`/api/post/id/${encodeURIComponent(postId)}`);
     
     if (!response.ok) {
       if (response.status === 404) {
@@ -77,7 +85,7 @@ export async function getBlogPostById(postId) {
 // Get user's all posts (for dashboard)
 export async function getUserPosts(userId) {
   try {
-    const response = await fetch(`${API_URL}/api/user/posts/${userId}`);
+    const response = await authorFetch(`/api/user/posts/${encodeURIComponent(userId)}`);
     const data = await response.json();
     return data.success ? data.posts : [];
   } catch (error) {
@@ -89,9 +97,9 @@ export async function getUserPosts(userId) {
 // Create new post
 export async function createBlogPost(post) {
   try {
-    const response = await fetch(`${API_URL}/api/posts`, {
+    const response = await authorFetch('/api/posts', {
       method: 'POST',
-      headers: getHeaders(),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(post),
     });
     const data = await response.json();
@@ -105,9 +113,9 @@ export async function createBlogPost(post) {
 // Update post
 export async function updateBlogPost(postId, updates) {
   try {
-    const response = await fetch(`${API_URL}/api/posts/${postId}`, {
+    const response = await authorFetch(`/api/posts/${encodeURIComponent(postId)}`, {
       method: 'PUT',
-      headers: getHeaders(),
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
     });
     const data = await response.json();
@@ -141,7 +149,7 @@ export async function uploadImage(file) {
     const formData = new FormData();
     formData.append('file', file);
     
-    const response = await fetch(`${API_URL}/api/upload`, {
+    const response = await authorFetch('/api/upload', {
       method: 'POST',
       body: formData,
     });
@@ -219,7 +227,7 @@ export function formatDate(dateString) {
 }
 export async function getUserPostsPage(userId,{page,status,search,signal}) {
   const query=new URLSearchParams({page:String(page),status,search});
-  const response=await fetch(`${API_URL}/api/user/posts/${encodeURIComponent(userId)}?${query}`,{signal,cache:'no-store'});
+  const response=await authorFetch(`/api/user/posts/${encodeURIComponent(userId)}?${query}`,{signal});
   const data=await response.json();
   if(!response.ok||!data.success||!data.stats)throw Error(data.error||'Paged blog API unavailable');
   return data;

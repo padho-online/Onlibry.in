@@ -2,6 +2,8 @@
 
 ## Production infrastructure and security (12 December 2026)
 
+The Blog Dashboard author endpoints require Firebase identity through the same-origin gateway. The backend binds draft reads and edits to the verified author, signs existing service-binding requests, and leaves public published post reads available.
+
 SchedulerX production was deployed as `e19b5be2-f7c9-4458-8283-8439ccecd0e4` from baseline `79a17a1`, with its two-minute trigger. SubscriptionX has no pending migrations. The Blog database already has the required Current Affairs tables and indexes.
 
 Saved Files uses the Firebase-authenticated gateway. Catalog requires server credentials for saved files and legacy purchase operations. Release the frontend through its existing Git integration before deploying `catalog-api/wrangler.toml` with `--keep-vars`. Vite now exposes only allowlisted public settings.

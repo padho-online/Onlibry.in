@@ -14,7 +14,7 @@ import { withRenderSession } from './render-session.js';
 import { drainCoverQueue, queueCoverImage } from './cover-queue.js';
 import { timingSafeEqual } from 'node:crypto';
 import { invokeLegacyRead, legacyApi } from './legacy-api.js';
-import { apiRefusal, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
+import { apiRefusal, blogAuthorPrefix, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
 import { withUpstreams } from './upstreams.js';
 
 const handlers = {
@@ -153,6 +153,13 @@ async function handler(request, env, context) {
       if (refusal) return unavailable(refusal);
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       await subscription(req, res);
+    } else if (path.startsWith(blogAuthorPrefix)) {
+      if (staging) return unavailable();
+      const { routeBlogAuthor } = await import('./blog-author.js');
+      return routeBlogAuthor(request, env, async token => {
+        const { auth } = await import('../lib/firebase-admin.js');
+        return auth.verifyIdToken(token, true);
+      });
     } else if (path.startsWith(fileAdminPrefix)) {
       if (staging) return unavailable();
       return routeFileAdmin(request, env, {

@@ -33,6 +33,7 @@ export const gatewayPaths = new Set(['/api/subscriptionx', '/api/loggerx']);
 
 // File administration has its own Firebase authorization and upstream key.
 export const fileAdminPrefix = '/api/file-admin/';
+export const blogAuthorPrefix = '/api/blog-author/';
 
 // Read-only SubscriptionX actions that a preview may call.
 export const previewReads = new Set(['public_settings', 'plans', 'packages', 'benefits',
@@ -57,7 +58,8 @@ export function knownApiPath(path) {
     || path === '/api/instagram-autorender'
     || path === '/api/create-order'
     || path === '/api/exam-updates'
-    || path.startsWith(fileAdminPrefix);
+    || path.startsWith(fileAdminPrefix)
+    || path.startsWith(blogAuthorPrefix);
 }
 
 // Returns null when the route is served, or a short reason when it is not.
