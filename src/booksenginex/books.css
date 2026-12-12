@@ -29,3 +29,32 @@
 @media (max-width: 680px) { .books-reader { grid-template-columns: minmax(0, 1fr); } }
 .books-search { margin: .75rem 0; }
 .books-search input { display: block; width: 100%; border: 1px solid #95aa9c; border-radius: .4rem; padding: .4rem; background: transparent; color: inherit; }
+.books-table, .books-equation { display: block; max-width: 100%; overflow-x: auto; }
+.books-table table { border-collapse: collapse; width: 100%; }
+.books-table th, .books-table td { border: 1px solid #95aa9c; padding: .4rem .6rem; }
+.books-form .books-table input { min-width: 7rem; }
+.books-reading img { max-width: 100%; height: auto; }
+.books-reading ol { padding-left: 1.5rem; list-style: decimal; }
+.books-question ol[type="A"] { list-style: upper-alpha; }
+.books-block-definition, .books-block-key-concept, .books-block-note, .books-block-tip,
+.books-block-warning, .books-block-example { padding: .75rem 1rem; border-inline-start: 3px solid #0c986c; background: #95aa9c22; }
+.books-block-warning { border-color: #c57c25; }
+.books-form label.books-check { display: flex; align-items: center; gap: .5rem; }
+.books-form .books-check input { width: auto; }
+.books-drag { cursor: move; border: 1px dashed #95aa9c; border-radius: .4rem; padding: .4rem; }
+.books-preferences { --reader-bg: #fff; --reader-fg: #21342d; --reader-link: #087655; padding: 1rem; border-radius: .75rem; background: var(--reader-bg); color: var(--reader-fg); }
+.books-preferences[data-theme="dark"] { --reader-bg: #182521; --reader-fg: #e4f0eb; --reader-link: #8ae5c3; color-scheme: dark; }
+.books-preferences[data-theme="sepia"] { --reader-bg: #f7ecd7; --reader-fg: #463824; --reader-link: #4b6436; }
+@media (prefers-color-scheme: dark) {
+  .books-preferences[data-theme="system"] { --reader-bg: #182521; --reader-fg: #e4f0eb; --reader-link: #8ae5c3; color-scheme: dark; }
+}
+.books-shell .books-preferences a:not(.books-primary) { color: var(--reader-link); }
+.books-preferences[data-font="large"] .books-reading { font-size: 1.15rem; }
+.books-preferences[data-font="larger"] .books-reading { font-size: 1.35rem; }
+.books-preferences[data-width="narrow"] .books-reading { max-width: 54ch; }
+.books-preferences[data-width="wide"] .books-reading { max-width: 92ch; }
+.books-preferences[data-spacing="compact"] .books-reading { line-height: 1.35; }
+.books-preferences[data-spacing="loose"] .books-reading { line-height: 1.95; }
+.books-settings summary { cursor: pointer; font-weight: 650; }
+.books-settings select { border: 1px solid #95aa9c; border-radius: .3rem; padding: .25rem; }
+.books-study-choice { display: block; padding: .2rem 0; }

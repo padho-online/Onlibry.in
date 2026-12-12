@@ -1,3 +1,5 @@
+import { linkTypes, listTypes } from '../../booksenginex/content.mjs';
+
 const escape = value => String(value).replace(/[&<>"'\r]/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' })[character]);
 
@@ -10,6 +12,18 @@ export function contentToHtml(content) {
       for (const block of topic.blocks) {
         lines.push('      <div data-block="' + escape(block.id) + '" data-type="' + escape(block.type) + '">',
           '        <p>' + escape(block.text) + '</p>');
+        if (linkTypes.includes(block.type)) lines.push('        <p data-url="">' + escape(block.url) + '</p>');
+        if (listTypes.includes(block.type)) {
+          const tag = block.type === 'ordered-list' ? 'ol' : 'ul';
+          lines.push('        <' + tag + '>');
+          block.items.forEach(item => lines.push('          <li>' + escape(item) + '</li>'));
+          lines.push('        </' + tag + '>');
+        }
+        if (block.type === 'table') {
+          lines.push('        <table>');
+          block.rows.forEach(row => lines.push('          <tr>' + row.map(cell => '<td>' + escape(cell) + '</td>').join('') + '</tr>'));
+          lines.push('        </table>');
+        }
         if (block.options) {
           lines.push('        <ol data-correct="' + block.correct + '">');
           block.options.forEach(option => lines.push('          <li>' + escape(option) + '</li>'));
@@ -63,6 +77,15 @@ export function htmlToContent(source) {
               const type = block.getAttribute('data-type');
               const [body, ...fields] = children(block);
               const value = { id: block.getAttribute('data-block'), type, text: text(body, 'p') };
+              if (linkTypes.includes(type)) value.url = text(fields.shift(), 'p', ['data-url']);
+              if (listTypes.includes(type)) {
+                const list = expect(fields.shift(), type === 'ordered-list' ? 'ol' : 'ul');
+                value.items = children(list).map(item => text(item, 'li'));
+              }
+              if (type === 'table') {
+                const table = expect(fields.shift(), 'table');
+                value.rows = children(table).map(row => children(expect(row, 'tr')).map(cell => text(cell, 'td')));
+              }
               if (type === 'mcq') {
                 const choices = expect(fields.shift(), 'ol', ['data-correct']);
                 const correct = choices.getAttribute('data-correct');

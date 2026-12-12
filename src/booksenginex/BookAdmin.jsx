@@ -1,7 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { blockTypes, bookTypes, newId, validateBook } from '../../booksenginex/content.mjs';
+import { blockTypes, bookTypes, linkTypes, listTypes, newId, validateBook } from '../../booksenginex/content.mjs';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
 import { contentToHtml, htmlToContent } from './html';
@@ -20,16 +20,31 @@ function Metadata({ value, change, creating = false }) {
 }
 
 function EditorList({ items, change, make, label, render }) {
+  const dragging = useRef(null);
   function move(from, to) {
     const updated = [...items];
     updated.splice(to, 0, updated.splice(from, 1)[0]);
     change(updated);
   }
   return <>
-    {items.map((item, index) => <fieldset key={item.id}>
+    {items.map((item, index) => <fieldset key={item.id} onDragOver={event => {
+      if (dragging.current !== null) { event.preventDefault(); event.stopPropagation(); }
+    }} onDrop={event => {
+      if (dragging.current === null) return;
+      event.preventDefault();
+      event.stopPropagation();
+      move(dragging.current, index);
+      dragging.current = null;
+    }}>
       <legend>{label} {index + 1}</legend>
       {render(item, replacement => change(items.map(row => row.id === item.id ? replacement : row)))}
       <div className="books-actions">
+        <span draggable onDragStart={event => {
+          event.stopPropagation();
+          dragging.current = index;
+          event.dataTransfer.setData('text/plain', item.id);
+          event.dataTransfer.effectAllowed = 'move';
+        }} onDragEnd={() => { dragging.current = null; }} className="books-drag">Drag to reorder</span>
         <button type="button" disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
         <button type="button" disabled={index === items.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
         <button type="button" onClick={() => {
@@ -42,13 +57,63 @@ function EditorList({ items, change, make, label, render }) {
 }
 
 function BlockEditor({ block, update }) {
+  const textInput = useRef(null);
+  const changed = (key, value) => update({ ...block, [key]: value });
+  const fields = { image: 'Image description', svg: 'SVG markup', equation: 'Display TeX',
+    'inline-equation': 'Inline TeX', table: 'Table caption', html: 'Safe HTML', 'rich-text': 'Formatted text source' };
+  const width = block.rows?.[0]?.length || 0;
+  function format(tag) {
+    const input = textInput.current;
+    const { value, selectionStart: start, selectionEnd: end } = input;
+    const selected = value.slice(start, end).replace(/[<>&]/g, character =>
+      ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[character]);
+    changed('text', value.slice(0, start) + '<' + tag + '>' + selected + '</' + tag + '>' + value.slice(end));
+    input.focus();
+  }
   return <>
     <label>Block type<select value={block.type} onChange={event => {
       const type = event.target.value;
-      update({ id: block.id, type, text: block.text, ...(type === 'question' ? { answer: '' } :
-        type === 'mcq' ? { options: ['', ''], correct: 0, answer: '' } : {}) });
+      update({ id: block.id, type, text: block.text,
+        ...(['question', 'mcq'].includes(type) ? { answer: block.answer ?? '' } : {}),
+        ...(type === 'mcq' ? { options: ['', ''], correct: 0 } : {}),
+        ...(linkTypes.includes(type) ? { url: block.url ?? '' } : {}),
+        ...(listTypes.includes(type) ? { items: block.items ?? [''] } : {}),
+        ...(type === 'table' ? { rows: [['', ''], ['', '']] } : {}),
+      });
     }}>{blockTypes.map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>
-    {block.type !== 'separator' && <label>Text<textarea value={block.text} onChange={event => update({ ...block, text: event.target.value })} /></label>}
+    {block.type === 'rich-text' && <div className="books-actions">
+      <button type="button" onClick={() => format('strong')}>Bold selection</button>
+      <button type="button" onClick={() => format('em')}>Italicize selection</button>
+      <button type="button" onClick={() => format('sup')}>Superscript selection</button>
+      <button type="button" onClick={() => format('sub')}>Subscript selection</button>
+    </div>}
+    {block.type !== 'separator' && <label>{fields[block.type] || (block.items ? 'List heading' : 'Text')}
+      <textarea ref={textInput} value={block.text} onChange={event => changed('text', event.target.value)} /></label>}
+    {linkTypes.includes(block.type) && <label>{block.type === 'internal-link' ? 'Site path' : 'HTTPS URL'}
+      <input value={block.url} onChange={event => changed('url', event.target.value)} /></label>}
+    {block.items && <>
+      {block.items.map((item, index) => <div className="books-actions" key={index}>
+        <label>List item {index + 1}<input value={item} onChange={event =>
+          changed('items', block.items.map((value, i) => i === index ? event.target.value : value))} /></label>
+        <button type="button" onClick={() => changed('items', block.items.filter((_, i) => i !== index))}>Remove item {index + 1}</button>
+      </div>)}
+      <button type="button" disabled={block.items.length >= 100} onClick={() => changed('items', [...block.items, ''])}>Add list item</button>
+    </>}
+    {block.rows && <>
+      <div className="books-table">
+        <table><tbody>{block.rows.map((row, i) => <tr key={i}>
+          {row.map((cell, j) => <td key={j}><input aria-label={(i === 0 ? 'Header' : 'Row ' + i) + ', column ' + (j + 1)}
+            value={cell} onChange={event => changed('rows', block.rows.map((cells, r) => r === i ?
+              cells.map((value, c) => c === j ? event.target.value : value) : cells))} /></td>)}
+          {i > 0 && <td><button type="button" onClick={() => changed('rows', block.rows.filter((_, r) => r !== i))}>Remove row {i}</button></td>}
+        </tr>)}</tbody></table>
+      </div>
+      <div className="books-actions">
+        <button type="button" disabled={block.rows.length >= 100} onClick={() => changed('rows', width ? [...block.rows, Array(width).fill('')] : [['']])}>Add table row</button>
+        <button type="button" disabled={!width || width >= 20} onClick={() => changed('rows', block.rows.map(row => [...row, '']))}>Add table column</button>
+        <button type="button" disabled={width < 2} onClick={() => changed('rows', block.rows.map(row => row.slice(0, -1)))}>Remove last column</button>
+      </div>
+    </>}
     {block.options?.map((option, index) => <label key={index}>Choice {index + 1}<input value={option} onChange={event =>
       update({ ...block, options: block.options.map((item, i) => index === i ? event.target.value : item) })} /></label>)}
     {block.options && <>
@@ -100,7 +165,7 @@ function CreateBook({ user }) {
   </form>;
 }
 
-function DraftEditor({ initial, user }) {
+export function DraftEditor({ initial, user }) {
   const [book, setBook] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [mode, setMode] = useState('visual');
@@ -110,6 +175,9 @@ function DraftEditor({ initial, user }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [history, setHistory] = useState(null);
+  const [autosave, setAutosave] = useState(false);
+  const [edits, setEdits] = useState({ past: [], future: [] });
+  const importing = useRef(null);
   const dirty = book !== saved || sourceChanged;
   useEffect(() => {
     if (!dirty) return;
@@ -118,7 +186,51 @@ function DraftEditor({ initial, user }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
 
-  function edit(key, value) { setBook(current => ({ ...current, [key]: value })); }
+  function edit(key, value) {
+    setError('');
+    setEdits({ past: [...edits.past.slice(-29), fields(book)], future: [] });
+    setBook({ ...book, [key]: value });
+  }
+  function stepHistory(direction) {
+    const { past, future } = edits;
+    const value = (direction === 'undo' ? past : future).at(-1);
+    if (!value) return;
+    setBook({ ...book, ...value });
+    setEdits(direction === 'undo' ? { past: past.slice(0, -1), future: [...future, fields(book)] }
+      : { past: [...past, fields(book)], future: future.slice(0, -1) });
+    setError('');
+  }
+  async function importSource(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      if (file.size > 3 * 1024 * 1024) throw new Error('File exceeds 3 MiB.');
+      const input = await file.text();
+      const content = mode === 'html' ? htmlToContent(input) : JSON.parse(input);
+      validateBook({ ...fields(book), content });
+      edit('content', content);
+      setSource(mode === 'html' ? contentToHtml(content) : JSON.stringify(content, null, 2));
+      setSourceChanged(false);
+    } catch (error) { setError(error.message); }
+    finally { setBusy(false); }
+  }
+  function exportSource() {
+    try {
+      const content = sourceChanged ? parsedSource() : book.content;
+      const html = mode === 'html';
+      const blob = new Blob([html ? contentToHtml(content) : JSON.stringify(content, null, 2)], {
+        type: html ? 'text/html' : 'application/json',
+      });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = book.slug + (html ? '.html' : '.json');
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) { setError(error.message); }
+  }
   function parsedSource() {
     const content = mode === 'html' ? htmlToContent(source) : JSON.parse(source);
     validateBook({ ...fields(book), content });
@@ -147,9 +259,14 @@ function DraftEditor({ initial, user }) {
         return;
       }
       const body = { id: saved.id, revision: saved.revision, ...extra };
-      if (action === 'save') body.book = { ...fields(book), content: sourceChanged ? parsedSource() : book.content };
-      await requestBooks(action, { body, user });
-      const { book: updated } = await requestBooks('draft', { params: { id: saved.id }, user });
+      if (action === 'save') {
+        const { counts, ...validated } = validateBook({ ...fields(book), content: sourceChanged ? parsedSource() : book.content });
+        body.book = validated;
+      }
+      const result = await requestBooks(action, { body, user });
+      const updated = action === 'save' ? { ...saved, ...body.book, revision: result.revision } :
+        (await requestBooks('draft', { params: { id: saved.id }, user })).book;
+      if (action === 'restore') setEdits({ past: [], future: [] });
       setBook(updated);
       setSaved(updated);
       setSource(mode === 'html' ? contentToHtml(updated.content) : JSON.stringify(updated.content, null, 2));
@@ -159,18 +276,28 @@ function DraftEditor({ initial, user }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
+  useEffect(() => {
+    if (!autosave || !dirty || busy || error) return;
+    const timer = setTimeout(() => run('save'), 1800);
+    return () => clearTimeout(timer);
+  }, [autosave, dirty, busy, error, book, source, sourceChanged, mode]);
+
   const statusAction = { draft: ['archived', 'Archive'], published: ['unpublished', 'Unpublish'],
     unpublished: ['archived', 'Archive'], archived: [saved.published_version ? 'unpublished' : 'draft', 'Restore archived book'] }[saved.status];
 
   return <>
     <h2>{saved.title}</h2>
-    <p>Status: {saved.status}{saved.published_version ? ' · Version ' + saved.published_version : ''}</p>
+    <p>Status: {saved.status}{saved.published_version ? ' Ã‚Â· Version ' + saved.published_version : ''}</p>
     <fieldset disabled={busy} className="books-form">
       <div className="books-actions">
         <button aria-pressed={mode === 'visual'} onClick={() => switchMode('visual')}>Visual Editor</button>
         <button aria-pressed={mode === 'json'} onClick={() => switchMode('json')}>JSON Editor</button>
         <button aria-pressed={mode === 'html'} onClick={() => switchMode('html')}>HTML Editor</button>
         <button aria-pressed={mode === 'preview'} onClick={() => switchMode('preview')}>Draft preview</button>
+        {mode === 'visual' && <>
+          <button disabled={!edits.past.length} onClick={() => stepHistory('undo')}>Undo edit</button>
+          <button disabled={!edits.future.length} onClick={() => stepHistory('redo')}>Redo edit</button>
+        </>}
         <button disabled={!dirty} onClick={() => run('save')}>Save draft</button>
         <button disabled={dirty || saved.status === 'archived'} onClick={() => run('publish')}>Publish saved draft</button>
         <button disabled={dirty} onClick={() => {
@@ -178,14 +305,15 @@ function DraftEditor({ initial, user }) {
         }}>{statusAction[1]}</button>
         <button onClick={() => run('versions')}>Version history</button>
       </div>
-      {dirty && <p>Unsaved edits</p>}
-      {busy && <p role="status">Working…</p>}
+      <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
+      {dirty && <p>{autosave && !error ? 'Waiting to autosaveâ€¦' : 'Unsaved edits'}</p>}
+      {busy && <p role="status">WorkingÃ¢â‚¬Â¦</p>}
       {notice && <p role="status">{notice}</p>}
       {error && <p role="alert">{error}</p>}
       {history && <section><h3>Version history</h3>
         {!history.versions.length && <p>No publications yet.</p>}
         {history.versions.map(item => <div key={item.version} className="books-actions">
-          <span>Version {item.version} · {item.title} · {item.published_at} UTC</span>
+          <span>Version {item.version} Ã‚Â· {item.title} Ã‚Â· {item.published_at} UTC</span>
           <button disabled={dirty} onClick={() => {
             if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version });
           }}>Copy to draft</button>
@@ -194,9 +322,16 @@ function DraftEditor({ initial, user }) {
       </section>}
       {mode !== 'preview' && <Metadata value={book} change={edit} />}
       {mode === 'visual' && <Structure content={book.content} change={content => edit('content', content)} />}
-      {['json', 'html'].includes(mode) && <label>{mode === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}
-        <textarea className="books-json" spellCheck={false} value={source}
-          onChange={event => { setSource(event.target.value); setSourceChanged(true); }} /></label>}
+      {['json', 'html'].includes(mode) && <>
+        <div className="books-actions">
+          <button type="button" onClick={() => importing.current.click()}>Import {mode.toUpperCase()}</button>
+          <button type="button" onClick={exportSource}>Export {mode.toUpperCase()}</button>
+          <input ref={importing} hidden type="file" accept={mode === 'html' ? '.html,.xhtml' : '.json'} onChange={importSource} />
+        </div>
+        <label>{mode === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}
+          <textarea className="books-json" spellCheck={false} value={source}
+            onChange={event => { setError(''); setSource(event.target.value); setSourceChanged(true); }} /></label>
+      </>}
       {mode === 'preview' && <BookContents book={book} reading preview />}
     </fieldset>
   </>;
@@ -216,11 +351,11 @@ function AdminList({ user }) {
   return <>
     <Link className="books-primary" to={root + '/create'}>Create book</Link>
     {error && <p role="alert">{error}</p>}
-    {busy && <p role="status">Loading books…</p>}
+    {busy && <p role="status">Loading booksÃ¢â‚¬Â¦</p>}
     {!busy && !error && !result.books.length && <p>No books yet.</p>}
     <div className="books-grid">{result.books.map(book => <article key={book.id}>
       <h2><Link to={root + '/' + book.id + '/edit'}>{book.title}</Link></h2>
-      <p>{book.status} · {book.slug}</p>
+      <p>{book.status} Ã‚Â· {book.slug}</p>
     </article>)}</div>
     {result.next && <button disabled={busy} onClick={async () => {
       setBusy(true);
@@ -254,6 +389,6 @@ export default function BookAdmin({ create = false }) {
     {error && <p role="alert">{error}</p>}
     {user && (create ? <CreateBook user={user} /> : bookId ?
       draft?.id === bookId ? <DraftEditor key={bookId} initial={draft} user={user} /> :
-        !error && <p role="status">Loading draft…</p> : <AdminList user={user} />)}
+        !error && <p role="status">Loading draftÃ¢â‚¬Â¦</p> : <AdminList user={user} />)}
   </main>;
 }

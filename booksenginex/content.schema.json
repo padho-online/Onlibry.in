@@ -110,12 +110,30 @@
             "summary",
             "quote",
             "code",
-            "separator"
+            "separator",
+            "subheading",
+            "instruction",
+            "key-concept",
+            "explanation",
+            "answer",
+            "reference",
+            "rich-text",
+            "html",
+            "image",
+            "svg",
+            "inline-equation",
+            "equation",
+            "table",
+            "ordered-list",
+            "unordered-list",
+            "checklist",
+            "internal-link",
+            "external-link"
           ]
         },
         "text": {
           "type": "string",
-          "maxLength": 12000
+          "maxLength": 30000
         },
         "answer": {
           "type": "string",
@@ -134,6 +152,31 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 7
+        },
+        "url": {
+          "type": "string",
+          "maxLength": 2048
+        },
+        "items": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        },
+        "rows": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 20,
+            "items": {
+              "type": "string",
+              "maxLength": 2000
+            }
+          }
         }
       },
       "required": [
@@ -190,6 +233,95 @@
               "required": [
                 "answer"
               ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "image",
+                  "internal-link",
+                  "external-link"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "url"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "url"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "ordered-list",
+                  "unordered-list",
+                  "checklist"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "items"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "items"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "table"
+                ]
+              }
+            }
+          },
+          "then": {
+            "required": [
+              "rows"
+            ]
+          },
+          "else": {
+            "not": {
+              "required": [
+                "rows"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "svg"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "text": {
+                "maxLength": 12000
+              }
             }
           }
         }

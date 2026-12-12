@@ -1,32 +1,27 @@
 import React, { useEffect, useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
+import BookBlock from './BookBlock';
+import ReaderSettings from './ReaderSettings';
+import { useBookProgress } from './progress';
+import { useAuth } from '../contexts/AuthContext';
 import { requestBooks } from './client';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 
-export function BookBlock({ block }) {
-  const { id, type, text, answer, options, correct } = block;
-  if (type === 'separator') return <hr id={id} />;
-  if (type === 'heading') return <h3 id={id}>{text}</h3>;
-  if (type === 'code' || type === 'formula') return <pre id={id}><code>{text}</code></pre>;
-  if (type === 'quote') return <blockquote id={id}>{text}</blockquote>;
-  if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{text}</h3>
-    {options && <ol type="A">{options.map((option, i) => <li key={i}>{option}</li>)}</ol>}
-    <details><summary>Show answer</summary>{options && <p>Correct answer: {options[correct]}</p>}{answer && <p>{answer}</p>}</details>
-  </section>;
-  return <p id={id}>{text}</p>;
-}
-
 export function BookContents({ book, reading, unitId, topicId, questionId, preview = false }) {
   const { units } = book.content;
+  const { user, loading } = useAuth();
   const [search, setSearch] = useState('');
+  const [readingMode, setReadingMode] = useState('read');
   const term = search.trim().toLocaleLowerCase();
   const unit = unitId ? units.find(item => item.id === unitId) : units[0];
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
+  const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
+  const { progress, toggle, saveNote, progressReady, progressError } = useBookProgress(owner, book.id,
+    reading ? unit?.id : null, reading ? topic?.id : null);
   const question = questionId && topic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
     if (question) document.getElementById(question.id)?.scrollIntoView({ block: 'center' });
@@ -34,28 +29,50 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
   if ((unitId && !unit) || (topicId && !topic) || (questionId && !question)) return <p role="alert">This reading location could not be found.</p>;
   const topics = units.flatMap(group => group.topics.map(item => ({ group, item })));
   const matches = term && topics.flatMap(({ group, item }) => item.blocks
-    .filter(block => [block.text, block.answer, ...(block.options ?? [])]
+    .filter(block => [block.text, block.answer, ...(block.options ?? []), ...(block.items ?? []), ...(block.rows?.flat() ?? [])]
       .some(value => value?.toLocaleLowerCase().includes(term)))
     .map(block => ({ group, item, block }))).slice(0, 30);
   const current = topics.findIndex(({ item }) => item === topic);
   const next = topics[current + 1];
   const previous = topics[current - 1];
+  const lastUnit = units.find(group => group.id === progress.last?.unitId);
+  const lastTopic = lastUnit?.topics.find(item => item.id === progress.last.topicId);
   return <div className="books-reader">
     <nav aria-label="Book contents">
       <h2>Contents</h2>
+      {!preview && <>
+        {progressReady && <div className="books-actions">
+          {!reading && lastTopic && <Link to={topicPath(book.slug, lastUnit, lastTopic)}>Resume reading</Link>}
+          <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>{progress.saved ? 'Remove saved book' : 'Save book on this device'}</button>
+        </div>}
+        {progressError && <p role="status">{progressError}</p>}
+      </>}
+      {reading && !preview && <div className="books-actions">
+        <label>Reading mode <select value={readingMode} onChange={event => setReadingMode(event.target.value)}>
+          <option value="read">Read</option><option value="study">Self study</option>
+          {progressReady && <option value="revision">Revise difficult questions</option>}
+        </select></label>
+      </div>}
+      {readingMode === 'revision' && progressReady && <ul aria-label="Difficult questions">
+        {topics.flatMap(({ group, item }) => item.blocks.filter(block => progress.difficult?.[block.id] === true).map(block =>
+          <li key={block.id}><Link to={topicPath(book.slug, group, item) + '/' + block.id}>{block.text}</Link></li>))}
+      </ul>}
       {!preview && <div className="books-search">
         <label>Search this book<input type="search" value={search} onChange={event => setSearch(event.target.value)} /></label>
         {term && <ul aria-label="Book search results">{matches.length ? matches.map(({ group, item, block }) => {
           const target = topicPath(book.slug, group, item);
-          return <li key={block.id}><Link onClick={() => setSearch('')} to={['question', 'mcq'].includes(block.type) ?
-            target + '/' + block.id : target + '#' + block.id}>{block.text?.slice(0, 105) || item.title}</Link></li>;
+          return <li key={block.id}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); }} to={['question', 'mcq'].includes(block.type) ?
+            target + '/' + block.id : target + '#' + block.id}>{(['html', 'rich-text', 'svg'].includes(block.type) ? item.title : block.text?.slice(0, 105)) || item.title}</Link></li>;
         }) : <li>No matches</li>}</ul>}
       </div>}
       {units.map(group => <section key={group.id}>
         <strong>{group.title}</strong>
+        {!preview && progressReady && <p>{group.topics.filter(item => progress.completed[item.id] === true).length} / {group.topics.length} completed</p>}
         <ul>{group.topics.map(item => <li key={item.id}>
           {preview ? <a href={'#' + item.id}>{item.title}</a> :
             <Link aria-current={reading && item === topic ? 'location' : undefined} to={topicPath(book.slug, group, item)}>{item.title}</Link>}
+          {!preview && progressReady && (progress.completed[item.id] === true ? ' Ã‚Â· Completed' :
+            progress.viewed[item.id] === true ? ' Ã‚Â· Viewed' : '')}
         </li>)}</ul>
       </section>)}
     </nav>
@@ -64,7 +81,29 @@ export function BookContents({ book, reading, unitId, topicId, questionId, previ
         <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} />)}
       </section>) : topic ? <>
         <p>{unit.title}</p><h2>{topic.title}</h2>
-        {topic.blocks.map(block => <BookBlock key={block.id} block={block} />)}
+        {progressReady && <>
+          <div className="books-actions">
+            <button type="button" aria-pressed={progress.completed[topic.id] === true} onClick={() => toggle('completed', topic.id)}>
+              {progress.completed[topic.id] === true ? 'Mark as incomplete' : 'Mark topic complete'}
+            </button>
+            <button type="button" aria-pressed={progress.bookmarks?.[topic.id] === true} onClick={() => toggle('bookmarks', topic.id)}>
+              {progress.bookmarks?.[topic.id] === true ? 'Remove bookmark' : 'Bookmark topic'}
+            </button>
+          </div>
+          <details><summary>Personal topic note</summary>
+            <form onSubmit={event => {
+              event.preventDefault();
+              saveNote(topic.id, new FormData(event.currentTarget).get('note'));
+            }} className="books-form">
+              <label>Note on this device<textarea name="note" maxLength={4000} defaultValue={Object.hasOwn(progress.notes ?? {}, topic.id) ? progress.notes[topic.id] : ''} /></label>
+              <button type="submit">Save note</button>
+            </form>
+          </details>
+        </>}
+        {topic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
+          .map(block => <BookBlock key={block.id} block={block} studyMode={readingMode !== 'read'}
+            difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
+        {readingMode === 'revision' && !topic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
         <div className="books-actions">
           {previous && <Link to={topicPath(book.slug, previous.group, previous.item)}>Previous topic</Link>}
           {next && <Link to={topicPath(book.slug, next.group, next.item)}>Next topic</Link>}
@@ -115,7 +154,7 @@ export default function PublicBooks({ reading = false }) {
       <p>{book ? book.description : 'Explore textbooks, study notes and practice questions.'}</p>
     </header>
     {error && <p role="alert">{error}</p>}
-    {!result && !error && <p role="status">Loading books…</p>}
+    {!result && !error && <p role="status">Loading booksÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â¦</p>}
     {result?.books && !bookSlug && <>
       {!result.books.length && <p>No books have been published yet.</p>}
       <div className="books-grid">{result.books.map(item => <article key={item.id}>
@@ -125,7 +164,8 @@ export default function PublicBooks({ reading = false }) {
     </>}
     {book && <>
       {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
-      <BookContents book={book} reading={reading} unitId={unitId} topicId={topicId} questionId={questionId} />
+      {reading ? <ReaderSettings><BookContents book={book} reading unitId={unitId} topicId={topicId} questionId={questionId} /></ReaderSettings> :
+        <BookContents book={book} reading={false} />}
     </>}
   </main>;
 }

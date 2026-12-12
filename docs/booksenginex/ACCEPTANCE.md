@@ -1,6 +1,6 @@
 # Release acceptance
 
-PASS applies to the local implementation and the evidence in [Verification](TEST_REPORT.md). The release is NO-GO. PARTIAL indicates incomplete implementation or acceptance. NOT TESTED includes pending features.
+PASS applies to the local implementation and the evidence in [Verification](TEST_REPORT.md). The release is NO-GO. See [Master specification coverage](MASTER_COVERAGE.md) for all 57 sections. PARTIAL indicates incomplete implementation or acceptance. NOT TESTED includes pending features.
 
 
 ## Existing functionality
@@ -27,10 +27,10 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Admin can manage units and topics. | PARTIAL |
 | Admin can create questions and answers. | PARTIAL |
 | Admin can create theory-based books. | PARTIAL |
-| Admin can insert images. | NOT TESTED |
-| Admin can insert SVG. | NOT TESTED |
-| Admin can insert equations. | NOT TESTED |
-| Admin can insert tables. | NOT TESTED |
+| Admin can insert images. | PARTIAL |
+| Admin can insert SVG. | PARTIAL |
+| Admin can insert equations. | PARTIAL |
+| Admin can insert tables. | PARTIAL |
 | Admin can manage media. | NOT TESTED |
 
 ## Editors
@@ -43,8 +43,8 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | All editors share the canonical model. | PASS |
 | Stable IDs are preserved. | PARTIAL |
 | Invalid content is rejected. | PASS |
-| Autosave works. | NOT TESTED |
-| Undo and redo work. | NOT TESTED |
+| Autosave works. | PARTIAL |
+| Undo and redo work. | PARTIAL |
 | Excel import works. | NOT TESTED |
 | CSV import works. | NOT TESTED |
 | JSON import and export work. | PARTIAL |
@@ -75,25 +75,25 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Search questions works. | PARTIAL |
 | Search answers works. | PASS |
 | Images render correctly. | NOT TESTED |
-| Equations render correctly. | NOT TESTED |
-| SVG renders correctly. | NOT TESTED |
-| Tables render correctly. | NOT TESTED |
-| Reader themes work. | NOT TESTED |
+| Equations render correctly. | PARTIAL |
+| SVG renders correctly. | PARTIAL |
+| Tables render correctly. | PARTIAL |
+| Reader themes work. | PARTIAL |
 | Large books load efficiently. | NOT TESTED |
 
 ## Student tools
 
 | Requirement | Status |
 |---|---|
-| Reading position is saved. | NOT TESTED |
-| Resume Reading works. | NOT TESTED |
-| Viewed and Completed are independent. | NOT TESTED |
-| Completion percentages are accurate. | NOT TESTED |
-| Bookmarks work. | NOT TESTED |
-| Personal notes work. | NOT TESTED |
-| Difficult question tracking works. | NOT TESTED |
-| Self Study Mode works. | NOT TESTED |
-| Revision Mode works. | NOT TESTED |
+| Reading position is saved. | PARTIAL |
+| Resume Reading works. | PARTIAL |
+| Viewed and Completed are independent. | PARTIAL |
+| Completion percentages are accurate. | PARTIAL |
+| Bookmarks work. | PARTIAL |
+| Personal notes work. | PARTIAL |
+| Difficult question tracking works. | PARTIAL |
+| Self Study Mode works. | PARTIAL |
+| Revision Mode works. | PARTIAL |
 | My Books works. | NOT TESTED |
 | Cross-device synchronization works. | NOT TESTED |
 | Content reporting works. | NOT TESTED |

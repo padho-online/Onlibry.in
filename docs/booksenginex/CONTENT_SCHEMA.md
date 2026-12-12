@@ -15,6 +15,20 @@
 | options | Two to eight choices for an MCQ |
 | correct | Zero-based index of the correct MCQ choice |
 
-The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 384 KiB per book. Metadata is stored outside the content document and copied into each publication snapshot. The current implementation supports plain text only.
+The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 384 KiB per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
 
 The HTML Editor round-trips the canonical document through an article with nested unit and topic sections. Content blocks use a div with explicit ID and type attributes. The parser requires matching closing tags and validates each element and attribute against this representation. It rejects arbitrary markup and previews only the validated canonical content.
+
+## Advanced block fields
+
+| Block | Authoring fields and behavior |
+|---|---|
+| Rich text and safe HTML | Source in text. Rendering allows a limited set of formatting tags and strips all attributes. Rich text includes selection formatting controls. |
+| SVG | Source in text, up to 30,000 characters. Preview and reader reuse the allowlisted diagram renderer. |
+| Inline equation and equation | TeX in text. KaTeX uses disabled trust and bounded macro expansion. |
+| Image and external link | HTTPS URL in url. Image text is alternative text. Image upload and managed storage are pending. |
+| Internal link | Same-site absolute path such as /books/physics. |
+| Table | Optional caption in text and rectangular rows with a column header as the first row. |
+| Lists | Optional heading in text and string items. Checklist ticks are temporary within the current view. |
+
+HTML uses the same block div. URLs are represented by a p with data-url, list values by li children of ol or ul, and table cells by tr and td children. Markup and TeX source remain escaped in the HTML envelope so parsing preserves the authored canonical string. Safe rendering may omit disallowed markup. The original source remains in the canonical document.

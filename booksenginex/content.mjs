@@ -1,5 +1,21 @@
 export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definition', 'formula',
-  'example', 'note', 'tip', 'warning', 'summary', 'quote', 'code', 'separator'];
+  'example', 'note', 'tip', 'warning', 'summary', 'quote', 'code', 'separator',
+  'subheading', 'instruction', 'key-concept', 'explanation', 'answer', 'reference',
+  'rich-text', 'html', 'image', 'svg', 'inline-equation', 'equation', 'table',
+  'ordered-list', 'unordered-list', 'checklist', 'internal-link', 'external-link'];
+
+export const listTypes = ['ordered-list', 'unordered-list', 'checklist'];
+export const linkTypes = ['internal-link', 'external-link', 'image'];
+
+export function supportedBookUrl(value, internal = false) {
+  if (typeof value !== 'string' || /[\s\\]/u.test(value)) return false;
+  if (internal) return /^\/[^/]/.test(value);
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' && Boolean(url.hostname) && !url.username && !url.password;
+  } catch { return false; }
+}
+
 
 export const bookTypes = ['textbook', 'question-answer', 'previous-year', 'study-notes',
   'formula', 'mcq-practice', 'revision', 'current-affairs', 'custom'];
@@ -25,7 +41,7 @@ export function validateBook(input, { publishing = false } = {}) {
   }
   function array(value, path, limit, required = false) {
     if (!Array.isArray(value) || value.length > limit || (required && !value.length)) {
-      invalid(path, 'must contain ' + (required ? '1–' : 'at most ') + limit + ' items');
+      invalid(path, 'must contain ' + (required ? '1â€“' : 'at most ') + limit + ' items');
     }
     return value;
   }
@@ -61,10 +77,28 @@ export function validateBook(input, { publishing = false } = {}) {
       counts.topics++;
       array(topic.blocks, tp + '.blocks', 150, publishing).forEach((block, b) => {
         const bp = tp + '.blocks[' + b + ']';
-        object(block, bp, ['id', 'type', 'text', 'answer', 'options', 'correct']);
+        object(block, bp, ['id', 'type', 'text', 'answer', 'options', 'correct', 'items', 'rows', 'url']);
         id(block.id, bp + '.id');
         if (!blockTypes.includes(block.type)) invalid(bp + '.type', 'is unsupported');
-        string(block.text, bp + '.text', 12000, publishing && block.type !== 'separator');
+        const { type } = block;
+        const list = listTypes.includes(type);
+        string(block.text, bp + '.text', type === 'svg' ? 30000 : 12000,
+          publishing && !list && !['separator', 'table'].includes(type));
+        if (linkTypes.includes(type)) {
+          const url = string(block.url, bp + '.url', 2048, publishing);
+          if (url && !supportedBookUrl(url, type === 'internal-link')) invalid(bp + '.url', 'must be an approved URL form');
+        } else if ('url' in block) invalid(bp + '.url', 'requires an image or link');
+        if (list) {
+          array(block.items, bp + '.items', 100, publishing)
+            .forEach((item, i) => string(item, bp + '.items[' + i + ']', 2000, publishing));
+        } else if ('items' in block) invalid(bp + '.items', 'requires a list');
+        if (type === 'table') {
+          array(block.rows, bp + '.rows', 100, publishing).forEach((row, i) => {
+            array(row, bp + '.rows[' + i + ']', 20, true);
+            if (row.length !== block.rows[0].length) invalid(bp + '.rows[' + i + ']', 'must have the same width as the header');
+            row.forEach((cell, j) => string(cell, bp + '.rows[' + i + '][' + j + ']', 2000, publishing && i === 0));
+          });
+        } else if ('rows' in block) invalid(bp + '.rows', 'requires a table');
         if (['question', 'mcq'].includes(block.type)) {
           counts.questions++;
           string(block.answer ?? '', bp + '.answer', 12000, publishing && block.type === 'question');

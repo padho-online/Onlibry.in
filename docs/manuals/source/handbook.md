@@ -27,6 +27,25 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 
 **Troubleshooting.** Invalid/locked source PDF ho toh unencrypted original select karein. Preview fail hone par unprocessed PDF silently store nahi hota. User access failure mein exact file ID, payment order and grants check karein. Duplicate charge ya blind deletion mat karein.
 
+# BookAdminX
+@overview|BookAdmin|/admin/books|books
+
+BookAdminX is a development feature for free structured books. Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
+
+1. In **Visual Editor**, add a unit, topic and block. Choose a block type and fill in its text. For multiple-choice questions, enter the choices and select the correct one.
+2. Use **Move up** or **Move down** to reorder items. **Remove** edits the draft and asks for confirmation.
+3. Use **Draft preview** to see the reading layout. **JSON Editor** accepts schema version 1 content and preserves IDs when the content is reordered. **HTML Editor** accepts the structured HTML shown in that mode. Keep its element structure and ID attributes. Resolve validation errors before switching back to Visual Editor.
+4. Choose **Save draft**, then **Publish saved draft**. Every unit and topic must contain readable content. Use **Version history** to copy an old version back to the draft. Save any further edits and publish when ready.
+5. **Unpublish** removes the public reading link. **Archive** hides the entry from public reading. **Restore archived book** brings it back to the editorial workflow.
+
+Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Redo edit** apply to recent visual changes in this editing session. Turn on **Autosave draft** to save valid changes after a short pause. Resolve any error or editing conflict before attempting another save.
+
+Choose a block type for fields such as table cells, list items, image descriptions, an HTTPS image URL, or a same-site link. Enter TeX in an equation block or paste SVG source into the SVG block. Rich text offers formatting buttons for selected text. Preview HTML and SVG to check how the allowed markup renders.
+
+In JSON or HTML mode use **Import** to load the corresponding structured file into the draft editor and **Export** to download it. Check imported content in Draft preview and save it before publishing. Book images currently use HTTPS URLs.
+
+An editing conflict means another save, publication or status change ran first. Copy any unsaved work before refreshing and review the newer draft before applying your changes.
+
 # FileCollectionsX
 @overview|FileCollectionsAdmin|/admin/filecollectionsx|collection
 

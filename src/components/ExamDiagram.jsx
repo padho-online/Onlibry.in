@@ -19,7 +19,7 @@ const allowedAttrs = [
   'dominant-baseline', 'preserveAspectRatio'
 ];
 
-export default function ExamDiagram({svg}) {
+export default function ExamDiagram({svg, alt = 'Exam diagram'}) {
   if (typeof svg !== 'string' || svg.length > 30000) {
     return null;
   }
@@ -84,7 +84,7 @@ export default function ExamDiagram({svg}) {
     <span className="my-3 block max-w-full overflow-hidden">
       <img
         src={src}
-        alt="Exam diagram"
+        alt={alt}
         className="mx-auto block h-auto max-h-[420px] max-w-full"
       />
     </span>
