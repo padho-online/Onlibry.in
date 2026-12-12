@@ -1277,3 +1277,7 @@ Two production defects were found and fixed in the Firestore REST transport, bot
 The change spans the existing exam feed and Instagram detection handlers, CurrentAffairsX's authenticated day feed, combined planning and scheduler, InstaPublishX manual and settings pages, PDF preview and renderer, and the admin handbook. The baseline checked against GitHub main was `db92cea`.
 
 After both the frontend and Blog/CurrentAffairs Worker are deployed, open Automation settings and verify the saved mode. Use an authorized test source to exercise each manual workflow, then verify the combined scheduler status and eligible article count on a day with publishing activity. In PDF Branding, change header width and color with the sample, then preview a local source PDF and verify a saved template reloads. No production D1 scan, settings write or social publication was triggered during local verification.
+
+## 12 December 2026 — University notice source download on Workers
+
+Baseline `6b75ffc`. The lookup error came from the shared PDF/Word download in `lib/render-pdf.js`. The Cloudflare path now uses native fetch with a public DNS check, approved notice/file hosts, per-hop redirect validation and a 4 MiB cap. The Apps Script feed was read once to verify current source hostname coverage. `lib/render-pdf.test.mjs` checks the Worker transport offline. After the onlibry-web rollout, open an affected university notice, render the source and verify the preview before any publishing action.

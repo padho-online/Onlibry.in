@@ -849,3 +849,7 @@ Base 639fd83. Added LoggerX batch and ownership fix, incremental per-account int
 - Automation settings contains the Current Affairs mode controls. Combined Scan Now requests the current IST publication day, reads indexed pages, and passes eligible articles to the existing combined scheduler. Individual source scans can be run on demand and report the number added. Manual Current Affairs opens the full article only after it is selected.
 - PDF template edits refresh the built-in sample or a selected local PDF. Header and footer percentages use the visible page width. The admin controls inventory and downloadable handbook were refreshed.
 - The baseline was `db92cea`. Required ExamEngineX and AdsManagerX tests, InstaPublishX and scheduler fixtures, the indexed SQLite day feed fixture, PDF renderer tests, and `npm run build` passed. Production D1, publishing and settings writes were not exercised.
+
+## InstaPublishX university source download (12 December 2026)
+
+Fixed the Cloudflare notice PDF/Word source download previously blocked by the unsupported Node HTTP lookup option. The Worker uses native fetch for approved source hosts, including the hosts observed in the Apps Script feed. Redirect checks and download limits apply on the Worker. The Node transport keeps DNS pinning. After the frontend Worker release, verify one URL-based notice render in the signed-in admin studio. Baseline `6b75ffc`. No production D1 query or social publication was performed.
