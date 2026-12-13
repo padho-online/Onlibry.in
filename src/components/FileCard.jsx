@@ -189,7 +189,7 @@ const handleSaveToggle = async (e) => {
     return (
       <div className="flex flex-wrap gap-1 mb-3">
         {tags.slice(0, 5).map((tag, idx) => (
-          <span key={idx} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-500 rounded-full truncate max-w-[80px]">
+          <span key={idx} className="px-1.5 py-0.5 text-[9px] bg-gray-100 text-gray-700 rounded-full truncate max-w-[80px]">
             {tag.trim()}
           </span>
         ))}
@@ -224,8 +224,7 @@ const handleSaveToggle = async (e) => {
             <button
               key={idx}
               onClick={(e) => { e.stopPropagation(); btn.onClick(); }}
-              className="flex-1 py-1.5 rounded-lg text-white text-xs font-medium transition flex items-center justify-center gap-1"
-              style={{ backgroundColor: btn.label === 'Subscribe' ? '#f59e0b' : '#22c55e' }}
+              className={`flex-1 py-1.5 rounded-lg text-white text-xs font-medium transition flex items-center justify-center gap-1 ${btn.label === 'Subscribe' ? 'bg-amber-800 hover:bg-amber-900' : 'bg-emerald-700 hover:bg-emerald-800'}`}
             >
               <btn.icon size={14} />
               <span className="hidden sm:inline">{btn.label}</span>
@@ -234,7 +233,7 @@ const handleSaveToggle = async (e) => {
           <button
             onClick={handleSaveToggle}
             disabled={isSaving}
-            className={`px-2 py-1.5 rounded-lg transition flex items-center justify-center ${isSaved ? 'bg-yellow-500 text-white' : 'bg-gray-100 text-gray-600'}`}
+            className={`px-2 py-1.5 rounded-lg transition flex items-center justify-center ${isSaved ? 'bg-amber-100 text-amber-900' : 'bg-gray-100 text-gray-600'}`}
           >
             {isSaving ? (
               <div className="w-3 h-3 border-2 border-gray-500 border-t-transparent rounded-full animate-spin"></div>

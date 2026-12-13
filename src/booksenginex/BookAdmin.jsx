@@ -13,7 +13,7 @@ import BookAnalytics from './BookAnalytics';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
 import { draftFields as fields, answerFromSource, answerToSource, bookFromSource, bookToSource, checkedDraft, downloadSource,
-  nodeFromSource, nodeToSource, selectedNode, updateNode } from './authoring';
+  nodeFromSource, nodeToSource, selectedNode, sourceFormat, updateNode } from './authoring';
 import { ChapterDialog, ItemActions, QuestionDialog, TopicBlocks, appendBlock } from './ChapterWorkspace';
 import { BookDialog, DeleteBookDialog } from './BookDialogs';
 import ImportWorkspace, { SourceSummary } from './ImportWorkspace';
@@ -550,7 +550,7 @@ function CreateBook({ user }) {
     </div>
     {error && <p role="alert">{error}</p>}
   </form>
-    {importing && <ImportWorkspace book={{ ...ready, content: book.content ?? newBookContent() }} creating
+    {importing && <ImportWorkspace book={{ ...book, content: book.content ?? newBookContent() }} creating
       onClose={() => setImporting(false)} onApply={value => { setBook(value); setImporting(false); }} />}
   </>;
 }
@@ -640,9 +640,10 @@ export function DraftEditor({ initial, user }) {
     setSource(text);
   }
   function parse(text) {
-    if (!scoped) return checkedDraft(bookFromSource(text, mode, book), saved.slug);
+    const format = sourceFormat(text) ?? mode;
+    if (!scoped) return checkedDraft(bookFromSource(text, format, book), saved.slug);
     const { answer, answerBlocks, ...question } = block ?? {};
-    const value = answerMode ? { ...question, ...answerFromSource(text, mode) } : nodeFromSource(text, scope, mode);
+    const value = answerMode ? { ...question, ...answerFromSource(text, format) } : nodeFromSource(text, scope, format, scoped);
     if (!answerMode && (!value || Array.isArray(value) || value.id !== scoped.id)) throw Error('Keep the existing ID to preserve reader links and progress.');
     return checkedDraft({ ...fields(book), content: updateNode(book.content, selection, value) }, saved.slug);
   }

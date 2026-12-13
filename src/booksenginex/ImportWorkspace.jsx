@@ -3,7 +3,7 @@ import { newId } from '../../booksenginex/content.mjs';
 import { BookDialog } from './BookDialogs';
 import BulkImport from './BulkImport';
 import SourceWorkspace from './SourceWorkspace';
-import { bookFromSource, bookToSource, checkedDraft, nodeFromSource, nodeToSource, selectedNode, updateNode } from './authoring';
+import { bookFromSource, bookToSource, checkedDraft, nodeFromSource, nodeToSource, selectedNode, sourceFormat, updateNode } from './authoring';
 
 export function SourceSummary({ book }) {
   const units = book.content.units;
@@ -65,7 +65,7 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
     <div className="books-form">
       <div className="books-field-grid">
         <label>Format<select value={mode} onChange={event => setMode(event.target.value)}>
-          <option value="json">JSON</option><option value="html">Structured HTML</option>
+          <option value="json">JSON</option><option value="html">HTML</option>
           {!creating && <option value="spreadsheet">Spreadsheet or delimited text</option>}
         </select></label>
         {!creating && mode !== 'spreadsheet' && <>
@@ -89,7 +89,7 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
         </>}
       </div>
       {mode === 'spreadsheet' ? <BulkImport book={book} structured={false} onApply={content => onApply({ ...book, content })} /> : <>
-        <label>Upload a file or paste source below<input type="file" accept={mode === 'html' ? '.html,.xhtml' : '.json'} disabled={reading}
+        <label>Upload a file or paste source below<input type="file" accept=".json,.html,.xhtml,.htm" disabled={reading}
           onChange={async event => {
             const file = event.target.files[0];
             event.target.value = '';
@@ -98,13 +98,25 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
             setFileError('');
             try {
               if (file.size > 2 * 1024 * 1024) throw Error('File exceeds the 2 MiB import limit.');
-              setSource(await file.text());
+              const text = await file.text();
+              setMode(sourceFormat(text) ?? mode);
+              setSource(text);
             } catch (problem) { setFileError(problem.message); }
             finally { setReading(false); }
           }} /></label>
         {fileError && <p role="alert">{fileError}</p>}
         <SourceWorkspace key={[mode, scope, unitId, topicId, operation].join(':')} format={mode} name={book.slug || 'book'} value={source}
-          change={setSource} parse={parse} serialize={({ input }) => scope === 'book' ? bookToSource(input, mode) : nodeToSource(input, scope === 'answer' ? 'blocks' : scope, mode)}
+          onPaste={event => {
+            const input = event.currentTarget;
+            if (source.trim() && (input.selectionStart !== 0 || input.selectionEnd !== source.length)) return;
+            const text = event.clipboardData.getData('text/plain');
+            const format = sourceFormat(text);
+            if (!format || format === mode) return;
+            event.preventDefault();
+            setMode(format);
+            setSource(text);
+          }}
+          change={setSource} parse={parse} serialize={({ input }) => scope === 'book' ? bookToSource(input, mode) : nodeToSource(input, scope, mode)}
           preview={({ draft }) => <SourceSummary book={draft} />} importing apply={({ draft }) => {
             if (!creating && operation === 'replace' && !window.confirm('Replace the selected draft content?')) return;
             onApply(draft);

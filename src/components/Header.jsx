@@ -8,14 +8,13 @@ import { useCart } from '../contexts/CartContext';
 
 import {
   Globe, Newspaper,
-  SquareLibrary, BookOpen, Search,
+  SquareLibrary, BookOpen,
   Folder,
   SquarePen,
   NotebookPen,
   BellRing,
   Bookmark,
   CreditCard,
-  Crown,
   ShoppingCart,
   LogOut,
   LogIn,
@@ -118,12 +117,9 @@ function Header() {
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
             <NavLink to="/files" icon={SquareLibrary} label="PDF Files" />
             {booksEnabled && <NavLink to="/books" icon={BookOpen} label="Onlibry Books" />}
-            {booksEnabled && <NavLink to="/search" icon={Search} label="Search" />}
             <NavLink to="/mock-tests" icon={SquarePen} label="Mock Tests" />
             <NavLink to="/quizzes" icon={NotebookPen} label="Quiz" />
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
-            <NavLink to="/pricing" icon={CreditCard} label="Pricing" />
-            <NavLink to="/subscriptionx" icon={Crown} label="Plans" />
           </nav>
 
           {/* RIGHT SECTION */}
@@ -233,7 +229,6 @@ function Header() {
 
                       <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setAccountOpen(false)} />
                       {booksEnabled && <NavLink to="/books?view=saved" icon={BookOpen} label="My Books" onClick={() => setAccountOpen(false)} />}
-                      <NavLink to="/my-subscriptions" icon={Crown} label="My Subscription" onClick={() => setAccountOpen(false)} />
 
                       <button
                         type="button"
@@ -294,12 +289,10 @@ function Header() {
         {mobileMenuOpen && (
           <div className="xl:hidden mt-4 pt-4 border-t border-gray-200">
             <nav className="flex flex-col gap-1">
-              {booksEnabled && <NavLink to="/search" icon={Search} label="Search" onClick={() => setMobileMenuOpen(false)} />}
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />
               )}
               {user && booksEnabled && <NavLink to="/books?view=saved" icon={BookOpen} label="My Books" onClick={() => setMobileMenuOpen(false)} />}
-              {commercialLinks.map(([label,to]) => <NavLink key={label} to={to} icon={CreditCard} label={label} onClick={() => setMobileMenuOpen(false)} />)}
 
               <button
                 type="button"

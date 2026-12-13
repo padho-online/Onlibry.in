@@ -1,4 +1,20 @@
+import DOMPurify from 'dompurify';
 import { answerBlockTypes, linkTypes, listTypes, maxAnswerBlocks, questionTypes } from '../../booksenginex/content.mjs';
+
+export function plainHtmlArticle(source) {
+  if (source.length > 3 * 1024 * 1024) throw Error('HTML exceeds the 3 MiB source limit.');
+  const template = document.createElement('template');
+  template.innerHTML = source;
+  const title = (template.content.querySelector('h1')?.textContent || template.content.querySelector('title')?.textContent || '').trim().slice(0, 180);
+  template.content.querySelectorAll('title, script, style').forEach(node => node.remove());
+  const clean = DOMPurify.sanitize(template.innerHTML, {
+    ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
+      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'hr'],
+    ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+  }).trim();
+  if (!clean.replace(/<[^>]*>/g, '').trim()) throw Error('HTML has no readable content. Paste headings, paragraphs or lists.');
+  return { title, html: clean.replace(/<h[1-3]>/g, '<h4>').replace(/<\/h[1-3]>/g, '</h4>') };
+}
 
 const escape = value => String(value).replace(/[&<>"'\r]/g, character =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '\r': '&#13;' })[character]);
@@ -121,14 +137,14 @@ export function htmlToContent(source, readBook) {
     if (fields.length) throw new TypeError('Unsupported markup in block ' + value.id + '.');
     return value;
   }
-  const attributes = ['data-schema-version', 'data-book-type'];
+  const attributes = ['data-schema-version', 'data-book-type'].filter(attribute => document.documentElement?.hasAttribute(attribute));
   if (document.documentElement?.hasAttribute('data-settings')) attributes.push('data-settings');
   if (document.documentElement?.hasAttribute('data-book')) attributes.push('data-book');
   const root = expect(document.documentElement, 'article', attributes);
   if (root.hasAttribute('data-book')) readBook?.(JSON.parse(root.getAttribute('data-book')));
   return {
-    schemaVersion: Number(root.getAttribute('data-schema-version')),
-    bookType: root.getAttribute('data-book-type'),
+    schemaVersion: Number(root.getAttribute('data-schema-version') ?? 1),
+    bookType: root.getAttribute('data-book-type') ?? 'textbook',
     ...(root.hasAttribute('data-settings') ? { settings: JSON.parse(root.getAttribute('data-settings')) } : {}),
     units: children(root).map(unit => {
       const properties = unit.hasAttribute('data-chapter');

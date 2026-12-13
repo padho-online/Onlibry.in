@@ -1,5 +1,5 @@
 // src/pages/HomePage.jsx
-import React from 'react';
+import React, { lazy, Suspense } from 'react';
 import { HomeDiscovery } from '../algorithmx/Discovery';
 import '../components/SidebarLayout.css';
 import RecentCurrentAffairs from '../components/RecentCurrentAffairs';
@@ -16,6 +16,8 @@ import QuickAccessButtons from '../components/QuickAccessButtons';
 import NotificationSlider from '../components/NotificationSlider';
 import { Zap } from 'lucide-react';
 
+const HomeSiteSearch = lazy(() => import('./SiteSearch').then(module => ({ default: module.HomeSiteSearch })));
+
 function HomePage() {
   const { user, loading, isSubscribed } = useAuth();
   const adConfig = useAdsConfig();
@@ -24,6 +26,8 @@ function HomePage() {
   return (
     <div className="w-full py-4 md:py-8 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(280px,3fr)] lg:grid-rows-[min-content_1fr] lg:gap-x-4 lg:items-start">
       <div className="min-w-0 lg:col-start-1 lg:row-start-1">
+
+      <Suspense fallback={null}><HomeSiteSearch /></Suspense>
 
       {/* 🎠 CARDS SLIDER - Dynamic from Admin */}
       <NotificationSlider />

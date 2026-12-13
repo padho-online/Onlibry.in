@@ -1,5 +1,13 @@
 # BooksEngineX progress
 
+## Books V2 theme, homepage search and import follow-up
+
+The PDF and Books libraries use the site's light palette even when the device requests dark mode. File card actions and tags have stronger contrast. The cart menu owns header commerce links, and Home opens grouped public search results in a dialog. Books source editing and import accept ordinary HTML, code fences, and Books JSON with omitted default schema fields. The reader continues to use its own theme preferences.
+
+The verified baseline is `33c8851`. This patch touches the Header, Home, search, Library styles, PDF file cards, Books source editors and parsers, the Chromium fixture and admin manual. The Chromium fixture, Books API and parser tests, ExamEngineX and AdsManagerX regressions, `npm run build`, and handbook PDF verification passed locally.
+
+After the frontend deploy from `main`, open Home to check the search dialog, review `/files?tab=all` and `/books` with a dark system preference, and validate paste import in BookAdminX with a disposable draft. The local browser fixture uses test data. No new migration is needed.
+
 ## Books V2 rollout (13 December 2026)
 
 The release candidate continues from verified GitHub main `d84d90c`. BookAdminX now provides chapter, topic and question workspaces, rich question and answer blocks, scoped JSON and HTML editing, import review, and dependency-aware deletion. Books discovery uses PDF Files-style shelves and collections, and SmartReaderX uses a dedicated accessible document viewport. Changes are scoped to `booksenginex/`, `src/booksenginex/`, the Books branches in `MainLayout.jsx`, the handbook and migration `0029_books_author_discovery.sql`.

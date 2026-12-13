@@ -1,5 +1,5 @@
-import { newBookContent, validateBook } from '../../booksenginex/content.mjs';
-import { contentToHtml, htmlToContent } from './html';
+import { newBookContent, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
+import { contentToHtml, htmlToContent, plainHtmlArticle } from './html';
 
 export const draftFields = ({ title, slug, description, category, content, sample_text, metadata }) =>
   ({ title, slug, description, category, content, sample_text, metadata });
@@ -9,14 +9,72 @@ export function bookToSource(book, format) {
   return format === 'html' ? contentToHtml(content, metadata) : JSON.stringify({ ...metadata, content }, null, 2);
 }
 
+export function sourceFormat(source) {
+  const start = source.trimStart().replace(/^```(?:json|x?html)?[^\S\r\n]*\r?\n/i, '').trimStart();
+  if (start.startsWith('<')) return 'html';
+  if (/^[\[{]/.test(start)) return 'json';
+  return null;
+}
+
+function unwrapCodeFence(source, format) {
+  const trimmed = source.trim();
+  const fence = trimmed.match(/^```([a-z]*)[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```$/i);
+  const language = fence?.[1].toLowerCase();
+  return fence && (!language || language === format || (language === 'xhtml' && format === 'html')) ? fence[2].trim() : trimmed;
+}
+
+function withSlug(book) {
+  const slug = typeof book.title === 'string' ? book.title.normalize('NFKD').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').slice(0, 90).replace(/^-|-$/g, '') : '';
+  return { ...book, slug: book.slug || slug || 'book-' + newId().slice(0, 8) };
+}
+
+function normalizeContent(content) {
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return content;
+  const { schemaVersion, bookType, ...rest } = content;
+  const version = schemaVersion === undefined || ['1', '1.0', 'v1'].includes(schemaVersion) ? 1 : schemaVersion;
+  if (version !== 1) throw Error('Unsupported Books JSON schema version. Use schemaVersion 1 with a units array.');
+  return { ...rest, schemaVersion: version, bookType: bookType ?? 'textbook' };
+}
+
+function blocksFromHtml(source) {
+  const { title, html } = plainHtmlArticle(source);
+  const template = document.createElement('template');
+  template.innerHTML = html;
+  const blocks = [...template.content.childNodes].filter(node => node.nodeType === 1 || node.textContent.trim())
+    .map(node => node.nodeType === 1
+      ? { id: newId(), type: 'html', text: node.outerHTML }
+      : { id: newId(), type: 'paragraph', text: node.textContent.trim() });
+  return { title, blocks };
+}
+
 export function bookFromSource(source, format, fallback) {
+  source = unwrapCodeFence(source, format);
   if (format === 'html') {
-    let metadata;
-    const content = htmlToContent(source, value => { metadata = value; });
-    return { ...draftFields(fallback), ...metadata, content };
+    const root = source.replace(/^(?:<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*)+/, '');
+    if (/^<article\s+[^>]*\bdata-(?:schema-version|book-type|book|settings)\s*=/.test(root) ||
+        /^<article[^>]*>[\s\S]*?<section\s+[^>]*\bdata-unit\s*=/.test(root)) {
+      let metadata;
+      const content = htmlToContent(source, value => { metadata = value; });
+      return withSlug({ ...draftFields(fallback), ...metadata, content });
+    }
+    const { title, blocks } = blocksFromHtml(source);
+    const chapter = title || 'Imported chapter';
+    const unit = { id: newId(), title: chapter, topics: [{ id: newId(), title: 'Overview', blocks }] };
+    return withSlug({ ...draftFields(fallback), title: fallback.title || title || 'Imported book',
+      content: { ...newBookContent(), ...fallback.content, units: [unit] } });
   }
   const value = JSON.parse(source);
-  return value?.schemaVersion !== undefined ? { ...draftFields(fallback), content: value } : value;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Paste a complete book object or Books JSON with a units array.');
+  if (value.content !== undefined) return withSlug({ ...draftFields(fallback), ...value,
+    title: value.title || fallback.title || value.content?.units?.[0]?.title || 'Imported book',
+    content: normalizeContent(value.content) });
+  const { schemaVersion, bookType, settings, units, ...metadata } = value;
+  if (units === undefined) throw Error('Books JSON needs a units array, or a book object with content.units.');
+  return withSlug({ ...draftFields(fallback), ...metadata,
+    title: metadata.title || fallback.title || units?.[0]?.title || 'Imported book', content: normalizeContent({
+    schemaVersion, bookType, units, ...(settings !== undefined ? { settings } : {}),
+  }) });
 }
 
 export function selectedNode(content, { unitId, topicId, blockId }) {
@@ -51,8 +109,22 @@ export function nodeToSource(value, scope, format) {
   return lines.slice(depth * 2 - 1, -depth).map(line => line.slice(indentation.length)).join('\n');
 }
 
-export function nodeFromSource(source, scope, format) {
+export function nodeFromSource(source, scope, format, selected) {
+  source = unwrapCodeFence(source, format);
   if (format === 'json') return JSON.parse(source);
+  if (!/^<(?:div|section)\s+[^>]*\bdata-(?:unit|topic|block)\s*=/.test(source)) {
+    const { title, blocks } = blocksFromHtml(source);
+    if (scope === 'blocks') return blocks;
+    if (scope === 'question') {
+      if (selected) return questionTypes.includes(selected.type) ? { ...selected, promptBlocks: blocks }
+        : { id: selected.id, type: 'html', text: plainHtmlArticle(source).html };
+      throw Error('Use a question example for a new question, or select content blocks to import ordinary HTML.');
+    }
+    const topic = { id: scope === 'topic' ? selected?.id || newId() : newId(),
+      title: title || (scope === 'topic' ? selected?.title : '') || 'Overview', blocks };
+    return scope === 'topic' ? topic : { ...selected, id: selected?.id || newId(),
+      title: title || selected?.title || 'Imported chapter', topics: [topic] };
+  }
   const [wrap, unwrap, depth] = wrappers[scope];
   // Use the canonical HTML parser for fragments, and retain all of its markup restrictions.
   const marker = { id: 'wrapper-block', type: 'paragraph', text: '' };
@@ -84,10 +156,11 @@ export function answerToSource({ answer, answerBlocks }, format) {
 }
 
 export function answerFromSource(source, format) {
+  source = unwrapCodeFence(source, format);
   let value;
   if (format === 'html') {
     const match = source.trim().match(/^<div data-answer-scope="">([\s\S]*)<\/div>$/);
-    if (!match) throw Error('Use the exported answer structure.');
+    if (!match) return { answerBlocks: blocksFromHtml(source).blocks };
     const block = nodeFromSource('<div data-block="answer" data-type="question"><p></p>' + match[1] + '</div>', 'question', 'html');
     const { answer, answerBlocks } = block;
     value = { ...(answer !== undefined ? { answer } : {}), ...(answerBlocks !== undefined ? { answerBlocks } : {}) };

@@ -174,7 +174,31 @@ try {
     if (url.pathname.startsWith('/api/')) return request.respond({ status: 503, body: '{}' });
     return request.continue();
   });
+  await page.goto(origin + '/', { waitUntil: 'domcontentloaded' });
+  await page.locator('button::-p-text(Search Onlibry)').click();
+  await page.type('dialog input[name="q"]', 'pricing');
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('dialog[open] a[href="/subscriptionx"]');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog[open]', { hidden: true });
+  assert.equal(await page.$('header nav a[href="/search"], header nav a[href="/pricing"], header nav a[href="/subscriptionx"]'), null);
+  await page.click('header button[aria-label="Commercial menu"]');
+  await page.waitForSelector('header a[href="/pricing?tab=cart"]');
+  await page.click('header button[aria-label="Commercial menu"]');
+  await page.locator('button::-p-text(Search Onlibry)').click();
+  await page.$eval('dialog input[name="q"]', input => { input.value = 'physics'; });
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('dialog[open] a[href="/books/physics"]');
+  await page.keyboard.press('Escape');
+
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await page.goto(origin + '/files', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.library-header h1');
+  assert.equal(await page.$eval('.library-header', element => getComputedStyle(element).backgroundColor), 'rgb(243, 248, 244)');
   await page.goto(origin + '/books', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.books-library-header');
+  assert.equal(await page.$eval('.books-library-header', element => getComputedStyle(element).backgroundColor), 'rgb(243, 248, 244)');
+  await page.emulateMediaFeatures([]);
   await page.waitForSelector('.books-shelf-row .books-card');
   await capture('books-library');
   await page.goto(origin + '/books?tab=collections', { waitUntil: 'domcontentloaded' });
@@ -311,6 +335,21 @@ try {
   }, book.content);
   assert.deepEqual(htmlResult.content, book.content);
   assert.equal(htmlResult.rejected, true);
+  const pasted = await page.evaluate(async () => {
+    const { bookFromSource, checkedDraft } = await import('/src/booksenginex/authoring.js');
+    const html = '<!doctype html><html><head><title>Source title</title></head><body><h1>Motion notes</h1>' +
+      '<p onclick="bad()">A <strong>constant</strong> velocity.</p><script>bad()</script><ul><li>Speed</li></ul></body></html>';
+    return {
+      html: checkedDraft(bookFromSource('```html\n' + html + '\n```', 'html', {})),
+      json: checkedDraft(bookFromSource('```json\n{"title":"Motion","units":[]}\n```', 'json', {})),
+    };
+  });
+  assert.equal(pasted.html.title, 'Motion notes');
+  assert.equal(pasted.html.slug, 'motion-notes');
+  assert.ok(pasted.html.content.units[0].topics[0].blocks.some(block => block.text.includes('<strong>constant</strong>')));
+  assert.doesNotMatch(JSON.stringify(pasted.html), /onclick|bad\(\)/);
+  assert.equal(pasted.json.content.schemaVersion, 1);
+  assert.equal(pasted.json.content.bookType, 'textbook');
   const printBook = { ...book, published_at: '2026-12-13 00:00:00',
     content: { ...book.content, settings: { paper: 'Letter', orientation: 'landscape',
       pdfTemplate: 'study-notes', pdfHeader: '{{title}} / {{date}} / {{author}}', pdfFooter: '{{page}} of {{pages}}' } } };
@@ -351,7 +390,16 @@ try {
   await page.goto(origin + '/admin/books/create', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Create draft)');
   await capture('create-book');
-  await page.type('fieldset input[required]', 'Fixture book');
+  await page.click('button::-p-text(Paste JSON or HTML)');
+  await page.$eval('dialog textarea[aria-label="Canonical content JSON"]', input => {
+    const clipboardData = new DataTransfer();
+    clipboardData.setData('text/plain', '<h1>Fixture book</h1><p>Imported from ordinary HTML.</p>');
+    input.dispatchEvent(new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }));
+  });
+  await page.waitForSelector('dialog textarea[aria-label="Structured book HTML"]');
+  await page.click('dialog button::-p-text(Import content)');
+  await page.waitForSelector('dialog[open]', { hidden: true });
+  assert.equal(await page.$eval('fieldset input[required]', input => input.value), 'Fixture book');
   await page.click('button::-p-text(Create draft)');
   await page.waitForSelector('.books-author-workspace');
   await capture('visual-editor');

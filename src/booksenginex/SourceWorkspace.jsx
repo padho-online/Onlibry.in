@@ -34,7 +34,7 @@ export function SourceExamples({ format }) {
   </details>;
 }
 
-export default function SourceWorkspace({ format, value, change, parse, serialize, apply, preview, name, importing = false }) {
+export default function SourceWorkspace({ format, value, change, parse, serialize, apply, preview, name, onPaste, importing = false }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
   const [candidate, setCandidate] = useState(null);
@@ -59,11 +59,12 @@ export default function SourceWorkspace({ format, value, change, parse, serializ
         {importing ? 'Import content' : 'Apply changes'}
       </button>
     </div>
+    {format === 'html' && <p>Paste an Onlibry HTML export or ordinary HTML with headings, paragraphs and lists.</p>}
     <div className="books-source-input">
       <div ref={lines} aria-hidden="true">{Array.from({ length: value.split('\n').length }, (_, index) => <div key={index}>{index + 1}</div>)}</div>
       <textarea className="books-json" aria-label={format === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}
         wrap="off" spellCheck={false} value={value} onScroll={event => { lines.current.scrollTop = event.currentTarget.scrollTop; }}
-        onChange={event => update(event.target.value)} />
+        onPaste={onPaste} onChange={event => update(event.target.value)} />
     </div>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert">{error}</p>}

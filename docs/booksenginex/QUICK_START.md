@@ -40,7 +40,7 @@
 
 ## Chapter HTML
 
-Use **Import → Structured HTML → Single chapter**. Change the example IDs if you already have these IDs in the destination.
+Use **Import → HTML → Single chapter**. Change the example IDs if you already have these IDs in the destination.
 
 ```html
 <section data-unit="energy">
@@ -56,3 +56,7 @@ Use **Import → Structured HTML → Single chapter**. Change the example IDs if
 ```
 
 Use `<article data-schema-version="1" data-book-type="textbook">` around chapter sections for complete book HTML. Start from an export when preserving title, slug, metadata or book settings. Use `data-type="rich-text"` or `data-type="html"` for supported markup inside a block and escape the markup inside the structured text element.
+
+## Pasting ordinary HTML
+
+In **Import → HTML** or the whole-book **HTML Editor**, paste a regular HTML document or snippet. A heading can supply the title for a new draft. Paragraphs, lists, emphasis and code formatting are imported as clean content blocks. Use an Onlibry export when you need to retain book metadata, chapter and question IDs, or interactivity. You can also paste Books JSON with a units array without specifying the default schema version or book type.
