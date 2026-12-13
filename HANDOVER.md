@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX ecosystem checkpoint (13 December 2026)
+
+Continued from `adbeff9`. Migration 0023 adds a public discovery projection and indexed collection references. BookAdminX and SmartReaderX reuse existing exam, collection, feedback, activity, search and SEO workflows. Continue with continuous reading and acceptance. The original master brief has not been located in the checkout. Finish authenticated staging, hosted PDF and offline checks, rollback and final handbook before proposing production release.
+
 ## SmartReaderX highlights checkpoint (13 December 2026)
 
 Continued from `a8c1902`. The reader and its account progress API now share version-validated highlights and a study overview with no new migration. Continue with ecosystem links, title discovery, SEO, LoggerX, content reporting and real authenticated acceptance.

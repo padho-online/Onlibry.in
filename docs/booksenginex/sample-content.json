@@ -1,6 +1,13 @@
 {
   "schemaVersion": 1,
   "bookType": "question-answer",
+  "settings": {
+    "pdfTemplate": "study-notes",
+    "pdfHeader": "{{title}} · {{category}}",
+    "pdfFooter": "{{page}} / {{pages}}",
+    "relatedExams": [{ "kind": "mock", "slug": "sample-math-mock", "title": "Sample maths practice" }],
+    "relatedCollections": ["sample-algebra-collection"]
+  },
   "units": [
     {
       "id": "algebra",

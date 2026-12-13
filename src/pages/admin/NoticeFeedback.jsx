@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Bell, Check, MessageSquare, RefreshCw } from 'lucide-react';
 import { adminFetchInbox, adminMarkInboxRead } from '../../services/subscriptionService';
 
-const labels = {file:'PDF request', mock:'Mock test request', quiz:'Quiz request', feedback:'Feedback',explanation_review:'Explanation review'};
+const labels = {file:'PDF request', mock:'Mock test request', quiz:'Quiz request', feedback:'Feedback',explanation_review:'Explanation review',book_issue:'Book issue'};
 const dateTime = new Intl.DateTimeFormat('en-IN', {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
 
 export default function NoticeFeedback() {
@@ -63,6 +63,7 @@ export default function NoticeFeedback() {
             <option value="requests">Access requests</option>
             <option value="feedback">Feedback</option>
             <option value="explanation_review">Explanation reviews</option>
+            <option value="book_issue">Book issues</option>
           </select>
         </label>
         <label className="flex items-center gap-2 text-sm">
@@ -107,6 +108,7 @@ export default function NoticeFeedback() {
             <p className="mt-3 text-xs font-medium capitalize text-slate-600">{item.feedback_type} · {item.user_type} · {item.rating}/5</p>
             <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-900">{item.message}</p>
           </>}
+          {item.kind === 'book_issue' && <p className="mt-3 whitespace-pre-wrap break-words text-sm text-slate-900">{item.message}</p>}
         </article>
       ))}
 

@@ -4,7 +4,7 @@ import { useAuth } from '../../contexts/AuthContext';
 const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
 const danger = control + ' border-red-300 text-red-700 hover:bg-red-50';
 const columns = ['Time (IST)', 'Activity', 'Page', 'Details', 'User', 'Actions'];
-const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'File read' };
+const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'File read', book_read: 'Book read' };
 const time = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 const initial = { source: 'logger', kind: '', uid: '', auth: '', q: '', from: '', to: '' };
 
@@ -94,7 +94,11 @@ export default function UserActivity() {
   }
 
   const field = name => ({
-    value: draft[name], onChange: event => setDraft(previous => ({ ...previous, [name]: event.target.value }))
+    value: draft[name], onChange: event => {
+      const value = event.target.value;
+      setDraft(previous => ({ ...previous, [name]: value,
+        ...(name === 'source' && value === 'legacy' && previous.kind === 'book_read' ? { kind: '' } : {}) }));
+    }
   });
   const filtered = Object.entries(applied).some(([name, value]) => name !== 'source' && value !== '');
 
@@ -109,7 +113,8 @@ export default function UserActivity() {
       <label className="grid gap-1 text-xs">Activity type
         <select {...field('kind')} className={control}>
           <option value="">All tracked types</option>
-          {Object.entries(names).map(([key, name]) => <option key={key} value={key}>{name}</option>)}
+          {Object.entries(names).filter(([key]) => draft.source !== 'legacy' || key !== 'book_read')
+            .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>
       </label>
       <label className="grid gap-1 text-xs">Account

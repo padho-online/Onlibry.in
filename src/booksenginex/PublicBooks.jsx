@@ -4,6 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
+import BookIssueReport from './BookIssueReport';
 import ReaderSettings from './ReaderSettings';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
@@ -17,10 +18,26 @@ import { createReaderIndex, searchBookIndex } from '../../booksenginex/reader-in
 import { offlineBookPath } from './offline-storage';
 import { matchingHighlights, maxHighlights } from '../../booksenginex/highlights.mjs';
 import { readerSelection } from './reader-highlights';
+import { useMeaningfulActivity } from '../algorithmx/activity';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
+
+function BookReferences({ settings }) {
+  const exams = settings?.relatedExams ?? [];
+  const collections = settings?.relatedCollections ?? [];
+  if (!exams.length && !collections.length) return null;
+  return <section aria-label="Related resources">
+    <h2>Related resources</h2>
+    <ul>
+      {exams.map(exam => <li key={exam.kind + ':' + exam.slug}>
+        <Link to={(exam.kind === 'mock' ? '/mock-test/' : '/quiz/') + encodeURIComponent(exam.slug)}>{exam.title}</Link>
+      </li>)}
+      {collections.map(slug => <li key={slug}><Link to={'/files/collections/' + slug}>{slug.replaceAll('-', ' ')}</Link></li>)}
+    </ul>
+  </section>;
+}
 
 export function BookContents(props) {
   const session = useAuth();
@@ -196,6 +213,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
             questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
             difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
         {readingMode === 'revision' && !currentTopic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
+        {user && !offlineAssets && <BookIssueReport key={topic.id} user={user} book={book} unit={unit} topic={topic} />}
         <div className="books-actions">
           {previous && <Link to={locationFor(previous.group, previous.item)}>Previous topic</Link>}
           {next && <Link to={locationFor(next.group, next.item)}>Next topic</Link>}
@@ -269,6 +287,7 @@ export default function PublicBooks({ reading = false }) {
   }
 
   const book = result?.book && result.book.slug === bookSlug && result.scope === scope ? result.book : null;
+  useMeaningfulActivity('book', reading && book?.content ? book.slug : null, 'book_read', 'books', book?.title);
   const paymentState = payment?.id === book?.id && payment?.uid === user?.uid ? payment : null;
   const readExpiry = result?.capabilities?.read?.expiresAt;
   useEffect(() => {
@@ -288,6 +307,14 @@ export default function PublicBooks({ reading = false }) {
   }, [book, readExpiry]);
   const reload = () => setRefresh(value => value + 1);
   return <main className="books-shell">
+    <title>{book ? book.title + ' | Onlibry Books' : savedView ? 'My Books | Onlibry' : 'Onlibry Books'}</title>
+    <meta name="description" content={book?.description || 'Explore textbooks, study notes and practice questions.'} />
+    <link rel="canonical" href={'https://onlibry.in' + (book ? basePath(book.slug) : '/books')} />
+    {(reading || savedView || (book?.reading_access === 'restricted' && !book.sample_text)) && <meta name="robots" content="noindex, follow" />}
+    {book && !reading && (book.reading_access === 'free' || book.sample_text) && <script type="application/ld+json">
+      {JSON.stringify({ '@context':'https://schema.org', '@type':'Book', name:book.title, description:book.description,
+        url:'https://onlibry.in' + basePath(book.slug) }).replace(/</g, '\\u003c')}
+    </script>}
     {bookSlug && <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? 'Book details' : 'Onlibry Books'}</Link>}
     <header className="books-hero"><BookOpen aria-hidden="true" />
       <h1>{book?.title || (savedView ? 'My Books' : 'Onlibry Books')}</h1>
@@ -322,6 +349,7 @@ export default function PublicBooks({ reading = false }) {
         <OfflineBookDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
       {book.content ? <>
         {!reading && <Link className="books-primary" to={basePath(book.slug) + '/read'}>Start reading</Link>}
+        {!reading && <BookReferences settings={book.content.settings} />}
         {reading ? <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + book.version + ':' + scope} book={book}
           reading unitId={unitId} topicId={topicId} questionId={questionId} hash={hash} onReload={reload} /></ReaderSettings> :
           <BookContents key={book.id + ':' + book.version + ':' + scope} book={book} reading={false} />}

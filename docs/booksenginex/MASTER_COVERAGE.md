@@ -40,11 +40,11 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 34. ADSMANAGERX INTEGRATION | PARTIAL | Default-off Books catalog, detail and reader placements. Independent ad-free decision and premium suppression. Authenticated staging and configured inventory acceptance pending. |
 | 35. SERVER-SIDE PDF GENERATION ENGINE | PARTIAL | Shared Browser Rendering governor, version-bound jobs, three layouts, template variables and private R2 caching. Hosted quota and multilingual/layout acceptance pending. |
 | 36. OFFLINE READING AND CACHING | PARTIAL | Account-scoped local copies, scoped app shell, managed images, offline expiry/renewal and progress sync. Hosted Firebase and revocation acceptance pending. |
-| 37. EXAMENGINEX INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
-| 38. FILECOLLECTIONSX AND GLOBAL SEARCH INTEGRATION | NOT TESTED | Implementation and acceptance pending. |
-| 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Plain-text author-selected samples on book detail pages. IndexX, sitemap and search metadata pending. |
-| 40. USER ACTIVITY AND BOOK ANALYTICS | NOT TESTED | Implementation and acceptance pending. |
-| 41. CONTENT QUALITY AND REPORTING | NOT TESTED | Implementation and acceptance pending. |
+| 37. EXAMENGINEX INTEGRATION | PARTIAL | BookAdminX selects published mock/quiz links from the existing catalog. Readers follow existing student routes. Authenticated staging pending. |
+| 38. FILECOLLECTIONSX AND GLOBAL SEARCH INTEGRATION | PARTIAL | Versioned collection links and reverse links, plus site search over published Books, PDFs, exams and collections. Hosted acceptance pending. |
+| 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Explicit public samples, RenderX metadata, canonical URLs and optional sitemap. Reader routes and restricted books without samples stay out of the index. Live discovery pending. |
+| 40. USER ACTIVITY AND BOOK ANALYTICS | PARTIAL | Meaningful book reads reach LoggerX and User Activities. Book-wide analytics and hosted acceptance pending. |
+| 41. CONTENT QUALITY AND REPORTING | PARTIAL | Signed-in topic issue reports reach Notice & Feedback with version context and duplicate protection. Wider editorial audit and hosted acceptance pending. |
 | 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Book grants reuse versioned SubscriptionX rules and existing purchase reservations. |
 | 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books uses private media and PDF prefixes on the existing R2 binding. Verify bucket public-access settings before using restricted publications. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |

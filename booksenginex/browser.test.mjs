@@ -23,7 +23,8 @@ try {
   const book = {
     id: 'test-book', slug: 'physics', title: 'Physics fundamentals', description: 'A sample reader book.',
     category: 'Science', version: 1,
-    content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light' }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
+    content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light',
+      relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }] }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
       { id: 'motion', title: 'Motion', blocks: [{ id: 'velocity', type: 'question',
         text: 'What is velocity?', answer: 'Rate of change of displacement.' },
         { id: 'matrix', type: 'table', text: 'Units', rows: [['Quantity', 'Symbol'], ['Velocity', 'm/s']] },
@@ -88,6 +89,10 @@ try {
       const results = searchBookIndex(indexed.search, url.searchParams.get('q'));
       return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ results }) });
     }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'discover') {
+      return request.respond({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ books: [{ id: book.id, title: book.title, slug: book.slug, category: book.category }] }) });
+    }
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
       body: JSON.stringify(url.searchParams.get('action') === 'catalog' ? { books: [book] } :
@@ -104,6 +109,8 @@ try {
   await page.waitForSelector('h2 a[href="/books/physics"]');
   await page.click('h2 a[href="/books/physics"]');
   await page.waitForSelector('a[href="/books/physics/read"]');
+  await page.waitForSelector('a[href="/mock-test/motion-mock"]');
+  await page.waitForSelector('a[href="/files/collections/science-pack"]');
   await page.click('a[href="/books/physics/read"]');
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('.books-shell [data-ad-state]');
@@ -210,6 +217,8 @@ try {
   assert.equal(await page.$('input[type=search]'), null);
   await page.click('a[href="/books/locked"]');
   await page.waitForSelector('p::-p-text(An author-approved sample.)');
+  await page.goto(origin + '/search?q=Phys&scope=books', { waitUntil:'domcontentloaded' });
+  await page.waitForSelector('section[aria-label="Books"] a[href="/books/physics"]');
   await page.goto(origin + '/books-admin-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Add block)');
   await page.click('summary::-p-text(Bulk import)');

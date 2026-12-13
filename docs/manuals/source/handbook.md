@@ -28,7 +28,7 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 **Troubleshooting.** Invalid/locked source PDF ho toh unencrypted original select karein. Preview fail hone par unprocessed PDF silently store nahi hota. User access failure mein exact file ID, payment order and grants check karein. Duplicate charge ya blind deletion mat karein.
 
 # BookAdminX
-@overview|BookAdmin,MediaLibrary,BulkImport|/admin/books|books
+@overview|BookAdmin,BookLinksEditor,MediaLibrary,BulkImport|/admin/books|books
 
 Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
 
@@ -47,6 +47,10 @@ Open **PDF settings** in the Visual Editor or a reusable template. Choose **Text
 Use **Allow offline copies of this free book** in **Book access and price** to offer offline reading for a free publication. Restricted offline access comes from a SubscriptionX grant or an individual purchase that includes it. Readers choose **Save for offline reading** and open the copy from **Offline books**. Managed images are included within the same 40-image, 8 MiB limit. Restricted copies require online renewal within 24 hours or sooner if access expires. Free copies need renewal within seven days. When the device reconnects, authorized learner progress syncs and withdrawn copies are removed when checked.
 
 Readers can select plain passage text and choose **Highlight selection**. **Highlights in this topic** lists and removes saved passages. **Study overview** shows completion, bookmarks, notes and highlights. If revised text no longer matches a highlight, SmartReaderX skips that highlight in the new publication.
+
+Open **Related exams and collections** in the Visual Editor. Select **Load published practice exams**, find a mock or quiz, and link it. Enter the final part of a published collection's URL in **Published collection URL slug**, then choose **Link file collection**. Save and publish the draft. Readers find the links on the details page, and linked collection pages list published books.
+
+Readers signed in to SmartReaderX can use **Report an issue in this topic**. In **Notice & Feedback**, filter to **Book issues** and check the publication version and topic before editing. In **User Activities**, select **Book read** to see meaningful reading events. The Books sitemap includes free published titles and restricted titles with a public sample. Global search matches public book titles and categories.
 
 Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Redo edit** apply to recent visual changes in this editing session. Turn on **Autosave draft** to save valid changes after a short pause. Resolve any error or editing conflict before attempting another save.
 

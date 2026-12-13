@@ -97,7 +97,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Revision Mode works. | PARTIAL |
 | My Books works. | PARTIAL |
 | Cross-device synchronization works. | PARTIAL |
-| Content reporting works. | NOT TESTED |
+| Content reporting works. | PASS (local signed-in API fixture) |
 
 ## Commercial integration
 
@@ -134,12 +134,12 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 
 | Requirement | Status |
 |---|---|
-| ExamEngineX linking works. | NOT TESTED |
-| FileCollectionsX linking works. | NOT TESTED |
-| Global search discovers books. | NOT TESTED |
-| SEO metadata works. | NOT TESTED |
-| Sitemap integration works. | NOT TESTED |
-| Book activity tracking works. | NOT TESTED |
+| ExamEngineX linking works. | PASS (local published reference and student URL) |
+| FileCollectionsX linking works. | PASS (local version-scoped links) |
+| Global search discovers books. | PASS (local API and Chromium) |
+| SEO metadata works. | PASS (local RenderX fixture) |
+| Sitemap integration works. | PASS (local sitemap fixture) |
+| Book activity tracking works. | PASS (local LoggerX activity fixture) |
 | Existing infrastructure is reused. | PASS |
 | No unauthorized infrastructure resources were created. | PASS |
 | Database queries are optimized. | PARTIAL |

@@ -1,5 +1,9 @@
 # FileCollectionsX
 
+## Books backlinks (13 December 2026)
+
+Migration 0023 adds an index in the existing Books database for published book-to-collection links. Books-enabled collection detail pages display those links after the collection loads. Local tests cover unpublication and existing collection prices and membership. Hosted verification is pending.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 Collection quotes distinguish the emergency pause from disabled individual file sales. The owner authorized public checkout. The live checkout flow still requires a signed-in user and the verified quote and ownership checks.

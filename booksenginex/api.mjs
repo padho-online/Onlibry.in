@@ -7,6 +7,8 @@ import { bookIdPattern, bookPurchasePrice } from './permissions.mjs';
 import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
 import { pdfRoute } from './pdf-jobs.mjs';
 import { offlineRoute } from './offline.mjs';
+import { booksInCollection, discoverBooks } from './discovery.mjs';
+import { reportBookIssue } from './report.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
@@ -14,7 +16,8 @@ const methods = {
   'pdf-request': 'POST', 'pdf-status': 'GET', 'pdf-download': 'GET',
   'offline-package': 'GET', 'offline-status': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
-  catalog: 'GET', book: 'GET', manifest: 'GET', topic: 'GET', search: 'GET', list: 'GET', draft: 'GET', versions: 'GET',
+  catalog: 'GET', discover: 'GET', 'collection-books': 'GET', book: 'GET', manifest: 'GET', topic: 'GET',
+  search: 'GET', report: 'POST', list: 'GET', draft: 'GET', versions: 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
 };
 const pageSize = 24;
@@ -121,6 +124,31 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         after, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
+    }
+    if (action === 'discover') {
+      const term = (url.searchParams.get('q') ?? '').trim();
+      if (term.length < 2 || term.length > 80) reject(400, 'Enter 2 to 80 characters to search');
+      return reply({ books: await discoverBooks(db, term) });
+    }
+    if (action === 'collection-books') {
+      const slug = url.searchParams.get('collection') ?? '';
+      if (slug.length > 120 || !slugPattern.test(slug)) reject(400, 'Invalid collection slug');
+      return reply({ books: await booksInCollection(db, slug) });
+    }
+    if (action === 'report') {
+      const identity = await account();
+      if (!identity?.uid) reject(401, 'Sign in to report an issue');
+      const { slug, version, unit, topic, message } = await readBody(request);
+      if (typeof slug !== 'string' || typeof message !== 'string' || message.trim().length < 5 || message.length > 1200) {
+        reject(422, 'Describe the issue in 5 to 1200 characters');
+      }
+      const book = await published('slug', slug);
+      if (!book || book.version !== version || !(await access(book, identity)).read.allowed) reject(404, 'Book not found');
+      const manifest = await index(book, 'manifest');
+      const selected = manifest.units.find(item => item.id === unit)?.topics.find(item => item.id === topic);
+      if (!selected) reject(404, 'Topic not found');
+      if (!await reportBookIssue({ book, topic: selected, identity, message: message.trim(), query })) reject(429, 'You can report up to five book issues per day');
+      return reply({ reported: true }, 201);
     }
     if (action.startsWith('pdf-')) {
       const identity = await account();

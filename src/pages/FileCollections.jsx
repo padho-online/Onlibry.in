@@ -12,6 +12,7 @@ import { createSubscriptionOrder, fetchCollectionQuote, getSavedCollections, set
 import { loadRazorpayScript } from '../services/razorpay';
 import { guestState, updateGuestPreferences } from '../algorithmx/guest';
 import { clearDiscovery, requestAlgorithm } from '../algorithmx/service';
+import { booksEnabled, requestBooks } from '../booksenginex/client';
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
 const input = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
@@ -19,6 +20,21 @@ const guestSavedKey = 'onlibry:collections:saved';
 function readGuestSaves() {
   try { return JSON.parse(localStorage.getItem(guestSavedKey) || '[]'); }
   catch { return []; }
+}
+
+function RelatedBooks({ slug }) {
+  const [items, setItems] = useState([]);
+  useEffect(() => {
+    const controller = new AbortController();
+    requestBooks('collection-books', { params: { collection: slug }, signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setItems(data.books); }).catch(() => {});
+    return () => controller.abort();
+  }, [slug]);
+  if (!items.length) return null;
+  return <section className="space-y-2" aria-label="Books linked to this collection">
+    <h2 className="library-section-heading">Books linked to this collection</h2>
+    <ul>{items.map(book => <li key={book.id}><Link className="text-emerald-700 underline" to={'/books/' + book.slug}>{book.title}</Link></li>)}</ul>
+  </section>;
 }
 
 async function loadCollection(slug, params, signal) {
@@ -605,6 +621,7 @@ export default function FileCollectionPage() {
         <Pages page={listing.page} next={listing.next} onPage={value => filter('page',value)} />
       </>}
       </section>
+      {booksEnabled && <RelatedBooks key={slug} slug={slug} />}
       {!!data.related.length && <section className="space-y-2">
         <h2 className="font-bold">Related collections</h2>
         <ul className="flex flex-wrap gap-2">{data.related.map(item => <li key={item.slug}>

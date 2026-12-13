@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { blockTypes, bookTypes, linkTypes, listTypes, newId, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
 import BulkImport from './BulkImport';
+import BookLinksEditor from './BookLinksEditor';
 import MediaLibrary from './MediaLibrary';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
@@ -503,6 +504,7 @@ export function DraftEditor({ initial, user }) {
       </section>}
       {mode !== 'preview' && <Metadata value={book} change={edit} />}
       {mode === 'visual' && <PdfSettings content={book.content} change={content => edit('content', content)} />}
+      {mode === 'visual' && <BookLinksEditor content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
       {mode === 'visual' && <Structure user={user} content={book.content} change={content => edit('content', content)} />}
       {['json', 'html'].includes(mode) && <>

@@ -89,6 +89,25 @@
         "pdfFooter": {
           "type": "string",
           "maxLength": 240
+        },
+        "relatedCollections": {
+          "type": "array",
+          "maxItems": 12,
+          "items": { "type": "string", "maxLength": 120, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" }
+        },
+        "relatedExams": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "slug", "title"],
+            "properties": {
+              "kind": { "enum": ["mock", "quiz"] },
+              "slug": { "type": "string", "minLength": 1, "maxLength": 180 },
+              "title": { "type": "string", "minLength": 1, "maxLength": 180 }
+            }
+          }
         }
       }
     }

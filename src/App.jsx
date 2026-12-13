@@ -38,6 +38,7 @@ import HomePage from './pages/HomePage';
 import { booksEnabled } from './booksenginex/client';
 const PublicBooks = lazy(() => import('./booksenginex/PublicBooks'));
 const BookAdmin = lazy(() => import('./booksenginex/BookAdmin'));
+const SiteSearch = lazy(() => import('./pages/SiteSearch'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const SubscriptionXPage = lazy(() => import('./pages/SubscriptionXPage'));
@@ -109,7 +110,7 @@ function RouteChangeTracker() {
 
   useEffect(() => {
     const path = location.pathname;
-    if (loading || /^\/(?:admin|files|mock-tests|quizzes)(?:\/|$)/.test(path)) return;
+    if (loading || /^\/(?:admin|files|mock-tests|quizzes|books)(?:\/|$)/.test(path)) return;
     let timer;
     function onSearch(event) {
       const field = event.target;
@@ -198,6 +199,7 @@ function App() {
                   <Route path=":bookSlug" element={<PublicBooks />} />
                   <Route path=":bookSlug/read/:unitId?/:topicId?/:questionId?" element={<PublicBooks reading />} />
                 </Route>}
+                {booksEnabled && <Route path="/search" element={<SiteSearch />} />}
                 <Route path="/files/collections/:slug" element={<FileCollectionPage />} />
 
                 <Route

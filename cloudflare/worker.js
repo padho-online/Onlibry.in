@@ -21,7 +21,8 @@ const handlers = {
   '/api/create-order': retiredOrder,
   '/api/exam-updates': examUpdates,
 };
-const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories))?\.xml$/;
+const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories|books))?\.xml$/;
+const bookSeoPath = /^\/books(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
 
 export default {
@@ -103,9 +104,11 @@ async function handler(request, env, context) {
     }
 
     const sitemapMatch = path.match(sitemap);
+    const booksSeoEnabled = !staging && env.BOOKS_ENGINE_ENABLED === 'true' && Boolean(env.BOOKS_DB);
 
     if (sitemapMatch || path === '/api/sitemap') {
       if (sitemapMatch) query.section = sitemapMatch[1];
+      if (booksSeoEnabled) req.bookSitemap = async () => (await import('../booksenginex/discovery.mjs')).bookSitemapRows(env.BOOKS_DB);
       await renderSitemap(req, res);
     } else if (path === '/api/render') {
       if (query.og === '1') return renderStagedOg(request, env, context, query, res, queueCoverImage);
@@ -208,6 +211,11 @@ async function handler(request, env, context) {
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });
+    } else if (booksSeoEnabled && bookSeoPath.test(path)) {
+      query.path = path;
+      if (path === '/books' && query.view === 'saved') res.setHeader('X-Robots-Tag', 'noindex, follow');
+      req.bookSeo = async slug => (await import('../booksenginex/discovery.mjs')).bookSeoRow(env.BOOKS_DB, slug);
+      await renderPage(req, res);
     } else if (isSpaRoute(path)) {
       // Static Asset _redirects rules do not run when this Worker handles an
       // unmatched URL. Serve the application shell explicitly for known SPA

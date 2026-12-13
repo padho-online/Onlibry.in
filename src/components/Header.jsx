@@ -8,7 +8,7 @@ import { useCart } from '../contexts/CartContext';
 
 import {
   Globe, Newspaper,
-  SquareLibrary, BookOpen,
+  SquareLibrary, BookOpen, Search,
   Folder,
   SquarePen,
   NotebookPen,
@@ -118,6 +118,7 @@ function Header() {
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
             <NavLink to="/files" icon={SquareLibrary} label="PDF Files" />
             {booksEnabled && <NavLink to="/books" icon={BookOpen} label="Onlibry Books" />}
+            {booksEnabled && <NavLink to="/search" icon={Search} label="Search" />}
             <NavLink to="/mock-tests" icon={SquarePen} label="Mock Tests" />
             <NavLink to="/quizzes" icon={NotebookPen} label="Quiz" />
             <NavLink to="/notifications" icon={BellRing} label="Notice" />
@@ -293,6 +294,7 @@ function Header() {
         {mobileMenuOpen && (
           <div className="xl:hidden mt-4 pt-4 border-t border-gray-200">
             <nav className="flex flex-col gap-1">
+              {booksEnabled && <NavLink to="/search" icon={Search} label="Search" onClick={() => setMobileMenuOpen(false)} />}
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />
               )}

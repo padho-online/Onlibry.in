@@ -83,3 +83,13 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Highlight validation | PASS | API rejects stale quote ranges and saves exact matching passages. |
 | Local selection and sync | PASS | Chromium selects text, adds and removes a highlight, reloads to verify device persistence, and verifies a signed-in fixture sends highlights alongside note and completion patches. |
 | Regression | PASS | Books APIs, SubscriptionX, ExamEngineX and AdsManagerX, and Vite build. |
+
+## Discovery and ecosystem links
+
+| Check | Status | Evidence |
+|---|---|---|
+| Metadata and SEO | PASS | SQLite fixture covers draft and unpublished visibility, title discovery, exclusion of restricted titles without samples, RenderX metadata and the Books sitemap. |
+| Links and global search | PASS | Chromium checks mock and collection paths and a book result on the global search route. The FileCollectionsX suite covers existing membership and pricing. |
+| Report and activity | PASS | Fixtures cover authenticated topic reporting, duplicate retries and Book read activity display data. |
+| Build and regressions | PASS | Books, FileCollectionsX, ExamEngineX, AdsManagerX, SubscriptionX, User Activities and Worker route tests plus Vite build. |
+| Hosted integration | PENDING | Real Firebase, published exam and collection records, sitemap discovery, ad inventory and activity ingestion in staging. |

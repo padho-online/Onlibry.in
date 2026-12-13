@@ -1,5 +1,9 @@
 # ExamEngineX progress
 
+## Books catalog links (13 December 2026)
+
+BookAdminX selects published mocks and quizzes from the existing exam catalog. SmartReaderX links to existing student URLs by catalog slug. Chromium verified a fixture link. Verify against real published records during Books staging acceptance.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 Exam SVG previews accept a valid viewBox or positive numeric width and height. KaTeX continues to render alongside SVG shapes. The student cutover and protected route settings retain their existing configuration.

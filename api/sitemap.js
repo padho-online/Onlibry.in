@@ -78,8 +78,10 @@ export default async function handler(req,res){
     const fetchPublic=req.fetchPublic || fetch;
     let xml;
     if(!section){
-      xml='<sitemapindex xmlns="'+namespace+'">'+sections.map(name=>'<sitemap><loc>'+DOMAIN+'/sitemap-'+name+'.xml</loc></sitemap>').join('')+'</sitemapindex>';
-    }else if(section==='pages')xml=urlset(pages.map(path=>({path})),false);
+      const available = req.bookSitemap ? [...sections,'books'] : sections;
+      xml='<sitemapindex xmlns="'+namespace+'">'+available.map(name=>'<sitemap><loc>'+DOMAIN+'/sitemap-'+name+'.xml</loc></sitemap>').join('')+'</sitemapindex>';
+    }else if(section==='pages')xml=urlset((req.bookSitemap ? [...pages,'/books'] : pages).map(path=>({path})),false);
+    else if(section==='books' && req.bookSitemap) xml=urlset((await req.bookSitemap()).map(row=>({path:row.path,modified:date(row.updated)})),false);
     else if(section==='blogs')xml=urlset(await blog(req,fetchPublic),false);
     else if(section==='current-affairs')xml=urlset(await currentAffairs(req,fetchPublic),false);
     else if(section==='images')xml=urlset((await Promise.all([blog(req,fetchPublic),currentAffairs(req,fetchPublic)])).flat().filter(row=>row.images.length),true);

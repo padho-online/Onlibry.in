@@ -4799,18 +4799,19 @@ async function handleRequest(request, env) {
         const before = Number(url.searchParams.get('before')) || Number.MAX_SAFE_INTEGER;
         const kind = url.searchParams.get('kind') || 'all';
         const unread = url.searchParams.get('unread') === '1' ? 1 : 0;
-        if (!['all','requests','feedback','explanation_review'].includes(kind)) throw new RequestError('Invalid inbox filter', 400);
+        if (!['all','requests','feedback','explanation_review','book_issue'].includes(kind)) throw new RequestError('Invalid inbox filter', 400);
         const rows = await all(db, `SELECT id, kind, user_id, resource_id, title, requester_name, requester_email,
           message, rating, user_type, feedback_type, created_at, read_at FROM sub_admin_inbox
           WHERE id < ? AND (?=0 OR read_at IS NULL)
             AND (?='all'
-              OR (?='feedback' AND kind='feedback' AND COALESCE(feedback_type,'')!='explanation_review')
+              OR (?='feedback' AND kind='feedback' AND COALESCE(feedback_type,'') NOT IN ('explanation_review','book_issue'))
               OR (?='requests' AND kind!='feedback')
-              OR (?='explanation_review' AND feedback_type='explanation_review'))
-          ORDER BY id DESC LIMIT 51`, before, unread, kind, kind, kind, kind);
+              OR (?='explanation_review' AND feedback_type='explanation_review')
+              OR (?='book_issue' AND feedback_type='book_issue'))
+          ORDER BY id DESC LIMIT 51`, before, unread, kind, kind, kind, kind, kind);
         const items = rows.slice(0,50).map(row=>row.feedback_type==='explanation_review'
           ? {...row,kind:'explanation_review',review:parseJson(row.message,{}),message:null}
-          : {...row,user_id:undefined});
+          : {...row,kind:row.feedback_type==='book_issue'?'book_issue':row.kind,user_id:undefined});
         return json({success:true, items, nextCursor:rows.length > 50 ? items.at(-1).id : null});
       }
 

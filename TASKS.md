@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX ecosystem checkpoint (13 December 2026)
+
+Books links to published ExamEngineX and FileCollectionsX content. Indexed public titles feed Site Search and RenderX/SitemapX. Topic reports and meaningful reading events use the existing inbox and LoggerX. Continue with continuous reading and outstanding acceptance before hosted verification.
+
 ## SmartReaderX study checkpoint (13 December 2026)
 
 Passage highlights and the study overview are implemented locally. Continue with ExamEngineX, FileCollectionsX, site search, SEO and activity. Continuous reading, content reporting and full release acceptance remain open.

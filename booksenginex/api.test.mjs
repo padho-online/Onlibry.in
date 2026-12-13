@@ -4,9 +4,15 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { routeBooks } from './api.mjs';
 import { processBookPdf } from './pdf-jobs.mjs';
+import { bookSeoRow, bookSitemapRows } from './discovery.mjs';
+import renderPage from '../lib/renderx-pages.js';
+import renderSitemap from '../api/sitemap.js';
+import { responseAdapter } from '../cloudflare/http.js';
 
 test('books lifecycle, publication isolation, authorization and stale updates', async () => {
   const sql = new DatabaseSync(':memory:');
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0007_file_access_requests.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0008_admin_inbox.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0016_books.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0017_books_authoring.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0018_books_progress.sql', import.meta.url), 'utf8'));
@@ -15,6 +21,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0020_books_reader_index.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0021_books_pdf_jobs.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0022_books_offline.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0023_books_discovery.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -69,7 +76,9 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     return [response.status, type?.startsWith('image/') || type === 'application/pdf' ? await response.text() : await response.json()];
   };
   const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample', sample_text: 'Public introduction.' };
-  const content = { schemaVersion: 1, bookType: 'textbook', units: [{
+  const content = { schemaVersion: 1, bookType: 'textbook', settings: {
+    relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }],
+  }, units: [{
     id: 'unit', title: 'Mechanics', topics: [{ id: 'topic', title: 'Motion',
       blocks: [{ id: 'q1', type: 'question', text: 'What is velocity?', answer: 'Rate of change of position.' },
         { id: 'passage', type: 'paragraph', text: 'Linear motion keeps the same direction.' }] }],
@@ -84,6 +93,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('create', { body: metadata }))[0], 409);
   assert.equal((await call('draft', { params: { id }, admin: false }))[0], 401);
   assert.equal((await call('book', { params, admin: false }))[0], 404);
+  assert.deepEqual((await call('discover', { params: { q: 'Ph' } }))[1].books, []);
   assert.equal((await call('publish', { body: { id, revision: 1 } }))[0], 422);
   const duplicate = structuredClone(content);
   duplicate.units[0].topics[0].id = 'unit';
@@ -91,6 +101,23 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('save', { body: { id, revision: 1, book: { ...metadata, content } } }))[0], 200);
   assert.equal((await call('publish', { body: { id, revision: 1 } }))[0], 409);
   assert.equal((await call('publish', { body: { id, revision: 2 } }))[0], 200);
+  const [discoveryStatus, discovery] = await call('discover', { params: { q: 'phys' }, admin: false });
+  assert.equal(discoveryStatus, 200);
+  assert.equal(discovery.books[0].title, 'Physics');
+  assert.equal(discovery.books[0].content, undefined);
+  assert.equal((await call('collection-books', { params: { collection: 'science-pack' } }))[1].books[0].slug, 'physics');
+  assert.equal((await bookSeoRow(db, 'physics')).sample_text, metadata.sample_text);
+  assert.deepEqual((await bookSitemapRows(db)).map(row => row.path), ['/books/physics']);
+  const rendered = responseAdapter(new Request('https://onlibry.in/books/physics'));
+  await renderPage({ method:'GET',query:{path:'/books/physics'},bookSeo:slug => bookSeoRow(db,slug),
+    loadRenderTemplate:async () => '<html><head><!-- RENDERX_HEAD --></head></html>' }, rendered.res);
+  const html = await rendered.response().text();
+  assert.match(html, /Physics \| Onlibry Books/);
+  assert.match(html, /"@type":"Book"/);
+  assert.doesNotMatch(html, /What is velocity/);
+  const sitemap = responseAdapter(new Request('https://onlibry.in/sitemap-books.xml'));
+  await renderSitemap({ method:'GET', query:{section:'books'}, bookSitemap: () => bookSitemapRows(db) }, sitemap.res);
+  assert.match(await sitemap.response().text(), /https:\/\/onlibry\.in\/books\/physics/);
   assert.deepEqual((await call('book', { params, admin: false }))[1].book.content, content);
   const firstTopic = { ...params, version: '1', unit: 'unit', topic: 'topic' };
   const [, manifest] = await call('manifest', { params });
@@ -103,6 +130,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('search', { params: { ...firstTopic, q: 'velocity' } }))[1].results.length, 1);
   assert.equal((await call('catalog', { admin: false }))[1].books[0].title, metadata.title);
   assert.equal((await call('save', { body: { id, revision: 3, book: { ...metadata, title: 'New title', content } } }))[0], 200);
+  assert.deepEqual((await call('discover', { params: { q: 'New' } }))[1].books, []);
   assert.equal((await call('book', { params }))[1].book.title, metadata.title);
   assert.equal((await call('publish', { body: { id, revision: 4 } }))[0], 200);
   assert.equal((await call('topic', { params: firstTopic }))[0], 404);
@@ -112,12 +140,19 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('draft', { params: { id } }))[1].book.title, metadata.title);
   assert.equal((await call('book', { params }))[1].book.title, 'New title');
   assert.equal((await call('status', { body: { id, revision: 6, status: 'unpublished' } }))[0], 200);
+  assert.deepEqual((await call('collection-books', { params: { collection: 'science-pack' } }))[1].books, []);
+  assert.deepEqual(await bookSitemapRows(db), []);
   assert.equal((await call('book', { params }))[0], 404);
   assert.deepEqual((await call('catalog'))[1].books, []);
   const progressParams = { id };
   assert.equal((await call('progress-get', { params: progressParams }))[0], 401);
   // Republish a free snapshot before exercising the account path.
   assert.equal((await call('publish', { body: { id, revision: 7 } }))[0], 200);
+  const report = { slug: 'physics', version: 3, unit: 'unit', topic: 'topic', message: 'Check the sample definition.' };
+  assert.equal((await call('report', { body: report }))[0], 401);
+  assert.equal((await call('report', { body: { ...report, topic:'unknown' }, account:'reader1' }))[0], 404);
+  for (let retry=0; retry<2; retry++) assert.equal((await call('report', { body: report, account: 'reader1' }))[0], 201);
+  assert.equal(sql.prepare("SELECT COUNT(*) AS count FROM sub_admin_inbox WHERE feedback_type='book_issue'").get().count, 1);
   assert.deepEqual((await call('progress-get', { params: progressParams, account: 'reader1' }))[1], { progress: {}, revision: 0 });
   const progressBody = { id, revision: 0, patch: { saved: true, last: { unitId: 'unit', topicId: 'topic' },
     notes: { topic: 'Personal note' }, questions: { q1: true },
@@ -175,6 +210,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('commerce', { body: commerce, admin: false }))[0], 401);
   assert.equal((await call('commerce', { body: { ...commerce, permissions: 2 } }))[0], 422);
   assert.equal((await call('commerce', { body: commerce }))[0], 200);
+  assert.ok(!(await bookSitemapRows(db)).some(row => row.path === '/books/media-book'));
   assert.equal((await call('commerce', { body: commerce }))[0], 409);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
   const lockedParams = { slug: 'media-book' };

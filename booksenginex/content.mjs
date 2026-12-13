@@ -68,7 +68,7 @@ export function validateBook(input, { publishing = false } = {}) {
   if ('settings' in content) {
     const settings = content.settings;
     object(settings, 'settings', ['contentsLabel', 'theme', 'font', 'width', 'spacing', 'paper', 'orientation', 'pageNumbers',
-      'pdfTemplate', 'pdfHeader', 'pdfFooter']);
+      'pdfTemplate', 'pdfHeader', 'pdfFooter', 'relatedExams', 'relatedCollections']);
     const choices = { theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
       width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'],
       paper: ['A4','Letter'], orientation: ['portrait','landscape'], pdfTemplate: Object.keys(pdfTemplates) };
@@ -82,6 +82,17 @@ export function validateBook(input, { publishing = false } = {}) {
         invalid('settings.' + field, 'contains an unknown PDF variable');
       }
     }
+    if ('relatedCollections' in settings) array(settings.relatedCollections, 'relatedCollections', 12).forEach(slug => {
+      if (typeof slug !== 'string' || slug.length > 120 || !slugPattern.test(slug)) invalid('relatedCollections', 'needs valid collection URL slugs');
+    });
+    if ('relatedExams' in settings) array(settings.relatedExams, 'relatedExams', 12).forEach((exam, index) => {
+      const path = 'relatedExams[' + index + ']';
+      object(exam, path, ['kind','slug','title']);
+      if (!['mock','quiz'].includes(exam.kind) || /[/\\?#\x00-\x1f]/.test(string(exam.slug, path + '.slug', 180, true))) {
+        invalid(path, 'needs a published mock or quiz reference');
+      }
+      string(exam.title, path + '.title', 180, true);
+    });
   }
   let counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
   array(content.units, 'units', 100, publishing).forEach((unit, u) => {

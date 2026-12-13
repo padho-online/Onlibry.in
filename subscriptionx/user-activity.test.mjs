@@ -44,6 +44,10 @@ insert.run('evt_new', 'page_view', 'user-a', 'User A', null, null, null, '{}', 1
 assert.equal((await deleteActivity(db, { filters: {kind:'visit', uid:'user-a', to:'10'}, snapshot: first.snapshot, confirm: 'DELETE' })).deleted, 53);
 assert.deepEqual((await activityPage(db, { kind: 'visit' })).items.map(item => item.id), ['evt_new']);
 assert.equal(sql.prepare("SELECT COUNT(*) AS total FROM sub_activity_events WHERE event_type IN ('file_purchased','file_saved')").get().total, 2);
+insert.run('evt_book', 'book_read', 'user-b', 'User B', 'book', 'physics', 'Physics', '{"time_spent":30}', 40);
+const bookRead = (await activityPage(db, { kind: 'book_read' })).items[0];
+assert.equal(bookRead.path, '/books/physics');
+assert.equal(bookRead.value, 30);
 sql.exec("CREATE TABLE user_activity(id INTEGER PRIMARY KEY,owner TEXT,kind TEXT,path TEXT,detail TEXT,value INTEGER,created_at INTEGER)");
 const owner = 'firebase:' + 'a'.repeat(64);
 const legacyInsert = sql.prepare("INSERT INTO user_activity VALUES(?,?,?,?,?,NULL,?)");

@@ -7,6 +7,7 @@ export function isStagingHost(hostname) {
 }
 
 export function isNoIndexPath(pathname) {
+  if (/^\/books\/[^/]+\/read(?:\/|$)/.test(pathname)) return true;
   return noIndex.some((rule) => {
     if (rule.endsWith('/*')) {
       const prefix = rule.slice(0, -2);

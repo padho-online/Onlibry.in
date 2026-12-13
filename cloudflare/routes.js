@@ -11,7 +11,7 @@ export const spaRewrites = [
   ...spaRoutes, '/books', '/books/:bookSlug', '/books/:bookSlug/read',
   '/books/:bookSlug/read/:unitId', '/books/:bookSlug/read/:unitId/:topicId',
   '/books/:bookSlug/read/:unitId/:topicId/:questionId',
-  '/admin/books', '/admin/books/create', '/admin/books/:bookId/edit', '/files/collections/:slug', '/files/search', '/files/search/*',
+  '/admin/books', '/admin/books/create', '/admin/books/:bookId/edit', '/search', '/files/collections/:slug', '/files/search', '/files/search/*',
   '/mock-test/:examName', '/quiz/:quizName', '/notification/:id', '/info/:tab', '/viewer/:fileId',
   '/blog/dashboard', '/blog/create', '/blog/edit/:id',
 ];
@@ -29,7 +29,7 @@ export function isSpaRoute(path) {
 export const noIndex = [
   '/admin', '/admin/*', '/blog/dashboard', '/blog/create', '/blog/edit/*', '/login',
   '/saved-files', '/viewer', '/viewer/*', '/mock-test/*', '/mock-test-results', '/quiz/*',
-  '/quiz-results', '/renderx-template.html', '/api', '/api/*',
+  '/quiz-results', '/search', '/books/offline/*', '/renderx-template.html', '/api', '/api/*',
 ];
 
 export const engines = {

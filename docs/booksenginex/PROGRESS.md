@@ -49,3 +49,9 @@ Next implement remaining study tools, ExamEngineX and FileCollectionsX links, gl
 Continued from verified `a8c1902`. SmartReaderX supports passage selection, persistent highlights, per-topic review and removal, and a summary of completion, bookmarks, notes and highlights. The same reader and progress schema support local offline copies. The server validates highlighted quotes against the current published source.
 
 Continue with ExamEngineX and FileCollectionsX links, public title discovery, SEO and LoggerX. Continuous reading, reporting and authenticated acceptance remain open.
+
+## 13 December 2026 — Ecosystem links, discovery and reporting
+
+Continued from verified `adbeff9`. Migration 0023, Books endpoints, Site Search and RenderX/SitemapX add indexed public title discovery. BookAdminX links to the existing exam catalog and published FileCollectionsX URLs. User Activities receives meaningful book reads. Notice & Feedback receives signed-in topic reports.
+
+Next finish continuous reading and remaining acceptance gaps. The original master brief has not been located in the checkout. Authenticated staging, R2 privacy, hosted jobs, rollback and the final handbook export remain release gates.

@@ -4,6 +4,8 @@ LoggerX is the single authoritative activity system. Google Sheets activity
 logging has been retired. This catalog lists every producer that exists in the
 codebase today.
 
+BooksEngineX emits `book_read` after meaningful visible reading. The event carries the public book slug, title and time spent. User Activities exposes it under **Book read**.
+
 ## Event Envelope
 
 LoggerX accepts one event object or an array of up to 50 objects at

@@ -2,7 +2,8 @@ const events = {
   visit: ['page_view'],
   search: ['search_query'],
   result: ['mock_complete', 'quiz_complete', 'mock_result_verified', 'quiz_result_verified'],
-  file_read: ['file_read']
+  file_read: ['file_read'],
+  book_read: ['book_read']
 };
 const allowed = Object.values(events).flat();
 const scope = names => 'event_type IN (' + names.map(() => '?').join(',') + ')';
@@ -48,10 +49,11 @@ export async function activityPage(db, input) {
   const items = data.results.slice(0, 50).map(row => {
     let detail;
     try { detail = JSON.parse(row.metadata) || {}; } catch { detail = {}; }
+    const bookPath = row.resource_type === 'book' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(row.resource_id || '') ? '/books/' + row.resource_id : '';
     return {
       id: row.id, cursor: row.cursor, kind: Object.keys(events).find(key => events[key].includes(row.event_type)),
       createdAt: row.timestamp, userId: row.user_id, name: row.user_name, guest: !row.user_id,
-      path: detail.page_path || (row.resource_type === 'mock' ? '/mock-test-results' : row.resource_type === 'quiz' ? '/quiz-results' : ''),
+      path: detail.page_path || bookPath || (row.resource_type === 'mock' ? '/mock-test-results' : row.resource_type === 'quiz' ? '/quiz-results' : ''),
       detail: detail.search_query || row.resource_name || row.resource_id || detail.page_title || '',
       value: detail.result_count ?? detail.time_spent ?? null,
       score: Number.isFinite(detail.score) ? { score: detail.score, maxMarks: detail.max_marks } : null
