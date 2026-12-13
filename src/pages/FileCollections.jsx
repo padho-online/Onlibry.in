@@ -508,7 +508,7 @@ function CollectionActions({ collection }) {
       {saved ? 'Remove from saved' : 'Save collection'}
     </button>
     <button type="button" className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-3 py-1.5" onClick={share}><Share2 size={15}/> Share</button>
-    <button disabled={busy || loading} className="text-slate-600 underline" onClick={dismiss}>Not interested</button>
+    <button disabled={busy || loading} className="rounded-lg border border-slate-200 px-3 py-1.5 text-slate-600 font-medium hover:bg-slate-100 disabled:opacity-40" onClick={dismiss}>Not interested</button>
     {message && <span role="status">{message}</span>}
   </div>;
 }

@@ -78,7 +78,7 @@ function BookShelf({ title, items, link }) {
   const shift = direction => row.current?.scrollBy({ left: direction * Math.max(180, row.current.clientWidth * 0.8), behavior: 'smooth' });
   return <section className="books-shelf" aria-label={title}>
     <header><h2>{title}</h2><div className="books-actions">
-      {link && <Link to={link}>See all</Link>}
+      {link && <Link className="books-see-all" to={link}>See all →</Link>}
       <button type="button" aria-label={'Scroll ' + title + ' left'} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
       <button type="button" aria-label={'Scroll ' + title + ' right'} onClick={() => shift(1)}><ChevronRight size={15} /></button>
     </div></header>
@@ -355,9 +355,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     if (!dedicated) return;
     const scroll = event.currentTarget;
     const delta = scroll.scrollTop - lastScroll.current;
-    if (window.innerWidth <= 800 && !navOpen && !toolsOpen && !frame.current?.querySelector('.books-canvas-toolbar details[open]')) {
-      if (scroll.scrollTop < 12 || delta < -8) setToolbarHidden(false);
-      else if (delta > 8 && scroll.scrollTop > 45) setToolbarHidden(true);
+    if (window.innerWidth <= 800 && !navOpen && !toolsOpen && !frame.current?.querySelector('.books-reader-bottom details[open]')) {
+      if (scroll.scrollTop < 12 || delta < -3) setToolbarHidden(false);
+      else if (delta > 3 && scroll.scrollTop > 24) setToolbarHidden(true);
     }
     lastScroll.current = scroll.scrollTop;
     if (readingMode !== 'continuous') return;
@@ -391,7 +391,6 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         onSearch={() => { setNavOpen(true); if (window.innerWidth <= 800) setToolsOpen(false); requestAnimationFrame(() => searchField.current?.focus()); }}
         onBookmark={currentTopic && progressReady ? () => toggle('bookmarks', currentTopic.id) : undefined}
         bookmarked={progress.bookmarks?.[currentTopic?.id] === true} />
-      <button type="button" className="books-toolbar-restore" onClick={() => setToolbarHidden(false)} aria-label="Show reader navigation">⌄</button>
       {progressReady && topics.length > 0 && <div className="books-canvas-progress" role="progressbar" aria-valuemin={0}
         aria-valuemax={topics.length} aria-valuenow={complete} aria-label="Book progress"><span style={{ width: progressPercent + '%' }} /></div>}
     </>}
@@ -686,7 +685,7 @@ export default function PublicBooks({ reading = false }) {
         url:'https://onlibry.in' + basePath(book.slug) }).replace(/</g, '\\u003c')}
     </script>}
     {bookSlug && (!reading || !book?.content) && <p className="books-actions">
-      <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? '← Book details' : '← Onlibry Books'}</Link>
+      <Link className="books-back-link" to={reading ? basePath(bookSlug) : '/books'}>{reading ? '← Book details' : '← Onlibry Books'}</Link>
     </p>}
     {!bookSlug && <>
       <nav className="library-tabs books-library-tabs" aria-label={savedView ? 'My Books' : 'Books library'}>

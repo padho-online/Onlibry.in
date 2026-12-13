@@ -4,14 +4,14 @@ const key = 'onlibry-books-reader';
 const controls = {
   flow: { label: 'Reading mode', options: { continuous: 'Continuous scrolling', read: 'Topic by topic' } },
   theme: { label: 'Theme', options: { system: 'System', light: 'Light', dark: 'Dark', sepia: 'Sepia' } },
-  font: { label: 'Text size', options: { standard: 'Standard', large: 'Large', larger: 'Extra large' } },
+  font: { label: 'Text size', options: { auto: 'Device default', smaller: 'Smaller', small: 'Small', standard: 'Standard', large: 'Large', larger: 'Extra large' } },
   family: { label: 'Typography', options: { serif: 'Book serif', sans: 'Sans serif' } },
   width: { label: 'Reading width', options: { standard: 'Standard', narrow: 'Narrow', wide: 'Wide', full: 'Full width' } },
   spacing: { label: 'Line spacing', options: { standard: 'Standard', compact: 'Compact', loose: 'Loose' } },
   paragraphs: { label: 'Paragraph space', options: { standard: 'Standard', loose: 'Extra space' } },
   answers: { label: 'Answers in Read mode', options: { show: 'Visible', hide: 'Collapsed' } },
 };
-const defaults = { flow: 'continuous', theme: 'sepia', font: 'standard', family: 'serif', width: 'standard', spacing: 'standard', paragraphs: 'standard', answers: 'show' };
+const defaults = { flow: 'continuous', theme: 'sepia', font: 'auto', family: 'sans', width: 'standard', spacing: 'compact', paragraphs: 'standard', answers: 'show' };
 const preferences = createContext(null);
 export const useReaderPreferences = () => useContext(preferences)?.value;
 function read() {
@@ -43,7 +43,7 @@ export function ReaderAppearance() {
 
 export default function ReaderSettings({ children, defaultsForBook, dedicated }) {
   const [overrides, setOverrides] = useState(read);
-  const value = { ...defaults, ...defaultsForBook, theme: 'sepia', ...overrides, updateFlow: flow => setOverrides(current => ({ ...current, flow })) };
+  const value = { ...defaults, ...defaultsForBook, theme: 'sepia', font: 'auto', family: 'sans', spacing: 'compact', ...overrides, updateFlow: flow => setOverrides(current => ({ ...current, flow })) };
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(overrides)); } catch { /* Settings still apply to the current page. */ }
   }, [overrides]);

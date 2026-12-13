@@ -27,12 +27,13 @@ export default function ReaderToolbar({ book, frame, current, total, title, navO
       await frame.current.requestFullscreen();
     } catch { setFullscreenFallback(true); }
   }
-  return <header className="books-canvas-toolbar" data-expanded={fullscreenFallback || undefined}>
+  return <><header className="books-canvas-toolbar" data-expanded={fullscreenFallback || undefined}>
     <div className="books-reader-identity">
       <Link className="books-reader-tool" to={'/books/' + book.slug} aria-label="Back to book" title="Back to book"><ArrowLeft size={17} /></Link>
       <div><strong title={book.title}>{book.title}</strong><small>{title || 'Contents'}</small></div>
     </div>
-    <div className="books-reader-tools" role="group" aria-label="Reader toolbar">
+    </header>
+    <div className="books-reader-tools books-reader-bottom" role="group" aria-label="Reader toolbar">
       <Tool icon={List} label={navOpen ? 'Hide contents' : 'Show contents'} pressed={navOpen} onClick={toggleNav} />
       <Tool icon={Search} label="Search this book" onClick={onSearch} />
       {previous && <Link to={previous} className="books-reader-tool" aria-label="Previous topic" title="Previous topic"><ChevronLeft size={17} /></Link>}
@@ -66,5 +67,5 @@ export default function ReaderToolbar({ book, frame, current, total, title, navO
         </div>
       </details>
     </div>
-  </header>;
+  </>;
 }
