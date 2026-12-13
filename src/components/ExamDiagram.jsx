@@ -3,7 +3,7 @@ import DOMPurify from 'dompurify';
 const allowedTags = [
   'svg', 'g', 'path', 'line', 'polyline',
   'polygon', 'rect', 'circle', 'ellipse',
-  'text', 'tspan', 'title', 'desc'
+  'text', 'tspan', 'title', 'desc', '#text'
 ];
 
 const allowedAttrs = [
