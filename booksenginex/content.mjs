@@ -6,6 +6,10 @@ export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definitio
   'rich-text', 'html', 'image', 'managed-image', 'svg', 'inline-equation', 'equation', 'table',
   'ordered-list', 'unordered-list', 'checklist', 'internal-link', 'external-link'];
 
+export const questionTypes = ['question', 'mcq'];
+export const answerBlockTypes = blockTypes.filter(type => !questionTypes.includes(type));
+export const maxAnswerBlocks = 20;
+
 export const listTypes = ['ordered-list', 'unordered-list', 'checklist'];
 export const linkTypes = ['internal-link', 'external-link', 'image'];
 
@@ -94,7 +98,50 @@ export function validateBook(input, { publishing = false } = {}) {
       string(exam.title, path + '.title', 180, true);
     });
   }
-  let counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
+  const counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
+  function validateBlock(block, bp, nested = false) {
+    object(block, bp, ['id', 'type', 'text', 'answer', 'answerBlocks', 'options', 'correct', 'items', 'rows', 'url', 'assetId', 'caption', 'alignment', 'size']);
+    id(block.id, bp + '.id');
+    if (!(nested ? answerBlockTypes : blockTypes).includes(block.type)) invalid(bp + '.type', 'is unsupported');
+    const { type } = block;
+    const list = listTypes.includes(type);
+    string(block.text, bp + '.text', type === 'svg' ? 30000 : 12000,
+      publishing && !list && !['separator', 'table'].includes(type));
+    if (linkTypes.includes(type)) {
+      const url = string(block.url, bp + '.url', 2048, publishing);
+      if (url && !supportedBookUrl(url, type === 'internal-link')) invalid(bp + '.url', 'must be an approved URL form');
+    } else if ('url' in block) invalid(bp + '.url', 'requires an image or link');
+    if (type === 'managed-image') {
+      if (typeof block.assetId !== 'string' || !/^[a-f0-9]{64}$/.test(block.assetId)) invalid(bp + '.assetId', 'must identify an uploaded image');
+      if ('caption' in block) string(block.caption, bp + '.caption', 2000);
+      if ('alignment' in block && !['left','center','right'].includes(block.alignment)) invalid(bp + '.alignment', 'is unsupported');
+      if ('size' in block && !['small','medium','full'].includes(block.size)) invalid(bp + '.size', 'is unsupported');
+    } else if (['assetId','caption','alignment','size'].some(field => field in block)) invalid(bp, 'media fields require an uploaded image');
+    if (list) {
+      array(block.items, bp + '.items', 100, publishing)
+        .forEach((item, i) => string(item, bp + '.items[' + i + ']', 2000, publishing));
+    } else if ('items' in block) invalid(bp + '.items', 'requires a list');
+    if (type === 'table') {
+      array(block.rows, bp + '.rows', 100, publishing).forEach((row, i) => {
+        array(row, bp + '.rows[' + i + ']', 20, true);
+        if (row.length !== block.rows[0].length) invalid(bp + '.rows[' + i + ']', 'must have the same width as the header');
+        row.forEach((cell, j) => string(cell, bp + '.rows[' + i + '][' + j + ']', 2000, publishing && i === 0));
+      });
+    } else if ('rows' in block) invalid(bp + '.rows', 'requires a table');
+    if (questionTypes.includes(type)) {
+      counts.questions++;
+      const parts = 'answerBlocks' in block ? array(block.answerBlocks, bp + '.answerBlocks', maxAnswerBlocks) : [];
+      string(block.answer ?? '', bp + '.answer', 12000, publishing && type === 'question' && !parts.some(part => part && part.type !== 'separator'));
+      parts.forEach((part, index) => validateBlock(part, bp + '.answerBlocks[' + index + ']', true));
+    } else if ('answer' in block || 'answerBlocks' in block) invalid(bp, 'answer fields require a question');
+    if (block.type === 'mcq') {
+      array(block.options, bp + '.options', 8, true);
+      if (block.options.length < 2) invalid(bp + '.options', 'requires at least two choices');
+      block.options.forEach((option, i) => string(option, bp + '.options[' + i + ']', 1000, publishing));
+      if (!Number.isInteger(block.correct) || block.correct < 0 || block.correct >= block.options.length) invalid(bp + '.correct', 'must identify a choice');
+    } else if ('options' in block || 'correct' in block) invalid(bp, 'choices require an MCQ');
+    counts.blocks++;
+  }
   array(content.units, 'units', 100, publishing).forEach((unit, u) => {
     const up = 'units[' + u + ']';
     object(unit, up, ['id', 'title', 'topics']);
@@ -107,48 +154,8 @@ export function validateBook(input, { publishing = false } = {}) {
       id(topic.id, tp + '.id');
       string(topic.title, tp + '.title', 180, true);
       counts.topics++;
-      array(topic.blocks, tp + '.blocks', 150, publishing).forEach((block, b) => {
-        const bp = tp + '.blocks[' + b + ']';
-        object(block, bp, ['id', 'type', 'text', 'answer', 'options', 'correct', 'items', 'rows', 'url', 'assetId', 'caption', 'alignment', 'size']);
-        id(block.id, bp + '.id');
-        if (!blockTypes.includes(block.type)) invalid(bp + '.type', 'is unsupported');
-        const { type } = block;
-        const list = listTypes.includes(type);
-        string(block.text, bp + '.text', type === 'svg' ? 30000 : 12000,
-          publishing && !list && !['separator', 'table'].includes(type));
-        if (linkTypes.includes(type)) {
-          const url = string(block.url, bp + '.url', 2048, publishing);
-          if (url && !supportedBookUrl(url, type === 'internal-link')) invalid(bp + '.url', 'must be an approved URL form');
-        } else if ('url' in block) invalid(bp + '.url', 'requires an image or link');
-        if (type === 'managed-image') {
-          if (typeof block.assetId !== 'string' || !/^[a-f0-9]{64}$/.test(block.assetId)) invalid(bp + '.assetId', 'must identify an uploaded image');
-          if ('caption' in block) string(block.caption, bp + '.caption', 2000);
-          if ('alignment' in block && !['left','center','right'].includes(block.alignment)) invalid(bp + '.alignment', 'is unsupported');
-          if ('size' in block && !['small','medium','full'].includes(block.size)) invalid(bp + '.size', 'is unsupported');
-        } else if (['assetId','caption','alignment','size'].some(field => field in block)) invalid(bp, 'media fields require an uploaded image');
-        if (list) {
-          array(block.items, bp + '.items', 100, publishing)
-            .forEach((item, i) => string(item, bp + '.items[' + i + ']', 2000, publishing));
-        } else if ('items' in block) invalid(bp + '.items', 'requires a list');
-        if (type === 'table') {
-          array(block.rows, bp + '.rows', 100, publishing).forEach((row, i) => {
-            array(row, bp + '.rows[' + i + ']', 20, true);
-            if (row.length !== block.rows[0].length) invalid(bp + '.rows[' + i + ']', 'must have the same width as the header');
-            row.forEach((cell, j) => string(cell, bp + '.rows[' + i + '][' + j + ']', 2000, publishing && i === 0));
-          });
-        } else if ('rows' in block) invalid(bp + '.rows', 'requires a table');
-        if (['question', 'mcq'].includes(block.type)) {
-          counts.questions++;
-          string(block.answer ?? '', bp + '.answer', 12000, publishing && block.type === 'question');
-        } else if ('answer' in block) invalid(bp + '.answer', 'requires a question');
-        if (block.type === 'mcq') {
-          array(block.options, bp + '.options', 8, true);
-          if (block.options.length < 2) invalid(bp + '.options', 'requires at least two choices');
-          block.options.forEach((option, i) => string(option, bp + '.options[' + i + ']', 1000, publishing));
-          if (!Number.isInteger(block.correct) || block.correct < 0 || block.correct >= block.options.length) invalid(bp + '.correct', 'must identify a choice');
-        } else if ('options' in block || 'correct' in block) invalid(bp, 'choices require an MCQ');
-        counts.blocks++;
-      });
+      array(topic.blocks, tp + '.blocks', 150, publishing).forEach((block, b) =>
+        validateBlock(block, tp + '.blocks[' + b + ']'));
     });
   });
   if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 384 * 1024) invalid('content', 'exceeds the current 384 KiB limit');

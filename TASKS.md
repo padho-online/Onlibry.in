@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BookAdminX rich answers checkpoint (13 December 2026)
+
+Structured answer blocks are available in the visual editor, canonical JSON and structured HTML. Continue with remaining metadata and bulk authoring requirements before final acceptance.
+
 ## SmartReaderX continuous reading checkpoint (13 December 2026)
 
 Continuous reading works in the local online and offline readers. Continue with nested rich answers and the remaining authoring and final acceptance requirements.

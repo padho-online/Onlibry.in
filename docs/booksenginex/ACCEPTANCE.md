@@ -25,7 +25,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Admin can select reusable templates. | PARTIAL |
 | Admin can create custom templates. | PARTIAL |
 | Admin can manage units and topics. | PARTIAL |
-| Admin can create questions and answers. | PARTIAL |
+| Admin can create questions and answers. | PASS (local plain and rich answer fixtures) |
 | Admin can create theory-based books. | PARTIAL |
 | Admin can insert images. | PARTIAL |
 | Admin can insert SVG. | PARTIAL |

@@ -67,7 +67,7 @@ function highlightedText(block, highlights) {
 }
 
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
-  const { id, type, text, answer, options, correct, items, rows, url } = block;
+  const { id, type, text, answer, answerBlocks, options, correct, items, rows, url } = block;
   const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
@@ -107,7 +107,12 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
     <h3>{text}</h3>
     {options && (studyMode ? <StudyChoices id={id} options={options} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}>{option}</li>)}</ol>)}
-    <details key={studyMode ? 'study' : 'read'}><summary>{studyMode ? 'Reveal answer when ready' : 'Show answer'}</summary>{options && <p>Correct answer: {options[correct]}</p>}{answer && <p>{answer}</p>}</details>
+    <details key={studyMode ? 'study' : 'read'}>
+      <summary>{studyMode ? 'Reveal answer when ready' : 'Show answer'}</summary>
+      {options && <p>Correct answer: {options[correct]}</p>}
+      {answer && <p>{answer}</p>}
+      {answerBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
+    </details>
     {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
       {questionComplete ? 'Mark question incomplete' : 'Mark question complete'}
     </button>}

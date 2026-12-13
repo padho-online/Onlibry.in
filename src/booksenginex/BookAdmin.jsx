@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { blockTypes, bookTypes, linkTypes, listTypes, newId, validateBook } from '../../booksenginex/content.mjs';
+import { answerBlockTypes, blockTypes, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
 import BulkImport from './BulkImport';
 import BookLinksEditor from './BookLinksEditor';
@@ -82,7 +82,7 @@ function Metadata({ value, change, creating = false }) {
   </>;
 }
 
-function EditorList({ items, change, make, label, render }) {
+function EditorList({ items, change, make, label, render, limit }) {
   const dragging = useRef(null);
   function move(from, to) {
     const updated = [...items];
@@ -115,11 +115,12 @@ function EditorList({ items, change, make, label, render }) {
         }}>Remove {label.toLowerCase()}</button>
       </div>
     </fieldset>)}
-    <button type="button" onClick={() => change([...items, { id: newId(), ...make() }])}>Add {label.toLowerCase()}</button>
+    <button type="button" disabled={items.length >= (limit ?? Infinity)}
+      onClick={() => change([...items, { id: newId(), ...make() }])}>Add {label.toLowerCase()}</button>
   </>;
 }
 
-function BlockEditor({ block, update }) {
+function BlockEditor({ block, update, user, answerPart = false }) {
   const textInput = useRef(null);
   const changed = (key, value) => update({ ...block, [key]: value });
   const fields = { image: 'Image description', svg: 'SVG markup', equation: 'Display TeX',
@@ -138,13 +139,14 @@ function BlockEditor({ block, update }) {
       const type = event.target.value;
       if (type === block.type) return;
       update({ id: block.id, type, text: block.text,
-        ...(['question', 'mcq'].includes(type) ? { answer: block.answer ?? '' } : {}),
+        ...(questionTypes.includes(type) ? { answer: block.answer ?? '', ...(block.answerBlocks ? { answerBlocks: block.answerBlocks } : {}) } : {}),
         ...(type === 'mcq' ? { options: ['', ''], correct: 0 } : {}),
         ...(linkTypes.includes(type) ? { url: block.url ?? '' } : {}),
         ...(listTypes.includes(type) ? { items: block.items ?? [''] } : {}),
         ...(type === 'table' ? { rows: [['', ''], ['', '']] } : {}),
       });
-    }}>{blockTypes.filter(type => type !== 'managed-image' || block.type === type).map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>
+    }}>{(answerPart ? answerBlockTypes : blockTypes).filter(type => type !== 'managed-image' || block.type === type)
+      .map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>
     {block.type === 'rich-text' && <div className="books-actions">
       <button type="button" onClick={() => format('strong')}>Bold selection</button>
       <button type="button" onClick={() => format('em')}>Italicize selection</button>
@@ -193,7 +195,17 @@ function BlockEditor({ block, update }) {
       </select></label>
       <button type="button" disabled={block.options.length >= 8} onClick={() => update({ ...block, options: [...block.options, ''] })}>Add choice</button>
     </>}
-    {['question', 'mcq'].includes(block.type) && <label>Answer or explanation<textarea value={block.answer ?? ''} onChange={event => update({ ...block, answer: event.target.value })} /></label>}
+    {questionTypes.includes(block.type) && <>
+      <label>Answer or explanation<textarea value={block.answer ?? ''} onChange={event => changed('answer', event.target.value)} /></label>
+      <details>
+        <summary>Rich answer blocks</summary>
+        <EditorList items={block.answerBlocks ?? []} change={parts => changed('answerBlocks', parts)} label="Answer block" limit={maxAnswerBlocks}
+          make={() => ({ type: 'paragraph', text: '' })}
+          render={(part, updatePart) => <BlockEditor block={part} update={updatePart} answerPart />} />
+        {user && (block.answerBlocks?.length ?? 0) < maxAnswerBlocks && <MediaPicker user={user} select={asset =>
+          changed('answerBlocks', [...(block.answerBlocks ?? []), { id: newId(), type: 'managed-image', assetId: asset.id, text: asset.name }])} />}
+      </details>
+    </>}
   </>;
 }
 
@@ -217,7 +229,7 @@ export function Structure({ content, change, user }) {
           make={() => ({ title: 'New topic', blocks: [] })} render={(topic, updateTopic) => <>
             <label>Topic title<input value={topic.title} onChange={event => updateTopic({ ...topic, title: event.target.value })} /></label>
             <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block"
-              make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <BlockEditor block={block} update={update} />} />
+              make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <BlockEditor block={block} update={update} user={user} />} />
             {user && <MediaPicker user={user} select={asset =>
               updateTopic({ ...topic, blocks: [...topic.blocks, { id: newId(), type: 'managed-image', assetId: asset.id, text: asset.name }] })} />}
           </>} />

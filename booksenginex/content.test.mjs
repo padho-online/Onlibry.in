@@ -1,6 +1,7 @@
 import { validateBook } from './content.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { instantiateTemplate } from './templates.mjs';
 
 function wrap(block) {
   return { title: 'Physics', slug: 'physics', content: {
@@ -29,4 +30,18 @@ test('advanced block validation preserves structured payloads and rejects incomp
     { type: 'internal-link', url: '/\\example.com' },
     { type: 'external-link', url: 'https://user:pw@example.com/' },
   ]) assert.throws(() => publish(block), TypeError);
+});
+
+test('published questions accept rich answer blocks with unique stable identities', () => {
+  const parsed = publish({ type: 'question', answerBlocks: [
+    { id: 'formula', type: 'inline-equation', text: 'x=4' },
+    { id: 'explanation', type: 'rich-text', text: '<strong>Divide by two.</strong>' },
+  ] });
+  assert.deepEqual(parsed.counts, { units: 1, topics: 1, blocks: 3, questions: 1 });
+  const copied = instantiateTemplate(parsed.content);
+  assert.notEqual(copied.units[0].topics[0].blocks[0].answerBlocks[0].id, 'formula');
+  assert.equal(parsed.content.units[0].topics[0].blocks[0].answerBlocks[0].id, 'formula');
+  assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'b', type:'paragraph', text:'Duplicate' }] }), /identifier/);
+  assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'child', type:'question', text:'Nested question' }] }), /unsupported/);
+  assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'separator', type:'separator', text:'' }] }), /answer/);
 });

@@ -11,7 +11,8 @@
 | title | Nonblank unit or topic title, up to 180 characters |
 | type | Content block type from the schema enum |
 | text | Plain text, up to 12,000 characters |
-| answer | Optional draft text for questions and MCQs. Required at publication for questions. |
+| answer | Plain-text answer for questions and MCQs. A published open question needs plain answer text or a rich answer block with content. |
+| answerBlocks | Up to 20 ordered content blocks in a question or MCQ answer. Uses stable IDs and the normal block types, excluding questions and MCQs. |
 | options | Two to eight choices for an MCQ |
 | correct | Zero-based index of the correct MCQ choice |
 

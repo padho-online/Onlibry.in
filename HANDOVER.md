@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## BookAdminX rich answers checkpoint (13 December 2026)
+
+Continued from verified `393c16a`. Canonical answers support nested non-question blocks with stable IDs. The authoring UI, templates, reader, search and PDF renderer support them. Existing plain answers still work. Continue with remaining metadata, authoring and final production acceptance.
+
 ## SmartReaderX continuous reading checkpoint (13 December 2026)
 
 Continued from verified `d9deecd`. Continuous mode shares the normal topic renderer, fetches or opens each selected adjacent topic, and updates the reader's saved position. Online and offline Chromium fixtures cover the mode. Continue with nested answer authoring, then the remaining release checks.

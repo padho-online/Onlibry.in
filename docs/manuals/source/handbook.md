@@ -38,6 +38,8 @@ Open **BookAdminX** in a feature-enabled environment and choose **Create book**.
 4. Choose **Save draft**, then **Publish saved draft**. Every unit and topic must contain readable content. Use **Version history** to copy an old version back to the draft. Save any further edits and publish when ready.
 5. **Unpublish** removes the public reading link. **Archive** hides the entry from public reading. **Restore archived book** brings it back to the editorial workflow.
 
+For a question or MCQ, use **Answer or explanation** for plain text. Open **Rich answer blocks** to add worked steps, equations, tables, formatted explanations or uploaded diagrams. Use the Move buttons to order the answer. Check **Draft preview** before publishing.
+
 Open **Book access and price** to copy the Book ID, choose **Free** or **SubscriptionX or purchase**, and set the individual price in rupees. A zero price limits restricted reading to SubscriptionX grants. Paid individual purchases always include reading. Use the separate options to include PDF downloads or offline access in new purchases. Choose **Save book access** to apply the settings to the current publication. Existing orders retain the terms captured at checkout.
 
 Use **Public sample** in the book draft when you want visitors to see an excerpt without reading access. Save and publish the draft to make this plain-text excerpt visible on the details page. Leave the sample blank to omit the excerpt. For a restricted book, upload book images to **Media** and insert them as managed images.

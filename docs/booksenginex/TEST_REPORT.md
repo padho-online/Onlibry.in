@@ -97,3 +97,7 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 ## Continuous reading
 
 Online Chromium verifies authorized topic loading, previous content retained on the page, focus transfer and return to single-topic navigation. The offline Chromium fixture appends a cached topic without network access. Books, SubscriptionX, ExamEngineX and AdsManagerX regressions and the feature-enabled Vite build passed.
+
+## Rich answers
+
+Node validates nested answer types, stable IDs, template copies and publication rules. Chromium opens a rich answer, searches its text, round-trips the structured HTML and includes the answer in the PDF renderer fixture.

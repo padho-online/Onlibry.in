@@ -11,18 +11,18 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 5. APPLICATION ROUTING AND NAVIGATION | PARTIAL | Catalog, reader and basic admin routes exist. Other admin routes pending. |
 | 6. BOOK TYPES AND REUSABLE TEMPLATES | PARTIAL | Nine starter templates and custom template CRUD share canonical content. Three PDF layouts and header/footer variables render through Chromium. |
 | 7. BOOK METADATA MODEL | PARTIAL | Basic metadata only. |
-| 8. CANONICAL CONTENT ARCHITECTURE | PARTIAL | Shared v1 content, stable IDs and round-trip working. Nested content remains. |
-| 9. SUPPORTED EDUCATIONAL CONTENT BLOCKS | PARTIAL | Typed text, rich text, URL image, SVG, equation, table, list and HTML blocks. Nested content and PDF parity pending. |
+| 8. CANONICAL CONTENT ARCHITECTURE | PARTIAL | Shared v1 content, stable IDs, nested answer blocks and round-trip. Deeper hierarchy and larger documents remain open. |
+| 9. SUPPORTED EDUCATIONAL CONTENT BLOCKS | PARTIAL | Typed text, rich text, images, SVG, equations, tables, lists and nested answer blocks. Cross-surface typography acceptance pending. |
 | 10. BOOKADMINX DASHBOARD | PARTIAL | Basic Books admin list. Dashboard modules pending. |
 | 11. VISUAL BOOK BUILDER | PARTIAL | Basic visual builder, drag reorder, undo and opt-in autosave. Authenticated UI acceptance pending. |
 | 12. UNIT, TOPIC AND SECTION MANAGEMENT | PARTIAL | Units and topics editable. Sections and broader operations pending. |
-| 13. QUESTION AND ANSWER BUILDER | PARTIAL | Question and MCQ basic authoring. Rich nested answers pending. |
+| 13. QUESTION AND ANSWER BUILDER | PARTIAL | Questions and MCQs support plain and structured answers across authoring, reading, search and PDF. Authenticated authoring acceptance pending. |
 | 14. RICH TEXT AND EDUCATIONAL FORMATTING | PARTIAL | Inline formatting controls and limited markup. |
 | 15. MATHEMATICS, SCIENCE AND SVG SUPPORT | PARTIAL | KaTeX and sanitized SVG renderer; PDF parity pending. |
 | 16. MEDIA LIBRARY | PARTIAL | Existing R2 prefix, sanitized SVG, hash IDs, image layouts and reference-aware retirement. Restricted version-scoped delivery verified locally. Remote bucket privacy pending. |
 | 17. ADVANCED JSON EDITOR | PARTIAL | JSON editor and file transfer implemented. Advanced editing acceptance pending. |
 | 18. ADVANCED HTML EDITOR | PARTIAL | Structured HTML editor and file transfer. Arbitrary HTML conversion outside the implemented subset. |
-| 19. UNIFIED CONTENT ENGINE | PARTIAL | Shared renderer and validator. PDF rendering and richer content pending. |
+| 19. UNIFIED CONTENT ENGINE | PARTIAL | One canonical validator, shared public and offline reader, HTML export and PDF rendering. Full cross-surface parity acceptance pending. |
 | 20. BULK IMPORT AND EXPORT ENGINE | PARTIAL | Mapped XLSX, CSV, TSV and pipe text with preview, partial row import and append/replace. Canonical JSON/HTML import is available. Full metadata transfer remains open. |
 | 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore and unpublish verified locally. |
 | 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Catalog with keyset pagination. Discovery refinements pending. |

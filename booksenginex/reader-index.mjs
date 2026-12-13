@@ -2,6 +2,7 @@ import { canHighlight } from './highlights.mjs';
 
 const questionTypes = new Set(['question', 'mcq']);
 const labelFromTopic = new Set(['html', 'rich-text', 'svg']);
+const searchable = block => [block.text, block.answer, ...(block.options ?? []), ...(block.items ?? []), ...(block.rows?.flat() ?? [])];
 
 export function normalizeBookSearch(value) {
   return value.normalize('NFKC').toLowerCase();
@@ -18,8 +19,7 @@ export function createReaderIndex(content) {
         const question = questionTypes.has(block.type);
         if (question) questions.push({ id: block.id, text: block.text.slice(0, 180) });
         if (canHighlight(block)) highlightBlocks.push(block.id);
-        const text = [block.text, block.answer, ...(block.options ?? []), ...(block.items ?? []), ...(block.rows?.flat() ?? [])]
-          .filter(Boolean).join('\n');
+        const text = [...searchable(block), ...(block.answerBlocks ?? []).flatMap(searchable)].filter(Boolean).join('\n');
         if (text) search.push({ unitId: unit.id, topicId: topic.id, blockId: block.id, question,
           label: labelFromTopic.has(block.type) ? topic.title : block.text?.slice(0, 105) || topic.title,
           terms: normalizeBookSearch(text) });

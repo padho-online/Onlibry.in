@@ -65,7 +65,8 @@ function validated(input, publishing) {
   try { return validateBook(input, { publishing }); }
   catch (error) { reject(422, error.message); }
 }
-const hasExternalImages = content => content.units.some(unit => unit.topics.some(topic => topic.blocks.some(block => block.type === 'image')));
+const hasExternalImages = content => content.units.some(unit => unit.topics.some(topic => topic.blocks.some(block =>
+  block.type === 'image' || block.answerBlocks?.some(part => part.type === 'image'))));
 
 export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess, dispatchPdf }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {

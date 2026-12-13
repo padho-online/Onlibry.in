@@ -26,7 +26,8 @@ try {
     content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light',
       relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }] }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
       { id: 'motion', title: 'Motion', blocks: [{ id: 'velocity', type: 'question',
-        text: 'What is velocity?', answer: 'Rate of change of displacement.' },
+        text: 'What is velocity?', answer: 'Rate of change of displacement.',
+        answerBlocks: [{ id: 'answer-rich', type: 'rich-text', text: '<strong>Average velocity depends on elapsed time.</strong>' }] },
         { id: 'matrix', type: 'table', text: 'Units', rows: [['Quantity', 'Symbol'], ['Velocity', 'm/s']] },
         { id: 'steps', type: 'checklist', text: '', items: ['Check units', 'Compare values'] },
         { id: 'equation', type: 'equation', text: 'v=x/t' },
@@ -128,6 +129,7 @@ try {
   assert.equal(await page.$eval('#external a', node => node.href), 'https://example.invalid/');
   await page.click('#velocity details summary');
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
+  await page.waitForSelector('#answer-rich strong', { visible: true });
   const complete = 'button::-p-text(Mark topic complete)';
   await page.waitForSelector(complete);
   await page.click(complete);
@@ -139,7 +141,7 @@ try {
   await page.click('summary::-p-text(Reader settings)');
   await page.select('.books-settings select', 'sepia');
   await page.waitForSelector('.books-preferences[data-theme=sepia]');
-  await page.type('input[type=search]', 'displacement');
+  await page.type('input[type=search]', 'elapsed time');
   const match = 'a[href="/books/physics/read/mechanics/motion/velocity"]';
   await page.waitForSelector(match);
   await page.click(match);
@@ -210,6 +212,7 @@ try {
   assert.ok(print.options.headerTemplate.includes('Physics fundamentals / 2026-12-13'));
   assert.ok(print.options.footerTemplate.includes('pageNumber'));
   assert.equal(print.html.includes('unsafe.png'), false);
+  assert.match(print.html, /<strong>Average velocity depends on elapsed time\.<\/strong>/);
   const svg = new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>');
   const pdf = await renderBookPrint(browser, printBook, [{ id: 'a'.repeat(64), mime: 'image/svg+xml', bytes: svg.byteLength }], {
     async get() { return { size: svg.byteLength, async arrayBuffer() { return svg.buffer; } }; },

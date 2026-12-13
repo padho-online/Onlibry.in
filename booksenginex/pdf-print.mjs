@@ -69,9 +69,11 @@ async function blockHtml(block, images) {
   if (block.type === 'question' || block.type === 'mcq') {
     const options = block.options?.map(choice => '<li>' + escapeHtml(choice) + '</li>').join('');
     const answer = block.options?.[block.correct];
+    const parts = [];
+    for (const part of block.answerBlocks ?? []) parts.push(await blockHtml(part, images));
     return '<section class="question"><h4>' + text + '</h4>' + (options ? '<ol type="A">' + options + '</ol>' : '') +
       (answer ? '<p><b>Correct answer</b> ' + escapeHtml(answer) + '</p>' : '') +
-      (block.answer ? '<p>' + escapeHtml(block.answer) + '</p>' : '') + '</section>';
+      (block.answer ? '<p>' + escapeHtml(block.answer) + '</p>' : '') + parts.join('') + '</section>';
   }
   return '<p>' + text + '</p>';
 }

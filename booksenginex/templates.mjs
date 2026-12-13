@@ -20,9 +20,15 @@ export const builtins = presets.map(([id, name, unit, topic, type]) => ({
 }));
 
 export function instantiateTemplate(content) {
-  return { ...structuredClone(content), units: content.units.map(unit => ({ ...unit, id: newId(),
+  const cloned = structuredClone(content);
+  function newBlockId(block) {
+    block.id = newId();
+    for (const part of block.answerBlocks ?? []) part.id = newId();
+    return block;
+  }
+  return { ...cloned, units: cloned.units.map(unit => ({ ...unit, id: newId(),
     topics: unit.topics.map(topic => ({ ...topic, id: newId(),
-      blocks: topic.blocks.map(block => ({ ...structuredClone(block), id: newId() })),
+      blocks: topic.blocks.map(newBlockId),
     })),
   })) };
 }

@@ -61,3 +61,9 @@ Next finish continuous reading and remaining acceptance gaps. The original maste
 Continued from verified `d9deecd`. Continuous reading now keeps adjacent topics on the page, loads each requested topic within the active publication, and updates the saved reading position. The same topic renderer supports the online and offline modes.
 
 Continue with rich answer blocks and remaining authoring and release acceptance. See `ACCEPTANCE.md` for the manual and staging gates.
+
+## 13 December 2026 — Rich question answers
+
+Continued from verified `393c16a`. Questions and MCQs now support structured answer blocks. Stable IDs, template copies, safe HTML round-trip, restricted media handling, search, the reader and PDF rendering use the same content. Existing plain answers remain supported.
+
+Continue with the remaining metadata and authoring requirements, then complete authenticated staging and the final release inventory.

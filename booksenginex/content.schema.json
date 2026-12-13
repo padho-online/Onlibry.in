@@ -225,6 +225,16 @@
           "type": "string",
           "maxLength": 12000
         },
+        "answerBlocks": {
+          "type": "array",
+          "maxItems": 20,
+          "items": {
+            "allOf": [
+              { "$ref": "#/$defs/block" },
+              { "not": { "properties": { "type": { "enum": ["question", "mcq"] } }, "required": ["type"] } }
+            ]
+          }
+        },
         "options": {
           "type": "array",
           "items": {
@@ -338,8 +348,9 @@
           },
           "else": {
             "not": {
-              "required": [
-                "answer"
+              "anyOf": [
+                { "required": ["answer"] },
+                { "required": ["answerBlocks"] }
               ]
             }
           }
