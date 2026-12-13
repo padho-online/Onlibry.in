@@ -1,4 +1,4 @@
-import {deleteUnpublishedRelease,expireCurrentAffairs,reviewSourceDates} from './retention.js';
+import {deleteUnpublishedRelease,discoveredCutoff,discoveredDateSQL,expireCurrentAffairs,expireDiscoveredReleases,reviewSourceDates} from './retention.js';
 import {publicArticles,publishedDay} from './public.js';
 import {DEFAULT_DAILY_LIMIT,DEFAULT_GENERATION_TIME,batchCompleted,dailyLimit,finishAutomatic,generationBatch,generationStatus,generationTime,istWindow,markBatchCompleted,missedGenerationBatch,pibPublicationDate,pibPublicationTime,releaseAutomatic,reserveAutomatic,resetAutomatic} from './daily-generation.js';
 export function parseModelJSON(raw){
@@ -20,17 +20,18 @@ async function adminRead(e,u){
     const [article]=await all(e,'SELECT a.*,i.images FROM articles a LEFT JOIN release_images i ON i.id=a.id WHERE a.id=?',u.searchParams.get('id'));
     return {article};
   }
+  const rolling="r.status='new' AND a.id IS NULL AND "+discoveredDateSQL+">="+discoveredCutoff();
   const filters={
     active:"a.status IN ('draft','approved','scheduled')",
-    discovered:"r.status='new' AND a.id IS NULL",
+    discovered:rolling,
     skipped:"r.status='ignored' AND a.id IS NULL",
     published:"a.status='published'"
   };
-  const join=' FROM releases r LEFT JOIN articles a ON a.id=r.id';
+  const join=' FROM releases r LEFT JOIN articles a ON a.id=r.id LEFT JOIN cax_release_dates d ON d.id=r.id';
   const [config,[counts]]=await Promise.all([
     settings(e),
     all(e,"SELECT COUNT(CASE WHEN a.status IN ('draft','approved','scheduled') THEN 1 END) AS active,"
-      +"COUNT(CASE WHEN r.status='new' AND a.id IS NULL THEN 1 END) AS discovered,"
+      +'COUNT(CASE WHEN '+rolling+' THEN 1 END) AS discovered,'
       +"COUNT(CASE WHEN a.status='published' THEN 1 END) AS published"+join)
   ]);
   if(!Object.hasOwn(filters,view)){
@@ -79,10 +80,15 @@ export async function discover(e,{syncDates=false,now=Date.now()}={}){
   const html=await fetchPIB(base);
   const items=pibListing(html,{base,now});
   if(!items.length)throw Error('No PIB release links found');
-  const batch=items.map(({id,source,title})=>e.DB.prepare('INSERT OR IGNORE INTO releases(id,url,title) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM cax_expired_release_ids WHERE id=?)').bind(id,source,title,id));
+  const recent=items.filter(({published})=>published===null||published>=discoveredCutoff(now));
   let added=0;
-  for(let i=0;i<batch.length;i+=40)
-    for(const result of await e.DB.batch(batch.slice(i,i+40)))added+=result.meta?.changes||0;
+  for(let i=0;i<recent.length;i+=20){
+    const group=recent.slice(i,i+20);
+    const inserts=group.map(({id,source,title})=>e.DB.prepare('INSERT OR IGNORE INTO releases(id,url,title) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM cax_expired_release_ids WHERE id=?)').bind(id,source,title,id));
+    const dates=group.filter(({published,today})=>published!==null&&!today)
+      .map(({id,published})=>e.DB.prepare('INSERT OR IGNORE INTO cax_release_dates(id,published_at) SELECT id,? FROM releases WHERE id=?').bind(published,id));
+    for(const result of (await e.DB.batch([...inserts,...dates])).slice(0,inserts.length))added+=result.meta?.changes||0;
+  }
   if(syncDates){
     const current=items.filter(x=>x.today);
     const {day}=istWindow(now);
@@ -157,7 +163,7 @@ export default {async fetch(req,e,ctx){try{const u=new URL(req.url),p=u.pathname
         await markBatchCompleted(e.DB,day);
     };
     const maintenance=async()=>{
-      try{await expireCurrentAffairs(e.DB);}
+      try{await expireDiscoveredReleases(e.DB,now);await expireCurrentAffairs(e.DB,now);}
       catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Retention: '+err.message);}
       try{await reviewSourceDates(e.DB,fetchPIB);}
       catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Source dates: '+err.message);}

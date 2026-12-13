@@ -5,16 +5,31 @@ import {publishAction,publishOverview} from "../lib/autopublish-core.js";
 import {approvalAction,approvalOverview} from '../lib/approval-core.js';
 import {composeAction,composeOverview} from '../lib/autocompose-core.js';
 import {configureCurrentAffairs,currentAffairsSettings} from '../lib/currentaffairs-mode.js';
-import {currentAffairsOverview,currentAffairsTick,reconcileModeSwitch} from '../lib/currentaffairs-combined.js';
+import {currentAffairsOverview,currentAffairsTick,reconcileCombined,reconcileModeSwitch} from '../lib/currentaffairs-combined.js';
+import {reconcileIndividualCurrentAffairs} from '../lib/currentaffairs-guard.js';
 import {timingSafeEqual} from 'node:crypto';
 import {verifyIndexXAdmin} from '../lib/indexx-auth.js';
 import {templateLibrary,readTemplate,writeTemplate} from '../lib/instagram-template-store.js';
 import {manualTemplateRender,renderPage,renderOne,renderOverview,configureRender,manageRender,overrideRender} from '../lib/autorender-core.js';
-async function runStage(run){
-  try{return await run();}
-  catch(error){return {error:String(error.message).slice(0,200)};}
+const scheduledStages={
+  tick:()=>renderOne(),
+  'compose-tick':()=>composeAction({action:'compose-generate'},false),
+  'approval-tick':autoApproveTick,
+  'transfer-tick':()=>publishAction({action:'transfer'},false),
+  'combined-tick':currentAffairsTick,
+  'combined-reconcile-tick':()=>reconcileCombined(Date.now(),1),
+  'individual-reconcile-tick':()=>reconcileIndividualCurrentAffairs({maxChanges:2}),
+  'cleanup-tick':cleanupDeletedAssets,
+};
+export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{
+const action=req.query.action;
+if(req.method==='POST'&&Object.hasOwn(scheduledStages,action)){
+  const secret=Buffer.from(process.env.SCHEDULERX_SECRET||''),supplied=req.headers['x-scheduler-secret'];
+  if(typeof supplied!=='string'||secret.length<32||secret.length!==Buffer.byteLength(supplied)||!timingSafeEqual(secret,Buffer.from(supplied)))
+    return res.status(401).json({error:'Unauthorized scheduler'});
+  return res.json({data:await scheduledStages[action]()});
 }
-export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{if(req.method==='POST'&&['tick','compose-tick'].includes(req.query.action)){const a=Buffer.from(process.env.SCHEDULERX_SECRET||''),v=req.headers['x-scheduler-secret'];if(typeof v!=='string'||a.length<32||a.length!==Buffer.byteLength(v)||!timingSafeEqual(a,Buffer.from(v)))return res.status(401).json({error:'Unauthorized scheduler'});if(req.query.action==='compose-tick'){const combined=await runStage(()=>currentAffairsTick({budgetMs:75000}));const compose=await runStage(()=>composeAction({action:'compose-generate'},false));const approval=await runStage(autoApproveTick);const transfer=await runStage(()=>publishAction({action:'transfer'},false));await cleanupDeletedAssets().catch(()=>{});return res.json({data:{...compose,combined,approval,transfer}});}return res.json({data:await renderOne()});}const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
+const admin=await verifyIndexXAdmin(req);if(!admin.allowed)return res.status(admin.status).json({error:'Admin access required'});
 // Every admin POST here carries JSON settings. A host that forgets to parse
 // the body must fail loudly instead of validating an empty object.
 if(req.method==='POST'&&(!req.body||typeof req.body!=='object'))return res.status(400).json({error:'Request body was not received; reload the page and try again'});
@@ -62,4 +77,4 @@ if(req.query.action==='posts-page'){
   }
   return res.json({data:await renderPage(cursor)});
 }
-if(req.query.action==='autoapproval'){if(req.method==='GET')return res.json({data:await autoApprovalSettings()});if(req.method==='POST')return res.json({data:await configureAutoApproval(req.body||{},admin.uid)});return res.status(405).end();}if(req.query.action==='autopublish'){if(req.method==='GET')return res.json({data:await publishOverview()});if(req.method==='POST')return res.json({data:await publishAction(req.body||{})});return res.status(405).end();}if(req.query.action==='approval'){if(req.method==='GET')return res.json({data:await approvalOverview()});if(req.method==='POST')return res.json({data:await approvalAction(req.body||{},admin.uid)});return res.status(405).end();}if(req.query.action==='compose'){if(req.method==='GET')return res.json({data:await composeOverview()});if(req.method==='POST')return res.json({data:await composeAction(req.body||{})});return res.status(405).end();}if(req.query.action==='current-affairs'){if(req.method==='GET')return res.json({data:await currentAffairsOverview()});if(req.method==='POST'){const saved=await configureCurrentAffairs(req.body||{},admin.uid);const switched=saved.changed?await reconcileModeSwitch({to:saved.after}).catch(()=>({cancelled:0})):{cancelled:0};return res.json({data:{...saved,...switched,settings:await currentAffairsSettings()}});}return res.status(405).end();}if(req.method==='GET')return res.json({data:await renderOverview()});if(req.method!=='POST')return res.status(405).end();if(req.body?.action==='source-override')return res.json({data:await overrideRender(req.body,admin.uid)});if(req.body?.action==='configure'){await configureRender(req.body.enabled);return res.json({data:true});}if(['reset','archive','published','restore'].includes(req.body?.action)){await manageRender(req.body.id,req.body.action);return res.json({data:true});}if(req.body?.action==='render')return res.json({data:await renderOne(req.body.id,true)});return res.status(400).json({error:'Unknown action'});}catch(e){return res.status(502).json({error:String(e.message).slice(0,300)});}}
+if(req.query.action==='autoapproval'){if(req.method==='GET')return res.json({data:await autoApprovalSettings()});if(req.method==='POST')return res.json({data:await configureAutoApproval(req.body||{},admin.uid)});return res.status(405).end();}if(req.query.action==='autopublish'){if(req.method==='GET')return res.json({data:await publishOverview()});if(req.method==='POST')return res.json({data:await publishAction(req.body||{})});return res.status(405).end();}if(req.query.action==='approval'){if(req.method==='GET')return res.json({data:await approvalOverview()});if(req.method==='POST')return res.json({data:await approvalAction(req.body||{},admin.uid)});return res.status(405).end();}if(req.query.action==='compose'){if(req.method==='GET')return res.json({data:await composeOverview()});if(req.method==='POST')return res.json({data:await composeAction(req.body||{})});return res.status(405).end();}if(req.query.action==='current-affairs'){if(req.method==='GET')return res.json({data:await currentAffairsOverview()});if(req.method==='POST'){const saved=await configureCurrentAffairs(req.body||{},admin.uid);if(saved.changed)invalidateDashboard();const switched=saved.changed?await reconcileModeSwitch({to:saved.after}).catch(()=>({cancelled:0})):{cancelled:0};return res.json({data:{...saved,...switched,settings:await currentAffairsSettings()}});}return res.status(405).end();}if(req.method==='GET')return res.json({data:await renderOverview()});if(req.method!=='POST')return res.status(405).end();if(req.body?.action==='source-override')return res.json({data:await overrideRender(req.body,admin.uid)});if(req.body?.action==='configure'){await configureRender(req.body.enabled);return res.json({data:true});}if(['reset','archive','published','restore'].includes(req.body?.action)){await manageRender(req.body.id,req.body.action);return res.json({data:true});}if(req.body?.action==='render')return res.json({data:await renderOne(req.body.id,true)});return res.status(400).json({error:'Unknown action'});}catch(e){return res.status(502).json({error:String(e.message).slice(0,300)});}}

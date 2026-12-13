@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { templateImageUrl } from '../lib/instagram-template.js';
 import { renderInstagramInBrowser } from './instagram-render.js';
-import { withRenderingBrowser } from './render-session.js';
+import { renderSessionValue, withRenderingBrowser } from './render-session.js';
 
 async function loadAsset(name) {
   const response = await env.ASSETS.fetch(new URL('/render-assets/' + name, env.RENDER_ASSET_ORIGIN));
@@ -9,7 +9,11 @@ async function loadAsset(name) {
   return response;
 }
 
-async function imageData(url) {
+function imageData(url) {
+  return renderSessionValue('instagram-image:'+url,()=>readImage(url));
+}
+
+async function readImage(url) {
   const source = url === 'onlibry-logo' ? await loadAsset('logo.png') : await fetchImage(url);
   const type = source.headers.get('Content-Type')?.split(';')[0];
   if (!source.ok || !/^image\/(?:png|jpeg|webp|gif)$/.test(type || '')) throw Error('Template image is unavailable');
@@ -29,10 +33,15 @@ function fetchImage(input) {
   return fetch(url, { redirect: 'error', signal: AbortSignal.timeout(10000) });
 }
 
-async function run(method, input, loadImage = imageData) {
+async function rendererAssets() {
   const [regular, bold, script] = await Promise.all(['LiberationSans-Regular.ttf', 'LiberationSans-Bold.ttf', 'instagram/render.js'].map(loadAsset));
   const fonts = await Promise.all([regular, bold].map(async response => Buffer.from(await response.arrayBuffer()).toString('base64')));
   const bundle = await script.text();
+  return {bundle,fonts};
+}
+
+async function run(method, input, loadImage = imageData) {
+  const {bundle,fonts}=await renderSessionValue('instagram-renderer',rendererAssets);
   return withRenderingBrowser(browser => renderInstagramInBrowser(browser, bundle, fonts, loadImage, method, input));
 }
 

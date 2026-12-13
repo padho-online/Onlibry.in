@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {DatabaseSync} from 'node:sqlite';
-import {deleteUnpublishedRelease,expireCurrentAffairs,retentionCutoff} from './retention.js';
+import {deleteUnpublishedRelease,discoveredCutoff,expireCurrentAffairs,expireDiscoveredReleases,retentionCutoff} from './retention.js';
 import {publicArticles} from './public.js';
 
 const now=Date.parse('2026-12-08T23:59:59+05:30');
@@ -67,4 +67,17 @@ assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM versions WHERE article_id='5
 insert.run('6','Unknown asset ownership');
 sql.prepare("INSERT INTO release_images VALUES ('6',?)").run('["https://res.cloudinary.com/cloud/image/upload/example.jpg"]');
 await assert.rejects(()=>deleteUnpublishedRelease(db,'6',now),/Review attached media/);
+const rolling=discoveredCutoff(now);
+for(const [id,date,created] of [['10',rolling-1,now],['11',rolling,now],['12',null,rolling-3000],
+  ['13',rolling-1,now],['14',rolling-1,now]]){
+  insert.run(id,'Discovered '+id);
+  sql.prepare('UPDATE releases SET created=? WHERE id=?').run(new Date(created).toISOString(),id);
+  if(date!==null)sql.prepare('INSERT INTO cax_release_dates VALUES (?,?)').run(id,date);
+}
+sql.exec("INSERT INTO articles(id,slug,title,description,category,body,source,status) VALUES('13','protected','Editorial draft','desc','policy','body','source','draft')");
+sql.prepare("INSERT INTO cax_auto_generation(id,day,token,lease_until) VALUES (?,'2026-12-08','fixture',?)").run('14',now+3000);
+assert.equal(await expireDiscoveredReleases(db,now),2);
+assert.deepEqual(sql.prepare("SELECT id FROM releases WHERE id IN ('10','11','12','13','14') ORDER BY id").all().map(row=>row.id),['11','13','14']);
+assert.equal(await expireDiscoveredReleases(db,now),0);
+assert.equal(sql.prepare("SELECT COUNT(*) AS n FROM cax_expired_release_ids WHERE id IN ('10','12')").get().n,2);
 console.log('Current Affairs retention, six-month calendar cutoff, publication reads, and unknown-date safety passed');

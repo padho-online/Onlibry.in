@@ -129,3 +129,9 @@ The manual and automated notice renderers share the PDF/Word downloader. Workers
 ## Satavahana MBA/MCA notice verification (12 December 2026)
 
 The exact original PDF for *MBA_MCA_CBCS_III SEM Notification_DEC_2026* downloaded successfully through the `0841f7f` Worker transport in local workerd. Both PDF pages rasterized. The signed-in production Manual Studio generated four slides from the original URL with the saved exam template. The Post dashboard record remained in Needs attention with no slides from the earlier failure. Automatic approval and queue transfer were enabled, so the production dashboard retry was left pending to avoid publishing while verifying. No D1 scan, upload, or social publishing was triggered.
+
+## Scheduler stage isolation and Combined source routing — 13 December 2026
+
+Production SchedulerX returned HTTP 200 while the shared compose response contained subrequest-limit errors for composition, Combined planning, approval and queue transfer. SchedulerX now calls each stage through its own signed request. Composition, approval and transfer run in order, and a failed stage is reported independently. Bounded reconciliation and batched Firestore reads keep historical posts out of the hot publishing path. Combined planning and rendering use separate ticks, and renderer assets are reused within a tick.
+
+Combined mode uses published Current Affairs day feeds to complete eligible batches, keeps source records for claims, and excludes pending members from the individual Posts and detection views. The final queue and publishing locks continue to enforce the saved mode. For follow-up, verify the cron summary, the Current Affairs mode view, and a normal platform publication without manually retrying uncertain jobs. Baseline frontend commit `16e3e7e`.

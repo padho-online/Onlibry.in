@@ -36,9 +36,14 @@ try {
   await assert.rejects(executeMaster(event, { ...env, SCHEDULERX_URL: 'https://onlibry-preview.example' }), /Invalid production/);
   assert.equal(calls.length, 0);
   await executeMaster(event, env);
-  assert.equal(calls.length, 7);
+  assert.equal(calls.length, 13);
   assert.equal(ticks, 2);
-  assert.equal(new Set(calls.filter(path => !path.includes('instagram-scheduler'))).size, 5);
+  assert.equal(new Set(calls.filter(path => !path.includes('instagram-scheduler'))).size, 11);
+  assert.deepEqual(calls.filter(path=>/action=(compose|approval|transfer)-tick/.test(path)),[
+    '/api/instagram-autorender?action=compose-tick',
+    '/api/instagram-autorender?action=approval-tick',
+    '/api/instagram-autorender?action=transfer-tick',
+  ]);
   assert.deepEqual(calls.filter(path => path.includes('kind=')).sort(), [
     '/api/instagram-autodetect?action=tick&kind=blog',
     '/api/instagram-autodetect?action=tick&kind=currentaffairs',
@@ -49,7 +54,7 @@ try {
   await executeMaster(event, { ...env, RENDER_QUEUE_URL: 'https://onlibry-web.mdhabibul12212141.workers.dev/api/render-queue',
     RENDER_QUEUE_SECRET: 'fixture-render-queue-secret-32-characters' });
   assert.equal(calls.filter(path => path === '/api/render-queue').length, 1);
-  assert.equal(calls.length, 8);
+  assert.equal(calls.length, 14);
 } finally {
   globalThis.fetch = originalFetch;
   console.log = originalLog;

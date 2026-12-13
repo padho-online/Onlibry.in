@@ -2,7 +2,10 @@
 // The former standalone mastercronx Worker is retired after this handler is
 // deployed. It dispatches the existing Vercel automation endpoints and the
 // scheduler tick with the same credentials and timeout behaviour.
-const CONFIG = Object.freeze({ VERSION: "1.2.0", SCHEDULER_ATTEMPTS: 4, REQUEST_TIMEOUT: 330000 });
+const CONFIG = Object.freeze({ VERSION: "1.3.0", SCHEDULER_ATTEMPTS: 4, REQUEST_TIMEOUT: 330000 });
+const PIPELINE = [['AutoComposeX','compose-tick'],['AutoApproveX','approval-tick'],['AutoPublishX','transfer-tick']];
+const INDEPENDENT = [['Combined Current Affairs','combined-tick'],['Combined history','combined-reconcile-tick'],
+  ['Individual reconciliation','individual-reconcile-tick'],['Media cleanup','cleanup-tick']];
 
 function getConfig(env) {
   const baseUrl = String(env.SCHEDULERX_URL || "").trim().replace(/\/+$/, "");
@@ -39,8 +42,13 @@ async function callAPI(config, engine, path) {
       method: "POST", headers: config.headers, signal: controller.signal, redirect: "manual"
     });
     console.log(`[${engine}] HTTP:`, response.status);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const result = await response.json();
+    const result = await response.json().catch(()=>null);
+    if (!response.ok) {
+      const detail=typeof result?.error==='string'?`: ${result.error.slice(0,200)}`:'';
+      throw new Error(`HTTP ${response.status}${detail}`);
+    }
+    if (!result || typeof result!=='object') throw new Error('Invalid scheduler response');
+    if (typeof result?.data?.error === 'string') throw new Error(result.data.error);
     console.log(`[${engine}] Result:`, JSON.stringify(result));
     console.log(`[${engine}] Duration:`, `${Date.now() - started}ms`);
     return result;
@@ -54,7 +62,13 @@ async function detectExam(config) { return callAPI(config, "AutoDetectX:Exam", "
 async function detectBlog(config) { return callAPI(config, "AutoDetectX:Blog", "/api/instagram-autodetect?action=tick&kind=blog"); }
 async function detectCurrentAffairs(config) { return callAPI(config, "AutoDetectX:CurrentAffairs", "/api/instagram-autodetect?action=tick&kind=currentaffairs"); }
 async function autoRender(config) { return callAPI(config, "AutoRenderX", "/api/instagram-autorender?action=tick"); }
-async function autoCompose(config) { return callAPI(config, "AutoComposeX", "/api/instagram-autorender?action=compose-tick"); }
+const stage=(config,[name,action])=>runTask(name,()=>callAPI(config,name,`/api/instagram-autorender?action=${action}`));
+
+async function approvalPipeline(config) {
+  const results=[];
+  for(const item of PIPELINE)results.push(await stage(config,item));
+  return results;
+}
 
 async function scheduler(config) {
   let attempts = 0;
@@ -90,15 +104,16 @@ export async function executeMaster(event, env) {
     version: CONFIG.VERSION, executionId, cron: event.cron,
     scheduledTime: new Date(event.scheduledTime).toISOString()
   }));
-  const results = await Promise.all([
+  const results = (await Promise.all([
     runTask("AutoDetectX:Exam", () => detectExam(config)),
     runTask("AutoDetectX:Blog", () => detectBlog(config)),
     runTask("AutoDetectX:CurrentAffairs", () => detectCurrentAffairs(config)),
     runTask("AutoRenderX", () => autoRender(config)),
-    runTask("AutoComposeX", () => autoCompose(config)),
+    approvalPipeline(config),
+    ...INDEPENDENT.map(item=>stage(config,item)),
     runTask("SchedulerX", () => scheduler(config)),
     ...(config.renderQueueUrl ? [runTask('Render queue', () => drainRendering(config))] : []),
-  ]);
+  ])).flat();
   const completed = results.filter(item => item.status === "completed").length;
   const failed = results.filter(item => item.status === "error").length;
   const summary = {
@@ -119,5 +134,6 @@ export const masterHealth = () => ({
   version: CONFIG.VERSION,
   environment: "production",
   status: "online",
-  engines: ["AutoDetectX:Exam", "AutoDetectX:Blog", "AutoDetectX:CurrentAffairs", "AutoRenderX", "AutoComposeX", "SchedulerX"]
+  engines: ["AutoDetectX:Exam", "AutoDetectX:Blog", "AutoDetectX:CurrentAffairs", "AutoRenderX", ...PIPELINE.map(([name])=>name),
+    ...INDEPENDENT.map(([name])=>name), "SchedulerX"]
 });

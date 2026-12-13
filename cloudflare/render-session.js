@@ -22,6 +22,14 @@ export async function withRenderSession(operation, options = {}) {
   }
 }
 
+export function renderSessionValue(key, load) {
+  const state = session.getStore();
+  if (!state) return load();
+  state.values ??= new Map();
+  if (!state.values.has(key)) state.values.set(key, Promise.resolve().then(load));
+  return state.values.get(key);
+}
+
 export async function withRenderingBrowser(operation) {
   return withRenderSession(async () => {
     const state = session.getStore();

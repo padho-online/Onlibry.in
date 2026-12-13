@@ -4,6 +4,7 @@
 // in-memory node:sqlite database. Gemini, the PDF extractor and support pages
 // are stubbed on globalThis.fetch; nothing reaches production D1/Firebase.
 import assert from 'node:assert/strict';
+import {groundedGemini} from './grounded-gemini.js';
 import {DatabaseSync} from 'node:sqlite';
 import {scheduler} from '../recruitfetchx/worker.js';
 
@@ -105,9 +106,10 @@ function geminiPayload(kind) {
     status: 'completed',
     usage: {
       total_input_tokens: 1200, total_output_tokens: 900, total_thought_tokens: 0,
-      grounding_tool_count: [{type: 'google_search', count: kind === 'research' ? 3 : 2}]
+      ...(kind==='draft'?{grounding_tool_count:[{type:'google_search',count:2}]}:{})
     },
-    steps: [{type: 'model_output', content: [{type: 'text', text}]}]
+    steps: [...(kind==='research'?[{type:'google_search_call',arguments:{queries:['SSC current bulletin']}},
+      {type:'google_search_result',result:[{search_suggestions:'fixture'}]}]:[]),{type: 'model_output', content: [{type: 'text', text}]}]
   };
 }
 
@@ -125,7 +127,7 @@ globalThis.fetch = async (input, init = {}) => {
 
 const env = {
   DB: db, BLOG_DB: db,
-  GEMINI_MODEL: 'gemini-test',
+  GEMINI_MODEL: 'gemini-test', GEMINI_API_KEY: 'fixture-key',
   BLOG_AUTHOR_ID: 'author-1',
   BLOG_DEFAULT_OG_IMAGE: '',
   RFX_AI_ADMIN_SECRET: 'x'.repeat(32)
@@ -206,5 +208,18 @@ assert.equal(retryState['retry-notice'].attempts, 1);
 assert.ok(retryState['retry-notice'].due > Date.now(), 'retry must be scheduled in the future');
 assert.match(String(queuedBefore || ''), /autoblogx_/);
 assert.equal(settingsRow('autoblogx_job_lock'), undefined);
+
+const fallbackCalls=[];
+globalThis.fetch=async (url,options)=>{
+  fallbackCalls.push(url);
+  if(url.endsWith('/interactions'))return Response.json({error:{status:'INVALID_ARGUMENT'}},{status:400});
+  const body=JSON.parse(options.body);
+  assert.deepEqual(body.tools,[{googleSearch:{}}]);
+  return Response.json({candidates:[{content:{parts:[{text:'[]'}]},groundingMetadata:{webSearchQueries:['current exam notice']}}]});
+};
+const recovered=await groundedGemini(env,'Search for published notices');
+assert.equal(recovered.grounded,true);
+assert.equal(recovered.text,'[]');
+assert.equal(fallbackCalls.length,2);
 
 console.log('AutoBlogX pipeline: research -> generation -> draft -> manual job -> bounded retry passed');

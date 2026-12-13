@@ -2,6 +2,8 @@ import {istWindow,pibPublicationDate,pibPublicationTime} from './daily-generatio
 
 const DAY=86400000;
 const BATCH_SIZE=100;
+export const discoveredCutoff=(now=Date.now())=>now-3*DAY;
+export const discoveredDateSQL="COALESCE(d.published_at,unixepoch(r.created)*1000)";
 const numericId=id=>typeof id==='string'&&/^\d{1,20}$/.test(id);
 const ownedTables=['versions:article_id','release_images:id','cax_auto_generation:id','cax_date_checks:id',
   'articles:id','releases:id','cax_release_dates:id'];
@@ -85,5 +87,23 @@ export async function expireCurrentAffairs(db,now=Date.now()){
   ]);
   if(marks.meta.changes>0)
     await db.prepare('INSERT INTO logs(message) VALUES(?)').bind('Retention removed '+marks.meta.changes+' expired source releases').run();
+  return marks.meta.changes;
+}
+
+export async function expireDiscoveredReleases(db,now=Date.now()){
+  const query=`SELECT r.id FROM releases r
+    LEFT JOIN cax_release_dates d USING(id) LEFT JOIN cax_auto_generation g USING(id)
+    WHERE r.status='new' AND NOT EXISTS(SELECT 1 FROM articles a WHERE a.id=r.id)
+      AND ${discoveredDateSQL}<? AND COALESCE(g.lease_until,0)<=?
+    ORDER BY ${discoveredDateSQL},r.id LIMIT ?`;
+  const cutoff=discoveredCutoff(now);
+  const {results}=await db.prepare(query).bind(cutoff,now,BATCH_SIZE).all();
+  if(!results.length)return 0;
+  const ids=JSON.stringify(results.map(row=>row.id));
+  const [marks]=await db.batch([
+    db.prepare(`INSERT OR IGNORE INTO cax_expired_release_ids(id)
+      SELECT id FROM (${query}) WHERE id IN (SELECT value FROM json_each(?))`).bind(cutoff,now,BATCH_SIZE,ids),
+    ...purgeStatements(db,ids)
+  ]);
   return marks.meta.changes;
 }
