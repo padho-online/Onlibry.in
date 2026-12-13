@@ -1326,3 +1326,10 @@
   }
   .books-document-frame > .books-canvas-toolbar { padding-inline-end:42px; }
 }
+
+/* V1.5: desktop prose fills the selected reading paper, not the diagram width. */
+@media (min-width:801px) {
+  .books-shell .books-document-frame .books-reading p { max-width:none; }
+}
+.books-search-snippet { display:block; font-size:.8em; margin-top:3px; overflow-wrap:anywhere; }
+.books-search mark { background:#f3d889; color:#302710; }

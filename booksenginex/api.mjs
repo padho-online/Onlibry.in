@@ -124,7 +124,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     const content = book => currentVersion(book, 'v.content');
     async function index(book, kind) {
       const stored = await currentVersion(book, kind === 'manifest' ? 'v.reader_manifest' : 'v.search_index');
-      if (stored && (kind !== 'manifest' || stored.indexVersion === 2)) return stored;
+      if (stored && (kind === 'manifest' ? stored.indexVersion === 2 : Array.isArray(stored) && stored.every(item => typeof item.prompt === 'string' && typeof item.answer === 'string'))) return stored;
       return createReaderIndex(await content(book))[kind];
     }
     if (action === 'catalog') {

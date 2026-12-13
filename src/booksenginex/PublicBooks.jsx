@@ -25,6 +25,12 @@ import '../pages/Library.css';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
+function SearchHighlight({ text, query }) {
+  const normalize = value => value.normalize('NFKC').toLowerCase();
+  const tokens = new Set(normalize(query).match(/[\p{L}\p{N}\p{M}]+/gu) ?? []);
+  return String(text ?? '').split(/([\p{L}\p{N}\p{M}]+)/gu).map((part, i) => tokens.has(normalize(part)) ? <mark key={i}>{part}</mark> : part);
+}
+
 const catalogFilterKeys = ['q', 'searchBy', 'access', 'sort', ...Object.keys(catalogFacets)];
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 const contentCounts = content => {
@@ -440,7 +446,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
           <ul aria-label="Book search results">{results?.matches?.length ? results.matches.map(match => {
             const target = locationFor({ id: match.unitId }, { id: match.topicId }, match.question ? match.blockId : undefined);
             return <li key={match.blockId}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); if (dedicated) dismissMobilePanels(); }}
-              to={target + (match.question ? '' : '#' + match.blockId)}>{match.label}</Link></li>;
+              to={target + (match.question ? '' : '#' + match.blockId)}><SearchHighlight text={match.label} query={term} />{match.snippet && <small className="books-search-snippet"><SearchHighlight text={match.snippet} query={term} /></small>}</Link></li>;
           }) : <li>{results ? 'No matches' : 'Searching…'}</li>}</ul>)}
       </div>}
       {units.map(group => <section key={group.id}>

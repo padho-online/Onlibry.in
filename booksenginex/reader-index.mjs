@@ -5,8 +5,11 @@ const labelFromTopic = new Set(['html', 'rich-text', 'svg']);
 const searchable = block => [block.text, block.answer, ...(block.options ?? []), ...(block.items ?? []), ...(block.rows?.flat() ?? [])];
 
 export function normalizeBookSearch(value) {
-  return value.normalize('NFKC').toLowerCase();
+  return String(value ?? '').normalize('NFKC').toLowerCase();
 }
+const words = value => normalizeBookSearch(value).match(/[\p{L}\p{N}\p{M}]+/gu) ?? [];
+const plain = value => String(value ?? '').replace(/<[^>]*>/g, ' ').replace(/&(?:nbsp|amp|lt|gt|quot|apos);/g, ' ').replace(/\s+/g, ' ').trim();
+const blockText = block => [...searchable(block), ...(block.promptBlocks ?? []).flatMap(searchable), ...(block.answerBlocks ?? []).flatMap(searchable)].filter(Boolean).map(plain).join(' ');
 
 export function createReaderIndex(content) {
   const search = [];
@@ -20,11 +23,11 @@ export function createReaderIndex(content) {
         const question = questionTypes.has(block.type);
         if (question) questions.push({ id: block.id, text: block.text.slice(0, 180) });
         if (canHighlight(block)) highlightBlocks.push(block.id);
-        const text = [...searchable(block), ...(block.promptBlocks ?? []).flatMap(searchable),
-          ...(block.answerBlocks ?? []).flatMap(searchable)].filter(Boolean).join('\n');
-        if (text) search.push({ unitId: unit.id, topicId: topic.id, blockId: block.id, question,
+        const prompt = question ? [block.text, ...(block.promptBlocks ?? []).map(blockText)].map(plain).join(' ') : '';
+        const answer = question ? [block.answer, ...(block.options ?? []), ...(block.answerBlocks ?? []).map(blockText)].filter(Boolean).map(plain).join(' ') : blockText(block);
+        if (prompt || answer) search.push({ unitId: unit.id, topicId: topic.id, blockId: block.id, question,
           label: labelFromTopic.has(block.type) ? topic.title : block.text?.slice(0, 105) || topic.title,
-          terms: normalizeBookSearch(text) });
+          prompt, answer });
       }
       return { id: topic.id, title: topic.title, questions, highlightBlocks };
     }),
@@ -33,13 +36,29 @@ export function createReaderIndex(content) {
 }
 
 export function searchBookIndex(index, input) {
-  const term = normalizeBookSearch(input);
-  const results = [];
-  for (const item of index) {
-    if (!item.terms.includes(term)) continue;
-    const { terms, ...match } = item;
-    results.push(match);
-    if (results.length === 30) break;
+  const query = [...new Set(words(input))];
+  if (!query.length) return [];
+  const phrase = words(input).join(' ');
+  const ranked = [];
+  for (const [order, item] of index.entries()) {
+    const { prompt, answer, terms, ...match } = item;
+    const q = words(prompt ?? (item.question ? item.label : ''));
+    const a = words(answer ?? terms);
+    const qs = new Set(q), as = new Set(a);
+    const qCount = query.filter(word => qs.has(word)).length;
+    const aCount = query.filter(word => as.has(word)).length;
+    const total = query.filter(word => qs.has(word) || as.has(word)).length;
+    if (!total) continue;
+    const tier = qCount === query.length ? 5 : qCount && total === query.length ? 4 : qCount ? 3 : total === query.length ? 2 : 1;
+    const boost = Number(q.join(' ').includes(phrase)) * 2 + Number(a.join(' ').includes(phrase));
+    const source = answer ?? terms ?? '';
+    const tokens = String(source).split(/\s+/);
+    const hit = tokens.findIndex(token => words(token).some(word => query.includes(word)));
+    const start = Math.max(0, hit - 5);
+    const snippet = aCount ? (start ? '…' : '') + tokens.slice(start, start + 24).join(' ') + (tokens.length > start + 24 ? '…' : '') : '';
+    ranked.push({ match: { ...match, snippet }, tier, qCount, total, aCount, boost, order });
   }
-  return results;
+  ranked.sort((a,b) => b.tier-a.tier || b.qCount-a.qCount || b.total-a.total || b.boost-a.boost || b.aCount-a.aCount || a.order-b.order);
+  const seen = new Set();
+  return ranked.filter(({match}) => { const key = JSON.stringify([match.unitId,match.topicId,match.blockId]); if (seen.has(key)) return false; seen.add(key); return true; }).slice(0,30).map(({match}) => match);
 }
