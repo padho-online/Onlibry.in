@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## SmartReaderX continuous reading checkpoint (13 December 2026)
+
+Continued from verified `d9deecd`. Continuous mode shares the normal topic renderer, fetches or opens each selected adjacent topic, and updates the reader's saved position. Online and offline Chromium fixtures cover the mode. Continue with nested answer authoring, then the remaining release checks.
+
 ## BooksEngineX ecosystem checkpoint (13 December 2026)
 
 Continued from `adbeff9`. Migration 0023 adds a public discovery projection and indexed collection references. BookAdminX and SmartReaderX reuse existing exam, collection, feedback, activity, search and SEO workflows. Continue with continuous reading and acceptance. The original master brief has not been located in the checkout. Finish authenticated staging, hosted PDF and offline checks, rollback and final handbook before proposing production release.

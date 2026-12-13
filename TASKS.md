@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## SmartReaderX continuous reading checkpoint (13 December 2026)
+
+Continuous reading works in the local online and offline readers. Continue with nested rich answers and the remaining authoring and final acceptance requirements.
+
 ## BooksEngineX ecosystem checkpoint (13 December 2026)
 
 Books links to published ExamEngineX and FileCollectionsX content. Indexed public titles feed Site Search and RenderX/SitemapX. Topic reports and meaningful reading events use the existing inbox and LoggerX. Continue with continuous reading and outstanding acceptance before hosted verification.

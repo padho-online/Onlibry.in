@@ -93,3 +93,7 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Report and activity | PASS | Fixtures cover authenticated topic reporting, duplicate retries and Book read activity display data. |
 | Build and regressions | PASS | Books, FileCollectionsX, ExamEngineX, AdsManagerX, SubscriptionX, User Activities and Worker route tests plus Vite build. |
 | Hosted integration | PENDING | Real Firebase, published exam and collection records, sitemap discovery, ad inventory and activity ingestion in staging. |
+
+## Continuous reading
+
+Online Chromium verifies authorized topic loading, previous content retained on the page, focus transfer and return to single-topic navigation. The offline Chromium fixture appends a cached topic without network access. Books, SubscriptionX, ExamEngineX and AdsManagerX regressions and the feature-enabled Vite build passed.

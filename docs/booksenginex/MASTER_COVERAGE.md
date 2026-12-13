@@ -27,7 +27,7 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore and unpublish verified locally. |
 | 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Catalog with keyset pagination. Discovery refinements pending. |
 | 23. BOOK DETAILS PAGE | PARTIAL | Details, contents, resume and explicitly authored samples. |
-| 24. SMARTREADERX USER INTERFACE | PARTIAL | Topic reader, preferences and modes. Continuous reading pending. |
+| 24. SMARTREADERX USER INTERFACE | PARTIAL | Topic reader, preferences, study modes and continuous reading with authorized topic loading. Full mobile and accessibility staging pending. |
 | 25. DYNAMIC BOOK INDEX | PARTIAL | Unit/topic navigation and question deep links. Further hierarchy pending. |
 | 26. SMART SEARCH ENGINE | PARTIAL | Protected, version-scoped in-book search index and deep links. Global search and staging load verification pending. |
 | 27. READING PROGRESS AND RESUME READING | PARTIAL | Device-local and authenticated free-book progress, completion and resume. Real Firebase multi-device staging acceptance pending. |

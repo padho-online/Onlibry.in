@@ -13,5 +13,6 @@ export function readerSelection(article) {
   prefix.selectNodeContents(origin);
   prefix.setEnd(startContainer, range.startOffset);
   const start = prefix.toString().length;
-  return { id: origin.dataset.passage, start, end: start + quote.length, quote };
+  return { id: origin.dataset.passage, topic: origin.closest('[data-reader-topic]')?.dataset.readerTopic,
+    start, end: start + quote.length, quote };
 }

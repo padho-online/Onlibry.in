@@ -4,7 +4,7 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
-import BookIssueReport from './BookIssueReport';
+import ReadingTopic from './ReadingTopic';
 import ReaderSettings from './ReaderSettings';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
@@ -52,6 +52,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const [topicResult, setTopicResult] = useState(null);
   const [searchResult, setSearchResult] = useState(null);
   const [selection, setSelection] = useState(null);
+  const [continuation, setContinuation] = useState(null);
+  const pendingTopic = useRef(null);
   const article = useRef(null);
   const term = search.trim();
   const offlineIndex = useMemo(() => offlineAssets ? createReaderIndex(book.content).search : null, [offlineAssets, book]);
@@ -83,18 +85,34 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     return () => { clearTimeout(timer); controller.abort(); };
   }, [preview, offlineAssets, term, user, book.slug, book.version]);
   const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
-  const { progress, toggle, saveNote, saveHighlights, progressReady, progressError, retrySync } = useBookProgress(owner, book, user,
+  const study = useBookProgress(owner, book, user,
     reading && currentTopic ? unit?.id : null, reading ? currentTopic?.id : null, Boolean(offlineAssets));
+  const { progress, toggle, saveHighlights, progressReady, progressError, retrySync } = study;
+  const anchor = topic ? String(book.version) + ':' + topic.id : '';
+  const appended = readingMode === 'continuous' && continuation?.anchor === anchor ? continuation.items : [];
+  const lastAppended = appended.at(-1)?.item.id;
+  useEffect(() => {
+    setContinuation(null);
+    return () => {
+      pendingTopic.current?.abort();
+      pendingTopic.current = null;
+    };
+  }, [anchor, readingMode, user]);
+  useEffect(() => {
+    if (!lastAppended) return;
+    const heading = article.current?.querySelector('[data-reader-topic="' + lastAppended + '"] h2');
+    heading?.focus({ preventScroll: true });
+    heading?.scrollIntoView({ block: 'start' });
+  }, [lastAppended]);
   const question = questionId && currentTopic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
     if (!reading || preview || !progressReady) return;
     function onSelect() {
-      const found = readerSelection(article.current);
-      setSelection(found ? { ...found, topic: currentTopic?.id } : null);
+      setSelection(readerSelection(article.current));
     }
     document.addEventListener('selectionchange', onSelect);
     return () => document.removeEventListener('selectionchange', onSelect);
-  }, [reading, preview, progressReady, currentTopic?.id]);
+  }, [reading, preview, progressReady]);
   useEffect(() => {
     const blockId = question?.id || (/^#[a-zA-Z0-9_-]{1,80}$/.test(hash ?? '') ? hash.slice(1) : null);
     if (currentTopic && blockId) document.getElementById(blockId)?.scrollIntoView({ block: 'center' });
@@ -108,13 +126,34 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const current = topics.findIndex(({ item }) => item === topic);
   const next = topics[current + 1];
   const previous = topics[current - 1];
-  const visibleSelection = selection?.topic === currentTopic?.id && selection;
-  const selectedBlock = visibleSelection && currentTopic?.blocks.find(block => block.id === visibleSelection.id);
+  const more = topics[current + appended.length + 1];
+  const visibleTopics = currentTopic ? [{ group: unit, item: currentTopic }, ...appended] : [];
+  const selectedTopic = selection && visibleTopics.find(({ item }) => item.id === selection.topic)?.item;
+  const selectedBlock = selectedTopic?.blocks.find(block => block.id === selection.id);
   const passageHighlights = selectedBlock ? matchingHighlights(selectedBlock.text, progress.highlights?.[selectedBlock.id]) : [];
   const allowHighlight = selectedBlock && passageHighlights.length < maxHighlights && passageHighlights.every(range =>
-    range.end <= visibleSelection.start || range.start >= visibleSelection.end);
+    range.end <= selection.start || range.start >= selection.end);
   const lastUnit = units.find(group => group.id === progress.last?.unitId);
   const lastTopic = lastUnit?.topics.find(item => item.id === progress.last.topicId);
+
+  async function continueHere() {
+    if (!more || pendingTopic.current) return;
+    const controller = new AbortController();
+    pendingTopic.current = controller;
+    setContinuation({ anchor, items: appended, loading: true });
+    try {
+      const item = more.item.blocks ? more.item : (await requestBooks('topic', { user, signal: controller.signal,
+        params: { slug: book.slug, version: book.version, unit: more.group.id, topic: more.item.id } })).topic;
+      if (!controller.signal.aborted) {
+        setContinuation({ anchor, items: [...appended, { group: more.group, item }] });
+        study.visit(more.group.id, item.id);
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setContinuation({ anchor, items: appended, error: error.message });
+    } finally {
+      if (pendingTopic.current === controller) pendingTopic.current = null;
+    }
+  }
   return <div className="books-reader">
     <nav aria-label="Book contents">
       <h2>{book.content.settings?.contentsLabel || 'Contents'}</h2>
@@ -138,6 +177,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       {reading && !preview && <div className="books-actions">
         <label>Reading mode <select value={readingMode} onChange={event => setReadingMode(event.target.value)}>
           <option value="read">Read</option><option value="study">Self study</option>
+          <option value="continuous">Continuous reading</option>
           {progressReady && <option value="revision">Revise difficult questions</option>}
         </select></label>
       </div>}
@@ -171,52 +211,23 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
         <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
       </section>) : currentTopic ? <>
-        <p>{unit.title}</p><h2>{topic.title}</h2>
-        {progressReady && <>
-          {allowHighlight && <button className="books-highlight-control" type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
-            const { start, end, quote } = visibleSelection;
-            saveHighlights(selectedBlock.id, [...passageHighlights, { start, end, quote }].sort((a,b) => a.start - b.start));
-            window.getSelection()?.removeAllRanges();
-          }}>Highlight selection</button>}
-          <div className="books-actions">
-            <button type="button" aria-pressed={progress.completed[topic.id] === true} onClick={() => toggle('completed', topic.id)}>
-              {progress.completed[topic.id] === true ? 'Mark as incomplete' : 'Mark topic complete'}
-            </button>
-            <button type="button" aria-pressed={progress.bookmarks?.[topic.id] === true} onClick={() => toggle('bookmarks', topic.id)}>
-              {progress.bookmarks?.[topic.id] === true ? 'Remove bookmark' : 'Bookmark topic'}
-            </button>
-          </div>
-          <details><summary>Personal topic note</summary>
-            <form onSubmit={event => {
-              event.preventDefault();
-              saveNote(topic.id, new FormData(event.currentTarget).get('note'));
-            }} className="books-form">
-              <label>{user ? 'Personal note' : 'Note on this device'}<textarea name="note" maxLength={4000} defaultValue={Object.hasOwn(progress.notes ?? {}, topic.id) ? progress.notes[topic.id] : ''} /></label>
-              <button type="submit">Save note</button>
-            </form>
-          </details>
-          {currentTopic.blocks.some(block => matchingHighlights(block.text ?? '', progress.highlights?.[block.id]).length > 0) &&
-            <details><summary>Highlights in this topic</summary><ul>
-              {currentTopic.blocks.flatMap(block => {
-                const ranges = matchingHighlights(block.text ?? '', progress.highlights?.[block.id]);
-                return ranges.map(range => <li key={block.id + ':' + range.start}>
-                  <a href={'#' + block.id}>{range.quote}</a> <button type="button" onClick={() =>
-                    saveHighlights(block.id, ranges.filter(item => item !== range))}>Remove highlight</button>
-                </li>);
-              })}
-            </ul></details>}
-        </>}
-        {currentTopic.blocks.filter(block => readingMode !== 'revision' || progress.difficult?.[block.id] === true)
-          .map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
-            user={book.reading_access === 'restricted' ? user : null} studyMode={readingMode !== 'read'}
-            highlights={progressReady ? progress.highlights?.[block.id] ?? [] : null}
-            questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
-            difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
-        {readingMode === 'revision' && !currentTopic.blocks.some(block => progress.difficult?.[block.id] === true) && <p>No difficult questions marked in this topic.</p>}
-        {user && !offlineAssets && <BookIssueReport key={topic.id} user={user} book={book} unit={unit} topic={topic} />}
+        {progressReady && allowHighlight && <button className="books-highlight-control" type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
+          const { start, end, quote } = selection;
+          saveHighlights(selectedBlock.id, [...passageHighlights, { start, end, quote }].sort((a,b) => a.start - b.start));
+          window.getSelection()?.removeAllRanges();
+        }}>Highlight selection</button>}
+        {visibleTopics.map(({ group, item }) => <ReadingTopic key={item.id} book={book} group={group} topic={item}
+          study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} />)}
         <div className="books-actions">
-          {previous && <Link to={locationFor(previous.group, previous.item)}>Previous topic</Link>}
-          {next && <Link to={locationFor(next.group, next.item)}>Next topic</Link>}
+          {readingMode === 'continuous' ? <>
+            {more && <button type="button" onClick={continueHere} disabled={continuation?.anchor === anchor && continuation.loading}>
+              {continuation?.anchor === anchor && continuation.loading ? 'Loading topic…' : 'Continue with ' + more.item.title}
+            </button>}
+            {continuation?.anchor === anchor && continuation.error && <p role="alert">{continuation.error}</p>}
+          </> : <>
+            {previous && <Link to={locationFor(previous.group, previous.item)}>Previous topic</Link>}
+            {next && <Link to={locationFor(next.group, next.item)}>Next topic</Link>}
+          </>}
         </div>
       </> : topicError ? <p role="alert">{topicError} <button type="button" onClick={onReload}>Reload book</button></p> :
         <p role="status">{topic ? 'Loading topic…' : 'This book has no topics yet.'}</p>}

@@ -187,6 +187,7 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
     if (!key) return;
     storage(key, current => {
       const patch = change(current);
+      if (!patch) return current;
       return { ...applyPatch(current, patch), ...(user ? { pending: mergePatch(current.pending ?? {}, patch) } : {}) };
     }).then(value => {
       setRecord(current => current?.key === key ? { key, value } : current);
@@ -203,6 +204,10 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
   function saveHighlights(block, ranges) {
     write(() => ({ highlights: { [block]: ranges.length ? ranges : null } }));
   }
-  return { saveNote, saveHighlights, progress: record?.key === key && record.value ? record.value : initial, toggle,
+  function visit(unit, topic) {
+    write(current => current.last?.unitId === unit && current.last?.topicId === topic && current.viewed[topic] === true ? null :
+      { last: { unitId: unit, topicId: topic }, viewed: { [topic]: true } });
+  }
+  return { saveNote, saveHighlights, visit, progress: record?.key === key && record.value ? record.value : initial, toggle,
     progressReady: record?.key === key, progressError: error || syncIssue, retrySync: syncIssue ? () => refresh(n => n + 1) : null };
 }

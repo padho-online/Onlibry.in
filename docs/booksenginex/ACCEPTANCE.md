@@ -85,6 +85,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 
 | Requirement | Status |
 |---|---|
+| Continuous reading keeps adjacent topics on the page. | PASS (local browser) |
 | Reading position is saved. | PARTIAL |
 | Resume Reading works. | PARTIAL |
 | Viewed and Completed are independent. | PARTIAL |

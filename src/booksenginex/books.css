@@ -75,3 +75,5 @@
 .books-reading fieldset { min-width: 0; }
 .books-reading mark { background: #fce49a; color: #272114; }
 .books-reading .books-highlight-control { position: fixed; z-index: 10; right: 1rem; bottom: 1rem; background: #fce49a; color: #272114; }
+.books-topic-content + .books-topic-content { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid #93a297; }
+.books-topic-content h2 { scroll-margin-top: 5rem; }

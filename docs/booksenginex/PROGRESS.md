@@ -55,3 +55,9 @@ Continue with ExamEngineX and FileCollectionsX links, public title discovery, SE
 Continued from verified `adbeff9`. Migration 0023, Books endpoints, Site Search and RenderX/SitemapX add indexed public title discovery. BookAdminX links to the existing exam catalog and published FileCollectionsX URLs. User Activities receives meaningful book reads. Notice & Feedback receives signed-in topic reports.
 
 Next finish continuous reading and remaining acceptance gaps. The original master brief has not been located in the checkout. Authenticated staging, R2 privacy, hosted jobs, rollback and the final handbook export remain release gates.
+
+## 13 December 2026 — Continuous reading
+
+Continued from verified `d9deecd`. Continuous reading now keeps adjacent topics on the page, loads each requested topic within the active publication, and updates the saved reading position. The same topic renderer supports the online and offline modes.
+
+Continue with rich answer blocks and remaining authoring and release acceptance. See `ACCEPTANCE.md` for the manual and staging gates.

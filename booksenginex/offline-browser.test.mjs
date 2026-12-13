@@ -84,6 +84,12 @@ try {
   await page.setOfflineMode(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#offline-text');
+  await page.select('select:has(option[value="continuous"])', 'continuous');
+  await page.locator('button::-p-text(Continue with Second topic)').click();
+  await page.waitForSelector('#offline-answer');
+  assert.ok(await page.$('#offline-text'));
+  await page.select('select:has(option[value="continuous"])', 'read');
+  await page.waitForSelector('#offline-answer', { hidden: true });
   await page.locator('a::-p-text(Next topic)').click();
   await page.waitForSelector('#offline-answer');
   await page.waitForSelector('#offline-image img[src^="blob:"]');

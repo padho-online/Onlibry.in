@@ -157,6 +157,13 @@ try {
         .slice(0, 20).map(el => [el.tagName, String(el.className), el.clientWidth, el.scrollWidth, getComputedStyle(el).overflowX]) : [] };
   });
   assert.equal(layout.overflows, 0, JSON.stringify(layout));
+  await page.select('select:has(option[value="continuous"])', 'continuous');
+  await page.locator('button::-p-text(Continue with Forces)').click();
+  await page.waitForSelector('#force');
+  assert.ok(await page.$('#velocity'));
+  assert.equal(await page.$eval('[data-reader-topic="forces"] h2', node => document.activeElement === node), true);
+  await page.select('select:has(option[value="continuous"])', 'read');
+  await page.waitForSelector('#force', { hidden: true });
   await page.locator('.books-reading a[href="/books/physics/read/mechanics/forces"]').click();
   try {
     await page.waitForSelector('#force', { timeout: 8000 });

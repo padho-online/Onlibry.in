@@ -48,6 +48,8 @@ Use **Allow offline copies of this free book** in **Book access and price** to o
 
 Readers can select plain passage text and choose **Highlight selection**. **Highlights in this topic** lists and removes saved passages. **Study overview** shows completion, bookmarks, notes and highlights. If revised text no longer matches a highlight, SmartReaderX skips that highlight in the new publication.
 
+Choose **Continuous reading** in **Reading mode** to open successive topics on the same page. Use **Continue with** at the end of a topic to load the next one. Completion, bookmarks, notes and highlights remain available on the loaded topics.
+
 Open **Related exams and collections** in the Visual Editor. Select **Load published practice exams**, find a mock or quiz, and link it. Enter the final part of a published collection's URL in **Published collection URL slug**, then choose **Link file collection**. Save and publish the draft. Readers find the links on the details page, and linked collection pages list published books.
 
 Readers signed in to SmartReaderX can use **Report an issue in this topic**. In **Notice & Feedback**, filter to **Book issues** and check the publication version and topic before editing. In **User Activities**, select **Book read** to see meaningful reading events. The Books sitemap includes free published titles and restricted titles with a public sample. Global search matches public book titles and categories.
