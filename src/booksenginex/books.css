@@ -1290,3 +1290,39 @@
 }
 
 @media(min-width:801px) { .books-document-frame { display:grid; grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto auto minmax(0,1fr); } .books-document-frame > .books-canvas-toolbar { grid-area:1/1; } .books-document-frame > .books-reader-bottom { grid-area:1/2; } .books-document-frame > .books-canvas-progress { grid-area:2/1/3/3; } .books-document-frame > .books-reader { grid-area:3/1/4/3; } }
+
+
+/* V1.4: edge-to-edge mobile reader and persistent contents control. */
+.books-mobile-contents { display:none; }
+.books-document-frame .books-reading :is(p, li, blockquote) { text-align:justify; text-align-last:auto; }
+.books-document-frame .books-reading :is(table, figure, pre, .katex-display) :is(p, li, blockquote) { text-align:start; }
+@media (max-width:800px) {
+  .onlibry-reading-layout, .onlibry-reading-layout .books-reading-page,
+  .books-reading-page > .books-preferences, .books-reading-page .books-document-frame {
+    box-sizing:border-box; width:100%; max-width:none; min-width:0; margin:0; padding:0;
+  }
+  .books-reading-page .books-preferences, .books-reading-page .books-document-frame,
+  .books-document-frame > .books-reader { background:var(--reader-bg); }
+  .books-document-frame > .books-reader { width:100%; min-width:0; max-width:100%; margin:0; padding:0; }
+  .books-document-frame .books-canvas-scroll {
+    box-sizing:border-box; flex:1 1 0%; width:100%; max-width:100%; min-width:0;
+    margin:0; padding:0; overflow-x:hidden; overflow-y:auto; scrollbar-width:none;
+    scrollbar-gutter:auto; background:var(--reader-bg);
+  }
+  .books-document-frame .books-canvas-scroll::-webkit-scrollbar { display:none; width:0; height:0; }
+  .books-document-frame .books-canvas-scroll .books-reading {
+    box-sizing:border-box; width:100%; max-width:100%; min-width:0; margin:0;
+    padding:12px 8px 24px; border:0; border-radius:0; box-shadow:none; background:var(--reader-bg);
+  }
+  .books-document-frame .books-reading > *, .books-document-frame .books-topic-content { min-width:0; max-width:100%; }
+  .books-document-frame .books-reading .books-table { overflow-x:auto; }
+  .books-desktop-contents { display:none; }
+  .books-document-frame > .books-mobile-contents {
+    display:grid; place-items:center; position:fixed; top:max(4px, env(safe-area-inset-top));
+    right:max(5px, env(safe-area-inset-right)); z-index:20; box-sizing:border-box;
+    width:32px; height:32px; min-width:0; min-height:0; padding:0; margin:0;
+    border:1px solid color-mix(in srgb,var(--reader-fg) 22%,transparent); border-radius:7px;
+    background:color-mix(in srgb,var(--reader-bg) 72%,transparent); color:var(--reader-fg);
+  }
+  .books-document-frame > .books-canvas-toolbar { padding-inline-end:42px; }
+}
