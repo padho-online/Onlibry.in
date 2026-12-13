@@ -334,6 +334,31 @@ function harness(handler) {
   assert.equal(commit.body.writes.length, 1);
 }
 
+// The Combined planner reads source and suppression records in one transaction.
+{
+  const {client,calls}=harness({firestore:call=>{
+    if(call.url.endsWith(':beginTransaction'))return json({transaction:'tx-combined'});
+    if(call.url.endsWith(':batchGet'))return json(call.body.documents.toReversed().map(name=>name.endsWith('/missing')
+      ?{missing:name}:{found:{name,fields:{status:{stringValue:'detected'}}}}));
+    if(call.url.endsWith(':commit'))return json({});
+    throw new Error('unexpected '+call.url);
+  }});
+  const ids=Array.from({length:48},(_,index)=>'current-affairs-'+index);
+  const refs=[...ids,'missing',ids[0]].map(id=>client.doc('instagramDetect/'+id));
+  await client.runTransaction(async tx=>{
+    const values=await tx.getAll(...refs,{fieldMask:['status']});
+    assert.deepEqual(values.map(value=>value.id),[...ids,'missing',ids[0]]);
+    assert.equal(values[48].exists,false);
+    assert.equal(values[49].data().status,'detected');
+    tx.update(values[0].ref,{status:'detected'});
+  });
+  assert.equal(calls.length,3,'the same transaction must fit the Cloudflare subrequest budget');
+  assert.equal(calls[1].body.transaction,'tx-combined');
+  assert.equal(calls[1].body.documents.length,49);
+  assert.deepEqual(calls[1].body.mask,{fieldPaths:['status']});
+  assert.equal(calls[2].body.transaction,'tx-combined');
+}
+
 // Collection references must support transactional reads, including subcollections.
 {
   const {client,calls}=harness({firestore:call=>{
