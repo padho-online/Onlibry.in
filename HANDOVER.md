@@ -1337,3 +1337,14 @@ Baseline `6b75ffc`. The lookup error came from the shared PDF/Word download in `
 ## 12 December 2026 — Satavahana MBA/MCA notice verification
 
 The `0841f7f` transport downloaded the exact two-page source PDF in workerd, and browser Manual Studio on production generated four preview slides. Keep the dashboard render retry pending until its automatic publishing behavior is authorized. There was no production D1 scan, upload, or publish. The preceding PDF preview stability change was pushed and verified at `b6cba5a`.
+
+
+## 13 December 2026 - BooksEngineX recovery, retention and loopback acceptance
+
+Branch `codex/booksenginex-reconciliation` (now pushed) carries the interrupted BooksEngineX sprint on top of `9f6d2c4`. Checkpoints: `aec8b3e` (discovery facets, module settings, authoring duplication/moves, Continue Reading, privacy-safe activity, loopback harness) and `38910d9` (configurable published-version retention).
+
+Local verification on `38910d9`: `booksenginex/migrations.test.mjs` applies 0001-0028 to a populated fixture and proves existing SubscriptionX commerce rows are unchanged; `booksenginex/api.test.mjs`, `content.test.mjs`, `import.test.mjs` and `loopback.test.mjs` pass (9 tests); the rewrite of `subscriptionx/individual-gateway.test.mjs` passes against the real Worker over disposable SQLite with the Firestore emulator; ExamEngineX, AdsManagerX and `npm run build` pass.
+
+The loopback harness (`booksenginex/loopback-acceptance.mjs`) serves only `/api/books` on `http://localhost:4179` bound to `127.0.0.1`, with in-memory D1 and R2, checkout disabled, a global fetch guard limited to Firebase auth endpoints, `users/{uid}`-only Firestore reads and a loopback-only acceptance console. `isolation-preflight.mjs` reports 21/21.
+
+**Blocker.** Authenticated admin/student acceptance still needs a human Google sign-in. The in-app browser cannot complete it: it blocks `window.open` and partitions storage, so both popup and redirect Firebase flows fail. Sign in at `http://localhost:4179/login` in Chrome or Edge (admin account first, then a separate profile for a non-admin student). Until that completes, hosted Browser Rendering, private R2 verification, the production migration/rollback rehearsal and the release itself stay blocked.

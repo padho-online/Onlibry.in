@@ -79,3 +79,12 @@ Production D1 has all nine Books migrations pending. The [deployment evidence](D
 Started from `9f6d2c4`. Module settings are versioned and enforced through draft defaults, publication, media upload, PDF retries and progress sync. The catalog supports indexed facets, title/date pagination and private Continue Reading. The editor duplicates nested content with new IDs and preserves identities when items move. The reporting panel shows actual deduplicated activity without study text. The gateway regression now tests current D1-only ownership. See [verification](TEST_REPORT.md).
 
 Continue with the isolated Google sign-in workflow on loopback and the remaining nested sections, numbering, non-destructive retention and hosted acceptance. Production has not received the new migrations or feature flags.
+
+
+## 13 December 2026 - Version retention and loopback isolation
+
+Continued from `aec8b3e`. Publishing now applies a module-level version retention window (`38910d9`). The prune runs in the same batch as the publish: dependent PDF jobs and collection references are deleted first, then snapshots older than the window, and the live version is never eligible. Zero keeps the full history, so the default behaviour is unchanged. `api.test.mjs` proves a four-publication book keeps `[4,3,2]` with retention 2, that collection references follow the same window and that `PRAGMA foreign_key_check` stays clean; the settings validator rejects out-of-range values. The control appears under BookAdminX **Settings -> Service limits** and is documented in the handbook.
+
+The loopback acceptance harness now records a one-way actor hash per verified identity and exposes read-only evidence endpoints (`/_acceptance/state`, `/_acceptance/books`, `/_acceptance/progress`), so acceptance can be verified without printing account identifiers. `isolation-preflight.mjs` passes 21/21: loopback-only HTML, CSP without hosted Firestore or Razorpay, disabled checkout, no `/api/*` proxying beyond Books, 401 for anonymous admin actions, 403 for cross-origin writes and foreign hosts, and in-memory D1 at 28 migrations.
+
+Still open: the authenticated admin and student run. The in-app browser cannot complete Firebase sign-in, so it has to happen in Chrome/Edge at `http://localhost:4179/login`. After that, hosted Browser Rendering, private R2 verification and the production migration/rollback rehearsal unblock.

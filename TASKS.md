@@ -20,6 +20,12 @@ Structured answer blocks are available in the visual editor, canonical JSON and 
 
 Continuous reading works in the local online and offline readers. Continue with nested rich answers and the remaining authoring and final acceptance requirements.
 
+## BooksEngineX release-gate checkpoint (13 December 2026)
+
+Discovery facets, revisioned module settings, Continue Reading, privacy-safe activity, authoring duplication/moves and configurable version retention are committed on `codex/booksenginex-reconciliation` (`aec8b3e`, `38910d9`) and pushed. Local suites (`migrations`, `api`, `content`, `import`, `loopback`, the SubscriptionX gateway fixture, ExamEngineX, AdsManagerX) and `npm run build` pass.
+
+Open: authenticated admin and student acceptance. The in-app browser cannot finish Firebase sign-in (popups blocked, storage partitioned), so it must run in Chrome/Edge at `http://localhost:4179/login` with an admin account and a separate non-admin profile. After that: hosted Browser Rendering, private R2 verification, production migration/rollback rehearsal, then the gated release. Keep production Books and public checkout disabled until those gates pass.
+
 ## BooksEngineX ecosystem checkpoint (13 December 2026)
 
 Books links to published ExamEngineX and FileCollectionsX content. Indexed public titles feed Site Search and RenderX/SitemapX. Topic reports and meaningful reading events use the existing inbox and LoggerX. Continue with continuous reading and outstanding acceptance before hosted verification.
