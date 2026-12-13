@@ -105,7 +105,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
     </List></div>;
   }
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{number && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{text}</h3>
+    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{text}</h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
     {promptBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
     {options && (studyMode ? <StudyChoices id={id} options={options} correct={correct} /> :

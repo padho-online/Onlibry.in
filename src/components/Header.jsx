@@ -44,6 +44,17 @@ function Header() {
   const [cartOpen, setCartOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [prefModalOpen, setPrefModalOpen] = useState(false);
+  React.useEffect(() => {
+    const dismiss = event => {
+      if (event.type === 'keydown' && event.key !== 'Escape') return;
+      if (event.type === 'keydown' || !event.target.closest('[data-header-menu="cart"]')) setCartOpen(false);
+      if (event.type === 'keydown' || !event.target.closest('[data-header-menu="account"]')) setAccountOpen(false);
+      if (event.type === 'keydown' || !event.target.closest('[data-header-menu="mobile"]')) setMobileMenuOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    document.addEventListener('keydown', dismiss);
+    return () => { document.removeEventListener('pointerdown', dismiss); document.removeEventListener('keydown', dismiss); };
+  }, []);
 
   React.useEffect(() => {
     setCartOpen(false);
@@ -111,7 +122,7 @@ function Header() {
           </div>
 
           {/* DESKTOP NAVIGATION */}
-          <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto mx-2 xl:flex [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav className="hidden min-w-0 flex-1 items-center gap-0.5 overflow-x-auto mx-2 xl:flex xl:justify-center [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             <NavLink to="/blog" icon={Globe} label="Posts" />
             <NavLink to="/current-affairs" icon={Newspaper} label="Current Affairs" />
             <NavLink to="/exam-updates" icon={BellRing} label="Exam Updates" />
@@ -179,7 +190,7 @@ function Header() {
             </div>
 
             {/* CART ICON */}
-            <div className="relative">
+            <div className="relative" data-header-menu="cart">
             <button type="button" aria-label="Commercial menu" aria-expanded={cartOpen} onClick={() => { setCartOpen(!cartOpen); setAccountOpen(false); }}
               className={`relative shrink-0 p-1 sm:p-2 rounded-lg transition ${
                 isActive('/pricing') ? 'bg-green-50 text-green-600' : 'text-gray-700 hover:bg-gray-100'
@@ -205,7 +216,7 @@ function Header() {
             )}
 
             {/* DESKTOP AUTH & ACCOUNT MENU */}
-            <div className="hidden xl:flex items-center gap-2 relative">
+            <div className="hidden xl:flex items-center gap-2 relative" data-header-menu="account">
               {user ? (
                 <div className="relative">
                   <button
@@ -278,7 +289,7 @@ function Header() {
               aria-label="Main menu"
               aria-expanded={mobileMenuOpen}
               onClick={() => { setMobileMenuOpen(!mobileMenuOpen); setCartOpen(false); setAccountOpen(false); }}
-              className="xl:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
+              data-header-menu="mobile" className="xl:hidden shrink-0 p-1 sm:p-2 rounded-lg hover:bg-gray-100 transition"
             >
               {mobileMenuOpen ? <X size={24} /> : <Menu size={24} />}
             </button>
@@ -287,7 +298,7 @@ function Header() {
 
         {/* MOBILE MENU */}
         {mobileMenuOpen && (
-          <div className="xl:hidden mt-4 pt-4 border-t border-gray-200">
+          <div data-header-menu="mobile" className="xl:hidden mt-4 pt-4 border-t border-gray-200">
             <nav className="flex flex-col gap-1">
               {user && (
                 <NavLink to="/saved-files" icon={Bookmark} label="Saved Files" onClick={() => setMobileMenuOpen(false)} />

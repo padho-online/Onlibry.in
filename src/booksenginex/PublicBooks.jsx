@@ -5,7 +5,7 @@ import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
 import ReadingTopic, { TopicStudyTools } from './ReadingTopic';
-import ReaderSettings from './ReaderSettings';
+import ReaderSettings, { useReaderPreferences } from './ReaderSettings';
 import ReaderToolbar from './ReaderToolbar';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
@@ -144,7 +144,13 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const { units } = book.content;
   const { user, loading } = session;
   const [search, setSearch] = useState('');
-  const [readingMode, setReadingMode] = useState('read');
+  const preferences = useReaderPreferences();
+  const [specialMode, setSpecialMode] = useState(null);
+  const readingMode = specialMode || preferences?.flow || 'continuous';
+  const setReadingMode = value => {
+    if (value === 'study' || value === 'revision') setSpecialMode(value);
+    else { setSpecialMode(null); preferences?.updateFlow?.(value); }
+  };
   const [revisionFilter, setRevisionFilter] = useState('difficult');
   const [navOpen, setNavOpen] = useState(() => !reading || typeof window === 'undefined' || window.innerWidth > 980);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -249,6 +255,15 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     const blockId = question?.id || (/^#[a-zA-Z0-9_-]{1,80}$/.test(hash ?? '') ? hash.slice(1) : null);
     if (currentTopic && blockId) document.getElementById(blockId)?.scrollIntoView({ block: 'center' });
   }, [question, hash, currentTopic]);
+  useEffect(() => {
+    if (!dedicated || readingMode !== 'continuous' || !currentTopic || continuation?.loading || continuation?.error) return;
+    const el = canvas.current;
+    if (!el) return;
+    const id = requestAnimationFrame(() => {
+      if (el.scrollHeight - el.scrollTop - el.clientHeight < 350) continueHere(true);
+    });
+    return () => cancelAnimationFrame(id);
+  }, [dedicated, readingMode, currentTopic, continuation, anchor]);
   if ((unitId && !unit) || (topicId && !topic) || (questionId && currentTopic && !question)) {
     return <p role="alert">This reading location could not be found.</p>;
   }
@@ -322,7 +337,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       <ReaderToolbar book={book} frame={frame} title={topics[activeIndex]?.item.title || topic?.title} current={activeIndex + 1} total={topics.length}
         navOpen={navOpen} toggleNav={() => { setNavOpen(!navOpen); if (!navOpen && window.innerWidth <= 800) setToolsOpen(false); }}
         toolsOpen={toolsOpen} toggleTools={() => { setToolsOpen(!toolsOpen); if (!toolsOpen && window.innerWidth <= 800) setNavOpen(false); }}
-        previous={previous && locationFor(previous.group, previous.item)} next={next && locationFor(next.group, next.item)}
+        previous={topics[activeIndex - 1] && locationFor(topics[activeIndex - 1].group, topics[activeIndex - 1].item)} next={topics[activeIndex + 1] && locationFor(topics[activeIndex + 1].group, topics[activeIndex + 1].item)}
         zoom={zoom} fit={fit} setScale={setScale} readingMode={readingMode}
         setReadingMode={value => { setReadingMode(value); if (value === 'revision') setNavOpen(true); }}
         revision={progressReady} extras={extras}
@@ -625,8 +640,7 @@ export default function PublicBooks({ reading = false }) {
       <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? '← Book details' : '← Onlibry Books'}</Link>
     </p>}
     {!bookSlug && <>
-      <header className="library-header books-library-header">
-        <h1>{savedView ? libraryTitle : 'Onlibry Books'}</h1>
+      <header className="books-library-quick" aria-label={savedView ? libraryTitle : 'Books library actions'}>
         <div className="books-actions">
           {savedView ? <Link to="/my-subscriptions">Purchases and plans</Link> : <Link to="/books?view=saved">My Books</Link>}
           <a href={offlineBookPath()}>Offline</a>

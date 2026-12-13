@@ -2,6 +2,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const key = 'onlibry-books-reader';
 const controls = {
+  flow: { label: 'Reading mode', options: { continuous: 'Continuous scrolling', read: 'Topic by topic' } },
   theme: { label: 'Theme', options: { system: 'System', light: 'Light', dark: 'Dark', sepia: 'Sepia' } },
   font: { label: 'Text size', options: { standard: 'Standard', large: 'Large', larger: 'Extra large' } },
   family: { label: 'Typography', options: { serif: 'Book serif', sans: 'Sans serif' } },
@@ -10,7 +11,7 @@ const controls = {
   paragraphs: { label: 'Paragraph space', options: { standard: 'Standard', loose: 'Extra space' } },
   answers: { label: 'Answers in Read mode', options: { show: 'Visible', hide: 'Collapsed' } },
 };
-const defaults = { theme: 'system', font: 'standard', family: 'serif', width: 'standard', spacing: 'standard', paragraphs: 'standard', answers: 'show' };
+const defaults = { flow: 'continuous', theme: 'sepia', font: 'standard', family: 'serif', width: 'standard', spacing: 'standard', paragraphs: 'standard', answers: 'show' };
 const preferences = createContext(null);
 export const useReaderPreferences = () => useContext(preferences)?.value;
 function read() {
@@ -42,7 +43,7 @@ export function ReaderAppearance() {
 
 export default function ReaderSettings({ children, defaultsForBook, dedicated }) {
   const [overrides, setOverrides] = useState(read);
-  const value = { ...defaults, ...defaultsForBook, ...overrides };
+  const value = { ...defaults, ...defaultsForBook, theme: 'sepia', ...overrides, updateFlow: flow => setOverrides(current => ({ ...current, flow })) };
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(overrides)); } catch { /* Settings still apply to the current page. */ }
   }, [overrides]);

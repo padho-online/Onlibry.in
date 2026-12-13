@@ -123,9 +123,6 @@ export function FileDiscovery({ children }) {
   const data = useDiscovery(needsRanking ? 'files' : 'idle');
   if (requested === 'saved') return <Navigate to="/saved-files?tab=collections" replace />;
   return <section className="library-surface space-y-5 px-1 md:px-3">
-    <header className="library-header">
-      <h1>Onlibry Library</h1>
-    </header>
     <nav aria-label="Library" className="library-tabs">
       {tabs.map(([key, name]) => <button key={key} type="button" aria-pressed={tab === key}
         onClick={() => setParams(key === 'for-you' ? {} : { tab: key })}>{name}</button>)}
