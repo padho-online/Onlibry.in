@@ -15,6 +15,10 @@ function LoopbackBooks() {
     const stop = onAuthStateChanged(auth, account => {
       setUser(account);
       setLoading(false);
+      // Presence beacon for the local acceptance console: a boolean only, never
+      // an account identifier or token.
+      fetch('/_acceptance/session', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ signedIn: Boolean(account) }) }).catch(() => {});
     });
     getRedirectResult(auth).catch(problem => setError(problem.code || 'Google sign-in failed'));
     return stop;

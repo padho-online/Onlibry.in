@@ -133,7 +133,7 @@ async function actorHash(uid) {
 // replacing it, and every actor is addressed by a one-way local hash so raw
 // account identifiers never enter the transcript. Nothing here can reach hosted
 // D1 or R2.
-async function acceptanceConsoleRoute({ request, url, fixture, response, actors, actions }) {
+async function acceptanceConsoleRoute({ request, url, fixture, response, actors, actions, shell }) {
   const readConsoleBody = async () => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -159,6 +159,7 @@ async function acceptanceConsoleRoute({ request, url, fixture, response, actors,
         },
         actors: [...actors.keys()],
         actions: actions.slice(-40),
+        shellSession: shell,
       });
     }
     if (url.pathname === '/_acceptance/books') {
@@ -193,6 +194,11 @@ async function acceptanceConsoleRoute({ request, url, fixture, response, actors,
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed' });
   const body = await readConsoleBody();
+  if (url.pathname === '/_acceptance/session') {
+    shell.signedIn = body.signedIn === true;
+    shell.at = new Date().toISOString();
+    return json(200, { recorded: true });
+  }
   const actor = typeof body.actor === 'string' && /^[0-9a-f]{12}$/.test(body.actor) && actors.has(body.actor)
     ? body.actor : typeof body.uid === 'string' && /^[A-Za-z0-9_-]{20,128}$/.test(body.uid) ? await actorHash(body.uid) : null;
   const uid = actor ? actors.get(actor) : null;
@@ -263,6 +269,7 @@ async function main() {
   const setup = config({ mode: 'development' });
   const actors = new Map();
   const actions = [];
+  const shell = { signedIn: null, at: null };
   async function rememberActor(uid) {
     if (!uid) return null;
     const actor = await actorHash(uid);
@@ -272,7 +279,7 @@ async function main() {
   const guardedIdentity = {
     verifyAdmin: async request => {
       const result = await identity.verifyAdmin(request);
-      if (result?.allowed) await rememberActor(result.uid);
+      await rememberActor(result?.uid);
       return result;
     },
     verifyIdentity: async token => {
@@ -297,7 +304,7 @@ async function main() {
         if (url.pathname.startsWith('/_acceptance/')) {
           if (!acceptanceConsole) { response.writeHead(404).end(); return; }
           try {
-            await acceptanceConsoleRoute({ request, url, fixture, response, actors, actions });
+            await acceptanceConsoleRoute({ request, url, fixture, response, actors, actions, shell });
           } catch {
             response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Invalid acceptance request' }));
           }
