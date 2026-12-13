@@ -345,13 +345,26 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const searchJson = JSON.stringify(reader.search);
       const searchIndex = new TextEncoder().encode(searchJson).byteLength <= 512 * 1024 ? searchJson : null;
       const version = (row.published_version ?? 0) + 1;
-      const [insert] = await db.batch([
+      const { settings } = await loadModuleSettings(query);
+      const statements = [
         query(`INSERT INTO books_versions (book_id, version, title, description, category, content, published_by, sample_text, reader_manifest, search_index, metadata, public_preview)
           SELECT id, ?, title, description, category, draft, ?, sample_text, ?, ?, metadata, ? FROM books_catalog WHERE id=? AND revision=?`,
           version, admin.uid, JSON.stringify(reader.manifest), searchIndex, Number(content.settings?.publicPreview !== false), id, body.revision),
         query("UPDATE books_catalog SET status='published', published_version=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?",
           version, admin.uid, id, body.revision),
-      ]);
+      ];
+      // Version retention prunes history older than the configured window. The
+      // published version is never eligible, and dependent rows are removed
+      // first so the version foreign keys stay satisfied.
+      const floor = version - settings.versionRetention;
+      if (settings.versionRetention > 0 && floor > 1) {
+        statements.push(
+          query('DELETE FROM books_pdf_jobs WHERE book_id=? AND version<?', id, floor),
+          query('DELETE FROM books_collection_refs WHERE book_id=? AND version<?', id, floor),
+          query('DELETE FROM books_versions WHERE book_id=? AND version<?', id, floor),
+        );
+      }
+      const [insert] = await db.batch(statements);
       result = insert;
     }
     if (!result.meta.changes) reject(409, 'This draft changed. Reload before trying again');

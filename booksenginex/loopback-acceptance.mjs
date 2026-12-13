@@ -123,10 +123,17 @@ async function loadIdentity(projectId) {
 const acceptanceConsole = process.env.ONLIBRY_ACCEPTANCE_CONSOLE === '1';
 const grantablePermission = value => Number.isInteger(value) && value >= 0 && value <= 7;
 
-// Local, disposable commercial fixtures. These rows exercise the production
-// entitlement engine (`evaluateAccess` -> `evaluateBookAccess`) rather than
-// replacing it; nothing here can reach hosted D1.
-async function acceptanceConsoleRoute({ request, url, fixture, response }) {
+async function actorHash(uid) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('books-acceptance-actor:' + uid));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('').slice(0, 12);
+}
+
+// Local, disposable acceptance tooling. Commercial rows exercise the production
+// entitlement engine (`evaluateAccess` -> `evaluateBookAccess`) instead of
+// replacing it, and every actor is addressed by a one-way local hash so raw
+// account identifiers never enter the transcript. Nothing here can reach hosted
+// D1 or R2.
+async function acceptanceConsoleRoute({ request, url, fixture, response, actors, actions }) {
   const readConsoleBody = async () => {
     const chunks = [];
     for await (const chunk of request) chunks.push(chunk);
@@ -135,12 +142,61 @@ async function acceptanceConsoleRoute({ request, url, fixture, response }) {
     return parsed;
   };
   const json = (status, data) => response.writeHead(status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }).end(JSON.stringify(data));
-  if (url.pathname === '/_acceptance/state' && request.method === 'GET') {
-    return json(200, { migrations: fixture.applied.length, rules: fixture.sql.prepare('SELECT COUNT(*) AS n FROM sub_entitlement_rules').get().n });
+  const count = (table, where = '', ...params) => {
+    try { return fixture.sql.prepare(`SELECT COUNT(*) AS n FROM ${table} ${where}`).get(...params).n; } catch { return null; }
+  };
+  if (request.method === 'GET') {
+    if (url.pathname === '/_acceptance/state') {
+      return json(200, {
+        migrations: fixture.applied.length,
+        counts: {
+          books: count('books_catalog'), published: count('books_catalog', "WHERE status='published'"),
+          versions: count('books_versions'), media: count('books_media'),
+          discovery: count('books_discovery'), facets: count('books_discovery_facets'),
+          progress: count('books_account_progress'), activityEvents: count('books_activity_events'),
+          activityDaily: count('books_activity_daily'), settings: count('books_module_settings'),
+          rules: count('sub_entitlement_rules'), pdfJobs: count('books_pdf_jobs'), inbox: count('sub_admin_inbox'),
+        },
+        actors: [...actors.keys()],
+        actions: actions.slice(-40),
+      });
+    }
+    if (url.pathname === '/_acceptance/books') {
+      const rows = fixture.sql.prepare(`SELECT id,slug,title,category,status,revision,published_version,reading_access,
+        sale_price_paise,purchase_permissions,free_offline,updated_at,draft,metadata FROM books_catalog ORDER BY updated_at DESC`).all();
+      return json(200, { books: rows.map(row => {
+        let draft = {};
+        try { draft = JSON.parse(row.draft); } catch { /* keep empty */ }
+        const units = draft.units ?? [];
+        const topics = units.flatMap(unit => unit.topics ?? []);
+        const blocks = topics.flatMap(topic => topic.blocks ?? []);
+        return { id: row.id, slug: row.slug, title: row.title, category: row.category, status: row.status,
+          revision: row.revision, version: row.published_version, readingAccess: row.reading_access,
+          pricePaise: row.sale_price_paise, permissions: row.purchase_permissions, freeOffline: row.free_offline,
+          updatedAt: row.updated_at, units: units.length, topics: topics.length, blocks: blocks.length,
+          blockTypes: [...new Set(blocks.map(block => block.type))],
+          metadataKeys: Object.keys(JSON.parse(row.metadata || '{}')),
+          versions: count('books_versions', 'WHERE book_id=?', row.id),
+          activity: count('books_activity_events', 'WHERE book_id=?', row.id) };
+      }) });
+    }
+    if (url.pathname === '/_acceptance/progress') {
+      const rows = fixture.sql.prepare('SELECT uid,book_id,revision,updated_at,state FROM books_account_progress ORDER BY updated_at DESC LIMIT 50').all();
+      const progress = [];
+      for (const row of rows) {
+        progress.push({ actor: await actorHash(row.uid), bookId: row.book_id, revision: row.revision,
+          updatedAt: row.updated_at, keys: Object.keys(JSON.parse(row.state || '{}')) });
+      }
+      return json(200, { progress });
+    }
+    return json(404, { error: 'Unknown acceptance action' });
   }
   if (request.method !== 'POST') return json(405, { error: 'Method not allowed' });
   const body = await readConsoleBody();
-  if (typeof body.uid !== 'string' || !/^[A-Za-z0-9_-]{20,128}$/.test(body.uid)) return json(400, { error: 'Invalid acceptance UID' });
+  const actor = typeof body.actor === 'string' && /^[0-9a-f]{12}$/.test(body.actor) && actors.has(body.actor)
+    ? body.actor : typeof body.uid === 'string' && /^[A-Za-z0-9_-]{20,128}$/.test(body.uid) ? await actorHash(body.uid) : null;
+  const uid = actor ? actors.get(actor) : null;
+  if (!uid) return json(400, { error: 'Unknown acceptance actor' });
   if (url.pathname === '/_acceptance/grant') {
     const permissions = body.permissions ?? 1;
     if (!grantablePermission(permissions)) return json(400, { error: 'Invalid permission mask' });
@@ -152,15 +208,19 @@ async function acceptanceConsoleRoute({ request, url, fixture, response }) {
       (id,user_id,source_type,source_id,order_id,rule_version,conditions,condition_operator,excluded_content,download_scope,
        starts_at,expires_at,download_allowed,ad_free,explanation_allowed,status,created_at,updated_at,generation,book_permissions)
       VALUES (?,?,'admin_grant','local-acceptance',NULL,'local','[]','AND','[]','[]',?,?,?,0,0,'active',?,?,'fresh-1',?)`)
-      .run(id, body.uid, now - 1000, expiresAt, permissions & 2 ? 1 : 0, now, now, permissions);
-    return json(201, { id });
+      .run(id, uid, now - 1000, expiresAt, permissions & 2 ? 1 : 0, now, now, permissions);
+    return json(201, { actor, permissions });
   }
   if (url.pathname === '/_acceptance/revoke') {
-    const result = fixture.sql.prepare("UPDATE sub_entitlement_rules SET status='revoked',updated_at=? WHERE user_id=? AND source_id='local-acceptance'").run(Date.now(), body.uid);
+    const result = fixture.sql.prepare("UPDATE sub_entitlement_rules SET status='revoked',updated_at=? WHERE user_id=? AND source_id='local-acceptance'").run(Date.now(), uid);
     return json(200, { revoked: Number(result.changes) });
   }
+  if (url.pathname === '/_acceptance/expire') {
+    const result = fixture.sql.prepare("UPDATE sub_entitlement_rules SET expires_at=?,updated_at=? WHERE user_id=? AND source_id='local-acceptance'").run(Date.now() - 1, Date.now(), uid);
+    return json(200, { expired: Number(result.changes) });
+  }
   if (url.pathname === '/_acceptance/clear') {
-    const result = fixture.sql.prepare("DELETE FROM sub_entitlement_rules WHERE user_id=? AND source_id='local-acceptance'").run(body.uid);
+    const result = fixture.sql.prepare("DELETE FROM sub_entitlement_rules WHERE user_id=? AND source_id='local-acceptance'").run(uid);
     return json(200, { removed: Number(result.changes) });
   }
   return json(404, { error: 'Unknown acceptance action' });
@@ -176,7 +236,7 @@ export function isolationReport({ fixture, allowlist }) {
     firestore: 'read-only documents under users/{uid} plus Firebase token endpoints',
     outbound: 'global fetch guard installed with a Firebase-auth allowlist',
     adminAllowlist: allowlist.length,
-    servedOrigin: `http://127.0.0.1:${port}`,
+    servedOrigin: `http://localhost:${port} (bound to 127.0.0.1)`,
   };
 }
 
@@ -201,6 +261,26 @@ async function main() {
     } }).catch(() => console.warn('Local Books PDF worker could not run')).finally(() => { pdfJob = undefined; });
   }
   const setup = config({ mode: 'development' });
+  const actors = new Map();
+  const actions = [];
+  async function rememberActor(uid) {
+    if (!uid) return null;
+    const actor = await actorHash(uid);
+    actors.set(actor, uid);
+    return actor;
+  }
+  const guardedIdentity = {
+    verifyAdmin: async request => {
+      const result = await identity.verifyAdmin(request);
+      if (result?.allowed) await rememberActor(result.uid);
+      return result;
+    },
+    verifyIdentity: async token => {
+      const result = await identity.verifyIdentity(token);
+      await rememberActor(result?.uid);
+      return result;
+    },
+  };
   setup.plugins.unshift({
     name: 'books-loopback-isolation',
     configureServer(server) {
@@ -217,7 +297,7 @@ async function main() {
         if (url.pathname.startsWith('/_acceptance/')) {
           if (!acceptanceConsole) { response.writeHead(404).end(); return; }
           try {
-            await acceptanceConsoleRoute({ request, url, fixture, response });
+            await acceptanceConsoleRoute({ request, url, fixture, response, actors, actions });
           } catch {
             response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: 'Invalid acceptance request' }));
           }
@@ -236,11 +316,13 @@ async function main() {
           method: request.method, headers: request.headers,
           ...(request.method === 'POST' ? { body: Readable.toWeb(request), duplex: 'half' } : {}),
         }), {
-          ...identity, db, bucket, dispatchPdf, enabled: true,
+          ...guardedIdentity, db, bucket, dispatchPdf, enabled: true,
           verifyAccess: async (userId, resourceId) => ({
             ...await evaluateAccess(db, { userId, resourceId, resourceType: 'book' }), checkoutAvailable: false,
           }),
         });
+        actions.push({ at: new Date().toISOString(), action: url.searchParams.get('action') || 'catalog', method: request.method, status: result.status });
+        if (actions.length > 300) actions.shift();
         response.writeHead(result.status, Object.fromEntries(result.headers));
         if (result.body) Readable.fromWeb(result.body).pipe(response);
         else response.end();
@@ -253,7 +335,7 @@ async function main() {
   const report = isolationReport({ fixture, allowlist: identity.allowlist });
   for (const [control, value] of Object.entries(report)) console.log(`[isolation] ${control}: ${value}`);
   if (acceptanceConsole) console.log('[isolation] acceptance console: enabled (loopback only, POST origin-checked)');
-  console.log(`Local Books acceptance ready at http://127.0.0.1:${port}/login`);
+  console.log(`Local Books acceptance ready at http://localhost:${port}/login`);
 }
 
 if (process.argv[1]?.endsWith('loopback-acceptance.mjs')) await main();

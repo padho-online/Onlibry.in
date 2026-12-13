@@ -7,13 +7,13 @@ export const newBookSettings = {
 };
 export const moduleDefaults = {
   ...newBookSettings, templateId: '', readingAccess: 'free', includePdf: false, freeOffline: false,
-  mediaUploadKiB: 2048, pdfAttempts: 3,
+  mediaUploadKiB: 2048, pdfAttempts: 3, versionRetention: 0,
 };
 export const moduleChoices = {
   ...presentationChoices, templateId: ['', ...bookTypes], readingAccess: ['free','restricted'],
   pdfTemplate: Object.keys(pdfTemplates),
 };
-export const moduleRanges = { mediaUploadKiB: [64, 2048], pdfAttempts: [1, 5], syncDelayMs: [500, 10000] };
+export const moduleRanges = { mediaUploadKiB: [64, 2048], pdfAttempts: [1, 5], syncDelayMs: [500, 10000], versionRetention: [0, 200] };
 
 export function validateModuleSettings(values) {
   if (!values || typeof values !== 'object' || Array.isArray(values) ||

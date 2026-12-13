@@ -24,7 +24,7 @@ Each section of the recovered 57-section master development brief is tracked her
 | 18. ADVANCED HTML EDITOR | PARTIAL | Structured HTML editor and file transfer. Arbitrary HTML conversion outside the implemented subset. |
 | 19. UNIFIED CONTENT ENGINE | PARTIAL | One canonical validator, shared public and offline reader, HTML export and PDF rendering. Full cross-surface parity acceptance pending. |
 | 20. BULK IMPORT AND EXPORT ENGINE | PARTIAL | Mapped XLSX, CSV, TSV and pipe text with preview, partial row import and append/replace. Canonical JSON/HTML and full-book JSON transfer are available. Cross-library asset transfer and broader bulk workflows remain open. |
-| 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore and unpublish verified locally. |
+| 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore, unpublish and configurable history retention verified locally. |
 | 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Keyset pagination, all requested educational filters, title-prefix search, date/title sorting, metadata cards and a separate Continue Reading view. Recommended/popular discovery rows and hosted load acceptance remain open. |
 | 23. BOOK DETAILS PAGE | PARTIAL | Details, cover, classification, contents, resume and explicitly authored samples. Derived counts and hosted acceptance remain open. |
 | 24. SMARTREADERX USER INTERFACE | PARTIAL | Topic reader, preferences, study modes and continuous reading with authorized topic loading. Full mobile and accessibility staging pending. |
@@ -45,12 +45,12 @@ Each section of the recovered 57-section master development brief is tracked her
 | 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Explicit public samples, RenderX metadata, canonical URLs and optional sitemap. Reader routes and restricted books without samples stay out of the index. Live discovery pending. |
 | 40. USER ACTIVITY AND BOOK ANALYTICS | PARTIAL | Meaningful reads reach LoggerX. BookAdminX shows 30-day totals for authorized opens, topics read, completions, bookmarks, study interactions, PDF activity, offline activity and reports. Daily deduplication is tested locally. Audience breakdowns and hosted acceptance remain open. |
 | 41. CONTENT QUALITY AND REPORTING | PARTIAL | Signed-in topic issue reports reach Notice & Feedback with version context and duplicate protection. Wider editorial audit and hosted acceptance pending. |
-| 42. DATABASE ARCHITECTURE | PARTIAL | Local D1 applied 0001–0024 and a populated fixture preserved commerce rows. Production independently confirmed 0016–0024 pending. Grants reuse SubscriptionX rules and purchase reservations. |
+| 42. DATABASE ARCHITECTURE | PARTIAL | Local D1 applies migrations 0001–0028 with a populated fixture preserving existing commerce rows. Production independently confirmed 0016–0024 pending. Grants reuse SubscriptionX rules and purchase reservations. |
 | 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books uses private media and PDF prefixes on the existing R2 binding. Verify bucket public-access settings before using restricted publications. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |
 | 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | A 362,533-byte local fixture returned 3,043-byte manifest and 12,091-byte topic JSON. Larger-book storage and measured hosted workloads remain open. |
 | 46. ACCESSIBILITY AND RESPONSIVE DESIGN | PARTIAL | Mobile reader checked. Full accessibility acceptance pending. |
-| 47. SETTINGS AND ADMIN CONFIGURATION | PARTIAL | Revisioned module defaults and per-book overrides, publishing policy, offline and PDF purchase defaults, upload caps, sync delay and PDF retry controls are implemented. Version retention policy and authenticated acceptance remain open. |
+| 47. SETTINGS AND ADMIN CONFIGURATION | PARTIAL | Revisioned module defaults and per-book overrides, publishing policy, offline and PDF purchase defaults, upload caps, sync delay, PDF retry and version retention controls are implemented. Authenticated acceptance remains open. |
 | 48. MODULAR PROJECT ORGANIZATION | PARTIAL | Separate Books source modules in existing project. |
 | 49. MANDATORY TESTING REQUIREMENTS | PARTIAL | Local regressions executed. Authenticated and staging tests pending. |
 | 50. IMPLEMENTATION MILESTONES | PARTIAL | Foundation and additional content and reader work complete; release milestones remain. |

@@ -50,7 +50,7 @@ Use **Public sample** in the book draft when you want visitors to see an excerpt
 
 Open **BookAdminX → Settings** to set the starting template, reader theme, text size, width, line spacing, ad and sample defaults, sync delay, reading access, PDF purchase benefit, free offline copies, paper and PDF template. Choose **Save Books settings** to apply them to new drafts. Choose **Use Books default** when creating a book, or pick another template. Existing drafts can override the reader and sample choices under **Reader and preview settings**. Changes take effect on the next publication. AdsManagerX eligibility and SubscriptionX entitlement checks still apply.
 
-In **Service limits**, change the maximum upload size or the number of PDF render attempts. Both apply to subsequent service operations. Use **Reload saved settings** to resolve a conflicting settings save.
+In **Service limits**, change the maximum upload size, the number of PDF render attempts or how many published versions each book keeps. Upload and render limits apply to subsequent service operations. A version limit of zero keeps all history; any other value prunes older published snapshots and their queued PDF jobs the next time that book is published, and the live version is never removed. Use **Reload saved settings** to resolve a conflicting settings save.
 
 Open **Book activity** in a draft to see the last 30 days of recorded activity for that title. Reader totals count signed-in users once per day for each activity and location. PDF render totals record completed generation. The report shows counts and keeps notes and highlighted text in the reader's private study state.
 

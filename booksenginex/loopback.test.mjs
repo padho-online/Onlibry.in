@@ -47,6 +47,6 @@ test('the isolation report describes only disposable local infrastructure', () =
   assert.match(report.firestore, /read-only/);
   assert.equal(report.migrations, 28);
   assert.equal(report.adminAllowlist, 2);
-  assert.equal(report.servedOrigin, 'http://127.0.0.1:4179');
+  assert.equal(report.servedOrigin, 'http://localhost:4179 (bound to 127.0.0.1)');
   for (const value of Object.values(report)) assert.doesNotMatch(String(value), /https:\/\//);
 });

@@ -396,5 +396,16 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
     const order = sort === 'title' ? 'title COLLATE NOCASE,slug' : 'published_at DESC,slug DESC';
     assert.deepEqual(seen, sql.prepare('SELECT slug FROM books_discovery ORDER BY ' + order).all().map(row => row.slug));
   }
+  // Version retention keeps the newest published snapshots and prunes older
+  // history together with its dependent rows.
+  assert.equal((await call('module-settings-save', { body: { revision: 1, settings: { ...settings, versionRetention: 201 } } }))[0], 422);
+  assert.equal((await call('module-settings-save', { body: { revision: 1, settings: { ...settings, versionRetention: 2 } } }))[0], 200);
+  const [, retention] = await call('create', { body: { title: 'Retention', slug: 'retention', content } });
+  for (let revision = 1; revision <= 4; revision += 1) {
+    assert.equal((await call('publish', { body: { id: retention.id, revision } }))[0], 200);
+  }
+  assert.deepEqual((await call('versions', { params: { id: retention.id } }))[1].versions.map(v => v.version), [4, 3, 2]);
+  assert.equal(sql.prepare('SELECT MIN(version) AS n FROM books_collection_refs WHERE book_id=?').get(retention.id).n, 2);
+  assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length, 0);
   sql.close();
 });

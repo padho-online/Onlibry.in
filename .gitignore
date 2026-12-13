@@ -4,6 +4,8 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 debug.log
+firestore-debug.log
+ui-debug.log
 
 # Build
 dist/

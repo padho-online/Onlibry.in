@@ -10,7 +10,7 @@ const labels = {
   allowAds: 'Allow book ads where eligible', publicPreview: 'Publish the authored sample',
   includePdf: 'Include PDF with individual purchases', freeOffline: 'Allow offline copies of free books',
   mediaUploadKiB: 'Maximum media upload (KiB)', pdfAttempts: 'PDF render attempts',
-  syncDelayMs: 'Progress sync delay (ms)',
+  syncDelayMs: 'Progress sync delay (ms)', versionRetention: 'Published versions to keep (0 keeps all)',
 };
 const readerFields = ['theme', 'font', 'width', 'spacing', 'allowAds', 'publicPreview', 'syncDelayMs'];
 
@@ -95,7 +95,7 @@ export default function ModuleSettings({ user }) {
       </fieldset>
       <fieldset disabled={busy}>
         <legend>Service limits</legend>
-        <div className="books-form"><SettingsFields fields={['mediaUploadKiB', 'pdfAttempts']} values={record.settings} change={change} /></div>
+        <div className="books-form"><SettingsFields fields={['mediaUploadKiB', 'pdfAttempts', 'versionRetention']} values={record.settings} change={change} /></div>
       </fieldset>
       <div className="books-actions">
         <button disabled={busy}>Save Books settings</button>
