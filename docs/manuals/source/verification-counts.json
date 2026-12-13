@@ -1,13 +1,13 @@
 {
-  "modules": 15,
-  "pages": 20,
-  "adminPages": 17,
-  "subsections": 102,
+  "modules": 16,
+  "pages": 21,
+  "adminPages": 18,
+  "subsections": 114,
   "tabs": 65,
-  "controls": 951,
-  "settings": 536,
+  "controls": 1072,
+  "settings": 598,
   "templates": 3,
-  "properties": 110,
+  "properties": 114,
   "variables": 25,
   "elementTypes": 3,
   "structures": 23,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "db92cea7d2be10de2e02c8b5616f654b64fbf34c",
+  "revision": "a3e36b4b82d06a7b0087cff4550a8cbbe0f98d3d",
   "chapterList": [
     {
       "n": 1,
@@ -55,6 +55,24 @@
     {
       "n": 3,
       "key": "chapter-3",
+      "name": "BookAdminX",
+      "parts": [
+        "BookAdmin",
+        "BookLinksEditor",
+        "MediaLibrary",
+        "BulkImport"
+      ],
+      "routes": [
+        "/admin/books"
+      ],
+      "subsections": 12,
+      "tabs": 0,
+      "controls": 106,
+      "settings": 50
+    },
+    {
+      "n": 4,
+      "key": "chapter-4",
       "name": "FileCollectionsX",
       "parts": [
         "FileCollectionsAdmin"
@@ -68,8 +86,8 @@
       "settings": 9
     },
     {
-      "n": 4,
-      "key": "chapter-4",
+      "n": 5,
+      "key": "chapter-5",
       "name": "AlgorithmX",
       "parts": [
         "AlgorithmX"
@@ -83,8 +101,8 @@
       "settings": 37
     },
     {
-      "n": 5,
-      "key": "chapter-5",
+      "n": 6,
+      "key": "chapter-6",
       "name": "PDF Branding Template Studio",
       "parts": [
         "PdfBrandingPage",
@@ -95,12 +113,12 @@
       ],
       "subsections": 8,
       "tabs": 0,
-      "controls": 92,
-      "settings": 84
+      "controls": 98,
+      "settings": 90
     },
     {
-      "n": 6,
-      "key": "chapter-6",
+      "n": 7,
+      "key": "chapter-7",
       "name": "ExamEngineX",
       "parts": [
         "ExamEngineX"
@@ -114,8 +132,8 @@
       "settings": 43
     },
     {
-      "n": 7,
-      "key": "chapter-7",
+      "n": 8,
+      "key": "chapter-8",
       "name": "SubscriptionX",
       "parts": [
         "SubscriptionManager"
@@ -125,12 +143,12 @@
       ],
       "subsections": 23,
       "tabs": 24,
-      "controls": 233,
-      "settings": 158
+      "controls": 239,
+      "settings": 161
     },
     {
-      "n": 8,
-      "key": "chapter-8",
+      "n": 9,
+      "key": "chapter-9",
       "name": "Users, User Activities aur LoggerX",
       "parts": [
         "UsersManager",
@@ -146,8 +164,8 @@
       "settings": 9
     },
     {
-      "n": 9,
-      "key": "chapter-9",
+      "n": 10,
+      "key": "chapter-10",
       "name": "AutoBlogX aur editorial content",
       "parts": [
         "RecruitFetchX"
@@ -161,8 +179,8 @@
       "settings": 6
     },
     {
-      "n": 10,
-      "key": "chapter-10",
+      "n": 11,
+      "key": "chapter-11",
       "name": "CurrentAffairsX",
       "parts": [
         "CurrentAffairsX"
@@ -176,8 +194,8 @@
       "settings": 6
     },
     {
-      "n": 11,
-      "key": "chapter-11",
+      "n": 12,
+      "key": "chapter-12",
       "name": "InstaPublishX aur SchedulerX",
       "parts": [
         "InstaPublishX",
@@ -202,8 +220,8 @@
       "settings": 49
     },
     {
-      "n": 12,
-      "key": "chapter-12",
+      "n": 13,
+      "key": "chapter-13",
       "name": "TemplateStudioX",
       "parts": [
         "TemplateStudioX"
@@ -217,8 +235,8 @@
       "settings": 59
     },
     {
-      "n": 13,
-      "key": "chapter-13",
+      "n": 14,
+      "key": "chapter-14",
       "name": "AdsManagerX",
       "parts": [
         "AdsManagerX"
@@ -228,12 +246,12 @@
       ],
       "subsections": 1,
       "tabs": 0,
-      "controls": 24,
-      "settings": 23
+      "controls": 27,
+      "settings": 26
     },
     {
-      "n": 14,
-      "key": "chapter-14",
+      "n": 15,
+      "key": "chapter-15",
       "name": "Home Editor, Notice & Feedback aur blog CMS",
       "parts": [
         "HomeEditor",
@@ -257,8 +275,8 @@
       "settings": 33
     },
     {
-      "n": 15,
-      "key": "chapter-15",
+      "n": 16,
+      "key": "chapter-16",
       "name": "IndexX SEO aur sitemap",
       "parts": [
         "IndexXDashboard"
@@ -272,8 +290,8 @@
       "settings": 2
     },
     {
-      "n": 16,
-      "key": "chapter-16",
+      "n": 17,
+      "key": "chapter-17",
       "name": "Automation schedules and operations",
       "parts": [],
       "routes": [],
@@ -283,8 +301,8 @@
       "settings": 0
     },
     {
-      "n": 17,
-      "key": "chapter-17",
+      "n": 18,
+      "key": "chapter-18",
       "name": "JSON aur template creation guide",
       "parts": [],
       "routes": [],

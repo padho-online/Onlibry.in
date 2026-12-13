@@ -1,6 +1,10 @@
 {
   "brandingDefaults": {
     "placement": "overlay",
+    "headerOffsetX": 0,
+    "headerOffsetY": 0,
+    "footerOffsetX": 0,
+    "footerOffsetY": 0,
     "leftStripGradient": false,
     "leftStripGradientColor": "#065f46",
     "rightStripGradient": false,
@@ -467,7 +471,10 @@
       "current_affairs_inline",
       "current_affairs_bottom",
       "current_affairs_sidebar",
-      "current_affairs_listing_sidebar"
+      "current_affairs_listing_sidebar",
+      "books_catalog",
+      "books_details",
+      "books_reader"
     ],
     "config": {
       "enabled": false,
@@ -492,7 +499,10 @@
         "current_affairs_inline": false,
         "current_affairs_bottom": false,
         "current_affairs_sidebar": false,
-        "current_affairs_listing_sidebar": false
+        "current_affairs_listing_sidebar": false,
+        "books_catalog": false,
+        "books_details": false,
+        "books_reader": false
       }
     }
   },

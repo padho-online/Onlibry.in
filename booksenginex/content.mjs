@@ -29,6 +29,12 @@ export const bookTypes = ['textbook', 'question-answer', 'previous-year', 'study
 export const newBookContent = () => ({ schemaVersion: 1, bookType: 'textbook', units: [] });
 export const newId = () => crypto.randomUUID();
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+export const bookMetadataFields = {
+  subtitle: ['Subtitle',180], shortDescription: ['Short description',400], author: ['Author',180], publisher: ['Publisher',160],
+  language: ['Language',80], edition: ['Edition',100], isbn: ['ISBN',32], subject: ['Subject',120],
+  subcategory: ['Subcategory',120], course: ['Course',120], university: ['University',160], examination: ['Examination',140],
+  academicYear: ['Academic year',40], semester: ['Semester',40], difficulty: ['Difficulty',60],
+};
 
 export function validateBook(input, { publishing = false } = {}) {
   function invalid(path, message) { throw new TypeError(path + ' ' + message); }
@@ -58,13 +64,46 @@ export function validateBook(input, { publishing = false } = {}) {
     }
     ids.add(value);
   }
-  object(input, 'book', ['title', 'slug', 'description', 'category', 'content', 'sample_text']);
+  object(input, 'book', ['title', 'slug', 'description', 'category', 'content', 'sample_text', 'metadata']);
   const title = string(input.title, 'title', 180, true);
   const slug = string(input.slug, 'slug', 100, true);
   if (!slugPattern.test(slug)) invalid('slug', 'must use lowercase letters, numbers and single hyphens');
   const description = string(input.description ?? '', 'description', 3000);
   const category = string(input.category ?? '', 'category', 120);
   const sampleText = string(input.sample_text ?? '', 'sample_text', 1800);
+  const metadata = {};
+  if (input.metadata !== undefined) {
+    const source = input.metadata;
+    object(source, 'metadata', [...Object.keys(bookMetadataFields), 'year', 'tags', 'keywords', 'publicationDate', 'coverAssetId']);
+    for (const [field, [,limit]] of Object.entries(bookMetadataFields)) {
+      if (field in source) {
+        const value = string(source[field], 'metadata.' + field, limit);
+        if (value) metadata[field] = value;
+      }
+    }
+    if ('year' in source) {
+      if (!Number.isInteger(source.year) || source.year < 1000 || source.year > 9999) invalid('metadata.year', 'must be a four-digit year');
+      metadata.year = source.year;
+    }
+    for (const field of ['tags','keywords']) {
+      if (field in source) {
+        const values = array(source[field], 'metadata.' + field, 20).map(item => string(item, 'metadata.' + field, 80, true));
+        if (values.length) metadata[field] = [...new Map(values.map(item => [item.toLowerCase(), item])).values()];
+      }
+    }
+    if (source.publicationDate !== undefined) {
+      const date = string(source.publicationDate, 'metadata.publicationDate', 10, true);
+      const instant = new Date(date + 'T00:00:00Z');
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !Number.isFinite(instant.getTime()) || instant.toISOString().slice(0,10) !== date) {
+        invalid('metadata.publicationDate', 'must be a valid date');
+      }
+      metadata.publicationDate = date;
+    }
+    if (source.coverAssetId !== undefined) {
+      if (typeof source.coverAssetId !== 'string' || !/^[a-f0-9]{64}$/.test(source.coverAssetId)) invalid('metadata.coverAssetId', 'must identify an uploaded image');
+      metadata.coverAssetId = source.coverAssetId;
+    }
+  }
   const { content } = input;
   object(content, 'content', ['schemaVersion', 'bookType', 'units', 'settings']);
   if (content.schemaVersion !== 1) invalid('schemaVersion', 'must be 1');
@@ -159,5 +198,7 @@ export function validateBook(input, { publishing = false } = {}) {
     });
   });
   if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 384 * 1024) invalid('content', 'exceeds the current 384 KiB limit');
-  return { title, slug, description, category, content, counts, ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}) };
+  return { title, slug, description, category, content, counts,
+    ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}),
+    ...(input.metadata !== undefined ? { metadata } : {}) };
 }

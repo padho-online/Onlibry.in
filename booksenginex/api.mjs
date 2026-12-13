@@ -11,7 +11,7 @@ import { booksInCollection, discoverBooks } from './discovery.mjs';
 import { reportBookIssue } from './report.mjs';
 
 const methods = {
-  'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET',
+  'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET', 'cover-public': 'GET',
   'progress-get': 'GET', 'progress-save': 'POST', 'my-books': 'GET',
   'pdf-request': 'POST', 'pdf-status': 'GET', 'pdf-download': 'GET',
   'offline-package': 'GET', 'offline-status': 'GET',
@@ -27,8 +27,8 @@ const adminFields = 'id, slug, title, description, category, status, revision, p
 
 function reject(status, message) { throw Object.assign(new Error(message), { booksStatus: status }); }
 function draftBook(row) {
-  const { draft, ...metadata } = row;
-  return { ...metadata, content: JSON.parse(draft) };
+  const { draft, metadata, ...book } = row;
+  return { ...book, metadata: JSON.parse(metadata), content: JSON.parse(draft) };
 }
 
 async function readBody(request) {
@@ -85,8 +85,11 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       try { return await verifyIdentity(authorization.slice(7)); }
       catch { return null; }
     }
-    const published = (key, value) => query('SELECT ' + publicFields + ', b.sale_price_paise, v.sample_text, b.free_offline ' + publicJoin +
-      " WHERE b.status='published' AND b." + key + '=?', value).first();
+    const published = async (key, value) => {
+      const book = await query('SELECT ' + publicFields + ', b.sale_price_paise, b.free_offline, v.sample_text, v.metadata, v.published_at ' + publicJoin +
+        " WHERE b.status='published' AND b." + key + '=?', value).first();
+      return book ? { ...book, metadata: JSON.parse(book.metadata) } : null;
+    };
     async function access(book, identity) {
       const free = book.reading_access === 'free';
       const denied = { allowed: false, expiresAt: null };
@@ -119,10 +122,23 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     }
     if (action === 'catalog') {
       const after = url.searchParams.get('after') ?? '';
+      const category = (url.searchParams.get('category') ?? '').trim();
+      const accessFilter = url.searchParams.get('access') ?? 'all';
       if (after && (after.length > 100 || !slugPattern.test(after))) reject(400, 'Invalid catalog cursor');
+      if (category.length > 120 || !['all','free','restricted'].includes(accessFilter)) reject(400, 'Invalid book catalog filters');
+      const filters = [after];
+      if (category) filters.push(category);
+      if (accessFilter !== 'all') filters.push(accessFilter);
       const { results } = await query(
-        'SELECT ' + publicFields + ' ' + publicJoin + " WHERE b.status='published' AND b.slug>? ORDER BY b.slug LIMIT ?",
-        after, pageSize + 1).all();
+        `SELECT d.book_id AS id,d.slug,d.title,d.category,d.reading_access,b.published_version AS version,c.asset_id AS coverAssetId,
+                COALESCE(json_extract(v.metadata,'$.shortDescription'),d.description) AS description,
+                json_extract(v.metadata,'$.author') AS author, json_extract(v.metadata,'$.publisher') AS publisher,
+                json_extract(v.metadata,'$.subject') AS subject, json_extract(v.metadata,'$.language') AS language
+         FROM books_discovery d JOIN books_catalog b ON b.id=d.book_id
+         JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+         LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version WHERE d.slug>?
+         ${category ? 'AND d.category=? COLLATE NOCASE' : ''} ${accessFilter !== 'all' ? 'AND d.reading_access=?' : ''}
+         ORDER BY d.slug LIMIT ?`, ...filters, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).slug : null });
     }
@@ -198,11 +214,11 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         ...(capabilities.read.allowed ? { content: action === 'manifest' ? await index(book, 'manifest') : await content(book) } : {}) }, capabilities });
     }
 
-    if (action === 'media-public') {
+    if (action === 'media-public' || action === 'cover-public') {
       const book = await published('slug', url.searchParams.get('slug') ?? '');
       const version = url.searchParams.get('version');
-      if (!book || (version !== null && version !== String(book.version)) ||
-          (book.reading_access !== 'free' && !(await access(book, await account())).read.allowed)) {
+      if (!book || ((version !== null || action === 'cover-public') && version !== String(book.version)) ||
+          (action === 'media-public' && book.reading_access !== 'free' && !(await access(book, await account())).read.allowed)) {
         reject(404, 'Image not found');
       }
       return await mediaRoute({ action, request, url, query, bucket, reject, reply, book });
@@ -246,14 +262,15 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const book = validated({ ...input, content: input.content ?? newBookContent() });
       const id = newId();
       const result = await query(
-        'INSERT INTO books_catalog (id, slug, title, description, category, draft, updated_by, sample_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO NOTHING',
-        id, book.slug, book.title, book.description, book.category, JSON.stringify(book.content), admin.uid, book.sample_text ?? '').run();
+        'INSERT INTO books_catalog (id, slug, title, description, category, draft, updated_by, sample_text, metadata) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(slug) DO NOTHING',
+        id, book.slug, book.title, book.description, book.category, JSON.stringify(book.content), admin.uid, book.sample_text ?? '',
+        JSON.stringify(book.metadata ?? {})).run();
       if (!result.meta.changes) reject(409, 'Book slug is already in use');
       return reply({ id }, 201);
     }
     const id = body?.id ?? url.searchParams.get('id');
     if (typeof id !== 'string' || !bookIdPattern.test(id)) reject(400, 'Invalid book ID');
-    const row = await query('SELECT ' + adminFields + ', draft FROM books_catalog WHERE id=?', id).first();
+    const row = await query('SELECT ' + adminFields + ', draft, metadata FROM books_catalog WHERE id=?', id).first();
     if (!row) reject(404, 'Book not found');
     if (action === 'draft') return reply({ book: draftBook(row) });
     if (action === 'versions') {
@@ -270,16 +287,17 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       let book = body.book;
       if (action === 'restore') {
         if (!Number.isSafeInteger(body.version) || body.version < 1) reject(400, 'Invalid publication version');
-        const version = await query('SELECT title, description, category, content, sample_text FROM books_versions WHERE book_id=? AND version=?',
+        const version = await query('SELECT title, description, category, content, sample_text, metadata FROM books_versions WHERE book_id=? AND version=?',
           id, body.version).first();
         if (!version) reject(404, 'Publication not found');
         book = { title: version.title, description: version.description, category: version.category, sample_text: version.sample_text,
-          slug: row.slug, content: JSON.parse(version.content) };
+          slug: row.slug, content: JSON.parse(version.content), metadata: JSON.parse(version.metadata) };
       }
       book = validated(book);
       if (book.slug !== row.slug) reject(422, 'Book slug is fixed after creation');
-      result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, sample_text=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
-        book.title, book.description, book.category, JSON.stringify(book.content), book.sample_text ?? row.sample_text, admin.uid, id, body.revision).run();
+      result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, sample_text=?, metadata=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
+        book.title, book.description, book.category, JSON.stringify(book.content), book.sample_text ?? row.sample_text,
+        book.metadata === undefined ? row.metadata : JSON.stringify(book.metadata), admin.uid, id, body.revision).run();
     } else if (action === 'commerce') {
       const { readingAccess, pricePaise, permissions, freeOffline = false } = body;
       if (!['free', 'restricted'].includes(readingAccess) || !Number.isInteger(pricePaise) ||
@@ -301,16 +319,16 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         body.status, admin.uid, id, body.revision).run();
     } else {
       if (row.status === 'archived') reject(422, 'Restore the archived book before publishing');
-      const { content, title, description, category, slug } = draftBook(row);
-      validated({ title, description, category, slug, content }, true);
+      const { content, title, description, category, slug, metadata } = draftBook(row);
+      validated({ title, description, category, slug, content, metadata }, true);
       if (row.reading_access === 'restricted' && hasExternalImages(content)) reject(422, 'Use uploaded media for images in restricted books');
       const reader = createReaderIndex(content);
       const searchJson = JSON.stringify(reader.search);
       const searchIndex = new TextEncoder().encode(searchJson).byteLength <= 512 * 1024 ? searchJson : null;
       const version = (row.published_version ?? 0) + 1;
       const [insert] = await db.batch([
-        query(`INSERT INTO books_versions (book_id, version, title, description, category, content, published_by, sample_text, reader_manifest, search_index)
-          SELECT id, ?, title, description, category, draft, ?, sample_text, ?, ? FROM books_catalog WHERE id=? AND revision=?`,
+        query(`INSERT INTO books_versions (book_id, version, title, description, category, content, published_by, sample_text, reader_manifest, search_index, metadata)
+          SELECT id, ?, title, description, category, draft, ?, sample_text, ?, ?, metadata FROM books_catalog WHERE id=? AND revision=?`,
           version, admin.uid, JSON.stringify(reader.manifest), searchIndex, id, body.revision),
         query("UPDATE books_catalog SET status='published', published_version=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?",
           version, admin.uid, id, body.revision),
@@ -321,7 +339,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     return reply({ revision: body.revision + 1 });
   } catch (error) {
     if (error.booksStatus) return reply({ error: error.message }, error.booksStatus);
-    if (/books_(media_refs|template_media)\.asset_id/.test(error.message)) return reply({ error: 'Content references a missing or retired asset' }, 422);
+    if (/books_(media_refs|template_media|cover_refs)\.asset_id/.test(error.message)) return reply({ error: 'Content references a missing or retired asset' }, 422);
     console.error('BooksEngineX request failed', action, error.name);
     return reply({ error: 'Book operation failed' }, 500);
   }

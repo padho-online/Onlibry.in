@@ -12,6 +12,17 @@ function wrap(block) {
 }
 const publish = block => validateBook(wrap(block), { publishing: true });
 
+test('full book metadata normalizes lists and rejects invalid dates and cover references', () => {
+  const book = wrap({ type: 'paragraph' });
+  const metadata = { subtitle: ' Mechanics ', publicationDate: '2024-02-29', year: 2024, tags: [' Physics ', 'physics'],
+    keywords: ['Velocity'], coverAssetId: 'a'.repeat(64) };
+  const validated = validateBook({ ...book, metadata });
+  assert.deepEqual(validated.metadata, { ...metadata, subtitle: 'Mechanics', tags: ['physics'] });
+  assert.throws(() => validateBook({ ...book, metadata: { publicationDate: '2026-02-29' } }), /valid date/);
+  assert.throws(() => validateBook({ ...book, metadata: { coverAssetId: 'https://invalid.example/cover.svg' } }), /uploaded image/);
+  assert.throws(() => validateBook({ ...book, metadata: { year: '2024' } }), /four-digit year/);
+});
+
 test('advanced block validation preserves structured payloads and rejects incompatible shape', () => {
   for (const block of [
     { type: 'table', rows: [['Header', 'Other'], ['a', '']] },

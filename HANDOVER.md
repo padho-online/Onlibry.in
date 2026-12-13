@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX release reconciliation (13 December 2026)
+
+Started at verified `a3e36b4` on local and GitHub main. Recovered the code in `booksenginex/`, `src/booksenginex/`, SubscriptionX and Package Maker, and verified additive migration `0024_books_metadata.sql`. The checkpoint on `codex/booksenginex-reconciliation` contains the source, migration fixtures, Firebase emulator fixture and handbook inventory/PDF. `debug.log` is excluded.
+
+Resume from the checkpoint branch tip. Read the recovered specification and [57-section coverage](docs/booksenginex/MASTER_COVERAGE.md), reproduce the open regressions in [verification](docs/booksenginex/TEST_REPORT.md), and close the outstanding settings, authoring, discovery and analytics requirements. The former staging infrastructure was retired. Follow the [authenticated acceptance proposal](docs/booksenginex/DEPLOYMENT.md#authenticated-acceptance-proposal) before opening a login page for the owner and student. The same deployment note records both active production Worker versions and the D1 recovery bookmark. GitHub main, Worker deployments, remote D1 and checkout received no release mutations.
+
 ## BookAdminX rich answers checkpoint (13 December 2026)
 
 Continued from verified `393c16a`. Canonical answers support nested non-question blocks with stable IDs. The authoring UI, templates, reader, search and PDF renderer support them. Existing plain answers still work. Continue with remaining metadata, authoring and final production acceptance.

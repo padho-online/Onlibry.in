@@ -135,7 +135,8 @@ function normalizeContentItems(content) {
 // evaluated against live catalog metadata at request time, never against the
 // browser. Supported fields are intentionally limited to values the catalog
 // actually exposes.
-const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'subcategory', 'folder', 'tag', 'year', 'free', 'title', 'book_id']);
+const CONDITION_FIELDS = new Set(['type', 'category', 'subject', 'subcategory', 'folder', 'tag', 'year', 'free', 'title', 'book_id',
+  'course', 'university', 'examination', 'language']);
 const CONDITION_OPERATORS = new Set(['in', 'not_in', 'equals', 'contains']);
 
 export function normalizeConditions(value) {
@@ -167,6 +168,7 @@ function conditionValues(resource, field) {
   if (field === 'year') return [resource.year, String(resource.title || '').match(/(?:19|20)\d{2}/)?.[0]];
   if (field === 'free') return [resource.free === true || resource.free === 1 ? 'true' : resource.free === false || resource.free === 0 ? 'false' : ''];
   if (field === 'title') return [resource.title, resource.name];
+  if (['course','university','examination','language'].includes(field)) return [resource[field]];
   return [];
 }
 
@@ -181,8 +183,8 @@ export function conditionMatches(conditions, operator, resource) {
       .map((value) => String(value).trim().toLowerCase())
       .filter(Boolean);
     const wanted = condition.values.map((value) => value.toLowerCase());
-    const hit = wanted.some((value) => available.some((candidate) =>
-      condition.operator === 'contains' ? candidate.includes(value) : candidate === value));
+    const partial = condition.operator === 'contains' && (resource.type !== 'book' || condition.field !== 'tag');
+    const hit = wanted.some((value) => available.some((candidate) => partial ? candidate.includes(value) : candidate === value));
     if (condition.operator === 'not_in') return available.length > 0 && !hit;
     return hit;
   });
@@ -463,7 +465,7 @@ export async function evaluateAccess(db, {
 }) {
   const type = normalizeResourceType(resourceType);
   if (type === 'book') {
-    const book = await publishedBook(db, resourceId);
+    const book = typeof resourceId === 'string' && bookIdPattern.test(resourceId) ? await publishedBook(db, resourceId) : null;
     return book ? evaluateBookAccess(db, { book, userId, generation, scopeMatches, conditionMatches })
       : { allowed: false, reason: 'not_found' };
   }

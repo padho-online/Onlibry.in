@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX release reconciliation (13 December 2026)
+
+Recovered metadata, full-book JSON transfer, cover delivery and published-metadata package rules from the dirty `a3e36b4` checkout. Local migrations and the populated upgrade test passed. Production remains at SubscriptionX migration 0015, and the Books API is disabled. See the [coverage](docs/booksenginex/MASTER_COVERAGE.md), [test evidence](docs/booksenginex/TEST_REPORT.md) and [acceptance and rollback plan](docs/booksenginex/DEPLOYMENT.md).
+
+Continue on `codex/booksenginex-reconciliation`. Close the missing module defaults, authoring hierarchy, discovery facets, bulk operations and analytics work identified in the master coverage report. Prepare the write-isolated local Google acceptance harness and resolve access-restricted hosted PDF, private storage and rollback acceptance before applying production migrations or pushing the Books changes to main.
+
 ## BookAdminX rich answers checkpoint (13 December 2026)
 
 Structured answer blocks are available in the visual editor, canonical JSON and structured HTML. Continue with remaining metadata and bulk authoring requirements before final acceptance.

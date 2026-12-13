@@ -6,7 +6,7 @@ Release status is NO-GO. Both feature flags are absent from checked-in productio
 
 1. Run the Books API test against its in-memory SQLite migration fixture.
 2. Run the browser test with an installed Chromium executable selected by ONLIBRY_MANUAL_BROWSER. It starts Vite on localhost and intercepts book API calls.
-3. For a real local Worker test, apply migration 0016 to isolated local state with Wrangler using the root config and BOOKS_DB binding. Prefer a fresh, dedicated persistence path. Start the Worker with BOOKS_ENGINE_ENABLED=true and BOOKS_LOCAL_DEVELOPMENT=true. Build with VITE_BOOKS_ENGINE_ENABLED=true for that environment.
+3. For a real local Worker test, apply migrations through 0024 to dedicated local state with Wrangler using the Books migration directory. Start the isolated Worker with BOOKS_ENGINE_ENABLED=true and BOOKS_LOCAL_DEVELOPMENT=true. Build with VITE_BOOKS_ENGINE_ENABLED=true for that environment.
 4. A verified, authorized Firebase admin identity is needed to accept the true admin path. The API fixture tests authorization decisions with an injected verifier.
 
 ## Release rehearsal
@@ -20,3 +20,27 @@ For disposable local D1 apply the SubscriptionX migrations through 0021 in order
 Apply 0022 before testing offline packages. Build with VITE_BOOKS_ENGINE_ENABLED=true to emit the offline reader shell and its asset manifest. Verify authorized download, airplane-mode restart, synchronization, account changes, expiry, and online withdrawal. Existing disconnected copies can remain accessible on their device until lease expiry after a rollback.
 
 Apply 0023 for Books discovery and related collections. An enabled public host advertises `/sitemap-books.xml`. Direct reader, offline, saved and search pages should stay out of search indexes. Confirm an unpublished title disappears from collection links, metadata search and sitemap.
+
+## 13 December production reconciliation
+
+- GitHub `main` was independently observed at `a3e36b4b82d06a7b0087cff4550a8cbbe0f98d3d`. The live web deploy was produced from a dirty checkout. The active version does not identify the exact source tree or Vite assets.
+- Active Workers were `onlibry-web` at `427edda9-4831-4ccd-bd22-f733521365e1` and `onlibry-subscriptionx` at `dc25ba15-1ed0-479c-9180-621b22f11327`, both at 100%.
+- The production D1 ledger ends at `0015_purchase_reservations.sql`. All nine Books migrations from 0016 through 0024 are pending. No `books_*` objects or `book_permissions` columns were present. The schema and ledger audit reported 197 D1 rows read and zero written. D1 reported 2,424,832 bytes at the time of inspection.
+- Read-only recovery bookmark at inspection was `00000243-00000000-00005140-2e48e0e73adcee6fc8034ca353e18bc8`. Capture a fresh bookmark immediately before applying any later production release. Bookmarks expire under the [D1 Time Travel retention policy](https://developers.cloudflare.com/d1/reference/time-travel/).
+- The homepage, PDF Files, mock tests, quizzes and main sitemap returned 200. The Books SPA shells returned 200, the Books catalog and admin-list APIs returned 503, and the Books sitemap returned 404. The anonymous Instagram attention endpoint returned 401. These requests checked HTTP availability and did not exercise authenticated workflows or scheduled jobs.
+
+## Release order and rollback
+
+1. Finish the open implementation items and authenticated staging acceptance. The existing workers.dev preview policy blocks Books writes. Use an approved isolated environment and approved admin and student accounts. Verify restricted media with the actual R2 settings, hosted PDF rendering through the shared governor, cross-device progress, offline leases and existing product workflows. Complete the rollback drill there.
+2. Fetch and reconcile GitHub main. Review the exact commit and confirm both Worker configurations still point to the existing infrastructure. Keep Books checkout disabled. Rebuild frontend assets from the release commit and retain its SHA, build flags and asset manifest in the release evidence.
+3. Recheck the remote ledger and the migration prerequisites, then record fresh versions and a fresh D1 bookmark. Apply only the expected pending migrations using `npx wrangler d1 migrations apply onlibry-subscriptionx-db --remote --config wrangler.jsonc`. Repeat the corresponding `migrations list` command and confirm zero required migrations remain.
+4. Deploy SubscriptionX before the public Books web activation because SubscriptionX resolves Books decisions from publication metadata read from 0024. The GitHub backend workflow also deploys SubscriptionX after a main push that changes its top-level JavaScript. Complete the D1 migration first and verify the automatic deployment resolves to the same release SHA. Verify the web bundle and the Worker-side Books flag together before checking live behavior. Preserve checkout, Instagram and existing service bindings.
+5. Verify the live release as a designated admin and student with isolated records. Record the active versions, SHA, results and D1/Browser Rendering measurements. If regression occurs, disable the Books API and rebuild without the Books UI flag or roll back the affected Worker to the approved pre-release version. Leave additive D1 objects and existing commerce rows in place. A D1 Time Travel restore overwrites live data and requires a separate recovery decision that accounts for every later commerce write.
+
+## Authenticated acceptance proposal
+
+The old ExamEngineX and SubscriptionX staging Workers and their isolated storage were retired. The Cloudflare D1 inventory returned the production ExamEngineX and SubscriptionX databases and no matching isolated staging database. The `onlibry-web` workers.dev hostname belongs to the production Worker. Its host policy refuses Books API writes.
+
+Start with a loopback-only Books candidate using the current source, disposable local D1 and R2, local SubscriptionX decisions and disabled checkout. Confirm that Google sign-in supports the chosen loopback origin. In the acceptance harness, allow the existing Firebase Authentication sign-in, token verification and approved role reads. Block live Firestore profile writes, activity ingestion, live checkout and production gateway calls before opening the browser. The normal app can create a user profile on first Google sign-in, so verify an existing student profile or use the write-isolated harness. Have the owner sign in with their existing admin and separate non-admin Google accounts in separate browser profiles. Exercise authoring, publication, cross-device progress, package decisions, restricted delivery and offline revocation with disposable Books records.
+
+Loopback can validate real identities together with local storage. A hosted Browser Rendering and R2 privacy acceptance remains a separate gate. Use an existing access-restricted hosted environment only after its data bindings are proven isolated. If one remains unavailable, obtain an explicit decision on how to arrange hosted acceptance before any public activation. A version preview on the existing production Worker is not isolated solely because it has a different URL.

@@ -67,3 +67,9 @@ Continue with rich answer blocks and remaining authoring and release acceptance.
 Continued from verified `393c16a`. Questions and MCQs now support structured answer blocks. Stable IDs, template copies, safe HTML round-trip, restricted media handling, search, the reader and PDF rendering use the same content. Existing plain answers remain supported.
 
 Continue with the remaining metadata and authoring requirements, then complete authenticated staging and the final release inventory.
+
+## 13 December 2026 — Release reconciliation
+
+Starting commit `a3e36b4`, independently verified on GitHub main. Recovered the original 57-section specification from the prior attachment. The `codex/booksenginex-reconciliation` checkpoint preserves the recovered Books and SubscriptionX changes, full metadata and book JSON transfer, version-scoped public covers, category/access discovery, PDF metadata and commercial condition fixtures. The complete local D1 sequence and existing commerce records passed upgrade checks. The handbook PDF and its inventory were refreshed. The [test report](TEST_REPORT.md) records the scope and failures.
+
+Production D1 has all nine Books migrations pending. The [deployment evidence](DEPLOYMENT.md#13-december-production-reconciliation) captures the live baseline and rollback information. No isolated hosted Books staging database was found. Continue from this branch with the [remaining requirements](MASTER_COVERAGE.md) and the [write-isolated authenticated acceptance proposal](DEPLOYMENT.md#authenticated-acceptance-proposal). Keep the production release held until both hosted and implementation gates pass.

@@ -1,16 +1,16 @@
 # Master specification coverage
 
-Each section of the 57-section master development brief is tracked here. The linked [acceptance checklist](ACCEPTANCE.md) tracks individual release checks. PARTIAL includes implemented subsets and areas awaiting acceptance.
+Each section of the recovered 57-section master development brief is tracked here. The [acceptance checklist](ACCEPTANCE.md) links individual checks to evidence. PARTIAL includes implemented subsets and areas awaiting acceptance. BLOCKED requires an external release prerequisite. FAIL identifies an unmet mandatory capability.
 
 | Section | Status | Current coverage |
 |---|---|---|
 | 1. PROJECT OVERVIEW | PARTIAL | Foundation and local reader available. |
-| 2. MANDATORY REPOSITORY AND PRODUCTION ARCHITECTURE AUDIT | PARTIAL | Repository and prior deployed Worker baseline inspected. |
-| 3. STRICT INFRASTRUCTURE REUSE AND COST OPTIMIZATION | PARTIAL | Existing Worker and D1 reused. Media and PDF resource integration pending. |
+| 2. MANDATORY REPOSITORY AND PRODUCTION ARCHITECTURE AUDIT | PARTIAL | Verified both live Worker versions, remote main, D1 ledger, migration prerequisites and recovery bookmark. Exact source and asset provenance for the dirty web deployment is unavailable. |
+| 3. STRICT INFRASTRUCTURE REUSE AND COST OPTIMIZATION | PARTIAL | Existing Workers, D1, R2 and Browser Rendering reused in the implementation. Hosted cost and quota measurements remain open. |
 | 4. EXISTING PDF FILES AND NEW BOOKS SEPARATION | PARTIAL | PDF Files navigation label and separate Books paths exist. |
 | 5. APPLICATION ROUTING AND NAVIGATION | PARTIAL | Catalog, reader and basic admin routes exist. Other admin routes pending. |
 | 6. BOOK TYPES AND REUSABLE TEMPLATES | PARTIAL | Nine starter templates and custom template CRUD share canonical content. Three PDF layouts and header/footer variables render through Chromium. |
-| 7. BOOK METADATA MODEL | PARTIAL | Basic metadata only. |
+| 7. BOOK METADATA MODEL | PARTIAL | Optional bibliographic and educational fields, public cover and immutable snapshots. SEO overrides, authoring provenance, reader controls and derived detail counts remain open. |
 | 8. CANONICAL CONTENT ARCHITECTURE | PARTIAL | Shared v1 content, stable IDs, nested answer blocks and round-trip. Deeper hierarchy and larger documents remain open. |
 | 9. SUPPORTED EDUCATIONAL CONTENT BLOCKS | PARTIAL | Typed text, rich text, images, SVG, equations, tables, lists and nested answer blocks. Cross-surface typography acceptance pending. |
 | 10. BOOKADMINX DASHBOARD | PARTIAL | Basic Books admin list. Dashboard modules pending. |
@@ -23,13 +23,13 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 17. ADVANCED JSON EDITOR | PARTIAL | JSON editor and file transfer implemented. Advanced editing acceptance pending. |
 | 18. ADVANCED HTML EDITOR | PARTIAL | Structured HTML editor and file transfer. Arbitrary HTML conversion outside the implemented subset. |
 | 19. UNIFIED CONTENT ENGINE | PARTIAL | One canonical validator, shared public and offline reader, HTML export and PDF rendering. Full cross-surface parity acceptance pending. |
-| 20. BULK IMPORT AND EXPORT ENGINE | PARTIAL | Mapped XLSX, CSV, TSV and pipe text with preview, partial row import and append/replace. Canonical JSON/HTML import is available. Full metadata transfer remains open. |
+| 20. BULK IMPORT AND EXPORT ENGINE | PARTIAL | Mapped XLSX, CSV, TSV and pipe text with preview, partial row import and append/replace. Canonical JSON/HTML and full-book JSON transfer are available. Cross-library asset transfer and broader bulk workflows remain open. |
 | 21. BOOK PUBLICATION AND VERSION MANAGEMENT | PARTIAL | Immutable versions, restore and unpublish verified locally. |
-| 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Catalog with keyset pagination. Discovery refinements pending. |
-| 23. BOOK DETAILS PAGE | PARTIAL | Details, contents, resume and explicitly authored samples. |
+| 22. PUBLIC ONLIBRY BOOKS DISCOVERY PAGE | PARTIAL | Keyset pagination, category and access filters, public covers and metadata cards. Remaining filters, sorting and discovery rows are open. |
+| 23. BOOK DETAILS PAGE | PARTIAL | Details, cover, classification, contents, resume and explicitly authored samples. Derived counts and hosted acceptance remain open. |
 | 24. SMARTREADERX USER INTERFACE | PARTIAL | Topic reader, preferences, study modes and continuous reading with authorized topic loading. Full mobile and accessibility staging pending. |
 | 25. DYNAMIC BOOK INDEX | PARTIAL | Unit/topic navigation and question deep links. Further hierarchy pending. |
-| 26. SMART SEARCH ENGINE | PARTIAL | Protected, version-scoped in-book search index and deep links. Global search and staging load verification pending. |
+| 26. SMART SEARCH ENGINE | PARTIAL | Protected, version-scoped in-book search index and deep links. Site search covers public titles and categories. Comprehensive catalog search and hosted load verification remain open. |
 | 27. READING PROGRESS AND RESUME READING | PARTIAL | Device-local and authenticated free-book progress, completion and resume. Real Firebase multi-device staging acceptance pending. |
 | 28. BOOKMARKS, PERSONAL NOTES AND HIGHLIGHTS | PARTIAL | Bookmarks, notes, difficult questions and text highlights sync with revision checks. Real multi-device and offline staging acceptance pending. |
 | 29. SELF STUDY MODE | PARTIAL | Local answer reveal and MCQ practice. Full mode pending. |
@@ -45,19 +45,19 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 39. SEO AND PUBLIC BOOK PREVIEWS | PARTIAL | Explicit public samples, RenderX metadata, canonical URLs and optional sitemap. Reader routes and restricted books without samples stay out of the index. Live discovery pending. |
 | 40. USER ACTIVITY AND BOOK ANALYTICS | PARTIAL | Meaningful book reads reach LoggerX and User Activities. Book-wide analytics and hosted acceptance pending. |
 | 41. CONTENT QUALITY AND REPORTING | PARTIAL | Signed-in topic issue reports reach Notice & Feedback with version context and duplicate protection. Wider editorial audit and hosted acceptance pending. |
-| 42. DATABASE ARCHITECTURE | PARTIAL | Indexed catalog, media and reference tables, optimistic templates and account progress. Book grants reuse versioned SubscriptionX rules and existing purchase reservations. |
+| 42. DATABASE ARCHITECTURE | PARTIAL | Local D1 applied 0001–0024 and a populated fixture preserved commerce rows. Production independently confirmed 0016–0024 pending. Grants reuse SubscriptionX rules and purchase reservations. |
 | 43. R2 STORAGE ARCHITECTURE | PARTIAL | Books uses private media and PDF prefixes on the existing R2 binding. Verify bucket public-access settings before using restricted publications. |
 | 44. SECURITY ARCHITECTURE | PARTIAL | Existing admin verification and output sanitizers. Full security acceptance pending. |
-| 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | Bounded catalog, version manifests and single-topic reads. Large books, private R2 document storage and measured workloads pending. |
+| 45. PERFORMANCE AND CLOUDFLARE OPTIMIZATION | PARTIAL | A 362,533-byte local fixture returned 3,043-byte manifest and 12,091-byte topic JSON. Larger-book storage and measured hosted workloads remain open. |
 | 46. ACCESSIBILITY AND RESPONSIVE DESIGN | PARTIAL | Mobile reader checked. Full accessibility acceptance pending. |
-| 47. SETTINGS AND ADMIN CONFIGURATION | NOT TESTED | Implementation and acceptance pending. |
+| 47. SETTINGS AND ADMIN CONFIGURATION | FAIL | Per-book and template settings exist. The required validated module-wide defaults, limits and runtime settings interface remain incomplete. |
 | 48. MODULAR PROJECT ORGANIZATION | PARTIAL | Separate Books source modules in existing project. |
 | 49. MANDATORY TESTING REQUIREMENTS | PARTIAL | Local regressions executed. Authenticated and staging tests pending. |
 | 50. IMPLEMENTATION MILESTONES | PARTIAL | Foundation and additional content and reader work complete; release milestones remain. |
 | 51. SESSION RECOVERY AND CREDIT EXHAUSTION PROTECTION | PARTIAL | Recovery documents and milestone commit maintained. |
-| 52. PRODUCTION RELEASE AND ROLLBACK | PARTIAL | Rollback procedure documented. Drill and staging pending. |
-| 53. COMPLETE ADMIN USER MANUAL | PARTIAL | Admin handbook and PDF cover implemented controls. Complete guide pending. |
+| 52. PRODUCTION RELEASE AND ROLLBACK | BLOCKED | Active versions and D1 recovery bookmark captured. Isolated authenticated acceptance and rollback drill are pending. |
+| 53. COMPLETE ADMIN USER MANUAL | PARTIAL | The regenerated 201-page handbook includes metadata, full-book JSON, covers and PDF variables. Finish the guide as the remaining features close. |
 | 54. FINAL DELIVERABLES | PARTIAL | Partial deliverables available. |
-| 55. FINAL ACCEPTANCE CHECKLIST | PARTIAL | See item-level acceptance checklist. |
+| 55. FINAL ACCEPTANCE CHECKLIST | BLOCKED | Local evidence is in the checklist. Authenticated hosted admin/student acceptance and mandatory implementation items remain open. |
 | 56. STRICT IMPLEMENTATION RULES | PARTIAL | Release gating and reuse in place. Full verification pending. |
-| 57. FINAL EXECUTION INSTRUCTIONS | PARTIAL | Local implementation ongoing. Release pending. |
+| 57. FINAL EXECUTION INSTRUCTIONS | BLOCKED | The verified checkpoint is held off main until the staging, implementation and release gates pass. |

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { answerBlockTypes, blockTypes, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
+import { answerBlockTypes, blockTypes, bookMetadataFields, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
 import BulkImport from './BulkImport';
 import BookLinksEditor from './BookLinksEditor';
@@ -12,7 +12,9 @@ import { contentToHtml, htmlToContent } from './html';
 
 const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
-const fields = ({ title, slug, description, category, content, sample_text }) => ({ title, slug, description, category, content, sample_text });
+const fields = ({ title, slug, description, category, content, sample_text, metadata }) =>
+  ({ title, slug, description, category, content, sample_text, metadata });
+const splitTags = value => value.split(',').map(tag => tag.trim()).filter(Boolean);
 
 function PdfSettings({ content, change }) {
   const settings = content.settings ?? {};
@@ -72,13 +74,50 @@ function BookCommerce({ book, onSave, disabled }) {
   </details>;
 }
 
-function Metadata({ value, change, creating = false }) {
+function MetadataList({ label, values, onChange }) {
+  const stored = (values ?? []).join(', ');
+  const [text, setText] = useState(stored);
+  useEffect(() => setText(previous => splitTags(previous).join(', ') === stored ? previous : stored), [stored]);
+  return <label>{label}<input value={text} maxLength={1640} onChange={event => {
+    setText(event.target.value);
+    onChange(splitTags(event.target.value));
+  }} /></label>;
+}
+
+function Metadata({ value, change, user, creating = false }) {
+  const metadata = value.metadata ?? {};
+  const set = (key, next) => change('metadata', { ...metadata, [key]: next });
+  const clear = key => {
+    const next = { ...metadata };
+    delete next[key];
+    change('metadata', next);
+  };
   return <>
     <label>Title<input required maxLength={180} value={value.title} onChange={event => change('title', event.target.value)} /></label>
     <label>Slug<input required maxLength={100} pattern="[a-z0-9]+(-[a-z0-9]+)*" readOnly={!creating} value={value.slug} onChange={event => change('slug', event.target.value)} /></label>
     <label>Category<input maxLength={120} value={value.category} onChange={event => change('category', event.target.value)} /></label>
     <label>Description<textarea maxLength={3000} value={value.description} onChange={event => change('description', event.target.value)} /></label>
     <label>Public sample<textarea maxLength={1800} value={value.sample_text ?? ''} onChange={event => change('sample_text', event.target.value)} /></label>
+    <details>
+      <summary>Publication metadata</summary>
+      <div className="books-form">
+        {Object.entries(bookMetadataFields).map(([key, [label, limit]]) =>
+          <label key={key}>{label}<input maxLength={limit} value={metadata[key] ?? ''} onChange={event => set(key, event.target.value)} /></label>)}
+        <label>Publication year<input type="number" min="1000" max="9999" step="1" value={metadata.year ?? ''} onChange={event => {
+          if (event.target.value) set('year', Number(event.target.value));
+          else clear('year');
+        }} /></label>
+        <label>Publication date<input type="date" value={metadata.publicationDate ?? ''} onChange={event => {
+          if (event.target.value) set('publicationDate', event.target.value);
+          else clear('publicationDate');
+        }} /></label>
+        <MetadataList label="Tags (comma separated)" values={metadata.tags} onChange={next => set('tags', next)} />
+        <MetadataList label="Keywords (comma separated)" values={metadata.keywords} onChange={next => set('keywords', next)} />
+        <p>The published cover is visible to everyone, including for restricted books.</p>
+        {metadata.coverAssetId && <button type="button" onClick={() => clear('coverAssetId')}>Remove cover image</button>}
+        {user && <MediaPicker user={user} label="Choose a public cover image" select={asset => set('coverAssetId', asset.id)} />}
+      </div>
+    </details>
   </>;
 }
 
@@ -209,10 +248,10 @@ function BlockEditor({ block, update, user, answerPart = false }) {
   </>;
 }
 
-function MediaPicker({ user, select }) {
+function MediaPicker({ user, select, label = 'Add an uploaded image' }) {
   const [open, setOpen] = useState(false);
   return <details onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>Add an uploaded image</summary>
+    <summary>{label}</summary>
     {open && <MediaLibrary user={user} select={select} />}
   </details>;
 }
@@ -336,6 +375,20 @@ function CreateBook({ user }) {
   const [book, setBook] = useState({ title: '', slug: '', description: '', category: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  async function importBook(event) {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    setError('');
+    try {
+      if (file.size > 3 * 1024 * 1024) throw new Error('File exceeds 3 MiB.');
+      const { counts, ...imported } = validateBook(JSON.parse(await file.text()));
+      setBook(imported);
+      setTemplateId('');
+    } catch (problem) { setError(problem.message); }
+    finally { setBusy(false); }
+  }
   return <form className="books-form" onSubmit={async event => {
     event.preventDefault();
     setBusy(true);
@@ -346,8 +399,13 @@ function CreateBook({ user }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }}>
-    <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} creating />
-    <label>Starting template<select value={templateId} onChange={event => setTemplateId(event.target.value)}>
+    <label>Import full book JSON<input type="file" accept="application/json,.json" onChange={importBook} disabled={busy} /></label>
+    {book.content && <div className="books-actions">
+      <p>Imported content is ready to create a new draft.</p>
+      <button type="button" onClick={() => setBook(({ content, ...rest }) => rest)}>Clear imported content</button>
+    </div>}
+    <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} user={user} creating />
+    <label>Starting template<select value={templateId} disabled={Boolean(book.content)} onChange={event => setTemplateId(event.target.value)}>
       <option value="">Empty book</option>{templates.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
     {templates.next && <button type="button" onClick={() => templates.load(templates.next)}>More templates</button>}
@@ -408,17 +466,18 @@ export function DraftEditor({ initial, user }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
-  function exportSource() {
+  function exportSource(fullBook = false) {
     try {
       const content = sourceChanged ? parsedSource() : book.content;
-      const html = mode === 'html';
-      const blob = new Blob([html ? contentToHtml(content) : JSON.stringify(content, null, 2)], {
+      const html = mode === 'html' && !fullBook;
+      const { counts, ...complete } = fullBook ? validateBook({ ...fields(book), content }) : {};
+      const blob = new Blob([html ? contentToHtml(content) : JSON.stringify(fullBook ? complete : content, null, 2)], {
         type: html ? 'text/html' : 'application/json',
       });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
-      link.download = book.slug + (html ? '.html' : '.json');
+      link.download = book.slug + (fullBook ? '.book.json' : html ? '.html' : '.json');
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (error) { setError(error.message); }
@@ -497,6 +556,7 @@ export function DraftEditor({ initial, user }) {
           if (window.confirm(statusAction[1] + '?')) run('status', { status: statusAction[0] });
         }}>{statusAction[1]}</button>
         <button onClick={() => run('versions')}>Version history</button>
+        <button onClick={() => exportSource(true)}>Export full book JSON</button>
       </div>
       <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
       <BookCommerce key={saved.id} book={saved} disabled={dirty} onSave={settings => run('commerce', settings)} />
@@ -514,7 +574,7 @@ export function DraftEditor({ initial, user }) {
         </div>)}
         {history.next && <button onClick={() => run('versions', { before: history.next })}>Older versions</button>}
       </section>}
-      {mode !== 'preview' && <Metadata value={book} change={edit} />}
+      {mode !== 'preview' && <Metadata value={book} change={edit} user={user} />}
       {mode === 'visual' && <PdfSettings content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <BookLinksEditor content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
@@ -522,7 +582,7 @@ export function DraftEditor({ initial, user }) {
       {['json', 'html'].includes(mode) && <>
         <div className="books-actions">
           <button type="button" onClick={() => importing.current.click()}>Import {mode.toUpperCase()}</button>
-          <button type="button" onClick={exportSource}>Export {mode.toUpperCase()}</button>
+          <button type="button" onClick={() => exportSource()}>Export {mode.toUpperCase()}</button>
           <input ref={importing} hidden type="file" accept={mode === 'html' ? '.html,.xhtml' : '.json'} onChange={importSource} />
         </div>
         <label>{mode === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}

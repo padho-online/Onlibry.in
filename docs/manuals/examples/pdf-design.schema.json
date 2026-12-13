@@ -12,6 +12,34 @@
         "outside"
       ]
     },
+    "headerOffsetX": {
+      "type": "number",
+      "description": "Header — Switch for the selected design element.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "headerOffsetY": {
+      "type": "number",
+      "description": "Header — Switch for the selected design element.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerOffsetX": {
+      "type": "number",
+      "description": "Footer — Switch for the selected design element.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
+    "footerOffsetY": {
+      "type": "number",
+      "description": "Footer — Switch for the selected design element.",
+      "default": 0,
+      "minimum": 0,
+      "maximum": 180
+    },
     "leftStripGradient": {
       "type": "boolean",
       "description": "Side strip — Switch for gradient fill.",

@@ -941,6 +941,10 @@ const CONDITION_FIELD_OPTIONS = [
   { value: 'type', label: 'Content type' },
   { value: 'folder', label: 'Folder id' },
   { value: 'tag', label: 'Tag' },
+  { value: 'course', label: 'Book course' },
+  { value: 'university', label: 'Book university' },
+  { value: 'examination', label: 'Book examination' },
+  { value: 'language', label: 'Book language' },
   { value: 'year', label: 'Year' },
   { value: 'title', label: 'Title contains' },
   { value: 'free', label: 'Free mark (true/false)' }

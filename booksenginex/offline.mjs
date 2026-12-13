@@ -19,6 +19,6 @@ export async function offlineRoute({ action, book, identity, capability, query, 
     if (!object || object.size !== asset.bytes || !allowedMime.has(asset.mime)) reject(503, 'An offline book image is unavailable');
     assets.push({ id: asset.id, mime: asset.mime, bytes: Buffer.from(await object.arrayBuffer()).toString('base64') });
   }
-  const { id, slug, title, description, category, version, reading_access } = book;
-  return reply({ lease, book: { id, slug, title, description, category, version, reading_access, content: await content(book) }, assets });
+  const { id, slug, title, description, category, version, reading_access, metadata } = book;
+  return reply({ lease, book: { id, slug, title, description, category, version, reading_access, metadata, content: await content(book) }, assets });
 }

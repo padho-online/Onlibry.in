@@ -1,14 +1,16 @@
 import { bookPurchasePrice, hasBookPermission } from '../booksenginex/permissions.mjs';
 
 export function publishedBook(db, id) {
-  return db.prepare(`SELECT b.id,b.slug,b.reading_access,b.sale_price_paise,b.purchase_permissions,v.title,v.category,v.version
+  return db.prepare(`SELECT b.id,b.slug,b.reading_access,b.sale_price_paise,b.purchase_permissions,v.title,v.category,v.version,v.metadata
     FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
     WHERE b.id=? AND b.status='published'`).bind(id).first();
 }
 
 export async function evaluateBookAccess(db, { book, userId, generation, scopeMatches, conditionMatches, now = Date.now() }) {
+  const { subject, subcategory, tags, year, course, university, examination, language } = JSON.parse(book.metadata);
   const resource = {
-    type: 'book', id: book.id, title: book.title, category: book.category,
+    type: 'book', id: book.id, title: book.title, category: book.category, subject, subcategory, tags, year,
+    course, university, examination, language,
     free: book.reading_access === 'free',
   };
   const fromJson = value => {

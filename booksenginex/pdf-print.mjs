@@ -80,6 +80,8 @@ async function blockHtml(block, images) {
 
 export async function bookPrintDocument(book, images = new Map()) {
   const { settings = {}, units } = book.content;
+  const { subtitle, author, publisher, language, edition, coverAssetId } = book.metadata ?? {};
+  const cover = images.get(coverAssetId);
   const layout = pdfTemplates[settings.pdfTemplate] ?? pdfTemplates.textbook;
   const parts = [];
   for (const unit of units) {
@@ -101,9 +103,13 @@ export async function bookPrintDocument(book, images = new Map()) {
   pre{white-space:pre-wrap}blockquote{margin-left:0;padding-left:12pt;border-left:2pt solid #b0bcc0}`;
   const html = `<!doctype html><html><head><meta charset="UTF-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'"><style>${css}</style></head>
-    <body><header><h1>${escapeHtml(book.title)}</h1><p>${escapeHtml(book.category)}</p><p>${escapeHtml(book.description)}</p></header>
+    <body><header><h1>${escapeHtml(book.title)}</h1>
+    ${subtitle ? '<h2>' + escapeHtml(subtitle) + '</h2>' : ''}
+    ${cover ? '<figure><img alt="Book cover" src="' + cover + '"></figure>' : ''}
+    <p>${escapeHtml([author, publisher, edition, book.category].filter(Boolean).join(' · '))}</p><p>${escapeHtml(book.description)}</p></header>
     <nav><h2>${escapeHtml(settings.contentsLabel || 'Contents')}</h2><ul>${contents}</ul></nav>${parts.join('')}</body></html>`;
-  const variables = { title: book.title, category: book.category, slug: book.slug, version: book.version, date: book.published_at?.slice(0,10) };
+  const variables = { title: book.title, category: book.category, slug: book.slug, version: book.version,
+    date: book.published_at?.slice(0,10), author, language, edition };
   const pageNumbers = settings.pageNumbers !== false;
   function pageText(value) {
     const text = escapeHtml(value).replace(/\{\{([a-z]+)\}\}/g, (_, key) => {

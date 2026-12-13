@@ -18,6 +18,19 @@
 
 The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 384 KiB per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
 
+## Full book JSON
+
+BookAdminX imports and exports an object with required `title`, `slug` and `content`. The optional fields are `description`, `category`, `sample_text` and `metadata`. Title and slug limits are 180 and 100 characters. Slugs use lowercase letters, digits and single hyphens between words. Description, category and sample limits are 3,000, 120 and 1,800 characters. The `content` object uses the linked schema above. Full book transfer carries asset references. Import into a library containing those assets and assign a unique slug before creating the draft.
+
+| Optional metadata fields | Value |
+|---|---|
+| `subtitle`, `author`, `shortDescription`, `publisher`, `edition`, `isbn`, `language` | Strings, up to 180, 180, 400, 160, 100, 32 and 80 characters respectively |
+| `subject`, `subcategory`, `course`, `university`, `examination` | Strings, up to 120, 120, 120, 160 and 140 characters respectively |
+| `academicYear`, `semester`, `difficulty` | Strings, up to 40, 40 and 60 characters respectively |
+| `year`, `publicationDate` | Integer 1000–9999 and a valid date string in YYYY-MM-DD form |
+| `tags`, `keywords` | Arrays of up to 20 nonblank strings of 80 characters each, deduplicated case-insensitively |
+| `coverAssetId` | 64-character lowercase hexadecimal ID of an active managed image. The image becomes public on publication. |
+
 The HTML Editor round-trips the canonical document through an article with nested unit and topic sections. Content blocks use a div with explicit ID and type attributes. The parser requires matching closing tags and validates each element and attribute against this representation. It rejects arbitrary markup and previews only the validated canonical content.
 
 ## Advanced block fields

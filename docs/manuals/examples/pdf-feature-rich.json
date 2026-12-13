@@ -1,5 +1,9 @@
 {
   "placement": "overlay",
+  "headerOffsetX": 0,
+  "headerOffsetY": 0,
+  "footerOffsetX": 0,
+  "footerOffsetY": 0,
   "leftStripGradient": true,
   "leftStripGradientColor": "#065f46",
   "rightStripGradient": false,

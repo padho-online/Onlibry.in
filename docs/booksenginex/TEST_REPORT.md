@@ -101,3 +101,18 @@ Online Chromium verifies authorized topic loading, previous content retained on 
 ## Rich answers
 
 Node validates nested answer types, stable IDs, template copies and publication rules. Chromium opens a rich answer, searches its text, round-trips the structured HTML and includes the answer in the PDF renderer fixture.
+
+## 13 December release reconciliation
+
+| Check | Status | Evidence |
+|---|---|---|
+| Pending migration review and rehearsal | PASS | Reviewed all nine SQL files. Wrangler applied 0001–0024 to fresh local D1 and reported no pending migrations. A populated SQLite upgrade fixture preserved customer, plan, package, payment, order, subscription, entitlement and rule records, including separate PDF Files, mock and quiz grants. It also exercised discovery backfill and the metadata default on a pre-0024 Books publication. |
+| Books and adjacent regressions | PASS | 15 TAP assertions/files passed for Books API, content, import, migrations, host/routes/method policy, REST Firestore transport, render queue, scheduler, payment rules and activity. SubscriptionX, File Worker delivery, ExamEngineX smoke/parser and AdsManagerX configuration/GPT tests passed separately. |
+| Metadata, cover and commercial guards | PASS | Runtime validation, publication and restore snapshots, authorized asset references, stale cover denial, private diagram denial, restricted catalog filters, dynamic future publications, whole-tag matching and independent book benefits passed local fixtures. |
+| Browser, PDF and offline | PASS | Chromium exercised catalog covers, detail metadata, protected reader, mobile layout, rich HTML round-trip, XLSX preview, editor and progress. The local PDF fixture rendered a landscape book and checked the new author variable. The offline fixture passed local copy, networkless reload, images, progress and withdrawal. |
+| Large book fixture | PASS | Encoded content was 362,533 bytes. Authorized manifest JSON was 3,043 bytes and one topic response was 12,091 bytes. Hosted latency and resource usage under representative reader load remain unmeasured. |
+| Build and bundle | PASS | Default Vite build and Books-enabled Cloudflare production build passed. Cloudflare dry runs bundled both Workers without uploading. Existing route and large-chunk warnings appeared. The cover pre-render skipped a source fetch. |
+| Firebase and commercial emulator | PARTIAL | The `--auth-only` test process exited 0 after Firebase Auth sign-in, Firestore REST role reads, authorized Books draft creation in local SQLite, anonymous/student write denial and disabled-account rejection. The Firebase CLI exited 2 during emulator shutdown. The direct individual settlement fixture passed. The separate legacy gateway fixture reached settlement, then failed the expected owner access assertion at line 52. The rest of the combined Firebase fixture lacks a passing result. |
+| Handbook checkpoint | PASS | Regenerated the inventory and the 201-page PDF. It has 96 outline entries, 708 clickable links, 23 validated JSON examples, zero blank pages and zero out-of-margin text lines. |
+| Production ledger, live baseline and recovery | PASS | Read-only D1 ledger and schema review confirmed 0016–0024 pending. Active versions, D1 bookmark, bounded resource reads and anonymous endpoint results are in [deployment and rollback](DEPLOYMENT.md). |
+| Authenticated staging and live Books | BLOCKED | Previous isolated staging resources were retired. No suitable isolated D1 was identified. Manual Google sign-in, hosted Browser Rendering/R2 privacy verification and rollback acceptance remain open. |

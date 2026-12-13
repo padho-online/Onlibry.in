@@ -1,4 +1,1579 @@
 {
+  "BookAdmin": {
+    "file": "src/booksenginex/BookAdmin.jsx",
+    "controls": [
+      {
+        "type": "summary",
+        "label": "PDF settings",
+        "line": 23,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "PDF template",
+        "line": 25,
+        "fields": {
+          "value": "settings.pdfTemplate ?? 'textbook'",
+          "onChange": "event => set('pdfTemplate', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "key",
+        "line": 26,
+        "fields": {
+          "value": "key"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "PDF paper",
+        "line": 28,
+        "fields": {
+          "value": "settings.paper ?? 'A4'",
+          "onChange": "event => set('paper', event.target.value)"
+        },
+        "options": [
+          "A4",
+          "Letter"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "A4",
+        "line": 29,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Letter",
+        "line": 29,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "PDF orientation",
+        "line": 31,
+        "fields": {
+          "value": "settings.orientation ?? 'portrait'",
+          "onChange": "event => set('orientation', event.target.value)"
+        },
+        "options": [
+          "Portrait",
+          "Landscape"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Portrait",
+        "line": 32,
+        "fields": {
+          "value": "portrait"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Landscape",
+        "line": 32,
+        "fields": {
+          "value": "landscape"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "PDF page numbers",
+        "line": 34,
+        "fields": {
+          "type": "checkbox",
+          "checked": "settings.pageNumbers !== false",
+          "onChange": "event => set('pageNumbers', event.target.checked)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "PDF header",
+        "line": 36,
+        "fields": {
+          "maxLength": "240",
+          "value": "settings.pdfHeader ?? '{{title}}'",
+          "onChange": "event => set('pdfHeader', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "PDF footer",
+        "line": 37,
+        "fields": {
+          "maxLength": "240",
+          "value": "settings.pdfFooter ?? (settings.pageNumbers === false ? '' : '{{page}} / {{pages}}')",
+          "onChange": "event => set('pdfFooter', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Book access and price",
+        "line": 50,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Reading access",
+        "line": 53,
+        "fields": {
+          "value": "readingAccess",
+          "onChange": "event => setReadingAccess(event.target.value)"
+        },
+        "options": [
+          "Free",
+          "SubscriptionX or purchase"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Free",
+        "line": 54,
+        "fields": {
+          "value": "free"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "SubscriptionX or purchase",
+        "line": 54,
+        "fields": {
+          "value": "restricted"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Allow offline copies of this free book",
+        "line": 56,
+        "fields": {
+          "type": "checkbox",
+          "checked": "freeOffline",
+          "onChange": "event => setFreeOffline(event.target.checked)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Individual price (₹)",
+        "line": 59,
+        "fields": {
+          "type": "number",
+          "min": "0",
+          "max": "100000",
+          "step": "0.01",
+          "value": "price",
+          "onChange": "event => setPrice(event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Include PDF downloads with individual purchases",
+        "line": 62,
+        "fields": {
+          "type": "checkbox",
+          "checked": "Boolean(permissions & 2)",
+          "onChange": "() => setPermissions(value => value ^ 2)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Include offline access with individual purchases",
+        "line": 64,
+        "fields": {
+          "type": "checkbox",
+          "checked": "Boolean(permissions & 4)",
+          "onChange": "() => setPermissions(value => value ^ 4)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Save book access",
+        "line": 67,
+        "fields": {
+          "type": "button",
+          "disabled": "disabled || (readingAccess === 'restricted' && !/^\\d+(\\.\\d{1,2})?$/.test(price))",
+          "onClick": "() => onSave({ readingAccess, pricePaise: readingAccess === 'free' ? 0 : Math.round(Number(price) * 100), permissions, freeOffline: readingAccess === 'free' && freeOffline })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "text",
+        "line": 81,
+        "fields": {
+          "maxLength": "1640",
+          "value": "text",
+          "onChange": "event => { setText(event.target.value); onChange(splitTags(event.target.value)); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Title",
+        "line": 96,
+        "fields": {
+          "maxLength": "180",
+          "required": "true",
+          "value": "value.title",
+          "onChange": "event => change('title', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Slug",
+        "line": 97,
+        "fields": {
+          "maxLength": "100",
+          "required": "true",
+          "readOnly": "!creating",
+          "value": "value.slug",
+          "onChange": "event => change('slug', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Category",
+        "line": 98,
+        "fields": {
+          "maxLength": "120",
+          "value": "value.category",
+          "onChange": "event => change('category', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Description",
+        "line": 99,
+        "fields": {
+          "maxLength": "3000",
+          "value": "value.description",
+          "onChange": "event => change('description', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Public sample",
+        "line": 100,
+        "fields": {
+          "maxLength": "1800",
+          "value": "value.sample_text ?? ''",
+          "onChange": "event => change('sample_text', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Publication metadata",
+        "line": 102,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "metadata[key] ?? ''",
+        "line": 105,
+        "fields": {
+          "maxLength": "limit",
+          "value": "metadata[key] ?? ''",
+          "onChange": "event => set(key, event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Publication year",
+        "line": 106,
+        "fields": {
+          "type": "number",
+          "min": "1000",
+          "max": "9999",
+          "step": "1",
+          "value": "metadata.year ?? ''",
+          "onChange": "event => { if (event.target.value) set('year', Number(event.target.value)); else clear('year'); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Publication date",
+        "line": 110,
+        "fields": {
+          "type": "date",
+          "value": "metadata.publicationDate ?? ''",
+          "onChange": "event => { if (event.target.value) set('publicationDate', event.target.value); else clear('publicationDate'); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove cover image",
+        "line": 117,
+        "fields": {
+          "type": "button",
+          "onClick": "() => clear('coverAssetId')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Move up",
+        "line": 150,
+        "fields": {
+          "type": "button",
+          "disabled": "!index",
+          "onClick": "() => move(index, index - 1)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Move down",
+        "line": 151,
+        "fields": {
+          "type": "button",
+          "disabled": "index === items.length - 1",
+          "onClick": "() => move(index, index + 1)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove",
+        "line": 152,
+        "fields": {
+          "type": "button",
+          "onClick": "() => { if (window.confirm('Remove this ' + label.toLowerCase() + ' from the draft?')) change(items.filter(row => row.id !== item.id)); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add",
+        "line": 157,
+        "fields": {
+          "type": "button",
+          "disabled": "items.length >= (limit ?? Infinity)",
+          "onClick": "() => change([...items, { id: newId(), ...make() }])"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Block type",
+        "line": 177,
+        "fields": {
+          "value": "block.type",
+          "onChange": "event => { const type = event.target.value; if (type === block.type) return; update({ id: block.id, type, text: block.text, ...(questionTypes.includes(type) ? { answer: block."
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "type",
+        "line": 188,
+        "fields": {
+          "value": "type"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Bold selection",
+        "line": 190,
+        "fields": {
+          "type": "button",
+          "onClick": "() => format('strong')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Italicize selection",
+        "line": 191,
+        "fields": {
+          "type": "button",
+          "onClick": "() => format('em')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Superscript selection",
+        "line": 192,
+        "fields": {
+          "type": "button",
+          "onClick": "() => format('sup')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Subscript selection",
+        "line": 193,
+        "fields": {
+          "type": "button",
+          "onClick": "() => format('sub')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "block.text",
+        "line": 196,
+        "fields": {
+          "value": "block.text",
+          "onChange": "event => changed('text', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Caption",
+        "line": 198,
+        "fields": {
+          "value": "block.caption || ''",
+          "onChange": "event => changed('caption', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Image alignment",
+        "line": 199,
+        "fields": {
+          "value": "block.alignment || 'center'",
+          "onChange": "event => changed('alignment', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Image size",
+        "line": 201,
+        "fields": {
+          "value": "block.size || 'full'",
+          "onChange": "event => changed('size', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Site path / HTTPS URL",
+        "line": 205,
+        "fields": {
+          "value": "block.url",
+          "onChange": "event => changed('url', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "List item",
+        "line": 208,
+        "fields": {
+          "value": "item",
+          "onChange": "event => changed('items', block.items.map((value, i) => i === index ? event.target.value : value))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove item",
+        "line": 210,
+        "fields": {
+          "type": "button",
+          "onClick": "() => changed('items', block.items.filter((_, i) => i !== index))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add list item",
+        "line": 212,
+        "fields": {
+          "type": "button",
+          "disabled": "block.items.length >= 100",
+          "onClick": "() => changed('items', [...block.items, ''])"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "(i === 0 ? 'Header' : 'Row ' + i) + ', column ' + (j + 1)",
+        "line": 217,
+        "fields": {
+          "value": "cell",
+          "aria-label": "(i === 0 ? 'Header' : 'Row ' + i) + ', column ' + (j + 1)",
+          "onChange": "event => changed('rows', block.rows.map((cells, r) => r === i ? cells.map((value, c) => c === j ? event.target.value : value) : cells))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove row",
+        "line": 220,
+        "fields": {
+          "type": "button",
+          "onClick": "() => changed('rows', block.rows.filter((_, r) => r !== i))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add table row",
+        "line": 224,
+        "fields": {
+          "type": "button",
+          "disabled": "block.rows.length >= 100",
+          "onClick": "() => changed('rows', width ? [...block.rows, Array(width).fill('')] : [['']])"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add table column",
+        "line": 225,
+        "fields": {
+          "type": "button",
+          "disabled": "!width || width >= 20",
+          "onClick": "() => changed('rows', block.rows.map(row => [...row, '']))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove last column",
+        "line": 226,
+        "fields": {
+          "type": "button",
+          "disabled": "width < 2",
+          "onClick": "() => changed('rows', block.rows.map(row => row.slice(0, -1)))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Choice",
+        "line": 229,
+        "fields": {
+          "value": "option",
+          "onChange": "event => update({ ...block, options: block.options.map((item, i) => index === i ? event.target.value : item) })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Correct choice",
+        "line": 232,
+        "fields": {
+          "value": "block.correct",
+          "onChange": "event => update({ ...block, correct: Number(event.target.value) })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "index",
+        "line": 233,
+        "fields": {
+          "value": "index"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add choice",
+        "line": 235,
+        "fields": {
+          "type": "button",
+          "disabled": "block.options.length >= 8",
+          "onClick": "() => update({ ...block, options: [...block.options, ''] })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Answer or explanation",
+        "line": 238,
+        "fields": {
+          "value": "block.answer ?? ''",
+          "onChange": "event => changed('answer', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Rich answer blocks",
+        "line": 240,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Book type",
+        "line": 261,
+        "fields": {
+          "value": "content.bookType",
+          "onChange": "event => change({ ...content, bookType: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Unit title",
+        "line": 266,
+        "fields": {
+          "value": "unit.title",
+          "onChange": "event => updateUnit({ ...unit, title: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Topic title",
+        "line": 269,
+        "fields": {
+          "value": "topic.title",
+          "onChange": "event => updateTopic({ ...topic, title: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "h2",
+        "label": "Book templates",
+        "line": 319,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Choose template",
+        "line": 321,
+        "fields": {
+          "value": "selected?.id || ''",
+          "onChange": "async event => { const id = event.target.value; setPreview(false); setError(''); if (!id) { setSelected(null); return; } setBusy(true); try { setSelected((await requestBooks('"
+        },
+        "options": [
+          "Select template"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Select template",
+        "line": 330,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "item.id",
+        "line": 330,
+        "fields": {
+          "value": "item.id"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "More templates",
+        "line": 331,
+        "fields": {
+          "type": "button",
+          "onClick": "() => load(next)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Create custom template",
+        "line": 332,
+        "fields": {
+          "type": "button",
+          "onClick": "() => { setPreview(false); setSelected({ name: 'New template', content: { schemaVersion: 1, bookType: 'custom', units: [] } }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Back to template / Preview template",
+        "line": 338,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setPreview(!preview)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Duplicate template",
+        "line": 339,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setSelected({ name: selected.name + ' copy', content: structuredClone(selected.content) })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Save template",
+        "line": 340,
+        "fields": {
+          "type": "button",
+          "onClick": "() => perform('save')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Delete template",
+        "line": 341,
+        "fields": {
+          "type": "button",
+          "onClick": "() => { if (window.confirm('Delete this reusable template? Existing books keep their content.')) perform('delete'); }"
+        },
+        "options": [],
+        "confirm": "Delete this reusable template? Existing books keep their content."
+      },
+      {
+        "type": "input",
+        "label": "Template name",
+        "line": 347,
+        "fields": {
+          "value": "selected.name",
+          "onChange": "event => setSelected({ ...selected, name: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Contents label",
+        "line": 348,
+        "fields": {
+          "value": "defaults.contentsLabel ?? ''",
+          "placeholder": "Contents",
+          "onChange": "event => { const { contentsLabel, ...rest } = defaults; const value = event.target.value; setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...res"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "defaults[field] || ''",
+        "line": 355,
+        "fields": {
+          "value": "defaults[field] || ''",
+          "onChange": "event => { const settings = { ...defaults }; if (!event.target.value) delete settings[field]; else settings[field] = event.target.value; setSelected({ ...selected, content: { "
+        },
+        "options": [
+          "Default"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Default",
+        "line": 361,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Import full book JSON",
+        "line": 402,
+        "fields": {
+          "type": "file",
+          "accept": "application/json,.json",
+          "disabled": "busy",
+          "onChange": "importBook"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Clear imported content",
+        "line": 405,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setBook(({ content, ...rest }) => rest)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Starting template",
+        "line": 408,
+        "fields": {
+          "value": "templateId",
+          "disabled": "Boolean(book.content)",
+          "onChange": "event => setTemplateId(event.target.value)"
+        },
+        "options": [
+          "Empty book"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Empty book",
+        "line": 409,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Create draft",
+        "line": 413,
+        "fields": {
+          "disabled": "busy"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Visual Editor",
+        "line": 545,
+        "fields": {
+          "onClick": "() => switchMode('visual')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "JSON Editor",
+        "line": 546,
+        "fields": {
+          "onClick": "() => switchMode('json')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "HTML Editor",
+        "line": 547,
+        "fields": {
+          "onClick": "() => switchMode('html')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Draft preview",
+        "line": 548,
+        "fields": {
+          "onClick": "() => switchMode('preview')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Undo edit",
+        "line": 550,
+        "fields": {
+          "disabled": "!edits.past.length",
+          "onClick": "() => stepHistory('undo')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Redo edit",
+        "line": 551,
+        "fields": {
+          "disabled": "!edits.future.length",
+          "onClick": "() => stepHistory('redo')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Save draft",
+        "line": 553,
+        "fields": {
+          "disabled": "!dirty",
+          "onClick": "() => run('save')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Publish saved draft",
+        "line": 554,
+        "fields": {
+          "disabled": "dirty || saved.status === 'archived'",
+          "onClick": "() => run('publish')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "[run]",
+        "line": 555,
+        "fields": {
+          "disabled": "dirty",
+          "onClick": "() => { if (window.confirm(statusAction[1] + '?')) run('status', { status: statusAction[0] }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Version history",
+        "line": 558,
+        "fields": {
+          "onClick": "() => run('versions')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Export full book JSON",
+        "line": 559,
+        "fields": {
+          "onClick": "() => exportSource(true)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Autosave draft",
+        "line": 561,
+        "fields": {
+          "type": "checkbox",
+          "checked": "autosave",
+          "onChange": "event => setAutosave(event.target.checked)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "h3",
+        "label": "Version history",
+        "line": 567,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Copy to draft",
+        "line": 571,
+        "fields": {
+          "disabled": "dirty",
+          "onClick": "() => { if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Older versions",
+        "line": 575,
+        "fields": {
+          "onClick": "() => run('versions', { before: history.next })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Bulk import",
+        "line": 580,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Import",
+        "line": 584,
+        "fields": {
+          "type": "button",
+          "onClick": "() => importing.current.click()"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Export",
+        "line": 585,
+        "fields": {
+          "type": "button",
+          "onClick": "() => exportSource()"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Canonical content JSON / Structured book HTML",
+        "line": 589,
+        "fields": {
+          "value": "source",
+          "onChange": "event => { setError(''); setSource(event.target.value); setSourceChanged(true); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Books",
+        "line": 611,
+        "fields": {
+          "onClick": "() => setPanel('books')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Templates",
+        "line": 612,
+        "fields": {
+          "onClick": "() => setPanel('templates')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Media",
+        "line": 613,
+        "fields": {
+          "onClick": "() => setPanel('media')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Load more books",
+        "line": 626,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "async () => { setBusy(true); setError(''); try { const page = await requestBooks('list', { user, params: { after: result.next } }); setResult({ ...page, books: [...result.book"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "h1",
+        "label": "BookAdminX",
+        "line": 654,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      }
+    ],
+    "mappings": [
+      {
+        "key": "fields",
+        "line": 165,
+        "entries": [
+          "Image description",
+          "SVG markup",
+          "Display TeX",
+          "inline-equation",
+          "Inline TeX",
+          "Table caption",
+          "Safe HTML",
+          "rich-text",
+          "Formatted text source"
+        ]
+      }
+    ]
+  },
+  "BookLinksEditor": {
+    "file": "src/booksenginex/BookLinksEditor.jsx",
+    "controls": [
+      {
+        "type": "summary",
+        "label": "Related exams and collections",
+        "line": 30,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Loading… / Load published practice exams",
+        "line": 32,
+        "fields": {
+          "type": "button",
+          "disabled": "busy",
+          "onClick": "loadExams"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Filter practice exams",
+        "line": 33,
+        "fields": {
+          "value": "query",
+          "onChange": "event => setQuery(event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Link mock test / quiz",
+        "line": 35,
+        "fields": {
+          "type": "button",
+          "disabled": "exams.length >= 12",
+          "onClick": "() => update('relatedExams', [...exams, row])"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove exam link",
+        "line": 39,
+        "fields": {
+          "type": "button",
+          "onClick": "() => update('relatedExams', exams.filter(item => item !== row))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Published collection URL slug",
+        "line": 41,
+        "fields": {
+          "maxLength": "120",
+          "value": "collection",
+          "onChange": "event => setCollection(event.target.value.trim())"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Link file collection",
+        "line": 43,
+        "fields": {
+          "type": "button",
+          "disabled": "!slugPattern.test(collection) || collections.includes(collection) || collections.length >= 12",
+          "onClick": "() => { update('relatedCollections', [...collections, collection]); setCollection(''); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove collection link",
+        "line": 46,
+        "fields": {
+          "type": "button",
+          "onClick": "() => update('relatedCollections', collections.filter(item => item !== slug))"
+        },
+        "options": [],
+        "confirm": ""
+      }
+    ],
+    "mappings": []
+  },
+  "MediaLibrary": {
+    "file": "src/booksenginex/MediaLibrary.jsx",
+    "controls": [
+      {
+        "type": "h3",
+        "label": "Media library",
+        "line": 80,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Upload PNG, JPEG, WebP or SVG",
+        "line": 81,
+        "fields": {
+          "type": "file",
+          "accept": "image/png,image/jpeg,image/webp,image/svg+xml",
+          "disabled": "busy",
+          "onChange": "event => { upload(event.target.files[0]); event.target.value = ''; }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Image name starts with",
+        "line": 84,
+        "fields": {
+          "value": "filters.q",
+          "onChange": "event => setFilters({ ...filters, q: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Format",
+        "line": 85,
+        "fields": {
+          "value": "filters.mime",
+          "onChange": "event => setFilters({ ...filters, mime: event.target.value })"
+        },
+        "options": [
+          "All formats",
+          "PNG",
+          "JPEG",
+          "WebP",
+          "SVG"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "All formats",
+        "line": 86,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "PNG",
+        "line": 86,
+        "fields": {
+          "value": "image/png"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "JPEG",
+        "line": 86,
+        "fields": {
+          "value": "image/jpeg"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "WebP",
+        "line": 87,
+        "fields": {
+          "value": "image/webp"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "SVG",
+        "line": 87,
+        "fields": {
+          "value": "image/svg+xml"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Search media",
+        "line": 89,
+        "fields": {
+          "type": "button",
+          "onClick": "() => { setAfter(''); setError(''); setQuery({ ...filters }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Use image",
+        "line": 95,
+        "fields": {
+          "type": "button",
+          "onClick": "() => select(asset)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Retire image",
+        "line": 96,
+        "fields": {
+          "type": "button",
+          "disabled": "busy",
+          "onClick": "() => retire(asset)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Next media page",
+        "line": 98,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setAfter(page.next)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "First media page",
+        "line": 99,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setAfter('')"
+        },
+        "options": [],
+        "confirm": ""
+      }
+    ],
+    "mappings": []
+  },
+  "BulkImport": {
+    "file": "src/booksenginex/BulkImport.jsx",
+    "controls": [
+      {
+        "type": "h3",
+        "label": "Bulk import",
+        "line": 66,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Import file",
+        "line": 76,
+        "fields": {
+          "type": "file",
+          "accept": ".xlsx,.csv,.tsv,.txt,.json,.html,.xhtml",
+          "disabled": "busy",
+          "onChange": "event => { load(event.target.files[0]); event.target.value = ''; }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "mapping[field]",
+        "line": 80,
+        "fields": {
+          "value": "mapping[field]",
+          "onChange": "event => { setPlan(null); setMapping({ ...mapping, [field]: Number(event.target.value) }); }"
+        },
+        "options": [
+          "Unmapped"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Unmapped",
+        "line": 81,
+        "fields": {
+          "value": "-1"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "( )",
+        "line": 82,
+        "fields": {
+          "value": "i"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Import operation",
+        "line": 84,
+        "fields": {
+          "value": "replace ? 'replace' : 'append'",
+          "onChange": "event => { setReplace(event.target.value === 'replace'); setPlan(null); }"
+        },
+        "options": [
+          "Append to draft",
+          "Replace draft content"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Append to draft",
+        "line": 85,
+        "fields": {
+          "value": "append"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Replace draft content",
+        "line": 85,
+        "fields": {
+          "value": "replace"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Review import",
+        "line": 87,
+        "fields": {
+          "type": "button",
+          "onClick": "preview"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Validation report",
+        "line": 93,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Apply replacement / Append accepted content",
+        "line": 95,
+        "fields": {
+          "type": "button",
+          "disabled": "plan.book.content !== book.content || (!plan.description && !plan.added.length)",
+          "onClick": "() => { if (replace && !window.confirm('Replace all draft content with this import?')) return; onApply(plan.content); setPlan(null); }"
+        },
+        "options": [],
+        "confirm": "Replace all draft content with this import?"
+      }
+    ],
+    "mappings": []
+  },
   "AdminDashboard": {
     "file": "src/pages/admin/AdminDashboard.jsx",
     "controls": [
@@ -938,7 +2513,7 @@
         "label": "Transfer approved",
         "line": 4,
         "fields": {
-          "disabled": "busy||x.status!=='ready'",
+          "disabled": "busy||!['ready','retryable'].includes(x.status)",
           "onClick": "()=>{if(confirm('Transfer this approved post to the queue?'))run({action:'transfer',id:x.id,part:x.part,stamp:x.stamp});}"
         },
         "options": [],
@@ -5414,8 +6989,36 @@
       },
       {
         "type": "Control",
+        "label": "Horizontal offset (pt)",
+        "line": 53,
+        "fields": {
+          "id": "band+'OffsetX'",
+          "type": "number",
+          "min": "-500",
+          "max": "500",
+          "label": "Horizontal offset (pt)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Control",
+        "label": "Vertical offset (pt)",
+        "line": 54,
+        "fields": {
+          "id": "band+'OffsetY'",
+          "type": "number",
+          "min": "-500",
+          "max": "500",
+          "label": "Vertical offset (pt)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Control",
         "label": "Website URL",
-        "line": 68,
+        "line": 70,
         "fields": {
           "id": "websiteUrl",
           "label": "Website URL"
@@ -5426,7 +7029,7 @@
       {
         "type": "Control",
         "label": "Show page numbers",
-        "line": 69,
+        "line": 71,
         "fields": {
           "id": "pageNumbers",
           "type": "checkbox",
@@ -5438,7 +7041,7 @@
       {
         "type": "Control",
         "label": "Page number format",
-        "line": 70,
+        "line": 72,
         "fields": {
           "id": "pageFormat",
           "label": "Page number format"
@@ -5449,7 +7052,7 @@
       {
         "type": "h1",
         "label": "PDF Branding Template Studio",
-        "line": 118,
+        "line": 120,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5457,7 +7060,7 @@
       {
         "type": "h2",
         "label": "Templates",
-        "line": 122,
+        "line": 124,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5465,7 +7068,7 @@
       {
         "type": "select",
         "label": "Template",
-        "line": 123,
+        "line": 125,
         "fields": {
           "value": "id",
           "disabled": "saving",
@@ -5477,7 +7080,7 @@
       {
         "type": "option",
         "label": "(default)",
-        "line": 124,
+        "line": 126,
         "fields": {
           "value": "key"
         },
@@ -5487,7 +7090,7 @@
       {
         "type": "option",
         "label": "(unsaved)",
-        "line": 125,
+        "line": 127,
         "fields": {
           "value": "id"
         },
@@ -5497,7 +7100,7 @@
       {
         "type": "input",
         "label": "Template name",
-        "line": 127,
+        "line": 129,
         "fields": {
           "maxLength": "80",
           "value": "name",
@@ -5509,7 +7112,7 @@
       {
         "type": "button",
         "label": "Create",
-        "line": 129,
+        "line": 131,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>create(false)"
@@ -5520,7 +7123,7 @@
       {
         "type": "button",
         "label": "Duplicate",
-        "line": 130,
+        "line": 132,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>create(true)"
@@ -5531,7 +7134,7 @@
       {
         "type": "button",
         "label": "Reset design to default",
-        "line": 131,
+        "line": 133,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>setDesign({...brandingDefaults})"
@@ -5542,7 +7145,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 132,
+        "line": 134,
         "fields": {
           "disabled": "saving",
           "onClick": "()=>{if(confirm('Delete this unused template?'))save('delete');}"
@@ -5552,8 +7155,8 @@
       },
       {
         "type": "h2",
-        "label": "Live PDF preview",
-        "line": 137,
+        "label": "Live PDF preview (first page)",
+        "line": 139,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5561,7 +7164,7 @@
       {
         "type": "input",
         "label": "Original PDF",
-        "line": 138,
+        "line": 140,
         "fields": {
           "type": "file",
           "accept": "application/pdf,.pdf",
@@ -5573,7 +7176,7 @@
       {
         "type": "button",
         "label": "Use sample PDF",
-        "line": 140,
+        "line": 142,
         "fields": {
           "type": "button",
           "onClick": "()=>setLocal(null)"
@@ -5584,7 +7187,7 @@
       {
         "type": "h2",
         "label": "Design properties",
-        "line": 144,
+        "line": 146,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5592,7 +7195,7 @@
       {
         "type": "Control",
         "label": "Branding placement",
-        "line": 145,
+        "line": 147,
         "fields": {
           "id": "placement",
           "label": "Branding placement"
@@ -5603,7 +7206,7 @@
       {
         "type": "Section",
         "label": "Side margins",
-        "line": 150,
+        "line": 152,
         "fields": {
           "title": "Side margins"
         },
@@ -5613,7 +7216,7 @@
       {
         "type": "Section",
         "label": "Page design",
-        "line": 161,
+        "line": 163,
         "fields": {
           "title": "Page design"
         },
@@ -5623,7 +7226,7 @@
       {
         "type": "Section",
         "label": "Watermark",
-        "line": 167,
+        "line": 169,
         "fields": {
           "title": "Watermark"
         },
@@ -5633,7 +7236,7 @@
       {
         "type": "button",
         "label": "Save template",
-        "line": 177,
+        "line": 179,
         "fields": {
           "disabled": "saving||!name.trim()",
           "onClick": "()=>save('save')"
@@ -5644,7 +7247,7 @@
       {
         "type": "button",
         "label": "Save as upload default",
-        "line": 178,
+        "line": 180,
         "fields": {
           "disabled": "saving||!name.trim()",
           "onClick": "()=>save('apply')"
@@ -5661,7 +7264,7 @@
       {
         "type": "select",
         "label": "PDF template",
-        "line": 33,
+        "line": 35,
         "fields": {
           "value": "value",
           "disabled": "disabled",
@@ -5676,7 +7279,7 @@
       {
         "type": "option",
         "label": "Default · No template configured",
-        "line": 35,
+        "line": 37,
         "fields": {
           "value": "default"
         },
@@ -5686,7 +7289,7 @@
       {
         "type": "option",
         "label": "No Template",
-        "line": 36,
+        "line": 38,
         "fields": {
           "value": "none"
         },
@@ -5696,7 +7299,7 @@
       {
         "type": "option",
         "label": "id",
-        "line": 37,
+        "line": 39,
         "fields": {
           "value": "id"
         },
@@ -5706,7 +7309,7 @@
       {
         "type": "button",
         "label": "Retry",
-        "line": 40,
+        "line": 42,
         "fields": {
           "type": "button",
           "onClick": "retry"
@@ -7846,7 +9449,7 @@
       {
         "type": "select",
         "label": "condition.field",
-        "line": 953,
+        "line": 957,
         "fields": {
           "value": "condition.field",
           "onChange": "(e) => onChange({ ...condition, field: e.target.value })"
@@ -7857,7 +9460,7 @@
       {
         "type": "option",
         "label": "option.value",
-        "line": 954,
+        "line": 958,
         "fields": {
           "value": "option.value"
         },
@@ -7867,7 +9470,7 @@
       {
         "type": "select",
         "label": "condition.operator",
-        "line": 956,
+        "line": 960,
         "fields": {
           "value": "condition.operator",
           "onChange": "(e) => onChange({ ...condition, operator: e.target.value })"
@@ -7883,7 +9486,7 @@
       {
         "type": "option",
         "label": "is any of",
-        "line": 957,
+        "line": 961,
         "fields": {
           "value": "in"
         },
@@ -7893,7 +9496,7 @@
       {
         "type": "option",
         "label": "is none of",
-        "line": 958,
+        "line": 962,
         "fields": {
           "value": "not_in"
         },
@@ -7903,7 +9506,7 @@
       {
         "type": "option",
         "label": "equals",
-        "line": 959,
+        "line": 963,
         "fields": {
           "value": "equals"
         },
@@ -7913,7 +9516,7 @@
       {
         "type": "option",
         "label": "contains",
-        "line": 960,
+        "line": 964,
         "fields": {
           "value": "contains"
         },
@@ -7923,7 +9526,7 @@
       {
         "type": "input",
         "label": "Comma separated values",
-        "line": 962,
+        "line": 966,
         "fields": {
           "value": "values",
           "placeholder": "Comma separated values",
@@ -7935,7 +9538,7 @@
       {
         "type": "Button",
         "label": "Remove condition",
-        "line": 968,
+        "line": 972,
         "fields": {
           "aria-label": "Remove condition",
           "onClick": "onRemove"
@@ -7946,7 +9549,7 @@
       {
         "type": "Field",
         "label": "Package name",
-        "line": 1055,
+        "line": 1059,
         "fields": {
           "label": "Package name"
         },
@@ -7956,7 +9559,7 @@
       {
         "type": "Field",
         "label": "Inclusion mode",
-        "line": 1071,
+        "line": 1075,
         "fields": {
           "label": "Inclusion mode"
         },
@@ -7966,7 +9569,7 @@
       {
         "type": "select",
         "label": "form.inclusion_mode",
-        "line": 1072,
+        "line": 1076,
         "fields": {
           "value": "form.inclusion_mode",
           "onChange": "(e) => update('inclusion_mode', e.target.value)"
@@ -7980,7 +9583,7 @@
       {
         "type": "option",
         "label": "Static (selected content)",
-        "line": 1073,
+        "line": 1077,
         "fields": {
           "value": "static"
         },
@@ -7990,7 +9593,7 @@
       {
         "type": "option",
         "label": "Dynamic (future content)",
-        "line": 1073,
+        "line": 1077,
         "fields": {
           "value": "dynamic"
         },
@@ -8000,7 +9603,7 @@
       {
         "type": "toggle",
         "label": "Ad-free",
-        "line": 1085,
+        "line": 1089,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.ad_free_benefits)",
@@ -8012,7 +9615,7 @@
       {
         "type": "toggle",
         "label": "Downloads",
-        "line": 1086,
+        "line": 1090,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.download_permissions)",
@@ -8024,7 +9627,7 @@
       {
         "type": "toggle",
         "label": "Explanations",
-        "line": 1087,
+        "line": 1091,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.explanation_benefits)",
@@ -8036,7 +9639,7 @@
       {
         "type": "legend",
         "label": "Onlibry Books benefits",
-        "line": 1090,
+        "line": 1094,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8044,7 +9647,7 @@
       {
         "type": "toggle",
         "label": "Include book benefits",
-        "line": 1091,
+        "line": 1095,
         "fields": {
           "type": "checkbox",
           "checked": "form.book_permissions != null",
@@ -8056,7 +9659,7 @@
       {
         "type": "toggle",
         "label": "Boolean(form.book_permissions & bookPermissions[key])",
-        "line": 1095,
+        "line": 1099,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.book_permissions & bookPermissions[key])",
@@ -8068,7 +9671,7 @@
       {
         "type": "Field",
         "label": "`Dynamic conditions (${conditions.length})`",
-        "line": 1103,
+        "line": 1107,
         "fields": {
           "label": "`Dynamic conditions (${conditions.length})`"
         },
@@ -8078,7 +9681,7 @@
       {
         "type": "Button",
         "label": "Add condition",
-        "line": 1120,
+        "line": 1124,
         "fields": {
           "onClick": "() => setConditions((current) => [...current, { field: 'category', operator: 'in', values: [] }])"
         },
@@ -8088,7 +9691,7 @@
       {
         "type": "select",
         "label": "form.condition_operator",
-        "line": 1121,
+        "line": 1125,
         "fields": {
           "value": "form.condition_operator",
           "onChange": "(e) => update('condition_operator', e.target.value)"
@@ -8102,7 +9705,7 @@
       {
         "type": "option",
         "label": "Match all conditions",
-        "line": 1122,
+        "line": 1126,
         "fields": {
           "value": "AND"
         },
@@ -8112,7 +9715,7 @@
       {
         "type": "option",
         "label": "Match any condition",
-        "line": 1123,
+        "line": 1127,
         "fields": {
           "value": "OR"
         },
@@ -8122,7 +9725,7 @@
       {
         "type": "Field",
         "label": "`Included content (${content.length})`",
-        "line": 1130,
+        "line": 1134,
         "fields": {
           "label": "`Included content (${content.length})`"
         },
@@ -8132,7 +9735,7 @@
       {
         "type": "button",
         "label": "'Remove '+labelFor(item)",
-        "line": 1136,
+        "line": 1140,
         "fields": {
           "aria-label": "'Remove '+labelFor(item)",
           "onClick": "() => toggleContent(item)"
@@ -8143,7 +9746,7 @@
       {
         "type": "toggle",
         "label": "content.some(entry => entry.type === item.type && entry.id === '*')",
-        "line": 1144,
+        "line": 1148,
         "fields": {
           "type": "checkbox",
           "checked": "content.some(entry => entry.type === item.type && entry.id === '*')",
@@ -8155,7 +9758,7 @@
       {
         "type": "Button",
         "label": "Loading… / Load live catalog",
-        "line": 1150,
+        "line": 1154,
         "fields": {
           "disabled": "catalogBusy",
           "onClick": "loadCatalog"
@@ -8166,7 +9769,7 @@
       {
         "type": "input",
         "label": "Search catalog…",
-        "line": 1151,
+        "line": 1155,
         "fields": {
           "value": "search",
           "placeholder": "Search catalog…",
@@ -8178,7 +9781,7 @@
       {
         "type": "input",
         "label": "Book ID",
-        "line": 1154,
+        "line": 1158,
         "fields": {
           "value": "bookId",
           "placeholder": "Book ID",
@@ -8191,7 +9794,7 @@
       {
         "type": "Button",
         "label": "Add book by ID",
-        "line": 1156,
+        "line": 1160,
         "fields": {
           "disabled": "!bookIdPattern.test(bookId) || content.some(item => item.type === 'book' && item.id === bookId)",
           "onClick": "() => { toggleContent({ type: 'book', id: bookId }); setBookId(''); }"
@@ -8202,7 +9805,7 @@
       {
         "type": "Button",
         "label": "Exclude book by ID",
-        "line": 1158,
+        "line": 1162,
         "fields": {
           "disabled": "!bookIdPattern.test(bookId) || form.excluded_content.some(item => item.type === 'book' && item.id === bookId)",
           "onClick": "() => { update('excluded_content', [...form.excluded_content, { type: 'book', id: bookId }]); setBookId(''); }"
@@ -8213,7 +9816,7 @@
       {
         "type": "button",
         "label": "Remove book exclusion",
-        "line": 1160,
+        "line": 1164,
         "fields": {
           "type": "button",
           "onClick": "() => update('excluded_content', form.excluded_content.filter(entry => entry !== item))"
@@ -8224,7 +9827,7 @@
       {
         "type": "toggle",
         "label": "( )",
-        "line": 1169,
+        "line": 1173,
         "fields": {
           "type": "checkbox",
           "checked": "content.some(entry=>entry.type===item.type && entry.id===item.id)",
@@ -8236,7 +9839,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save package",
-        "line": 1180,
+        "line": 1184,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -8247,7 +9850,7 @@
       {
         "type": "Panel",
         "label": "Package manager",
-        "line": 1229,
+        "line": 1233,
         "fields": {
           "title": "Package manager"
         },
@@ -8257,7 +9860,7 @@
       {
         "type": "Button",
         "label": "New package",
-        "line": 1229,
+        "line": 1233,
         "fields": {
           "onClick": "() => setEditing({})"
         },
@@ -8267,7 +9870,7 @@
       {
         "type": "Panel",
         "label": "Apply filters",
-        "line": 1298,
+        "line": 1302,
         "fields": {
           "title": "Subscriptions"
         },
@@ -8277,7 +9880,7 @@
       {
         "type": "select",
         "label": "status",
-        "line": 1305,
+        "line": 1309,
         "fields": {
           "value": "status",
           "onChange": "(e) => setStatus(e.target.value)"
@@ -8290,7 +9893,7 @@
       {
         "type": "option",
         "label": "All statuses",
-        "line": 1306,
+        "line": 1310,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8298,7 +9901,7 @@
       {
         "type": "option",
         "label": "value",
-        "line": 1307,
+        "line": 1311,
         "fields": {
           "value": "value"
         },
@@ -8308,7 +9911,7 @@
       {
         "type": "input",
         "label": "Search user or plan…",
-        "line": 1309,
+        "line": 1313,
         "fields": {
           "value": "search",
           "placeholder": "Search user or plan…",
@@ -8320,7 +9923,7 @@
       {
         "type": "Button",
         "label": "Apply filters",
-        "line": 1310,
+        "line": 1314,
         "fields": {
           "onClick": "() => setQuery({ status, search })"
         },
@@ -8330,7 +9933,7 @@
       {
         "type": "Button",
         "label": "Extend",
-        "line": 1323,
+        "line": 1327,
         "fields": {
           "disabled": "busy === row.id",
           "onClick": "() => act(row, 'extend')"
@@ -8341,7 +9944,7 @@
       {
         "type": "Button",
         "label": "Revoke",
-        "line": 1325,
+        "line": 1329,
         "fields": {
           "disabled": "busy === row.id",
           "onClick": "() => act(row, 'revoke')"
@@ -8352,7 +9955,7 @@
       {
         "type": "Panel",
         "label": "Customers (CRMX)",
-        "line": 1366,
+        "line": 1370,
         "fields": {
           "title": "Customers (CRMX)"
         },
@@ -8362,7 +9965,7 @@
       {
         "type": "input",
         "label": "Search by uid, name, email or phone…",
-        "line": 1372,
+        "line": 1376,
         "fields": {
           "value": "search",
           "placeholder": "Search by uid, name, email or phone…",
@@ -8374,7 +9977,7 @@
       {
         "type": "Button",
         "label": "Notes",
-        "line": 1385,
+        "line": 1389,
         "fields": {
           "onClick": "(event) => { event.stopPropagation(); setFormError(''); setEditing({ ...row, segmentsText: (row.segments || []).join(', ') }); }"
         },
@@ -8384,7 +9987,7 @@
       {
         "type": "Field",
         "label": "Name",
-        "line": 1396,
+        "line": 1400,
         "fields": {
           "label": "Name"
         },
@@ -8394,7 +9997,7 @@
       {
         "type": "input",
         "label": "editing.name || ''",
-        "line": 1396,
+        "line": 1400,
         "fields": {
           "value": "editing.name || ''",
           "onChange": "(e) => setEditing({ ...editing, name: e.target.value })"
@@ -8405,7 +10008,7 @@
       {
         "type": "Field",
         "label": "Email",
-        "line": 1397,
+        "line": 1401,
         "fields": {
           "label": "Email"
         },
@@ -8415,7 +10018,7 @@
       {
         "type": "input",
         "label": "editing.email || ''",
-        "line": 1397,
+        "line": 1401,
         "fields": {
           "value": "editing.email || ''",
           "onChange": "(e) => setEditing({ ...editing, email: e.target.value })"
@@ -8426,7 +10029,7 @@
       {
         "type": "Field",
         "label": "Phone",
-        "line": 1398,
+        "line": 1402,
         "fields": {
           "label": "Phone"
         },
@@ -8436,7 +10039,7 @@
       {
         "type": "input",
         "label": "editing.phone || ''",
-        "line": 1398,
+        "line": 1402,
         "fields": {
           "value": "editing.phone || ''",
           "onChange": "(e) => setEditing({ ...editing, phone: e.target.value })"
@@ -8447,7 +10050,7 @@
       {
         "type": "Field",
         "label": "Manual segments (comma separated)",
-        "line": 1399,
+        "line": 1403,
         "fields": {
           "label": "Manual segments (comma separated)"
         },
@@ -8457,7 +10060,7 @@
       {
         "type": "input",
         "label": "editing.segmentsText || ''",
-        "line": 1399,
+        "line": 1403,
         "fields": {
           "value": "editing.segmentsText || ''",
           "onChange": "(e) => setEditing({ ...editing, segmentsText: e.target.value })"
@@ -8468,7 +10071,7 @@
       {
         "type": "Field",
         "label": "Private notes",
-        "line": 1400,
+        "line": 1404,
         "fields": {
           "label": "Private notes"
         },
@@ -8478,7 +10081,7 @@
       {
         "type": "textarea",
         "label": "editing.notes || ''",
-        "line": 1400,
+        "line": 1404,
         "fields": {
           "value": "editing.notes || ''",
           "onChange": "(e) => setEditing({ ...editing, notes: e.target.value })"
@@ -8489,7 +10092,7 @@
       {
         "type": "Button",
         "label": "Save notes",
-        "line": 1404,
+        "line": 1408,
         "fields": {
           "disabled": "saving",
           "onClick": "() => saveCustomer()"
@@ -8500,7 +10103,7 @@
       {
         "type": "Panel",
         "label": "Payments",
-        "line": 1420,
+        "line": 1424,
         "fields": {
           "title": "Payments"
         },
@@ -8510,7 +10113,7 @@
       {
         "type": "Panel",
         "label": "Orders",
-        "line": 1437,
+        "line": 1441,
         "fields": {
           "title": "Orders"
         },
@@ -8520,7 +10123,7 @@
       {
         "type": "Panel",
         "label": "Processing… / Create refund",
-        "line": 1480,
+        "line": 1484,
         "fields": {
           "title": "Create refund"
         },
@@ -8530,7 +10133,7 @@
       {
         "type": "Field",
         "label": "Order id",
-        "line": 1483,
+        "line": 1487,
         "fields": {
           "label": "Order id"
         },
@@ -8540,7 +10143,7 @@
       {
         "type": "input",
         "label": "subord_…",
-        "line": 1483,
+        "line": 1487,
         "fields": {
           "value": "form.orderId",
           "placeholder": "subord_…",
@@ -8552,7 +10155,7 @@
       {
         "type": "Field",
         "label": "Amount (₹)",
-        "line": 1484,
+        "line": 1488,
         "fields": {
           "label": "Amount (₹)"
         },
@@ -8562,7 +10165,7 @@
       {
         "type": "input",
         "label": "form.amount",
-        "line": 1484,
+        "line": 1488,
         "fields": {
           "type": "number",
           "min": "0",
@@ -8575,7 +10178,7 @@
       {
         "type": "Field",
         "label": "Reason",
-        "line": 1485,
+        "line": 1489,
         "fields": {
           "label": "Reason"
         },
@@ -8585,7 +10188,7 @@
       {
         "type": "input",
         "label": "form.reason",
-        "line": 1485,
+        "line": 1489,
         "fields": {
           "value": "form.reason",
           "onChange": "(e) => setForm({ ...form, reason: e.target.value })"
@@ -8596,7 +10199,7 @@
       {
         "type": "Button",
         "label": "Processing… / Create refund",
-        "line": 1487,
+        "line": 1491,
         "fields": {
           "disabled": "busy || !form.orderId",
           "onClick": "submit"
@@ -8607,7 +10210,7 @@
       {
         "type": "Panel",
         "label": "Refund history",
-        "line": 1489,
+        "line": 1493,
         "fields": {
           "title": "Refund history"
         },
@@ -8617,7 +10220,7 @@
       {
         "type": "Panel",
         "label": "Coupons",
-        "line": 1550,
+        "line": 1554,
         "fields": {
           "title": "Coupons"
         },
@@ -8627,7 +10230,7 @@
       {
         "type": "Button",
         "label": "New coupon",
-        "line": 1550,
+        "line": 1554,
         "fields": {
           "onClick": "() => { setFormError(''); setEditing({ ...emptyCoupon }); }"
         },
@@ -8637,7 +10240,7 @@
       {
         "type": "Button",
         "label": "Disable / Enable",
-        "line": 1566,
+        "line": 1570,
         "fields": {
           "onClick": "async () => { await adminToggleCoupon(row.id, row.status === 'active' ? 'inactive' : 'active'); await reload(true); }"
         },
@@ -8647,7 +10250,7 @@
       {
         "type": "Field",
         "label": "Code",
-        "line": 1577,
+        "line": 1581,
         "fields": {
           "label": "Code"
         },
@@ -8657,7 +10260,7 @@
       {
         "type": "input",
         "label": "editing.code",
-        "line": 1577,
+        "line": 1581,
         "fields": {
           "value": "editing.code",
           "onChange": "(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })"
@@ -8668,7 +10271,7 @@
       {
         "type": "select",
         "label": "editing.status",
-        "line": 1578,
+        "line": 1582,
         "fields": {
           "value": "editing.status",
           "onChange": "(e) => setEditing({ ...editing, status: e.target.value })"
@@ -8682,7 +10285,7 @@
       {
         "type": "Field",
         "label": "Type",
-        "line": 1579,
+        "line": 1583,
         "fields": {
           "label": "Type"
         },
@@ -8692,7 +10295,7 @@
       {
         "type": "select",
         "label": "editing.discount_type",
-        "line": 1579,
+        "line": 1583,
         "fields": {
           "value": "editing.discount_type",
           "onChange": "(e) => setEditing({ ...editing, discount_type: e.target.value })"
@@ -8706,7 +10309,7 @@
       {
         "type": "option",
         "label": "Percentage",
-        "line": 1579,
+        "line": 1583,
         "fields": {
           "value": "percentage"
         },
@@ -8716,7 +10319,7 @@
       {
         "type": "option",
         "label": "Fixed amount",
-        "line": 1579,
+        "line": 1583,
         "fields": {
           "value": "fixed"
         },
@@ -8726,7 +10329,7 @@
       {
         "type": "Field",
         "label": "Discount value",
-        "line": 1580,
+        "line": 1584,
         "fields": {
           "label": "Discount value"
         },
@@ -8736,7 +10339,7 @@
       {
         "type": "input",
         "label": "editing.discount_value",
-        "line": 1580,
+        "line": 1584,
         "fields": {
           "type": "number",
           "value": "editing.discount_value",
@@ -8748,7 +10351,7 @@
       {
         "type": "Field",
         "label": "Minimum order (₹)",
-        "line": 1581,
+        "line": 1585,
         "fields": {
           "label": "Minimum order (₹)"
         },
@@ -8758,7 +10361,7 @@
       {
         "type": "input",
         "label": "editing.min_order_amount",
-        "line": 1581,
+        "line": 1585,
         "fields": {
           "type": "number",
           "value": "editing.min_order_amount",
@@ -8770,7 +10373,7 @@
       {
         "type": "Field",
         "label": "Maximum discount (₹)",
-        "line": 1582,
+        "line": 1586,
         "fields": {
           "label": "Maximum discount (₹)"
         },
@@ -8780,7 +10383,7 @@
       {
         "type": "input",
         "label": "editing.max_discount || ''",
-        "line": 1582,
+        "line": 1586,
         "fields": {
           "type": "number",
           "value": "editing.max_discount || ''",
@@ -8792,7 +10395,7 @@
       {
         "type": "Field",
         "label": "Total usage limit",
-        "line": 1583,
+        "line": 1587,
         "fields": {
           "label": "Total usage limit"
         },
@@ -8802,7 +10405,7 @@
       {
         "type": "input",
         "label": "editing.total_limit || ''",
-        "line": 1583,
+        "line": 1587,
         "fields": {
           "type": "number",
           "value": "editing.total_limit || ''",
@@ -8814,7 +10417,7 @@
       {
         "type": "Field",
         "label": "Per-user limit",
-        "line": 1584,
+        "line": 1588,
         "fields": {
           "label": "Per-user limit"
         },
@@ -8824,7 +10427,7 @@
       {
         "type": "input",
         "label": "editing.user_limit",
-        "line": 1584,
+        "line": 1588,
         "fields": {
           "type": "number",
           "value": "editing.user_limit",
@@ -8836,7 +10439,7 @@
       {
         "type": "Field",
         "label": "Valid from",
-        "line": 1585,
+        "line": 1589,
         "fields": {
           "label": "Valid from"
         },
@@ -8846,7 +10449,7 @@
       {
         "type": "input",
         "label": "editing.valid_from || ''",
-        "line": 1585,
+        "line": 1589,
         "fields": {
           "type": "date",
           "value": "editing.valid_from || ''",
@@ -8858,7 +10461,7 @@
       {
         "type": "Field",
         "label": "Valid until",
-        "line": 1586,
+        "line": 1590,
         "fields": {
           "label": "Valid until"
         },
@@ -8868,7 +10471,7 @@
       {
         "type": "input",
         "label": "editing.valid_until || ''",
-        "line": 1586,
+        "line": 1590,
         "fields": {
           "type": "date",
           "value": "editing.valid_until || ''",
@@ -8880,7 +10483,7 @@
       {
         "type": "Field",
         "label": "Applicable plans",
-        "line": 1587,
+        "line": 1591,
         "fields": {
           "label": "Applicable plans"
         },
@@ -8890,7 +10493,7 @@
       {
         "type": "input",
         "label": "editing.applicable_plans",
-        "line": 1587,
+        "line": 1591,
         "fields": {
           "value": "editing.applicable_plans",
           "onChange": "(e) => setEditing({ ...editing, applicable_plans: e.target.value })"
@@ -8901,7 +10504,7 @@
       {
         "type": "Field",
         "label": "Applicable packages",
-        "line": 1588,
+        "line": 1592,
         "fields": {
           "label": "Applicable packages"
         },
@@ -8911,7 +10514,7 @@
       {
         "type": "input",
         "label": "editing.applicable_packages",
-        "line": 1588,
+        "line": 1592,
         "fields": {
           "value": "editing.applicable_packages",
           "onChange": "(e) => setEditing({ ...editing, applicable_packages: e.target.value })"
@@ -8922,7 +10525,7 @@
       {
         "type": "input",
         "label": "editing.description || ''",
-        "line": 1589,
+        "line": 1593,
         "fields": {
           "value": "editing.description || ''",
           "onChange": "(e) => setEditing({ ...editing, description: e.target.value })"
@@ -8933,7 +10536,7 @@
       {
         "type": "Button",
         "label": "Save coupon",
-        "line": 1593,
+        "line": 1597,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -8944,7 +10547,7 @@
       {
         "type": "Panel",
         "label": "Apply",
-        "line": 1637,
+        "line": 1641,
         "fields": {
           "title": "Access control"
         },
@@ -8954,7 +10557,7 @@
       {
         "type": "Button",
         "label": "Grant access",
-        "line": 1637,
+        "line": 1641,
         "fields": {
           "onClick": "() => { setFormError(''); setGrant({ userId: '', resourceType: 'file', resourceId: '', days: 30, adFree: false, downloadAllowed: true }); }"
         },
@@ -8964,7 +10567,7 @@
       {
         "type": "input",
         "label": "Filter by user id",
-        "line": 1640,
+        "line": 1644,
         "fields": {
           "value": "filters.userId",
           "placeholder": "Filter by user id",
@@ -8976,7 +10579,7 @@
       {
         "type": "select",
         "label": "filters.status",
-        "line": 1641,
+        "line": 1645,
         "fields": {
           "value": "filters.status",
           "onChange": "(e) => setFilters({ ...filters, status: e.target.value })"
@@ -8987,7 +10590,7 @@
       {
         "type": "Button",
         "label": "Apply",
-        "line": 1644,
+        "line": 1648,
         "fields": {
           "onClick": "() => setQuery(filters)"
         },
@@ -8997,7 +10600,7 @@
       {
         "type": "Field",
         "label": "User id",
-        "line": 1665,
+        "line": 1669,
         "fields": {
           "label": "User id"
         },
@@ -9007,7 +10610,7 @@
       {
         "type": "input",
         "label": "grant.userId",
-        "line": 1665,
+        "line": 1669,
         "fields": {
           "value": "grant.userId",
           "onChange": "(e) => setGrant({ ...grant, userId: e.target.value })"
@@ -9018,7 +10621,7 @@
       {
         "type": "Field",
         "label": "Resource type",
-        "line": 1666,
+        "line": 1670,
         "fields": {
           "label": "Resource type"
         },
@@ -9028,7 +10631,7 @@
       {
         "type": "select",
         "label": "grant.resourceType",
-        "line": 1667,
+        "line": 1671,
         "fields": {
           "value": "grant.resourceType",
           "onChange": "(e) => setGrant({ ...grant, resourceType: e.target.value })"
@@ -9039,7 +10642,7 @@
       {
         "type": "Field",
         "label": "Resource id",
-        "line": 1671,
+        "line": 1675,
         "fields": {
           "label": "Resource id"
         },
@@ -9049,7 +10652,7 @@
       {
         "type": "input",
         "label": "grant.resourceId",
-        "line": 1671,
+        "line": 1675,
         "fields": {
           "value": "grant.resourceId",
           "onChange": "(e) => setGrant({ ...grant, resourceId: e.target.value })"
@@ -9060,7 +10663,7 @@
       {
         "type": "Field",
         "label": "Duration (days)",
-        "line": 1672,
+        "line": 1676,
         "fields": {
           "label": "Duration (days)"
         },
@@ -9070,7 +10673,7 @@
       {
         "type": "input",
         "label": "grant.days",
-        "line": 1672,
+        "line": 1676,
         "fields": {
           "type": "number",
           "value": "grant.days",
@@ -9082,7 +10685,7 @@
       {
         "type": "Button",
         "label": "Granting… / Grant access",
-        "line": 1680,
+        "line": 1684,
         "fields": {
           "disabled": "busy || !grant.userId",
           "onClick": "submitGrant"
@@ -9093,7 +10696,7 @@
       {
         "type": "Panel",
         "label": "From To Apply Reset",
-        "line": 1748,
+        "line": 1752,
         "fields": {
           "title": "LoggerX events"
         },
@@ -9103,7 +10706,7 @@
       {
         "type": "Button",
         "label": "Exporting… / Export CSV",
-        "line": 1753,
+        "line": 1757,
         "fields": {
           "disabled": "exporting",
           "onClick": "exportCsv"
@@ -9114,7 +10717,7 @@
       {
         "type": "input",
         "label": "Search name, UID, email, resource…",
-        "line": 1763,
+        "line": 1767,
         "fields": {
           "value": "filters.q",
           "placeholder": "Search name, UID, email, resource…",
@@ -9126,7 +10729,7 @@
       {
         "type": "input",
         "label": "Event type (e.g. file_saved)",
-        "line": 1771,
+        "line": 1775,
         "fields": {
           "value": "filters.event_type",
           "placeholder": "Event type (e.g. file_saved)",
@@ -9138,7 +10741,7 @@
       {
         "type": "input",
         "label": "Module",
-        "line": 1772,
+        "line": 1776,
         "fields": {
           "value": "filters.module",
           "placeholder": "Module",
@@ -9150,7 +10753,7 @@
       {
         "type": "input",
         "label": "Category",
-        "line": 1773,
+        "line": 1777,
         "fields": {
           "value": "filters.category",
           "placeholder": "Category",
@@ -9162,7 +10765,7 @@
       {
         "type": "input",
         "label": "Resource type",
-        "line": 1774,
+        "line": 1778,
         "fields": {
           "value": "filters.resource_type",
           "placeholder": "Resource type",
@@ -9174,7 +10777,7 @@
       {
         "type": "option",
         "label": "Any status",
-        "line": 1776,
+        "line": 1780,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9182,7 +10785,7 @@
       {
         "type": "select",
         "label": "filters.auth",
-        "line": 1779,
+        "line": 1783,
         "fields": {
           "value": "filters.auth",
           "onChange": "(e) => setFilters({ ...filters, auth: e.target.value })"
@@ -9197,7 +10800,7 @@
       {
         "type": "option",
         "label": "Everyone",
-        "line": 1780,
+        "line": 1784,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9205,7 +10808,7 @@
       {
         "type": "option",
         "label": "Signed-in only",
-        "line": 1781,
+        "line": 1785,
         "fields": {
           "value": "authenticated"
         },
@@ -9215,7 +10818,7 @@
       {
         "type": "option",
         "label": "Guests only",
-        "line": 1782,
+        "line": 1786,
         "fields": {
           "value": "guest"
         },
@@ -9225,7 +10828,7 @@
       {
         "type": "input",
         "label": "From",
-        "line": 1786,
+        "line": 1790,
         "fields": {
           "type": "date",
           "value": "filters.from",
@@ -9237,7 +10840,7 @@
       {
         "type": "input",
         "label": "To",
-        "line": 1790,
+        "line": 1794,
         "fields": {
           "type": "date",
           "value": "filters.to",
@@ -9249,7 +10852,7 @@
       {
         "type": "select",
         "label": "filters.limit",
-        "line": 1792,
+        "line": 1796,
         "fields": {
           "value": "filters.limit",
           "onChange": "(e) => setFilters({ ...filters, limit: Number(e.target.value) })"
@@ -9260,7 +10863,7 @@
       {
         "type": "option",
         "label": "rows",
-        "line": 1793,
+        "line": 1797,
         "fields": {
           "value": "value"
         },
@@ -9270,7 +10873,7 @@
       {
         "type": "Button",
         "label": "Reset",
-        "line": 1797,
+        "line": 1801,
         "fields": {
           "onClick": "resetFilters"
         },
@@ -9280,7 +10883,7 @@
       {
         "type": "Button",
         "label": "Previous",
-        "line": 1806,
+        "line": 1810,
         "fields": {
           "disabled": "offset <= 0 || loading",
           "onClick": "() => changePage(-1)"
@@ -9291,7 +10894,7 @@
       {
         "type": "Button",
         "label": "Next",
-        "line": 1807,
+        "line": 1811,
         "fields": {
           "disabled": "offset + limit >= total || loading",
           "onClick": "() => changePage(1)"
@@ -9302,7 +10905,7 @@
       {
         "type": "Button",
         "label": "Open customer profile",
-        "line": 1830,
+        "line": 1834,
         "fields": {
           "onClick": "(event) => { event.stopPropagation(); setProfileId(row.user_id); }"
         },
@@ -9312,7 +10915,7 @@
       {
         "type": "Button",
         "label": "Export daily",
-        "line": 2053,
+        "line": 2057,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-revenue.csv', content.daily || [], [{ label: 'Day', value: (row) => row.day }, { label: 'Orders', value: (row) => row.orders }, { label: 'Reve"
         },
@@ -9322,7 +10925,7 @@
       {
         "type": "Button",
         "label": "Export demand",
-        "line": 2090,
+        "line": 2094,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-search.csv', content.topSearches || [], [{ label: 'Query', value: (row) => row.query }, { label: 'Count', value: (row) => row.count }])"
         },
@@ -9332,7 +10935,7 @@
       {
         "type": "Button",
         "label": "Export content",
-        "line": 2114,
+        "line": 2118,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-content.csv', content.topFiles || [], [{ label: 'Resource', value: (row) => row.resource_id }, { label: 'Name', value: (row) => row.resource_n"
         },
@@ -9342,7 +10945,7 @@
       {
         "type": "Panel",
         "label": "title",
-        "line": 2231,
+        "line": 2235,
         "fields": {
           "title": "title"
         },
@@ -9352,7 +10955,7 @@
       {
         "type": "Panel",
         "label": "In-app notifications",
-        "line": 2263,
+        "line": 2267,
         "fields": {
           "title": "In-app notifications"
         },
@@ -9362,7 +10965,7 @@
       {
         "type": "Button",
         "label": "Send notification",
-        "line": 2263,
+        "line": 2267,
         "fields": {
           "onClick": "() => { setFormError(''); setForm({ userId: 'all', title: '', message: '', type: 'system', link: '' }); }"
         },
@@ -9372,7 +10975,7 @@
       {
         "type": "Field",
         "label": "Recipient",
-        "line": 2282,
+        "line": 2286,
         "fields": {
           "label": "Recipient"
         },
@@ -9382,7 +10985,7 @@
       {
         "type": "input",
         "label": "form.userId",
-        "line": 2282,
+        "line": 2286,
         "fields": {
           "value": "form.userId",
           "onChange": "(e) => setForm({ ...form, userId: e.target.value })"
@@ -9393,7 +10996,7 @@
       {
         "type": "Field",
         "label": "Title",
-        "line": 2283,
+        "line": 2287,
         "fields": {
           "label": "Title"
         },
@@ -9403,7 +11006,7 @@
       {
         "type": "input",
         "label": "form.title",
-        "line": 2283,
+        "line": 2287,
         "fields": {
           "value": "form.title",
           "onChange": "(e) => setForm({ ...form, title: e.target.value })"
@@ -9414,7 +11017,7 @@
       {
         "type": "Field",
         "label": "Message",
-        "line": 2284,
+        "line": 2288,
         "fields": {
           "label": "Message"
         },
@@ -9424,7 +11027,7 @@
       {
         "type": "textarea",
         "label": "form.message",
-        "line": 2284,
+        "line": 2288,
         "fields": {
           "value": "form.message",
           "onChange": "(e) => setForm({ ...form, message: e.target.value })"
@@ -9435,7 +11038,7 @@
       {
         "type": "input",
         "label": "form.type",
-        "line": 2285,
+        "line": 2289,
         "fields": {
           "value": "form.type",
           "onChange": "(e) => setForm({ ...form, type: e.target.value })"
@@ -9446,7 +11049,7 @@
       {
         "type": "Field",
         "label": "Link (optional)",
-        "line": 2286,
+        "line": 2290,
         "fields": {
           "label": "Link (optional)"
         },
@@ -9456,7 +11059,7 @@
       {
         "type": "input",
         "label": "form.link",
-        "line": 2286,
+        "line": 2290,
         "fields": {
           "value": "form.link",
           "onChange": "(e) => setForm({ ...form, link: e.target.value })"
@@ -9467,7 +11070,7 @@
       {
         "type": "Button",
         "label": "Send",
-        "line": 2290,
+        "line": 2294,
         "fields": {
           "disabled": "busy || !form.title || !form.message",
           "onClick": "send"
@@ -9478,7 +11081,7 @@
       {
         "type": "Panel",
         "label": "Admin audit logs",
-        "line": 2305,
+        "line": 2309,
         "fields": {
           "title": "Admin audit logs"
         },
@@ -9488,7 +11091,7 @@
       {
         "type": "Panel",
         "label": "SubscriptionX settings",
-        "line": 2359,
+        "line": 2363,
         "fields": {
           "title": "SubscriptionX settings"
         },
@@ -9498,7 +11101,7 @@
       {
         "type": "Button",
         "label": "Reload",
-        "line": 2359,
+        "line": 2363,
         "fields": {
           "onClick": "() => reload()"
         },
@@ -9508,7 +11111,7 @@
       {
         "type": "toggle",
         "label": "Storefront enabled When off, /subscriptionx shows a maintenance message.",
-        "line": 2368,
+        "line": 2372,
         "fields": {
           "type": "checkbox",
           "checked": "form.storefront_enabled === 'true' || form.storefront_enabled === true",
@@ -9520,7 +11123,7 @@
       {
         "type": "Field",
         "label": "Support email",
-        "line": 2375,
+        "line": 2379,
         "fields": {
           "label": "Support email"
         },
@@ -9530,7 +11133,7 @@
       {
         "type": "input",
         "label": "form.support_email || ''",
-        "line": 2375,
+        "line": 2379,
         "fields": {
           "value": "form.support_email || ''",
           "onChange": "(e) => setForm({ ...form, support_email: e.target.value })"
@@ -9541,7 +11144,7 @@
       {
         "type": "Field",
         "label": "Currency",
-        "line": 2376,
+        "line": 2380,
         "fields": {
           "label": "Currency"
         },
@@ -9551,7 +11154,7 @@
       {
         "type": "input",
         "label": "form.currency || 'INR'",
-        "line": 2376,
+        "line": 2380,
         "fields": {
           "value": "form.currency || 'INR'",
           "onChange": "(e) => setForm({ ...form, currency: e.target.value })"
@@ -9562,7 +11165,7 @@
       {
         "type": "Field",
         "label": "Expiring soon window (days)",
-        "line": 2377,
+        "line": 2381,
         "fields": {
           "label": "Expiring soon window (days)"
         },
@@ -9572,7 +11175,7 @@
       {
         "type": "input",
         "label": "form.expiring_soon_days || 7",
-        "line": 2377,
+        "line": 2381,
         "fields": {
           "type": "number",
           "value": "form.expiring_soon_days || 7",
@@ -9584,7 +11187,7 @@
       {
         "type": "Field",
         "label": "Refund window (days)",
-        "line": 2378,
+        "line": 2382,
         "fields": {
           "label": "Refund window (days)"
         },
@@ -9594,7 +11197,7 @@
       {
         "type": "input",
         "label": "form.refund_window_days || 7",
-        "line": 2378,
+        "line": 2382,
         "fields": {
           "type": "number",
           "value": "form.refund_window_days || 7",
@@ -9606,7 +11209,7 @@
       {
         "type": "Field",
         "label": "Free explanation allowance",
-        "line": 2379,
+        "line": 2383,
         "fields": {
           "label": "Free explanation allowance"
         },
@@ -9616,7 +11219,7 @@
       {
         "type": "input",
         "label": "form.explanation_free_allowance ?? 5",
-        "line": 2380,
+        "line": 2384,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9629,7 +11232,7 @@
       {
         "type": "Field",
         "label": "Allowance reset policy",
-        "line": 2382,
+        "line": 2386,
         "fields": {
           "label": "Allowance reset policy"
         },
@@ -9639,7 +11242,7 @@
       {
         "type": "select",
         "label": "form.explanation_reset_policy || 'lifetime'",
-        "line": 2383,
+        "line": 2387,
         "fields": {
           "value": "form.explanation_reset_policy || 'lifetime'",
           "onChange": "(e) => setForm({ ...form, explanation_reset_policy: e.target.value })"
@@ -9655,7 +11258,7 @@
       {
         "type": "option",
         "label": "Daily",
-        "line": 2385,
+        "line": 2389,
         "fields": {
           "value": "daily"
         },
@@ -9665,7 +11268,7 @@
       {
         "type": "option",
         "label": "Weekly",
-        "line": 2386,
+        "line": 2390,
         "fields": {
           "value": "weekly"
         },
@@ -9675,7 +11278,7 @@
       {
         "type": "option",
         "label": "Monthly",
-        "line": 2387,
+        "line": 2391,
         "fields": {
           "value": "monthly"
         },
@@ -9685,7 +11288,7 @@
       {
         "type": "toggle",
         "label": "String(form[key] ?? 'true') !== 'false'",
-        "line": 2394,
+        "line": 2398,
         "fields": {
           "type": "checkbox",
           "checked": "String(form[key] ?? 'true') !== 'false'",
@@ -9697,7 +11300,7 @@
       {
         "type": "Field",
         "label": "Recommendation weights",
-        "line": 2403,
+        "line": 2407,
         "fields": {
           "label": "Recommendation weights"
         },
@@ -9707,7 +11310,7 @@
       {
         "type": "input",
         "label": "typeof form.recommendation_weights === 'string' ? form.recommendation_weights : JSON.stringify(form.recommendation_weights || {})",
-        "line": 2404,
+        "line": 2408,
         "fields": {
           "value": "typeof form.recommendation_weights === 'string' ? form.recommendation_weights : JSON.stringify(form.recommendation_weights || {})",
           "onChange": "(e) => setForm({ ...form, recommendation_weights: e.target.value })"
@@ -9718,7 +11321,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save settings",
-        "line": 2410,
+        "line": 2414,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -9729,7 +11332,7 @@
       {
         "type": "Panel",
         "label": "File Requests",
-        "line": 2427,
+        "line": 2431,
         "fields": {
           "title": "File Requests"
         },
@@ -9739,7 +11342,7 @@
       {
         "type": "Button",
         "label": "Newest requests",
-        "line": 2450,
+        "line": 2454,
         "fields": {
           "onClick": "() => setBefore(null)"
         },
@@ -9749,7 +11352,7 @@
       {
         "type": "Button",
         "label": "Older requests",
-        "line": 2451,
+        "line": 2455,
         "fields": {
           "onClick": "() => setBefore(data.nextCursor)"
         },
@@ -9759,7 +11362,7 @@
       {
         "type": "h1",
         "label": "SubscriptionX",
-        "line": 2497,
+        "line": 2501,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9767,7 +11370,7 @@
       {
         "type": "button",
         "label": "[setTab]",
-        "line": 2509,
+        "line": 2513,
         "fields": {
           "onClick": "() => setTab(entry.id)"
         },
@@ -11762,1200 +13365,6 @@
   "BlogPreview": {
     "file": "src/blogger/components/BlogPreview.jsx",
     "controls": [],
-    "mappings": []
-  },
-  "BookAdmin": {
-    "file": "src/booksenginex/BookAdmin.jsx",
-    "controls": [
-      {
-        "type": "summary",
-        "label": "PDF settings",
-        "line": 21,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "PDF template",
-        "line": 23,
-        "fields": {
-          "value": "settings.pdfTemplate ?? 'textbook'",
-          "onChange": "event => set('pdfTemplate', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "key",
-        "line": 24,
-        "fields": {
-          "value": "key"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "PDF paper",
-        "line": 26,
-        "fields": {
-          "value": "settings.paper ?? 'A4'",
-          "onChange": "event => set('paper', event.target.value)"
-        },
-        "options": [
-          "A4",
-          "Letter"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "A4",
-        "line": 27,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Letter",
-        "line": 27,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "PDF orientation",
-        "line": 29,
-        "fields": {
-          "value": "settings.orientation ?? 'portrait'",
-          "onChange": "event => set('orientation', event.target.value)"
-        },
-        "options": [
-          "Portrait",
-          "Landscape"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Portrait",
-        "line": 30,
-        "fields": {
-          "value": "portrait"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Landscape",
-        "line": 30,
-        "fields": {
-          "value": "landscape"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "PDF page numbers",
-        "line": 32,
-        "fields": {
-          "type": "checkbox",
-          "checked": "settings.pageNumbers !== false",
-          "onChange": "event => set('pageNumbers', event.target.checked)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "PDF header",
-        "line": 34,
-        "fields": {
-          "maxLength": "240",
-          "value": "settings.pdfHeader ?? '{{title}}'",
-          "onChange": "event => set('pdfHeader', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "PDF footer",
-        "line": 35,
-        "fields": {
-          "maxLength": "240",
-          "value": "settings.pdfFooter ?? (settings.pageNumbers === false ? '' : '{{page}} / {{pages}}')",
-          "onChange": "event => set('pdfFooter', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Book access and price",
-        "line": 48,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Reading access",
-        "line": 51,
-        "fields": {
-          "value": "readingAccess",
-          "onChange": "event => setReadingAccess(event.target.value)"
-        },
-        "options": [
-          "Free",
-          "SubscriptionX or purchase"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Free",
-        "line": 52,
-        "fields": {
-          "value": "free"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "SubscriptionX or purchase",
-        "line": 52,
-        "fields": {
-          "value": "restricted"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Allow offline copies of this free book",
-        "line": 54,
-        "fields": {
-          "type": "checkbox",
-          "checked": "freeOffline",
-          "onChange": "event => setFreeOffline(event.target.checked)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Individual price (₹)",
-        "line": 57,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "100000",
-          "step": "0.01",
-          "value": "price",
-          "onChange": "event => setPrice(event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Include PDF downloads with individual purchases",
-        "line": 60,
-        "fields": {
-          "type": "checkbox",
-          "checked": "Boolean(permissions & 2)",
-          "onChange": "() => setPermissions(value => value ^ 2)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Include offline access with individual purchases",
-        "line": 62,
-        "fields": {
-          "type": "checkbox",
-          "checked": "Boolean(permissions & 4)",
-          "onChange": "() => setPermissions(value => value ^ 4)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Save book access",
-        "line": 65,
-        "fields": {
-          "type": "button",
-          "disabled": "disabled || (readingAccess === 'restricted' && !/^\\d+(\\.\\d{1,2})?$/.test(price))",
-          "onClick": "() => onSave({ readingAccess, pricePaise: readingAccess === 'free' ? 0 : Math.round(Number(price) * 100), permissions, freeOffline: readingAccess === 'free' && freeOffline })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Title",
-        "line": 77,
-        "fields": {
-          "maxLength": "180",
-          "required": "true",
-          "value": "value.title",
-          "onChange": "event => change('title', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Slug",
-        "line": 78,
-        "fields": {
-          "maxLength": "100",
-          "required": "true",
-          "readOnly": "!creating",
-          "value": "value.slug",
-          "onChange": "event => change('slug', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Category",
-        "line": 79,
-        "fields": {
-          "maxLength": "120",
-          "value": "value.category",
-          "onChange": "event => change('category', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Description",
-        "line": 80,
-        "fields": {
-          "maxLength": "3000",
-          "value": "value.description",
-          "onChange": "event => change('description', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Public sample",
-        "line": 81,
-        "fields": {
-          "maxLength": "1800",
-          "value": "value.sample_text ?? ''",
-          "onChange": "event => change('sample_text', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Move up",
-        "line": 111,
-        "fields": {
-          "type": "button",
-          "disabled": "!index",
-          "onClick": "() => move(index, index - 1)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Move down",
-        "line": 112,
-        "fields": {
-          "type": "button",
-          "disabled": "index === items.length - 1",
-          "onClick": "() => move(index, index + 1)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove",
-        "line": 113,
-        "fields": {
-          "type": "button",
-          "onClick": "() => { if (window.confirm('Remove this ' + label.toLowerCase() + ' from the draft?')) change(items.filter(row => row.id !== item.id)); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add",
-        "line": 118,
-        "fields": {
-          "type": "button",
-          "disabled": "items.length >= (limit ?? Infinity)",
-          "onClick": "() => change([...items, { id: newId(), ...make() }])"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Block type",
-        "line": 138,
-        "fields": {
-          "value": "block.type",
-          "onChange": "event => { const type = event.target.value; if (type === block.type) return; update({ id: block.id, type, text: block.text, ...(questionTypes.includes(type) ? { answer: block."
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "type",
-        "line": 149,
-        "fields": {
-          "value": "type"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Bold selection",
-        "line": 151,
-        "fields": {
-          "type": "button",
-          "onClick": "() => format('strong')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Italicize selection",
-        "line": 152,
-        "fields": {
-          "type": "button",
-          "onClick": "() => format('em')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Superscript selection",
-        "line": 153,
-        "fields": {
-          "type": "button",
-          "onClick": "() => format('sup')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Subscript selection",
-        "line": 154,
-        "fields": {
-          "type": "button",
-          "onClick": "() => format('sub')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "block.text",
-        "line": 157,
-        "fields": {
-          "value": "block.text",
-          "onChange": "event => changed('text', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Caption",
-        "line": 159,
-        "fields": {
-          "value": "block.caption || ''",
-          "onChange": "event => changed('caption', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Image alignment",
-        "line": 160,
-        "fields": {
-          "value": "block.alignment || 'center'",
-          "onChange": "event => changed('alignment', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Image size",
-        "line": 162,
-        "fields": {
-          "value": "block.size || 'full'",
-          "onChange": "event => changed('size', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Site path / HTTPS URL",
-        "line": 166,
-        "fields": {
-          "value": "block.url",
-          "onChange": "event => changed('url', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "List item",
-        "line": 169,
-        "fields": {
-          "value": "item",
-          "onChange": "event => changed('items', block.items.map((value, i) => i === index ? event.target.value : value))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove item",
-        "line": 171,
-        "fields": {
-          "type": "button",
-          "onClick": "() => changed('items', block.items.filter((_, i) => i !== index))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add list item",
-        "line": 173,
-        "fields": {
-          "type": "button",
-          "disabled": "block.items.length >= 100",
-          "onClick": "() => changed('items', [...block.items, ''])"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "(i === 0 ? 'Header' : 'Row ' + i) + ', column ' + (j + 1)",
-        "line": 178,
-        "fields": {
-          "value": "cell",
-          "aria-label": "(i === 0 ? 'Header' : 'Row ' + i) + ', column ' + (j + 1)",
-          "onChange": "event => changed('rows', block.rows.map((cells, r) => r === i ? cells.map((value, c) => c === j ? event.target.value : value) : cells))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove row",
-        "line": 181,
-        "fields": {
-          "type": "button",
-          "onClick": "() => changed('rows', block.rows.filter((_, r) => r !== i))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add table row",
-        "line": 185,
-        "fields": {
-          "type": "button",
-          "disabled": "block.rows.length >= 100",
-          "onClick": "() => changed('rows', width ? [...block.rows, Array(width).fill('')] : [['']])"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add table column",
-        "line": 186,
-        "fields": {
-          "type": "button",
-          "disabled": "!width || width >= 20",
-          "onClick": "() => changed('rows', block.rows.map(row => [...row, '']))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove last column",
-        "line": 187,
-        "fields": {
-          "type": "button",
-          "disabled": "width < 2",
-          "onClick": "() => changed('rows', block.rows.map(row => row.slice(0, -1)))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Choice",
-        "line": 190,
-        "fields": {
-          "value": "option",
-          "onChange": "event => update({ ...block, options: block.options.map((item, i) => index === i ? event.target.value : item) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Correct choice",
-        "line": 193,
-        "fields": {
-          "value": "block.correct",
-          "onChange": "event => update({ ...block, correct: Number(event.target.value) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "index",
-        "line": 194,
-        "fields": {
-          "value": "index"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add choice",
-        "line": 196,
-        "fields": {
-          "type": "button",
-          "disabled": "block.options.length >= 8",
-          "onClick": "() => update({ ...block, options: [...block.options, ''] })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Answer or explanation",
-        "line": 199,
-        "fields": {
-          "value": "block.answer ?? ''",
-          "onChange": "event => changed('answer', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Rich answer blocks",
-        "line": 201,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Add an uploaded image",
-        "line": 215,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Book type",
-        "line": 222,
-        "fields": {
-          "value": "content.bookType",
-          "onChange": "event => change({ ...content, bookType: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Unit title",
-        "line": 227,
-        "fields": {
-          "value": "unit.title",
-          "onChange": "event => updateUnit({ ...unit, title: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Topic title",
-        "line": 230,
-        "fields": {
-          "value": "topic.title",
-          "onChange": "event => updateTopic({ ...topic, title: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h2",
-        "label": "Book templates",
-        "line": 280,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Choose template",
-        "line": 282,
-        "fields": {
-          "value": "selected?.id || ''",
-          "onChange": "async event => { const id = event.target.value; setPreview(false); setError(''); if (!id) { setSelected(null); return; } setBusy(true); try { setSelected((await requestBooks('"
-        },
-        "options": [
-          "Select template"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Select template",
-        "line": 291,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "item.id",
-        "line": 291,
-        "fields": {
-          "value": "item.id"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "More templates",
-        "line": 292,
-        "fields": {
-          "type": "button",
-          "onClick": "() => load(next)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Create custom template",
-        "line": 293,
-        "fields": {
-          "type": "button",
-          "onClick": "() => { setPreview(false); setSelected({ name: 'New template', content: { schemaVersion: 1, bookType: 'custom', units: [] } }); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Back to template / Preview template",
-        "line": 299,
-        "fields": {
-          "type": "button",
-          "onClick": "() => setPreview(!preview)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Duplicate template",
-        "line": 300,
-        "fields": {
-          "type": "button",
-          "onClick": "() => setSelected({ name: selected.name + ' copy', content: structuredClone(selected.content) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Save template",
-        "line": 301,
-        "fields": {
-          "type": "button",
-          "onClick": "() => perform('save')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Delete template",
-        "line": 302,
-        "fields": {
-          "type": "button",
-          "onClick": "() => { if (window.confirm('Delete this reusable template? Existing books keep their content.')) perform('delete'); }"
-        },
-        "options": [],
-        "confirm": "Delete this reusable template? Existing books keep their content."
-      },
-      {
-        "type": "input",
-        "label": "Template name",
-        "line": 308,
-        "fields": {
-          "value": "selected.name",
-          "onChange": "event => setSelected({ ...selected, name: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Contents label",
-        "line": 309,
-        "fields": {
-          "value": "defaults.contentsLabel ?? ''",
-          "placeholder": "Contents",
-          "onChange": "event => { const { contentsLabel, ...rest } = defaults; const value = event.target.value; setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...res"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "defaults[field] || ''",
-        "line": 316,
-        "fields": {
-          "value": "defaults[field] || ''",
-          "onChange": "event => { const settings = { ...defaults }; if (!event.target.value) delete settings[field]; else settings[field] = event.target.value; setSelected({ ...selected, content: { "
-        },
-        "options": [
-          "Default"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Default",
-        "line": 322,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "Starting template",
-        "line": 350,
-        "fields": {
-          "value": "templateId",
-          "onChange": "event => setTemplateId(event.target.value)"
-        },
-        "options": [
-          "Empty book"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Empty book",
-        "line": 351,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Create draft",
-        "line": 355,
-        "fields": {
-          "disabled": "busy"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Visual Editor",
-        "line": 486,
-        "fields": {
-          "onClick": "() => switchMode('visual')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "JSON Editor",
-        "line": 487,
-        "fields": {
-          "onClick": "() => switchMode('json')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "HTML Editor",
-        "line": 488,
-        "fields": {
-          "onClick": "() => switchMode('html')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Draft preview",
-        "line": 489,
-        "fields": {
-          "onClick": "() => switchMode('preview')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Undo edit",
-        "line": 491,
-        "fields": {
-          "disabled": "!edits.past.length",
-          "onClick": "() => stepHistory('undo')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Redo edit",
-        "line": 492,
-        "fields": {
-          "disabled": "!edits.future.length",
-          "onClick": "() => stepHistory('redo')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Save draft",
-        "line": 494,
-        "fields": {
-          "disabled": "!dirty",
-          "onClick": "() => run('save')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Publish saved draft",
-        "line": 495,
-        "fields": {
-          "disabled": "dirty || saved.status === 'archived'",
-          "onClick": "() => run('publish')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "[run]",
-        "line": 496,
-        "fields": {
-          "disabled": "dirty",
-          "onClick": "() => { if (window.confirm(statusAction[1] + '?')) run('status', { status: statusAction[0] }); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Version history",
-        "line": 499,
-        "fields": {
-          "onClick": "() => run('versions')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Autosave draft",
-        "line": 501,
-        "fields": {
-          "type": "checkbox",
-          "checked": "autosave",
-          "onChange": "event => setAutosave(event.target.checked)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h3",
-        "label": "Version history",
-        "line": 507,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Copy to draft",
-        "line": 511,
-        "fields": {
-          "disabled": "dirty",
-          "onClick": "() => { if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version }); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Older versions",
-        "line": 515,
-        "fields": {
-          "onClick": "() => run('versions', { before: history.next })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Bulk import",
-        "line": 520,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Import",
-        "line": 524,
-        "fields": {
-          "type": "button",
-          "onClick": "() => importing.current.click()"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Export",
-        "line": 525,
-        "fields": {
-          "type": "button",
-          "onClick": "exportSource"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Canonical content JSON / Structured book HTML",
-        "line": 529,
-        "fields": {
-          "value": "source",
-          "onChange": "event => { setError(''); setSource(event.target.value); setSourceChanged(true); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Books",
-        "line": 551,
-        "fields": {
-          "onClick": "() => setPanel('books')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Templates",
-        "line": 552,
-        "fields": {
-          "onClick": "() => setPanel('templates')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Media",
-        "line": 553,
-        "fields": {
-          "onClick": "() => setPanel('media')"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Load more books",
-        "line": 566,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "async () => { setBusy(true); setError(''); try { const page = await requestBooks('list', { user, params: { after: result.next } }); setResult({ ...page, books: [...result.book"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h1",
-        "label": "BookAdminX",
-        "line": 594,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      }
-    ],
-    "mappings": [
-      {
-        "key": "fields",
-        "line": 126,
-        "entries": [
-          "Image description",
-          "SVG markup",
-          "Display TeX",
-          "inline-equation",
-          "Inline TeX",
-          "Table caption",
-          "Safe HTML",
-          "rich-text",
-          "Formatted text source"
-        ]
-      }
-    ]
-  },
-  "BookLinksEditor": {
-    "file": "src/booksenginex/BookLinksEditor.jsx",
-    "controls": [
-      {
-        "type": "summary",
-        "label": "Related exams and collections",
-        "line": 30,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Loading… / Load published practice exams",
-        "line": 32,
-        "fields": {
-          "type": "button",
-          "disabled": "busy",
-          "onClick": "loadExams"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Filter practice exams",
-        "line": 33,
-        "fields": {
-          "value": "query",
-          "onChange": "event => setQuery(event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Link mock test / quiz",
-        "line": 35,
-        "fields": {
-          "type": "button",
-          "disabled": "exams.length >= 12",
-          "onClick": "() => update('relatedExams', [...exams, row])"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove exam link",
-        "line": 39,
-        "fields": {
-          "type": "button",
-          "onClick": "() => update('relatedExams', exams.filter(item => item !== row))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "Published collection URL slug",
-        "line": 41,
-        "fields": {
-          "maxLength": "120",
-          "value": "collection",
-          "onChange": "event => setCollection(event.target.value.trim())"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Link file collection",
-        "line": 43,
-        "fields": {
-          "type": "button",
-          "disabled": "!slugPattern.test(collection) || collections.includes(collection) || collections.length >= 12",
-          "onClick": "() => { update('relatedCollections', [...collections, collection]); setCollection(''); }"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove collection link",
-        "line": 46,
-        "fields": {
-          "type": "button",
-          "onClick": "() => update('relatedCollections', collections.filter(item => item !== slug))"
-        },
-        "options": [],
-        "confirm": ""
-      }
-    ],
     "mappings": []
   }
 }

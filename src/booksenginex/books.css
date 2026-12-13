@@ -8,6 +8,8 @@
 .books-hero { display: grid; gap: .7rem; margin-bottom: 1.5rem; padding: clamp(1rem, 4vw, 2.5rem); border-radius: 1rem; background: #ecf7ef; color: #19352b; }
 .books-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 245px), 1fr)); gap: 1rem; margin: 1rem 0; }
 .books-grid article, .books-reader nav, .books-form fieldset { border: 1px solid #95aa9c80; border-radius: .75rem; padding: 1rem; }
+.books-cover { display: block; width: 6rem; height: 8rem; object-fit: contain; border-radius: .375rem; }
+.books-cover-fallback { display: grid; place-items: center; background: #d4e8d9; color: #254c39; }
 .books-reader { display: grid; gap: 1.25rem; grid-template-columns: minmax(0, 240px) minmax(0, 1fr); margin: 1.25rem 0; }
 .books-reader nav { align-self: start; }
 .books-reader nav section { margin-top: .75rem; }

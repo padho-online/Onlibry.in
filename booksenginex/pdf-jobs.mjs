@@ -56,7 +56,7 @@ export async function processBookPdf({ db, bucket, render, now = Date.now }) {
       state, dueAt, attemptCredit, job.book_id, job.version, renderRevision, lease).run();
   }
   try {
-    const book = await query(`SELECT b.slug,v.title,v.category,v.description,v.version,v.published_at,v.content
+    const book = await query(`SELECT b.slug,v.title,v.category,v.description,v.version,v.published_at,v.content,v.metadata
       FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
       WHERE b.id=? AND b.status='published' AND v.version=?`, job.book_id, job.version).first();
     if (!book) {
@@ -69,9 +69,11 @@ export async function processBookPdf({ db, bucket, render, now = Date.now }) {
         await finish('failed');
         return { completed: 0 };
       }
-      const { results: assets } = await query(`SELECT m.id,m.mime,m.bytes FROM books_media_refs r
-        JOIN books_media m ON m.id=r.asset_id WHERE r.book_id=? AND r.version=? AND m.retired=0 LIMIT 41`, job.book_id, job.version).all();
-      const pdf = await render({ ...book, content: JSON.parse(book.content) }, assets);
+      const { results: assets } = await query(`SELECT m.id,m.mime,m.bytes FROM (
+        SELECT asset_id FROM books_media_refs WHERE book_id=?1 AND version=?2
+        UNION SELECT asset_id FROM books_cover_refs WHERE book_id=?1 AND version=?2
+      ) r JOIN books_media m ON m.id=r.asset_id WHERE m.retired=0 LIMIT 41`, job.book_id, job.version).all();
+      const pdf = await render({ ...book, content: JSON.parse(book.content), metadata: JSON.parse(book.metadata) }, assets);
       if (pdf.byteLength > maxPdfBytes) throw Object.assign(new Error('Book PDF exceeds the download limit'), { terminal: true });
       await bucket.put(key, pdf, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/pdf' } });
     }

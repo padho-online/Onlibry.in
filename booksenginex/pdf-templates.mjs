@@ -4,7 +4,7 @@ export const pdfTemplates = {
   'exam-practice': { label: 'Exam practice', accent: '#624c75', font: 'Arial, sans-serif' },
 };
 
-export const pdfVariables = ['title', 'category', 'slug', 'version', 'date', 'page', 'pages'];
+export const pdfVariables = ['title', 'category', 'slug', 'version', 'date', 'author', 'language', 'edition', 'page', 'pages'];
 
 export function validPdfTemplateText(value) {
   const remainder = value.replace(/\{\{([a-z]+)\}\}/g, (match, name) => pdfVariables.includes(name) ? '' : match);

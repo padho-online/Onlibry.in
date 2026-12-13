@@ -22,7 +22,8 @@ try {
   page.on('pageerror', error => scriptErrors.push(error.message));
   const book = {
     id: 'test-book', slug: 'physics', title: 'Physics fundamentals', description: 'A sample reader book.',
-    category: 'Science', version: 1,
+    category: 'Science', version: 1, coverAssetId: 'a'.repeat(64),
+    metadata: { author: 'Fixture Author', subtitle: 'An introduction to motion', coverAssetId: 'a'.repeat(64) },
     content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light',
       relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }] }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
       { id: 'motion', title: 'Motion', blocks: [{ id: 'velocity', type: 'question',
@@ -72,7 +73,7 @@ try {
       return request.respond({ status: 200, contentType: 'application/json',
         body: JSON.stringify({ progress: progressState, revision: progressRevision }) });
     }
-    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'media-public') {
+    if (url.pathname === '/api/books' && ['media-public', 'cover-public'].includes(url.searchParams.get('action'))) {
       return request.respond({ status: 200, contentType: 'image/svg+xml',
         body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' });
     }
@@ -108,8 +109,10 @@ try {
   });
   await page.goto(origin + '/books', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('h2 a[href="/books/physics"]');
+  await page.waitForFunction(() => document.querySelector('.books-grid img.books-cover')?.naturalWidth > 0);
   await page.click('h2 a[href="/books/physics"]');
   await page.waitForSelector('a[href="/books/physics/read"]');
+  await page.waitForSelector('p::-p-text(An introduction to motion)');
   await page.waitForSelector('a[href="/mock-test/motion-mock"]');
   await page.waitForSelector('a[href="/files/collections/science-pack"]');
   await page.click('a[href="/books/physics/read"]');
@@ -207,9 +210,10 @@ try {
   assert.equal(htmlResult.rejected, true);
   const printBook = { ...book, published_at: '2026-12-13 00:00:00',
     content: { ...book.content, settings: { paper: 'Letter', orientation: 'landscape',
-      pdfTemplate: 'study-notes', pdfHeader: '{{title}} / {{date}}', pdfFooter: '{{page}} of {{pages}}' } } };
+      pdfTemplate: 'study-notes', pdfHeader: '{{title}} / {{date}} / {{author}}', pdfFooter: '{{page}} of {{pages}}' } } };
   const print = await bookPrintDocument(printBook);
-  assert.ok(print.options.headerTemplate.includes('Physics fundamentals / 2026-12-13'));
+  assert.ok(print.options.headerTemplate.includes('Physics fundamentals / 2026-12-13 / Fixture Author'));
+  assert.match(print.html, /An introduction to motion/);
   assert.ok(print.options.footerTemplate.includes('pageNumber'));
   assert.equal(print.html.includes('unsafe.png'), false);
   assert.match(print.html, /<strong>Average velocity depends on elapsed time\.<\/strong>/);

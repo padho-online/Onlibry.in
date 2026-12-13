@@ -47,7 +47,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Undo and redo work. | PARTIAL |
 | Excel import works. | PARTIAL |
 | CSV import works. | PARTIAL |
-| JSON import and export work. | PARTIAL |
+| JSON import and export work. | PARTIAL (content and full-book JSON implemented, hosted acceptance pending) |
 | HTML import and export work. | PARTIAL |
 
 ## Publishing
@@ -71,7 +71,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Mobile reader works. | PASS |
 | Dynamic index works. | PASS |
 | Exact question navigation works. | PASS |
-| Continuous scrolling works. | NOT TESTED |
+| Continuous scrolling works. | PASS (local browser) |
 | Search questions works. | PARTIAL |
 | Search answers works. | PASS |
 | Images render correctly. | NOT TESTED |
@@ -79,7 +79,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | SVG renders correctly. | PARTIAL |
 | Tables render correctly. | PARTIAL |
 | Reader themes work. | PARTIAL |
-| Large books load efficiently. | NOT TESTED |
+| Large books load efficiently. | PARTIAL (362,533-byte book exercised locally, hosted performance pending) |
 
 ## Student tools
 
@@ -148,3 +148,5 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Regression tests are completed. | PARTIAL |
 | Admin documentation is complete. | PARTIAL |
 | Deployment and rollback procedures are documented. | PARTIAL |
+| Authenticated hosted Books staging and rollback drill | BLOCKED (no suitable isolated environment confirmed) |
+| Authenticated production Books authoring, reading, PDF and offline verification | BLOCKED (staging and release gates pending) |

@@ -98,13 +98,16 @@ export async function mediaRoute({ action, request, url, query, bucket, reject, 
   const id = url.searchParams.get('asset') ?? '';
   if (!assetPattern.test(id)) reject(400, 'Invalid asset ID');
   if (action === 'media-retire') {
-    const result = await query('UPDATE books_media SET retired=1 WHERE id=? AND retired=0 AND NOT EXISTS (SELECT 1 FROM books_media_refs WHERE asset_id=?) AND NOT EXISTS (SELECT 1 FROM books_template_media WHERE asset_id=?)', id, id, id).run();
+    const result = await query(`UPDATE books_media SET retired=1 WHERE id=? AND retired=0
+      AND NOT EXISTS (SELECT 1 FROM books_media_refs WHERE asset_id=?)
+      AND NOT EXISTS (SELECT 1 FROM books_template_media WHERE asset_id=?)
+      AND NOT EXISTS (SELECT 1 FROM books_cover_refs WHERE asset_id=?)`, id, id, id, id).run();
     if (!result.meta.changes) reject(409, 'Asset is in use, missing, or already retired');
     return reply({ id });
   }
   const asset = admin
     ? await query('SELECT mime FROM books_media WHERE id=? AND retired=0', id).first()
-    : await query(`SELECT m.mime FROM books_catalog b JOIN books_media_refs r ON r.book_id=b.id AND r.version=b.published_version
+    : await query(`SELECT m.mime FROM books_catalog b JOIN ${action === 'cover-public' ? 'books_cover_refs' : 'books_media_refs'} r ON r.book_id=b.id AND r.version=b.published_version
       JOIN books_media m ON m.id=r.asset_id WHERE b.id=? AND b.published_version=? AND b.status='published'
         AND b.reading_access=? AND r.asset_id=? AND m.retired=0`,
       book.id, book.version, book.reading_access, id).first();

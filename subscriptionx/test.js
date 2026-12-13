@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import worker, {
   expiryFrom,
   evaluateAccess,
@@ -18,7 +18,7 @@ import worker, {
 } from './worker.js';
 
 const sql = new DatabaseSync(':memory:');
-for (const file of ['0001_subscriptionx_init.sql', '0002_subscriptionx_hardening.sql', '0003_loggerx_identity_savedfiles.sql', '0004_purchased_exclusions.sql','0005_explanation_permissions.sql','0006_commercial_ecosystem.sql','0007_file_access_requests.sql','0008_admin_inbox.sql','0009_explanation_scope_terms.sql','0010_entitlement_context.sql','0014_fresh_commercial_epoch.sql','0015_purchase_reservations.sql','0016_books.sql','0017_books_authoring.sql','0018_books_progress.sql','0019_books_commerce.sql']) {
+for (const file of readdirSync(new URL('./migrations/', import.meta.url)).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort()) {
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
@@ -1924,6 +1924,30 @@ async function runTests() {
   assert.deepEqual(capabilities(await bookDecision('book-buyer', anotherBook)), [false,false,false,false]);
   sql.prepare('UPDATE sub_entitlement_rules SET expires_at=? WHERE source_id=?').run(Date.now() - 1, staticPackage.data.packageId);
   assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,true,false]);
+
+  const metadataPackage = await bookCall('admin_save_package', {
+    name: 'Physics reading', selling_price: 0, validity_duration: 1, validity_unit: 'days', status: 'active',
+    inclusion_mode: 'dynamic',
+    conditions: [{ field: 'type', values: ['book'] }, { field: 'course', values: ['BSc'] },
+      { field: 'language', values: ['English'] }, { field: 'tag', operator: 'contains', values: ['Mechanics'] }],
+    book_permissions: 1, visibility: 'public',
+  });
+  assert.equal(metadataPackage.status, 200, JSON.stringify(metadataPackage.data));
+  assert.equal((await bookCall('create_order', { itemType: 'package', itemId: metadataPackage.data.packageId }, 'metadata-reader')).status, 200);
+  const futureBook = 'f1234567-0000-4000-8000-000000000003';
+  sql.prepare(`INSERT INTO books_catalog (id,slug,title,draft,updated_by,reading_access) VALUES (?,?,?,'{}','admin','restricted')`)
+    .run(futureBook, 'fixture-mechanics', 'Fixture mechanics');
+  const publishMetadata = (version, tag) => {
+    sql.prepare(`INSERT INTO books_versions (book_id,version,title,description,category,content,published_by,metadata)
+      VALUES (?,?,?,'','Science','{}','admin',?)`).run(futureBook, version, 'Fixture mechanics',
+      JSON.stringify({ course: 'bsc', language: 'English', tags: [tag] }));
+    sql.prepare("UPDATE books_catalog SET status='published',published_version=? WHERE id=?").run(version, futureBook);
+  };
+  assert.equal((await bookDecision('metadata-reader', futureBook)).allowed, false);
+  publishMetadata(1, 'Biomechanics');
+  assert.deepEqual(capabilities(await bookDecision('metadata-reader', futureBook)), [false,false,false,false]);
+  publishMetadata(2, 'mechanics');
+  assert.deepEqual(capabilities(await bookDecision('metadata-reader', futureBook)), [true,false,false,false]);
 
   const originalBookFetch = globalThis.fetch;
   let bookCharges = 0;

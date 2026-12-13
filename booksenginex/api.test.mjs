@@ -9,7 +9,7 @@ import renderPage from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
 import { responseAdapter } from '../cloudflare/http.js';
 
-test('books lifecycle, publication isolation, authorization and stale updates', async () => {
+test('books lifecycle, publication isolation, authorization and stale updates', async t => {
   const sql = new DatabaseSync(':memory:');
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0007_file_access_requests.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0008_admin_inbox.sql', import.meta.url), 'utf8'));
@@ -22,6 +22,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0021_books_pdf_jobs.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0022_books_offline.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0023_books_discovery.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0024_books_metadata.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -191,7 +192,11 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   mediaContent.units[0].topics[0].blocks.push({ id: 'image-1', type: 'managed-image', text: 'A circle', assetId: asset.id });
   const [createdTemplate, savedTemplate] = await call('template-save', { body: { name: 'Physics template', content: mediaContent } });
   assert.equal(createdTemplate, 201);
-  const [createdBook, mediaBook] = await call('create', { body: { title: 'Media book', slug: 'media-book', templateId: savedTemplate.id } });
+  const cover = (await call('media-upload', { raw: '<svg viewBox="0 0 20 20"><rect width="20" height="20"/></svg>' }))[1].asset;
+  const coverParams = { asset: cover.id, slug: 'media-book', version: 1 };
+  const publicationMetadata = { author: 'Sample Author', subject: 'Physics', tags: ['Motion'], coverAssetId: cover.id };
+  const [createdBook, mediaBook] = await call('create', { body: { title: 'Media book', slug: 'media-book', category: 'Science',
+    metadata: publicationMetadata, templateId: savedTemplate.id } });
   assert.equal(createdBook, 201);
   const [, draft] = await call('draft', { params: { id: mediaBook.id } });
   assert.notEqual(draft.book.content.units[0].id, mediaContent.units[0].id);
@@ -203,6 +208,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('draft', { params: { id: mediaBook.id } }))[1].book.content.settings.theme, 'sepia');
   assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
+  assert.equal((await call('cover-public', { params: coverParams, admin: false }))[0], 404);
+  assert.equal((await call('media-retire', { params: coverParams, body: {} }))[0], 409);
   assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 1 } }))[0], 200);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 200);
   assert.equal((await call('media-public', { params: { ...mediaParams, slug: 'physics' }, admin: false }))[0], 404);
@@ -213,9 +220,17 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.ok(!(await bookSitemapRows(db)).some(row => row.path === '/books/media-book'));
   assert.equal((await call('commerce', { body: commerce }))[0], 409);
   assert.equal((await call('media-public', { params: mediaParams, admin: false }))[0], 404);
+  assert.equal((await call('cover-public', { params: coverParams, admin: false }))[0], 200);
+  assert.equal((await call('cover-public', { params: { ...coverParams, version: 2 }, admin: false }))[0], 404);
+  assert.equal((await call('cover-public', { params: { ...coverParams, asset: asset.id }, admin: false }))[0], 404);
+  assert.equal((await call('cover-public', { params: { slug: 'media-book', asset: cover.id }, admin: false }))[0], 404);
+  const [, filtered] = await call('catalog', { params: { category: 'science', access: 'restricted' }, admin: false });
+  assert.deepEqual(filtered.books.map(book => [book.id, book.author, book.coverAssetId]), [[mediaBook.id, publicationMetadata.author, cover.id]]);
+  assert.equal((await call('catalog', { params: { access: 'invalid' }, admin: false }))[0], 400);
   const lockedParams = { slug: 'media-book' };
   const [, locked] = await call('book', { params: lockedParams, admin: false, account: 'reader2' });
   assert.equal(locked.book.pricePaise, 4100);
+  assert.deepEqual(locked.book.metadata, publicationMetadata);
   assert.equal(locked.book.content, undefined);
   assert.equal((await call('manifest', { params: lockedParams, account: 'reader2' }))[1].book.content, undefined);
   assert.equal((await call('search', { params: { ...lockedParams, version: '1', q: 'motion' }, account: 'reader2' }))[0], 404);
@@ -253,7 +268,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   const pdfFixture = new TextEncoder().encode('%PDF-local-test');
   const pdfJob = { db, bucket, async render(book, assets) {
     assert.equal(book.version, 1);
-    assert.equal(assets[0].id, asset.id);
+    assert.deepEqual(new Set(assets.map(image => image.id)), new Set([asset.id, cover.id]));
+    assert.deepEqual(book.metadata, publicationMetadata);
     return pdfFixture;
   } };
   assert.equal((await processBookPdf({ ...pdfJob, render: async () => {
@@ -270,9 +286,14 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('topic', { params: restrictedTopicParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('media-public', { params: mediaParams, account: 'reader1' }))[0], 404);
   assert.equal((await call('template-delete', { body: { id: savedTemplate.id, revision: 2 } }))[0], 200);
-  const replacement = { title: 'Media book', slug: 'media-book', content };
+  const replacement = { title: 'Media book', slug: 'media-book', content, metadata: {} };
   assert.equal((await call('save', { body: { id: mediaBook.id, revision: 3, book: replacement } }))[0], 200);
+  assert.equal((await call('cover-public', { params: coverParams, admin: false }))[0], 200);
   assert.equal((await call('publish', { body: { id: mediaBook.id, revision: 4 } }))[0], 200);
+  assert.equal((await call('cover-public', { params: coverParams, admin: false }))[0], 404);
+  assert.equal((await call('media-retire', { params: coverParams, body: {} }))[0], 409);
+  assert.equal((await call('restore', { body: { id: mediaBook.id, revision: 5, version: 1 } }))[0], 200);
+  assert.deepEqual((await call('draft', { params: { id: mediaBook.id } }))[1].book.metadata, publicationMetadata);
   assert.equal((await call('pdf-download', { params: pdfParams, account: 'pdf-only' }))[0], 404);
   assert.equal((await call('media-retire', { params: mediaParams, body: {} }))[0], 409);
   const spare = (await call('media-upload', { raw: '<svg viewBox="0 0 1 1"><line x1="0" y1="0" x2="1" y2="1"/></svg>' }))[1].asset;
@@ -280,5 +301,24 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   const retired = structuredClone(mediaContent);
   retired.units[0].topics[0].blocks.at(-1).assetId = spare.id;
   assert.equal((await call('create', { body: { title: 'Retired', slug: 'retired', content: retired } }))[0], 422);
+
+  const largeContent = { schemaVersion: 1, bookType: 'textbook', units: [{
+    id: 'unit-large', title: 'Large unit', topics: Array.from({ length: 30 }, (_, index) => ({
+      id: 'topic-' + index, title: 'Topic ' + index,
+      blocks: [{ id: 'block-' + index, type: 'paragraph', text: 'A worked example. '.repeat(666).trimEnd() }],
+    })),
+  }] };
+  const size = data => Buffer.byteLength(JSON.stringify(data));
+  assert.ok(size(largeContent) > 350 * 1024);
+  const [largeStatus, large] = await call('create', { body: { title: 'Large book', slug: 'large-book', content: largeContent } });
+  assert.equal(largeStatus, 201);
+  assert.equal((await call('publish', { body: { id: large.id, revision: 1 } }))[0], 200);
+  const [, largeManifest] = await call('manifest', { params: { slug: 'large-book' } });
+  assert.equal(largeManifest.book.content.units[0].topics.length, 30);
+  assert.ok(size(largeManifest) < 8 * 1024);
+  const [, largeTopic] = await call('topic', { params: { slug: 'large-book', version: 1, unit: 'unit-large', topic: 'topic-29' } });
+  assert.equal(largeTopic.topic.blocks[0].id, 'block-29');
+  assert.ok(size(largeTopic) < 13 * 1024);
+  t.diagnostic(`Large fixture JSON bytes: ${size(largeContent)} stored, ${size(largeManifest)} manifest, ${size(largeTopic)} topic`);
   sql.close();
 });

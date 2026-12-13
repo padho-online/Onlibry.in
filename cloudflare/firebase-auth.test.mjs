@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict';
 import { createHmac, generateKeyPairSync, randomUUID } from 'node:crypto';
+import { readdirSync, readFileSync } from 'node:fs';
+import { DatabaseSync } from 'node:sqlite';
+import { routeBooks } from '../booksenginex/api.mjs';
 import { processRazorpayWebhook } from '../lib/razorpay-webhook.js';
 import { responseAdapter } from './http.js';
 
@@ -22,6 +25,13 @@ Object.assign(process.env, {
 
 const { auth, firestore } = await import('../lib/firebase-admin.js');
 const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+const localFetch = globalThis.fetch;
+firestore.client.tokenProvider = async () => 'owner';
+firestore.client.fetchImpl = (input, options) => {
+  const url = new URL(input);
+  assert.equal(url.origin, 'https://firestore.googleapis.com');
+  return localFetch('http://' + dbHost + url.pathname + url.search, options);
+};
 const verify = token => verifyIndexXAdmin({ headers: token ? { authorization: 'Bearer ' + token } : {} });
 async function signUp() {
   const result = await fetch(`http://${authHost}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=fixture`, {
@@ -32,7 +42,7 @@ async function signUp() {
   return result.json();
 }
 
-try {
+async function exercise() {
   const [admin, regular, denied] = await Promise.all([signUp(), signUp(), signUp()]);
   process.env.INDEXX_ADMIN_UIDS = `${admin.localId},${denied.localId}`;
   await Promise.all([
@@ -45,9 +55,42 @@ try {
   assert.equal((await verify(admin.idToken)).uid, admin.localId);
   assert.deepEqual(await verify(regular.idToken), { allowed: false, status: 403 });
   assert.deepEqual(await verify(denied.idToken), { allowed: false, status: 403 });
+  const booksSql = new DatabaseSync(':memory:');
+  try {
+    const migrations = new URL('../subscriptionx/migrations/', import.meta.url);
+    for (const name of readdirSync(migrations).filter(file => /^\d{4}_.+\.sql$/.test(file)).sort()) {
+      booksSql.exec(readFileSync(new URL(name, migrations), 'utf8'));
+    }
+    const db = {
+      prepare(sql) {
+        return {
+          bind(...params) {
+            return {
+              first: () => booksSql.prepare(sql).get(...params),
+              run: () => ({ meta: booksSql.prepare(sql).run(...params) }),
+            };
+          },
+        };
+      },
+    };
+    const create = token => routeBooks(new Request('http://localhost/api/books?action=create', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+      body: JSON.stringify({ title: 'Authenticated fixture', slug: 'authenticated-fixture' }),
+    }), { db, enabled: true, verifyAdmin: verifyIndexXAdmin });
+    assert.equal((await create()).status, 401);
+    assert.equal((await create(regular.idToken)).status, 403);
+    const created = await create(admin.idToken);
+    assert.equal(created.status, 201);
+    const { id } = await created.json();
+    assert.equal(booksSql.prepare('SELECT updated_by FROM books_catalog WHERE id=?').get(id).updated_by, admin.localId);
+  } finally {
+    booksSql.close();
+  }
   await auth.updateUser(admin.localId, { disabled: true });
   assert.deepEqual(await verify(admin.idToken), { allowed: false, status: 401 });
-  console.log('Firebase emulator passed user sign-in, allowlist, Firestore REST role enforcement and disabled-account rejection');
+  console.log('Firebase emulator passed sign-in, allowlist, REST role checks, Books draft creation and disabled-account rejection');
+  if (process.argv.includes('--auth-only')) return;
 
   const { settleOrderPayment } = await import('../lib/payment-core.js');
   const orderId = 'order_' + randomUUID().replaceAll('-', '');
@@ -139,6 +182,10 @@ try {
   } finally {
     globalThis.fetch = realFetch;
   }
+}
+
+try {
+  await exercise();
 } finally {
-  await firestore.terminate();
+  await auth.app.delete();
 }
