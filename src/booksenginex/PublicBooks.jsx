@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen, ChevronLeft, ChevronRight, LibraryBig, Search } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Ellipsis, LibraryBig, Search } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
@@ -159,6 +159,10 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const [selection, setSelection] = useState(null);
   const [continuation, setContinuation] = useState(null);
   const [activeTopic, setActiveTopic] = useState(null);
+  const [toolbarHidden, setToolbarHidden] = useState(false);
+  const lastScroll = useRef(0);
+  const prependPosition = useRef(null);
+  const [earlier, setEarlier] = useState(null);
   const pendingTopic = useRef(null);
   const article = useRef(null);
   const searchField = useRef(null);
@@ -230,6 +234,10 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const lastAppended = appended.at(-1)?.item.id;
   useEffect(() => {
     setContinuation(null);
+    setEarlier(null);
+    prependPosition.current = null;
+    lastScroll.current = 0;
+    setToolbarHidden(false);
     setActiveTopic(null);
     return () => {
       pendingTopic.current?.abort();
@@ -264,9 +272,6 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     });
     return () => cancelAnimationFrame(id);
   }, [dedicated, readingMode, currentTopic, continuation, anchor]);
-  if ((unitId && !unit) || (topicId && !topic) || (questionId && currentTopic && !question)) {
-    return <p role="alert">This reading location could not be found.</p>;
-  }
   const topics = units.flatMap(group => group.topics.map(item => ({ group, item })));
   const results = offlineIndex && term.length >= 2 ? { matches: searchBookIndex(offlineIndex, term) } :
     searchResult?.term === term ? searchResult : null;
@@ -274,7 +279,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const next = topics[current + 1];
   const previous = topics[current - 1];
   const more = topics[current + appended.length + 1];
-  const visibleTopics = currentTopic ? [{ group: unit, item: currentTopic }, ...appended] : [];
+  const prepended = readingMode === 'continuous' && earlier?.anchor === anchor ? earlier.items : [];
+  const before = topics[current - prepended.length - 1];
+  const visibleTopics = currentTopic ? [...prepended, { group: unit, item: currentTopic }, ...appended] : [];
   const questions = topics.flatMap(({ group, item }) => (item.questions ??
     item.blocks?.filter(block => ['question', 'mcq'].includes(block.type)) ?? []).map(block => ({ group, item, block })));
   const selectedQuestion = readingMode === 'study' && currentTopic ?
@@ -315,9 +322,46 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       if (pendingTopic.current === controller) pendingTopic.current = null;
     }
   }
+  async function loadEarlier() {
+    if (!before || pendingTopic.current || earlier?.loading) return;
+    const controller = new AbortController();
+    pendingTopic.current = controller;
+    setEarlier({ anchor, items: prepended, loading: true });
+    try {
+      const item = before.item.blocks ? before.item : (await requestBooks('topic', { user, signal: controller.signal,
+        params: { slug: book.slug, version: book.version, unit: before.group.id, topic: before.item.id } })).topic;
+      if (!controller.signal.aborted) {
+        const node = article.current?.querySelector('[data-reader-topic="' + visibleTopics[0].item.id + '"]');
+        prependPosition.current = node ? { id: visibleTopics[0].item.id, top: node.getBoundingClientRect().top } : null;
+        setEarlier({ anchor, items: [{ group: before.group, item }, ...prepended] });
+      }
+    } catch (error) {
+      if (!controller.signal.aborted) setEarlier({ anchor, items: prepended, error: error.message });
+    } finally { if (pendingTopic.current === controller) pendingTopic.current = null; }
+  }
+  React.useLayoutEffect(() => {
+    const position = prependPosition.current;
+    if (!position || !canvas.current) return;
+    const node = article.current?.querySelector('[data-reader-topic="' + position.id + '"]');
+    if (node) canvas.current.scrollTop += node.getBoundingClientRect().top - position.top;
+    lastScroll.current = canvas.current.scrollTop;
+    prependPosition.current = null;
+  }, [earlier]);
+  useEffect(() => {
+    if (!dedicated || readingMode !== 'continuous' || !currentTopic || !before || earlier?.error) return;
+    if (canvas.current?.scrollTop < 180) loadEarlier();
+  }, [anchor, currentTopic, readingMode, dedicated]);
   function observeReading(event) {
-    if (!dedicated || readingMode !== 'continuous') return;
+    if (!dedicated) return;
     const scroll = event.currentTarget;
+    const delta = scroll.scrollTop - lastScroll.current;
+    if (window.innerWidth <= 800 && !navOpen && !toolsOpen && !frame.current?.querySelector('.books-canvas-toolbar details[open]')) {
+      if (scroll.scrollTop < 12 || delta < -8) setToolbarHidden(false);
+      else if (delta > 8 && scroll.scrollTop > 45) setToolbarHidden(true);
+    }
+    lastScroll.current = scroll.scrollTop;
+    if (readingMode !== 'continuous') return;
+    if (scroll.scrollTop < 180 && delta < 0 && !earlier?.error) loadEarlier();
     const top = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
     const active = [...(article.current?.querySelectorAll('[data-reader-topic]') ?? [])].findLast(node =>
       node.getBoundingClientRect().top <= top)?.dataset.readerTopic;
@@ -328,11 +372,14 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     }
     if (!continuation?.error && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 180) continueHere(true);
   }
+  if ((unitId && !unit) || (topicId && !topic) || (questionId && currentTopic && !question)) {
+    return <p role="alert">This reading location could not be found.</p>;
+  }
   const activeIndex = activeTopic ? topics.findIndex(({ item }) => item.id === activeTopic) : current;
   const complete = topics.filter(({ item }) => progress.completed[item.id]).length;
   const progressPercent = topics.length ? Math.round(complete / topics.length * 100) : 0;
   const readerNav = 'books-reader' + (navOpen ? '' : ' books-nav-collapsed') + (reading && toolsOpen ? ' books-reader-with-tools' : '');
-  return <div ref={frame} className={dedicated ? 'books-document-frame' : undefined}>
+  return <div ref={frame} className={dedicated ? 'books-document-frame' : undefined} data-toolbar-hidden={toolbarHidden && !navOpen && !toolsOpen || undefined}>
     {dedicated && <>
       <ReaderToolbar book={book} frame={frame} title={topics[activeIndex]?.item.title || topic?.title} current={activeIndex + 1} total={topics.length}
         navOpen={navOpen} toggleNav={() => { setNavOpen(!navOpen); if (!navOpen && window.innerWidth <= 800) setToolsOpen(false); }}
@@ -344,6 +391,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         onSearch={() => { setNavOpen(true); if (window.innerWidth <= 800) setToolsOpen(false); requestAnimationFrame(() => searchField.current?.focus()); }}
         onBookmark={currentTopic && progressReady ? () => toggle('bookmarks', currentTopic.id) : undefined}
         bookmarked={progress.bookmarks?.[currentTopic?.id] === true} />
+      <button type="button" className="books-toolbar-restore" onClick={() => setToolbarHidden(false)} aria-label="Show reader navigation">⌄</button>
       {progressReady && topics.length > 0 && <div className="books-canvas-progress" role="progressbar" aria-valuemin={0}
         aria-valuemax={topics.length} aria-valuenow={complete} aria-label="Book progress"><span style={{ width: progressPercent + '%' }} /></div>}
     </>}
@@ -444,6 +492,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
               target && <Link key={label} to={locationFor(target.group, target.item, target.block.id)}>{label}</Link>)}</> :
             questions.length > 0 && <Link to={locationFor(questions[0].group, questions[0].item, questions[0].block.id)}>Open first practice question</Link>}
         </nav>}
+        {readingMode === 'continuous' && before && <div className="books-earlier"><button type="button" disabled={earlier?.loading} onClick={loadEarlier}>{earlier?.loading ? 'Loading previous topic…' : 'Load previous topic'}</button>{earlier?.error && <p role="alert">{earlier.error}</p>}</div>}
         {visibleTopics.map(({ group, item }) => <ReadingTopic key={item.id} book={book} group={group} topic={item}
           study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
           selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined} />)}
@@ -640,12 +689,6 @@ export default function PublicBooks({ reading = false }) {
       <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? '← Book details' : '← Onlibry Books'}</Link>
     </p>}
     {!bookSlug && <>
-      <header className="books-library-quick" aria-label={savedView ? libraryTitle : 'Books library actions'}>
-        <div className="books-actions">
-          {savedView ? <Link to="/my-subscriptions">Purchases and plans</Link> : <Link to="/books?view=saved">My Books</Link>}
-          <a href={offlineBookPath()}>Offline</a>
-        </div>
-      </header>
       <nav className="library-tabs books-library-tabs" aria-label={savedView ? 'My Books' : 'Books library'}>
         {savedView ? <>
           <Link to="/books">Library</Link>
@@ -655,6 +698,10 @@ export default function PublicBooks({ reading = false }) {
         </> : [
           ['for-you', 'For You', '/books'], ['collections', 'Collections', '/books?tab=collections'], ['all', 'All Books', '/books?tab=all'],
         ].map(([key, label, path]) => <Link to={path} key={key} aria-current={tab === key ? 'page' : undefined}>{label}</Link>)}
+        <details className="books-menu books-library-menu" onClick={event => { if (event.target.closest('a')) event.currentTarget.open = false; }}>
+          <summary aria-label="More library options"><Ellipsis size={20} /></summary>
+          <div>{savedView ? <Link to="/my-subscriptions">Purchases and plans</Link> : <Link to="/books?view=saved">My Books</Link>}<a href={offlineBookPath()}>Offline</a></div>
+        </details>
       </nav>
     </>}
     {!bookSlug && !savedView && <SurfaceAd placement="books_catalog" />}
