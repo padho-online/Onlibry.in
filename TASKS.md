@@ -6,7 +6,9 @@ The release candidate continues from verified GitHub main `d84d90c`. BookAdminX 
 
 Local verification passed for Books API and migration, Chromium admin and reader fixtures, offline reading, SubscriptionX emulator and the ExamEngineX, AdsManagerX and Cloudflare regressions. Chromium captured 170 screenshots at ten viewport sizes. The admin control inventory and downloadable handbook were rebuilt and verified.
 
-Migration 0029 adds a partial author index to immutable Books publication metadata. GitHub main was verified at `d84d90c` before the release. The verified pre-release web rollback version was `91108006-ab7d-4d07-83b5-efc07d297886`. To release the candidate, verify production has applied 0029, commit and fast-forward GitHub main, run `npm run build:cloudflare:production`, deploy `onlibry-web`, then verify the public library, a published title and reader, and the authenticated admin route.
+Released commit `344f226` to GitHub main and deployed `onlibry-web` version `5980f23b-8afc-447a-8dcf-cfaad35153b1`. Production D1 applied `0029_books_author_discovery.sql`, which adds a partial author index to immutable publication metadata. The pre-release Worker version recorded for rollback is `91108006-ab7d-4d07-83b5-efc07d297886`.
+
+Verified on `onlibry.in` with the signed-in admin and a public browser tab. BookAdminX imported and published a clearly labeled fixture with two chapters, three topics and two questions. The public catalog linked to its details page, and the reader loaded the new Books stylesheet, fit the 1280 px browser viewport and zoomed from 100% to 110%. The fixture `books-v2-qa-reader-verification` was then unpublished and archived. It disappeared from discovery and its direct public URL displayed Book not found. Live payment and paid-reader entitlement checks were outside this production smoke test. Continue with the archived fixture for an authorized follow-up when needed.
 
 ## BooksEngineX V1.0 release and UI/UX redesign (13 December 2026)
 
