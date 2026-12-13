@@ -3,45 +3,76 @@
   "name": "onlibry-web",
   "main": "cloudflare/worker.js",
   "compatibility_date": "2026-05-15",
-  // `lib/*` and `api/*` were written for Vercel, which supports
-  // `fetch(url, { redirect: 'error' })`. Workers requires this flag for the same
-  // behaviour, otherwise every call throws "Invalid redirect value".
-  "compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
+  "compatibility_flags": [
+    "nodejs_compat",
+    "fetch_redirect_error"
+  ],
   "workers_dev": true,
   "preview_urls": false,
-  "d1_databases": [{
-    "binding": "BOOKS_DB",
-    "database_name": "onlibry-subscriptionx-db",
-    "database_id": "80f083c2-2040-4dc2-a573-da512bc51bf9",
-    "migrations_dir": "subscriptionx/migrations"
-  }],
-  "browser": { "binding": "RENDER_BROWSER" },
-  "r2_buckets": [{ "binding": "RENDER_JOBS", "bucket_name": "buck" }],
-  // Sibling Workers are bound as services. A Worker cannot fetch another Worker
-  // on the same account through its workers.dev hostname (Cloudflare error
-  // 1042), so the frontend reaches existing backends through these bindings.
+  "d1_databases": [
+    {
+      "binding": "BOOKS_DB",
+      "database_name": "onlibry-subscriptionx-db",
+      "database_id": "80f083c2-2040-4dc2-a573-da512bc51bf9",
+      "migrations_dir": "subscriptionx/migrations"
+    }
+  ],
+  "browser": {
+    "binding": "RENDER_BROWSER"
+  },
+  "r2_buckets": [
+    {
+      "binding": "RENDER_JOBS",
+      "bucket_name": "buck"
+    }
+  ],
   "services": [
-    { "binding": "EXAM_SERVICE", "service": "examenginex" },
-    { "binding": "SUBSCRIPTION_SERVICE", "service": "onlibry-subscriptionx" },
-    { "binding": "CATALOG_SERVICE", "service": "onlibry-main-api" },
-    { "binding": "FILE_SERVICE", "service": "onlibry" },
-    { "binding": "BLOG_SERVICE", "service": "onlibry-blog-api" },
-    { "binding": "SCHEDULER_SERVICE", "service": "onlibry-schedulerx" }
+    {
+      "binding": "EXAM_SERVICE",
+      "service": "examenginex",
+      "environment": "production"
+    },
+    {
+      "binding": "SUBSCRIPTION_SERVICE",
+      "service": "onlibry-subscriptionx",
+      "environment": "production"
+    },
+    {
+      "binding": "CATALOG_SERVICE",
+      "service": "onlibry-main-api",
+      "environment": "production"
+    },
+    {
+      "binding": "FILE_SERVICE",
+      "service": "onlibry",
+      "environment": "production"
+    },
+    {
+      "binding": "BLOG_SERVICE",
+      "service": "onlibry-blog-api"
+    },
+    {
+      "binding": "SCHEDULER_SERVICE",
+      "service": "onlibry-schedulerx"
+    }
   ],
   "vars": {
     "ONLIBRY_DEPLOYMENT_ENV": "production",
     "ONLIBRY_FIRESTORE_REST": "true",
     "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev",
-    // Production served the ExamEngineX student catalog and attempt engine on
-    // Vercel (see docs/examenginex/PROGRESS.md). Without this the public
-    // catalog, attempts, autosave, submission and explanations all return 503.
-    // The storefront emergency pause uses the ONLIBRY_PUBLIC_CHECKOUT_PAUSED binding.
-    "EXAM_STUDENT_CUTOVER": "true"
+    "EXAM_STUDENT_CUTOVER": "true",
+    "INSTAGRAM_USER_ID": "17841473965701914"
   },
   "assets": {
     "directory": "./dist",
     "binding": "ASSETS",
     "html_handling": "none",
-    "run_worker_first": ["/api", "/api/*", "/robots.txt", "/sitemap.xml", "/sitemap-pages.xml"]
+    "run_worker_first": [
+      "/api",
+      "/api/*",
+      "/robots.txt",
+      "/sitemap.xml",
+      "/sitemap-pages.xml"
+    ]
   }
 }
