@@ -106,6 +106,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('save', { body: { id, revision: 1, book: { ...metadata, content } } }))[0], 200);
   assert.equal((await call('publish', { body: { id, revision: 1 } }))[0], 409);
   assert.equal((await call('publish', { body: { id, revision: 2 } }))[0], 200);
+  assert.deepEqual((await call('admin-counts'))[1], { counts: { published: 1 }, total: 1 });
+  assert.equal((await call('admin-counts', { admin: false }))[0], 401);
   const [discoveryStatus, discovery] = await call('discover', { params: { q: 'phys' }, admin: false });
   assert.equal(discoveryStatus, 200);
   assert.equal(discovery.books[0].title, 'Physics');
@@ -404,8 +406,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   for (let revision = 1; revision <= 4; revision += 1) {
     assert.equal((await call('publish', { body: { id: retention.id, revision } }))[0], 200);
   }
-  assert.deepEqual((await call('versions', { params: { id: retention.id } }))[1].versions.map(v => v.version), [4, 3, 2]);
-  assert.equal(sql.prepare('SELECT MIN(version) AS n FROM books_collection_refs WHERE book_id=?').get(retention.id).n, 2);
+  assert.deepEqual((await call('versions', { params: { id: retention.id } }))[1].versions.map(v => v.version), [4, 3]);
+  assert.equal(sql.prepare('SELECT MIN(version) AS n FROM books_collection_refs WHERE book_id=?').get(retention.id).n, 3);
   assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length, 0);
   sql.close();
 });

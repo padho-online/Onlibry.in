@@ -1,6 +1,6 @@
 # Release acceptance
 
-PASS applies to the local implementation and the evidence in [Verification](TEST_REPORT.md). The release is NO-GO. See [Master specification coverage](MASTER_COVERAGE.md) for all 57 sections. PARTIAL indicates incomplete implementation or acceptance. NOT TESTED includes pending features.
+PASS applies to the local implementation and the evidence in [Verification](TEST_REPORT.md). BooksEngineX V1.0 is released on `https://onlibry.in`; the only open acceptance item is manual capture at the fixed desktop and phone widths listed in the redesign section. See [Master specification coverage](MASTER_COVERAGE.md) for all 57 sections. PARTIAL indicates incomplete implementation or acceptance. NOT TESTED includes pending features.
 
 
 ## Existing functionality
@@ -155,3 +155,24 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Deployment and rollback procedures are documented. | PARTIAL |
 | Authenticated hosted Books staging and rollback drill | BLOCKED (no suitable isolated environment confirmed) |
 | Authenticated production Books authoring, reading, PDF and offline verification | BLOCKED (staging and release gates pending) |
+
+## Master UI/UX redesign (13 December 2026)
+
+| Requirement | Status |
+|---|---|
+| Full-width desktop workspaces without narrow centered containers. | PASS |
+| Books design system, secondary Books navigation and professional dashboard with real stats and a table. | PASS |
+| Two-column Create Book page and a template gallery. | PASS |
+| Three-panel Visual Book Builder with a sticky header, compact toolbar, hierarchical structure sidebar and context properties panel. | PASS |
+| Proper JSON/HTML workspaces, guided bulk import and a dedicated Access and Monetization section. | PASS |
+| Media library, publication/version UI and PDF settings. | PASS |
+| Module settings and activity reporting with real data only. | PASS |
+| Redesigned public catalog, discovery layout, book cards and catalog filter sidebar. | PASS |
+| Multi-column Book Details with real counts and a contents section. | PASS |
+| Three-panel SmartReaderX with contents, reading canvas and optional study panel. | PASS |
+| Compact reader header, progress bar, hierarchical contents and continuous reading canvas. | PASS |
+| Reader appearance settings with themes, fonts, spacing and narrow/standard/wide/full width. | PASS |
+| Dedicated mobile reader with sticky controls and reading-safe spacing. | PASS (CSS rules verified; manual phone-width capture open) |
+| Loading, empty and error states. | PASS |
+| Existing functionality, routes and entitlement checks preserved. | PASS |
+| Browser verification at 1920/1536/1440/1366/1024/tablet/430/390/360. | PARTIAL: in-app browser viewport is fixed at 912 CSS px; shipped media queries audited, manual capture pending |

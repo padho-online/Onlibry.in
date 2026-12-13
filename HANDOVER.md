@@ -1,5 +1,17 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX V1.0 release and UI/UX redesign (13 December 2026)
+
+BooksEngineX V1.0 is live on `https://onlibry.in`: migrations `0016`-`0028` applied to `onlibry-subscriptionx-db`, both Workers deployed with Books enabled, and the public/admin routes verified.
+
+The master UI/UX redesign replaced the narrow 1180 px Books stylesheet with a scoped design system (`src/booksenginex/books.css`) and restructured BookAdminX, the Visual Book Builder, the public catalog, Book Details and SmartReaderX. A new `admin-counts` Books API action backs the dashboard. Existing handlers, routes, entitlement checks and the student mock-test/quiz routes are unchanged.
+
+Verified live in the in-app browser: admin dashboard, create, templates, media, settings and editor; public catalog, details and reader; no console errors and no horizontal overflow. The in-app browser viewport is fixed at 912 CSS px and blocks zoom and popups, so manual capture at 1920/1536/1440/1366/1024/430/390/360 remains the one open acceptance item; the shipped breakpoints were audited in the browser instead.
+
+Active versions after this release: `onlibry-web` `893bd339-0a02-423c-ac2a-f7344aa97296` (earlier `c733f209…`, `09e9f9f3…`, `d5969253…`, `f53dc6b4…`) and `onlibry-subscriptionx` `283ad629-cc86-439e-946e-54837706f0c8`. D1 bookmark `0000024c-000000a4-00005140-04f8629f5496b92e0be667da6cbb789b`.
+
+Next: capture the manual viewport set, then close the remaining non-blocking gaps (recommended/popular discovery rows, nested section numbering, non-admin student sign-in acceptance).
+
 ## BooksEngineX implementation sprint (13 December 2026)
 
 Started at verified `9f6d2c4` on `codex/booksenginex-reconciliation`. The current sprint commit includes Books API, catalog, authoring, operator controls, activity, the gateway regression fixture, loopback acceptance and migration files 0025–0028. The old gateway expectation predated D1-only ownership. The new test preserves the owner-access assertion against the real Worker access path and tests Firestore-only denial separately.

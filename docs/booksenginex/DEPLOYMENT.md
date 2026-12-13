@@ -48,3 +48,17 @@ Loopback can validate real identities together with local storage. A hosted Brow
 The implementation sprint adds local migrations `0025_books_discovery_facets.sql`, `0026_books_module_settings.sql`, `0027_books_continue_reading.sql` and `0028_books_activity.sql`. Include these in the expected pending set once the verified release is prepared. The 0016–0024 ledger observation above predates these additions.
 
 The local harness runs with `node booksenginex/loopback-acceptance.mjs` after injecting the approved admin UID allowlist into the current process. It serves `http://localhost:4179/login` with the existing Firebase Google provider and runs Books over an in-memory database and object store. Only the local Books API is mounted. SubscriptionX decisions use the isolated fixture database, and checkout is disabled. The backend limits Firestore to exact user-role reads. The browser acceptance shell omits global profile initialization and activity ingestion and limits external connections to Firebase Authentication. Keep the service on loopback and use separate browser profiles. The harness does not provision hosted services. Google sign-in requires the Firebase project to already authorize the local origin.
+
+## UI/UX redesign release (13 December 2026)
+
+The redesigned Books UI shipped to the existing `onlibry-web` Worker; no new infrastructure, bindings or migrations were added. Build and deploy:
+
+1. `npm run build:cloudflare:production`
+2. `npx wrangler deploy --config wrangler.jsonc` with `WRANGLER_HIDE_BANNER=true`
+3. `onlibry-subscriptionx` is unchanged for this release (`283ad629-cc86-439e-946e-54837706f0c8`); deploy it with `npx wrangler deploy --config subscriptionx/wrangler.toml` only when its code or variables change.
+
+Active `onlibry-web` versions in order: `d5969253-a032-4d2c-bedc-19dd595b33c8` (feature enablement and routing fix), `09e9f9f3-1718-4515-a189-2a7dc17c9386`, `c733f209-a115-40f2-ab53-892fbed00f68`, `893bd339-0a02-423c-ac2a-f7344aa97296` (design-system and layout fixes).
+
+Rollback: `npx wrangler rollback --config wrangler.jsonc` or redeploy the prior version. No data changes accompany the redesign, so a rollback only restores the previous Worker script.
+
+Verification limitation: the in-app browser viewport is fixed at 912 CSS px and blocks page zoom and scripted popups, so the fixed-width screenshot set (1920/1536/1440/1366/1024/430/390/360) must be captured manually. The shipped media-query rules and overflow behaviour were audited in the browser as a substitute.

@@ -19,7 +19,7 @@ const methods = {
   'offline-package': 'GET', 'offline-status': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
   catalog: 'GET', discover: 'GET', 'collection-books': 'GET', book: 'GET', manifest: 'GET', topic: 'GET',
-  search: 'GET', report: 'POST', list: 'GET', draft: 'GET', versions: 'GET',
+  search: 'GET', report: 'POST', list: 'GET', draft: 'GET', versions: 'GET', 'admin-counts': 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
   'module-settings': 'GET', 'module-settings-save': 'POST',
   analytics: 'GET',
@@ -252,6 +252,11 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const uploadKiB = action === 'media-upload' ? (await loadModuleSettings(query)).settings.mediaUploadKiB : undefined;
       return await mediaRoute({ action, request, url, query, bucket, reject, reply, admin, uploadKiB });
     }
+    if (action === 'admin-counts') {
+      const { results } = await query('SELECT status, COUNT(*) AS total FROM books_catalog GROUP BY status').all();
+      const counts = Object.fromEntries(results.map(row => [row.status, Number(row.total)]));
+      return reply({ counts, total: results.reduce((sum, row) => sum + Number(row.total), 0) });
+    }
     if (action === 'list') {
       const after = url.searchParams.get('after');
       const cursor = after ? await query('SELECT updated_at, id FROM books_catalog WHERE id=?', after).first() : null;
@@ -354,9 +359,11 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
           version, admin.uid, id, body.revision),
       ];
       // Version retention prunes history older than the configured window. The
-      // published version is never eligible, and dependent rows are removed
-      // first so the version foreign keys stay satisfied.
-      const floor = version - settings.versionRetention;
+      // configured value is the number of published snapshots to keep, so the
+      // oldest retained version is `version - retention + 1`. The published
+      // version is never eligible, and dependent rows are removed first so the
+      // version foreign keys stay satisfied.
+      const floor = version - settings.versionRetention + 1;
       if (settings.versionRetention > 0 && floor > 1) {
         statements.push(
           query('DELETE FROM books_pdf_jobs WHERE book_id=? AND version<?', id, floor),

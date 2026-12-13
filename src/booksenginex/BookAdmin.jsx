@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+﻿import React, { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { answerBlockTypes, blockTypes, bookMetadataFields, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
-import { duplicateBookNode } from '../../booksenginex/templates.mjs';
+import { builtins, duplicateBookNode } from '../../booksenginex/templates.mjs';
 import BulkImport from './BulkImport';
 import BookLinksEditor from './BookLinksEditor';
 import MediaLibrary from './MediaLibrary';
@@ -18,6 +18,41 @@ const labels = value => value.replaceAll('-', ' ');
 const fields = ({ title, slug, description, category, content, sample_text, metadata }) =>
   ({ title, slug, description, category, content, sample_text, metadata });
 const splitTags = value => value.split(',').map(tag => tag.trim()).filter(Boolean);
+
+const bookSections = [
+  ['books', 'All books', '/admin/books'],
+  ['create', 'Create book', '/admin/books/create'],
+  ['templates', 'Templates', '/admin/books?panel=templates'],
+  ['media', 'Media', '/admin/books?panel=media'],
+  ['settings', 'Settings', '/admin/books?panel=settings'],
+];
+
+function BooksNav({ panel }) {
+  return <nav className="books-nav" aria-label="BookAdminX sections">
+    {bookSections.map(([key, label, to]) =>
+      <Link key={key} className="books-nav-link" to={to} aria-current={panel === key ? 'page' : undefined}>{label}</Link>)}
+  </nav>;
+}
+
+const statusTone = status => ['published', 'draft', 'unpublished', 'archived'].includes(status) ? status : 'draft';
+const bookCounts = content => {
+  const units = content?.units ?? [];
+  const topics = units.flatMap(unit => unit.topics ?? []);
+  const questions = topics.flatMap(topic => topic.blocks ?? []).filter(block => ['question', 'mcq'].includes(block.type));
+  return { units: units.length, topics: topics.length, questions: questions.length };
+};
+
+function Outline({ content }) {
+  const units = content?.units ?? [];
+  if (!units.length) return <p className="books-outline-empty">No units yet. Add a unit in the editor to build the structure.</p>;
+  return <nav className="books-outline" aria-label="Book structure">
+    {units.map(unit => <div key={unit.id}>
+      <a className="books-outline-unit" href={'#unit-' + unit.id}>{unit.title}</a>
+      {(unit.topics ?? []).map(topic =>
+        <a className="books-outline-topic" key={topic.id} href={'#topic-' + topic.id}>{topic.title}</a>)}
+    </div>)}
+  </nav>;
+}
 
 function PdfSettings({ content, change }) {
   const settings = content.settings ?? {};
@@ -59,7 +94,7 @@ function BookCommerce({ book, onSave, disabled }) {
       {readingAccess === 'free' && <label className="books-check"><input type="checkbox" checked={freeOffline}
         onChange={event => setFreeOffline(event.target.checked)} /> Allow offline copies of this free book</label>}
       {readingAccess === 'restricted' && <>
-        <label>Individual price (₹) <input type="number" min="0" max="100000" step="0.01" value={price}
+        <label>Individual price (â‚¹) <input type="number" min="0" max="100000" step="0.01" value={price}
           onChange={event => setPrice(event.target.value)} /></label>
         <p>A zero price limits access to SubscriptionX grants.</p>
         <label className="books-check"><input type="checkbox" checked={Boolean(permissions & 2)}
@@ -124,7 +159,7 @@ function Metadata({ value, change, user, creating = false }) {
   </>;
 }
 
-function EditorList({ items, change, make, label, render, limit }) {
+function EditorList({ items, change, make, label, render, limit, anchorPrefix }) {
   const dragging = useRef(null);
   function move(from, to) {
     const updated = [...items];
@@ -132,7 +167,7 @@ function EditorList({ items, change, make, label, render, limit }) {
     change(updated);
   }
   return <>
-    {items.map((item, index) => <fieldset key={item.id} onDragOver={event => {
+    {items.map((item, index) => <fieldset key={item.id} id={anchorPrefix ? anchorPrefix + item.id : undefined} onDragOver={event => {
       if (dragging.current !== null) { event.preventDefault(); event.stopPropagation(); }
     }} onDrop={event => {
       if (dragging.current === null) return;
@@ -284,10 +319,10 @@ export function Structure({ content, change, user }) {
     <label>Book type<select value={content.bookType} onChange={event => change({ ...content, bookType: event.target.value })}>
       {bookTypes.map(type => <option key={type} value={type}>{labels(type)}</option>)}
     </select></label>
-    <EditorList items={content.units} change={units => change({ ...content, units })} label="Unit" limit={100}
+    <EditorList items={content.units} change={units => change({ ...content, units })} label="Unit" limit={100} anchorPrefix="unit-"
       make={() => ({ title: 'New unit', topics: [] })} render={(unit, updateUnit) => <>
         <label>Unit title<input value={unit.title} onChange={event => updateUnit({ ...unit, title: event.target.value })} /></label>
-        <EditorList items={unit.topics} change={topics => updateUnit({ ...unit, topics })} label="Topic" limit={100}
+        <EditorList items={unit.topics} change={topics => updateUnit({ ...unit, topics })} label="Topic" limit={100} anchorPrefix="topic-"
           make={() => ({ title: 'New topic', blocks: [] })} render={(topic, updateTopic) => <>
             <label>Topic title<input value={topic.title} onChange={event => updateTopic({ ...topic, title: event.target.value })} /></label>
             {content.units.some(target => target.id !== unit.id && target.topics.length < 100) &&
@@ -354,53 +389,79 @@ function TemplateLibrary({ user }) {
   }
   return <section>
     <h2>Book templates</h2>
-    <fieldset className="books-form" disabled={busy}>
-      <label>Choose template<select value={selected?.id || ''} onChange={async event => {
-        const id = event.target.value;
-        setPreview(false);
-        setError('');
-        if (!id) { setSelected(null); return; }
-        setBusy(true);
-        try { setSelected((await requestBooks('template', { user, params: { id } })).template); }
-        catch (error) { setError(error.message); }
-        finally { setBusy(false); }
-      }}><option value="">Select template</option>{items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select></label>
-      {next && <button type="button" onClick={() => load(next)}>More templates</button>}
-      <button type="button" onClick={() => {
-        setPreview(false);
-        setSelected({ name: 'New template', content: { schemaVersion: 1, bookType: 'custom', units: [] } });
-      }}>Create custom template</button>
-      {selected && <>
-        <div className="books-actions">
-          <button type="button" onClick={() => setPreview(!preview)}>{preview ? 'Back to template' : 'Preview template'}</button>
-          <button type="button" onClick={() => setSelected({ name: selected.name + ' copy', content: structuredClone(selected.content) })}>Duplicate template</button>
-          {!selected.builtin && <button type="button" onClick={() => perform('save')}>Save template</button>}
-          {selected.id && !selected.builtin && <button type="button" onClick={() => {
-            if (window.confirm('Delete this reusable template? Existing books keep their content.')) perform('delete');
-          }}>Delete template</button>}
+    <p>Reusable starting points for new Books drafts. Preview a starter template or manage your own.</p>
+    <div className="books-tpl-grid" aria-label="Starter templates">
+      {builtins.map(template => <article className="books-tpl-card" key={template.id}>
+        <span className="books-tpl-icon" aria-hidden="true">{template.name.slice(0, 2).toUpperCase()}</span>
+        <h3>{template.name}</h3>
+        <p>{template.content.units.length ? 'Starter structure built around ' + template.content.units[0].title.toLowerCase() + '.' : 'Empty canvas for a fully custom book.'}</p>
+        <div className="books-tpl-actions">
+          <button type="button" onClick={() => { setPreview(true); setSelected(structuredClone(template)); }}>Preview</button>
         </div>
-        {preview ? <BookContents book={{ content: selected.content }} reading preview previewUser={user} /> :
-          <fieldset disabled={selected.builtin}>
-            <label>Template name<input value={selected.name} onChange={event => setSelected({ ...selected, name: event.target.value })} /></label>
-            <label>Contents label<input value={defaults.contentsLabel ?? ''} placeholder="Contents" onChange={event => {
-              const { contentsLabel, ...rest } = defaults;
-              const value = event.target.value;
-              setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...rest, contentsLabel: value } : rest } });
-            }} /></label>
-            {Object.entries({ theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
-              width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'] }).map(([field, values]) =>
-              <label key={field}>{labels(field)}<select value={defaults[field] || ''}
-                onChange={event => {
-                  const settings = { ...defaults };
-                  if (!event.target.value) delete settings[field];
-                  else settings[field] = event.target.value;
-                  setSelected({ ...selected, content: { ...selected.content, settings } });
-                }}><option value="">Default</option>{values.map(value => <option key={value}>{value}</option>)}</select></label>)}
-            <PdfSettings content={selected.content} change={content => setSelected({ ...selected, content })} />
-            <Structure user={user} content={selected.content} change={content => setSelected({ ...selected, content })} />
-          </fieldset>}
-      </>}
-    </fieldset>
+      </article>)}
+    </div>
+    <h2 style={{ marginTop: 20 }}>Custom templates</h2>
+    <div className="books-tpl-grid" aria-label="Custom templates">
+      {items.filter(item => !item.builtin).map(item => <article className="books-tpl-card" data-active={selected?.id === item.id} key={item.id}>
+        <span className="books-tpl-icon" aria-hidden="true">{item.name.slice(0, 2).toUpperCase()}</span>
+        <h3>{item.name}</h3>
+        <p>{item.builtin ? 'Built-in template' : 'Custom reusable template'}</p>
+        <div className="books-tpl-actions">
+          <button type="button" disabled={busy} onClick={async () => {
+            setPreview(false);
+            setError('');
+            setBusy(true);
+            try { setSelected((await requestBooks('template', { user, params: { id: item.id } })).template); }
+            catch (error) { setError(error.message); }
+            finally { setBusy(false); }
+          }}>Open</button>
+        </div>
+      </article>)}
+      <article className="books-tpl-card">
+        <span className="books-tpl-icon" aria-hidden="true">+</span>
+        <h3>New template</h3>
+        <p>Start an empty reusable template with its own reader defaults.</p>
+        <div className="books-tpl-actions">
+          <button type="button" onClick={() => {
+            setPreview(false);
+            setSelected({ name: 'New template', content: { schemaVersion: 1, bookType: 'custom', units: [] } });
+          }}>Create custom template</button>
+        </div>
+      </article>
+    </div>
+    {next && <div className="books-actions"><button type="button" onClick={() => load(next)}>Load more templates</button></div>}
+    {selected && <fieldset className="books-form" disabled={busy} style={{ marginTop: 12 }}>
+      <div className="books-actions">
+        <h2 style={{ margin: 0 }}>{selected.name}</h2>
+        <button type="button" onClick={() => setPreview(!preview)}>{preview ? 'Back to template' : 'Preview template'}</button>
+        <button type="button" onClick={() => setSelected({ name: selected.name + ' copy', content: structuredClone(selected.content) })}>Duplicate template</button>
+        {!selected.builtin && <button type="button" onClick={() => perform('save')}>Save template</button>}
+        {selected.id && !selected.builtin && <button type="button" onClick={() => {
+          if (window.confirm('Delete this reusable template? Existing books keep their content.')) perform('delete');
+        }}>Delete template</button>}
+        <button type="button" onClick={() => { setSelected(null); setPreview(false); }}>Close</button>
+      </div>
+      {preview ? <BookContents book={{ content: selected.content }} reading preview previewUser={user} /> :
+        <fieldset disabled={selected.builtin}>
+          <label>Template name<input value={selected.name} onChange={event => setSelected({ ...selected, name: event.target.value })} /></label>
+          <label>Contents label<input value={defaults.contentsLabel ?? ''} placeholder="Contents" onChange={event => {
+            const { contentsLabel, ...rest } = defaults;
+            const value = event.target.value;
+            setSelected({ ...selected, content: { ...selected.content, settings: value ? { ...rest, contentsLabel: value } : rest } });
+          }} /></label>
+          {Object.entries({ theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
+            width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'] }).map(([field, values]) =>
+            <label key={field}>{labels(field)}<select value={defaults[field] || ''}
+              onChange={event => {
+                const settings = { ...defaults };
+                if (!event.target.value) delete settings[field];
+                else settings[field] = event.target.value;
+                setSelected({ ...selected, content: { ...selected.content, settings } });
+              }}><option value="">Default</option>{values.map(value => <option key={value}>{value}</option>)}</select></label>)}
+          <PdfSettings content={selected.content} change={content => setSelected({ ...selected, content })} />
+          <Structure user={user} content={selected.content} change={content => setSelected({ ...selected, content })} />
+        </fieldset>}
+    </fieldset>}
     {(error || listingError) && <p role="alert">{error || listingError}</p>}
   </section>;
 }
@@ -436,20 +497,36 @@ function CreateBook({ user }) {
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }}>
-    <label>Import full book JSON<input type="file" accept="application/json,.json" onChange={importBook} disabled={busy} /></label>
-    {book.content && <div className="books-actions">
-      <p>Imported content is ready to create a new draft.</p>
-      <button type="button" onClick={() => setBook(({ content, ...rest }) => rest)}>Clear imported content</button>
-    </div>}
-    <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} user={user} creating />
-    <label>Starting template<select value={templateId} disabled={Boolean(book.content)} onChange={event => setTemplateId(event.target.value)}>
-      <option value="module-default">Use Books default</option>
-      <option value="">Empty book</option>{templates.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-    </select></label>
-    {templates.next && <button type="button" onClick={() => templates.load(templates.next)}>More templates</button>}
-    {templates.error && <p role="alert">{templates.error}</p>}
-    <button disabled={busy}>Create draft</button>
-    {error && <p role="alert">{error}</p>}
+    <div className="books-two-col">
+      <fieldset className="books-form" disabled={busy}>
+        <legend>Book information</legend>
+        <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} user={user} creating />
+      </fieldset>
+      <aside className="books-side-stack">
+        <div className="books-panel books-form">
+          <h2>Import an existing book</h2>
+          <label>Full book JSON<input type="file" accept="application/json,.json" onChange={importBook} disabled={busy} /></label>
+          {book.content && <div className="books-actions">
+            <p>Imported content is ready to create a new draft.</p>
+            <button type="button" onClick={() => setBook(({ content, ...rest }) => rest)}>Clear imported content</button>
+          </div>}
+        </div>
+        <div className="books-panel books-form">
+          <h2>Publication setup</h2>
+          <label>Starting template<select value={templateId} disabled={Boolean(book.content)} onChange={event => setTemplateId(event.target.value)}>
+            <option value="module-default">Use Books default</option>
+            <option value="">Empty book</option>{templates.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select></label>
+          {templates.next && <button type="button" onClick={() => templates.load(templates.next)}>More templates</button>}
+          {templates.error && <p role="alert">{templates.error}</p>}
+          <div className="books-actions">
+            <button className="books-primary" disabled={busy}>{busy ? 'Creatingâ€¦' : 'Create draft'}</button>
+            <Link to={root}>Cancel</Link>
+          </div>
+          {error && <p role="alert">{error}</p>}
+        </div>
+      </aside>
+    </div>
   </form>;
 }
 
@@ -576,105 +653,206 @@ export function DraftEditor({ initial, user }) {
     unpublished: ['archived', 'Archive'], archived: [saved.published_version ? 'unpublished' : 'draft', 'Restore archived book'] }[saved.status];
 
   return <>
-    <h2>{saved.title}</h2>
-    <p>Status: {saved.status}{saved.published_version ? ' / Version ' + saved.published_version : ''}</p>
-    <fieldset disabled={busy} className="books-form">
+    <header className="books-editor-head">
+      <div className="books-title-block">
+        <h2>{saved.title}</h2>
+        <div className="books-meta">
+          <span className="books-badge" data-tone={statusTone(saved.status)}>{saved.status}</span>
+          {saved.published_version && <span>Version {saved.published_version}</span>}
+          {dirty ? <span>{autosave && !error ? 'Waiting to autosaveâ€¦' : 'Unsaved edits'}</span> : <span>Saved</span>}
+        </div>
+      </div>
       <div className="books-actions">
-        <button aria-pressed={mode === 'visual'} onClick={() => switchMode('visual')}>Visual Editor</button>
-        <button aria-pressed={mode === 'json'} onClick={() => switchMode('json')}>JSON Editor</button>
-        <button aria-pressed={mode === 'html'} onClick={() => switchMode('html')}>HTML Editor</button>
-        <button aria-pressed={mode === 'preview'} onClick={() => switchMode('preview')}>Draft preview</button>
-        {mode === 'visual' && <>
-          <button disabled={!edits.past.length} onClick={() => stepHistory('undo')}>Undo edit</button>
-          <button disabled={!edits.future.length} onClick={() => stepHistory('redo')}>Redo edit</button>
-        </>}
-        <button disabled={!dirty} onClick={() => run('save')}>Save draft</button>
-        <button disabled={dirty || saved.status === 'archived'} onClick={() => run('publish')}>Publish saved draft</button>
-        <button disabled={dirty} onClick={() => {
+        <button type="button" aria-pressed={mode === 'preview'} onClick={() => switchMode('preview')}>Draft preview</button>
+        <button type="button" disabled={!dirty || busy} onClick={() => run('save')}>Save draft</button>
+        <button type="button" className="books-primary" disabled={dirty || saved.status === 'archived' || busy}
+          onClick={() => run('publish')}>Publish saved draft</button>
+        <button type="button" disabled={dirty || busy} onClick={() => {
           if (window.confirm(statusAction[1] + '?')) run('status', { status: statusAction[0] });
         }}>{statusAction[1]}</button>
-        <button onClick={() => run('versions')}>Version history</button>
-        <button onClick={() => exportSource(true)}>Export full book JSON</button>
       </div>
-      <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
-      <BookCommerce key={saved.id} book={saved} disabled={dirty} onSave={settings => run('commerce', settings)} />
-      <BookAnalytics id={saved.id} user={user} />
-      {dirty && <p>{autosave && !error ? 'Waiting to autosave...' : 'Unsaved edits'}</p>}
-      {busy && <p role="status">Working...</p>}
-      {notice && <p role="status">{notice}</p>}
-      {error && <p role="alert">{error}</p>}
-      {history && <section><h3>Version history</h3>
-        {!history.versions.length && <p>No publications yet.</p>}
-        {history.versions.map(item => <div key={item.version} className="books-actions">
-          <span>Version {item.version} / {item.title} / {item.published_at} UTC</span>
-          <button disabled={dirty} onClick={() => {
-            if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version });
-          }}>Copy to draft</button>
-        </div>)}
-        {history.next && <button onClick={() => run('versions', { before: history.next })}>Older versions</button>}
-      </section>}
-      {mode !== 'preview' && <Metadata value={book} change={edit} user={user} />}
-      {mode === 'visual' && <PdfSettings content={book.content} change={content => edit('content', content)} />}
-      {mode === 'visual' && <BookReaderDefaults content={book.content} change={content => edit('content', content)} />}
-      {mode === 'visual' && <BookLinksEditor content={book.content} change={content => edit('content', content)} />}
-      {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
-      {mode === 'visual' && <Structure user={user} content={book.content} change={content => edit('content', content)} />}
-      {['json', 'html'].includes(mode) && <>
-        <div className="books-actions">
-          <button type="button" onClick={() => importing.current.click()}>Import {mode.toUpperCase()}</button>
-          <button type="button" onClick={() => exportSource()}>Export {mode.toUpperCase()}</button>
-          <input ref={importing} hidden type="file" accept={mode === 'html' ? '.html,.xhtml' : '.json'} onChange={importSource} />
-        </div>
-        <label>{mode === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}
-          <textarea className="books-json" spellCheck={false} value={source}
-            onChange={event => { setError(''); setSource(event.target.value); setSourceChanged(true); }} /></label>
+    </header>
+    <div className="books-editor-toolbar">
+      <button type="button" aria-pressed={mode === 'visual'} onClick={() => switchMode('visual')}>Visual Editor</button>
+      <button type="button" aria-pressed={mode === 'json'} onClick={() => switchMode('json')}>JSON Editor</button>
+      <button type="button" aria-pressed={mode === 'html'} onClick={() => switchMode('html')}>HTML Editor</button>
+      {mode === 'visual' && <>
+        <span className="books-divider" aria-hidden="true" />
+        <button type="button" disabled={!edits.past.length || busy} onClick={() => stepHistory('undo')}>Undo</button>
+        <button type="button" disabled={!edits.future.length || busy} onClick={() => stepHistory('redo')}>Redo</button>
       </>}
-      {mode === 'preview' && <BookContents book={book} reading preview previewUser={user} />}
-    </fieldset>
+      {['json', 'html'].includes(mode) && <>
+        <span className="books-divider" aria-hidden="true" />
+        <button type="button" onClick={() => importing.current.click()}>Import {mode.toUpperCase()}</button>
+        <button type="button" onClick={() => exportSource()}>Export {mode.toUpperCase()}</button>
+        <input ref={importing} hidden type="file" accept={mode === 'html' ? '.html,.xhtml' : '.json'} onChange={importSource} />
+      </>}
+      <span className="books-divider" aria-hidden="true" />
+      <button type="button" onClick={() => exportSource(true)}>Export full JSON</button>
+      <button type="button" onClick={() => run('versions')}>Version history</button>
+      <label className="books-check" style={{ marginLeft: 'auto' }}>
+        <input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft
+      </label>
+    </div>
+    {busy && <p role="status">Workingâ€¦</p>}
+    {notice && <p role="status">{notice}</p>}
+    {error && <p role="alert">{error}</p>}
+    <div className="books-editor">
+      <aside className="books-editor-side" aria-label="Book structure">
+        <div className="books-props-title">Book structure</div>
+        <Outline content={book.content} />
+        {saved.status !== 'archived' && <div className="books-actions">
+          <button type="button" disabled={busy || (book.content.units?.length ?? 0) >= 100} onClick={() => {
+            const unit = { id: newId(), title: 'New unit', topics: [] };
+            edit('content', { ...book.content, units: [...book.content.units, unit] });
+            window.setTimeout(() => document.getElementById('unit-' + unit.id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }), 60);
+          }}>Add unit</button>
+        </div>}
+        <p style={{ fontSize: '.78rem', color: 'var(--bx-muted)' }}>
+          {(() => { const { units, topics, questions } = bookCounts(book.content); return units + ' units Â· ' + topics + ' topics Â· ' + questions + ' questions'; })()}
+        </p>
+      </aside>
+      <fieldset className="books-editor-canvas books-form" disabled={busy}>
+        {mode === 'visual' && <>
+          <Metadata value={book} change={edit} user={user} />
+          <div className="books-panel books-form">
+            <h3>Content structure</h3>
+            <Structure user={user} content={book.content} change={content => edit('content', content)} />
+          </div>
+        </>}
+        {['json', 'html'].includes(mode) && <label>{mode === 'json' ? 'Canonical content JSON' : 'Structured book HTML'}
+          <textarea className="books-json" spellCheck={false} value={source} aria-describedby="books-source-help"
+            onChange={event => { setError(''); setSource(event.target.value); setSourceChanged(true); }} />
+        </label>}
+        {mode === 'preview' && <BookContents book={book} reading preview previewUser={user} />}
+      </fieldset>
+      <aside className="books-editor-props" aria-label="Book properties">
+        <div className="books-props-title">Book properties</div>
+        <BookCommerce key={saved.id} book={saved} disabled={dirty} onSave={settings => run('commerce', settings)} />
+        {mode === 'visual' && <>
+          <PdfSettings content={book.content} change={content => edit('content', content)} />
+          <BookReaderDefaults content={book.content} change={content => edit('content', content)} />
+          <BookLinksEditor content={book.content} change={content => edit('content', content)} />
+          <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>
+        </>}
+        <BookAnalytics id={saved.id} user={user} />
+        <div className="books-panel">
+          <h3>Version history</h3>
+          {!history && <button type="button" onClick={() => run('versions')}>Load versions</button>}
+          {history && <div className="books-history">
+            {!history.versions.length && <p>No publications yet.</p>}
+            {history.versions.map(item => <div key={item.version} className="books-history-row">
+              <span>Version {item.version} Â· {item.published_at} UTC</span>
+              <button type="button" disabled={dirty || busy} onClick={() => {
+                if (window.confirm('Replace the draft with version ' + item.version + '?')) run('restore', { version: item.version });
+              }}>Copy to draft</button>
+            </div>)}
+            {history.next && <button type="button" onClick={() => run('versions', { before: history.next })}>Older versions</button>}
+          </div>}
+        </div>
+      </aside>
+    </div>
   </>;
 }
 
 function AdminList({ user }) {
-  const [panel, setPanel] = useState('books');
+  const [params] = useSearchParams();
+  const panel = ['templates', 'media', 'settings'].includes(params.get('panel')) ? params.get('panel') : 'books';
   const [result, setResult] = useState({ books: [], next: null });
+  const [counts, setCounts] = useState(null);
+  const [tab, setTab] = useState('all');
+  const [term, setTerm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(true);
   useEffect(() => {
     const controller = new AbortController();
-    requestBooks('list', { user, signal: controller.signal }).then(setResult).catch(error => {
+    setBusy(true);
+    Promise.all([
+      requestBooks('list', { user, signal: controller.signal }),
+      requestBooks('admin-counts', { user, signal: controller.signal }),
+    ]).then(([page, totals]) => {
+      if (controller.signal.aborted) return;
+      setResult(page);
+      setCounts(totals);
+      setError('');
+    }).catch(error => {
       if (!controller.signal.aborted) setError(error.message);
     }).finally(() => { if (!controller.signal.aborted) setBusy(false); });
     return () => controller.abort();
   }, [user]);
+  const needle = term.trim().toLowerCase();
+  const visible = result.books.filter(book =>
+    (tab === 'all' || (tab === 'draft' ? ['draft', 'unpublished'].includes(book.status) : book.status === tab)) &&
+    (!needle || [book.title, book.slug, book.category].filter(Boolean)
+      .some(value => String(value).toLowerCase().includes(needle))));
+  const countsByStatus = counts?.counts ?? {};
+  const stats = [
+    ['Total books', counts ? counts.total : 'â€”'],
+    ['Published', counts ? countsByStatus.published ?? 0 : 'â€”'],
+    ['In draft', counts ? (countsByStatus.draft ?? 0) + (countsByStatus.unpublished ?? 0) : 'â€”'],
+    ['Archived', counts ? countsByStatus.archived ?? 0 : 'â€”'],
+  ];
+  const emptyMessage = result.books.length ? 'No books match this filter.' : 'No books yet. Create the first Onlibry book.';
   return <>
-    <div className="books-actions">
-      <button onClick={() => setPanel('books')}>Books</button>
-      <button onClick={() => setPanel('templates')}>Templates</button>
-      <button onClick={() => setPanel('media')}>Media</button>
-      <button onClick={() => setPanel('settings')}>Settings</button>
-    </div>
+    <BooksNav panel={panel} />
+    {panel === 'books' && <>
+      <div className="books-stat-grid">
+        {stats.map(([label, value]) =>
+          <div className="books-stat" key={label}><span className="books-stat-label">{label}</span>
+            <span className="books-stat-value">{value}</span></div>)}
+      </div>
+      <div className="books-toolbar">
+        <div className="books-toolbar-group" role="group" aria-label="Filter by status">
+          {[['all', 'All books'], ['published', 'Published'], ['draft', 'Drafts'], ['archived', 'Archived']].map(([key, label]) =>
+            <button key={key} type="button" aria-pressed={tab === key} onClick={() => setTab(key)}>{label}</button>)}
+        </div>
+        <div className="books-toolbar-group">
+          <input type="search" value={term} onChange={event => setTerm(event.target.value)}
+            placeholder="Search title, slug or category" aria-label="Search books" />
+          <Link className="books-primary" to={root + '/create'}>Create book</Link>
+        </div>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {busy && <p role="status">Loading booksâ€¦</p>}
+      {!busy && !error && <div className="books-table-wrap">
+        <table className="books-table-grid">
+          <thead><tr>
+            <th className="books-col-title">Book</th><th>Category</th><th>Access</th><th>Status</th><th>Updated</th>
+            <th className="books-col-actions">Actions</th>
+          </tr></thead>
+          <tbody>
+            {!visible.length && <tr><td colSpan={6}>{emptyMessage}</td></tr>}
+            {visible.map(book => <tr key={book.id}>
+              <td className="books-col-title">
+                <Link to={root + '/' + book.id + '/edit'}>{book.title}</Link>
+                <small>{book.slug}</small>
+              </td>
+              <td>{book.category || 'â€”'}</td>
+              <td><span className="books-badge" data-tone={book.reading_access === 'free' ? 'free' : 'restricted'}>
+                {book.reading_access === 'free' ? 'Free' : 'Restricted'}</span></td>
+              <td><span className="books-badge" data-tone={statusTone(book.status)}>{book.status}</span></td>
+              <td>{book.updated_at ? String(book.updated_at).slice(0, 10) : 'â€”'}</td>
+              <td className="books-col-actions">
+                <Link to={root + '/' + book.id + '/edit'}>Edit</Link>
+                {book.status === 'published' && <a href={'/books/' + book.slug} target="_blank" rel="noreferrer">Preview</a>}
+              </td>
+            </tr>)}
+          </tbody>
+        </table>
+      </div>}
+      {result.next && <div className="books-actions"><button disabled={busy} onClick={async () => {
+        setBusy(true);
+        setError('');
+        try {
+          const page = await requestBooks('list', { user, params: { after: result.next } });
+          setResult({ ...page, books: [...result.books, ...page.books.filter(book => !result.books.some(item => item.id === book.id))] });
+        } catch (error) { setError(error.message); }
+        finally { setBusy(false); }
+      }}>Load more books</button></div>}
+    </>}
     {panel === 'templates' && <TemplateLibrary user={user} />}
     {panel === 'media' && <MediaLibrary user={user} />}
     {panel === 'settings' && <ModuleSettings user={user} />}
-    {panel === 'books' && <>
-    <Link className="books-primary" to={root + '/create'}>Create book</Link>
-    {error && <p role="alert">{error}</p>}
-    {busy && <p role="status">Loading books...</p>}
-    {!busy && !error && !result.books.length && <p>No books yet.</p>}
-    <div className="books-grid">{result.books.map(book => <article key={book.id}>
-      <h2><Link to={root + '/' + book.id + '/edit'}>{book.title}</Link></h2>
-      <p>{book.status} / {book.slug}</p>
-    </article>)}</div>
-    {result.next && <button disabled={busy} onClick={async () => {
-      setBusy(true);
-      setError('');
-      try {
-        const page = await requestBooks('list', { user, params: { after: result.next } });
-        setResult({ ...page, books: [...result.books, ...page.books.filter(book => !result.books.some(item => item.id === book.id))] });
-      } catch (error) { setError(error.message); }
-      finally { setBusy(false); }
-    }}>Load more books</button>}
-    </>}
   </>;
 }
 
@@ -693,11 +871,22 @@ export default function BookAdmin({ create = false }) {
     return () => controller.abort();
   }, [bookId, user]);
   return <main className="books-shell">
-    <h1>BookAdminX</h1>
-    {(bookId || create) && <p><Link to={root}>All books</Link></p>}
+    <header className="books-admin-head">
+      <div>
+        <h1>BookAdminX</h1>
+        <p>Author, publish and manage Onlibry Books, templates, media and reading access.</p>
+      </div>
+      <div className="books-actions">
+        <Link className="books-primary" to={root + '/create'}>Create book</Link>
+        <a href="/books" target="_blank" rel="noreferrer">Open library</a>
+      </div>
+    </header>
+    {(bookId || create) && <BooksNav panel={create ? 'create' : null} />}
+    {(bookId || create) && <p className="books-actions"><Link to={root}>â† All books</Link></p>}
     {error && <p role="alert">{error}</p>}
     {user && (create ? <CreateBook user={user} /> : bookId ?
       draft?.id === bookId ? <DraftEditor key={bookId} initial={draft} user={user} /> :
         !error && <p role="status">Loading draft...</p> : <AdminList user={user} />)}
   </main>;
 }
+

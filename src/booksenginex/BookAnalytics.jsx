@@ -20,11 +20,12 @@ export default function BookAnalytics({ id, user }) {
     <summary>Book activity</summary>
     {open && (report ? <>
       <p>Last {report.days} days, including today. Signed-in activity is counted once per day for each user and location.</p>
-      <dl>
-        {Object.entries(bookActivityLabels).map(([kind, label]) => <React.Fragment key={kind}>
-          <dt>{label}</dt><dd>{report.totals[kind] ?? 0}</dd>
-        </React.Fragment>)}
-      </dl>
+      <div className="books-stat-grid">
+        {Object.entries(bookActivityLabels).map(([kind, label]) => <div className="books-stat" key={kind}>
+          <span className="books-stat-label">{label}</span>
+          <span className="books-stat-value">{report.totals[kind] ?? 0}</span>
+        </div>)}
+      </div>
     </> : error ? <p role="alert">{error}</p> : <p role="status">Loading book activity…</p>)}
   </details>;
 }

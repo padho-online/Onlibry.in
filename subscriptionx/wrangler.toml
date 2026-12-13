@@ -7,6 +7,9 @@ preview_urls = false
 [vars]
 # Public checkout was enabled by the owner after the fresh-generation release.
 COMMERCIAL_CHECKOUT_PAUSED = "false"
+# BooksEngineX book entitlement decisions stay behind the same release gate as
+# the onlibry-web Worker; enabling one without the other denies book access.
+BOOKS_ENGINE_ENABLED = "true"
 ALGORITHMX_BLOG_ORIGIN = "https://onlibry-blog-api.mdhabibul12212141.workers.dev"
 
 [[d1_databases]]

@@ -11,7 +11,7 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
     return ranges.length ? [{ block, ranges }] : [];
   }) : [];
   return <section data-reader-topic={topic.id} className="books-topic-content">
-    <p>{group.title}</p><h2 tabIndex={-1}>{topic.title}</h2>
+    <p className="books-topic-unit">{group.title}</p><h2 tabIndex={-1}>{topic.title}</h2>
     {progressReady && <>
       <div className="books-actions">
         <button type="button" aria-pressed={progress.completed[topic.id] === true} onClick={() => toggle('completed', topic.id)}>

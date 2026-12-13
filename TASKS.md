@@ -1,5 +1,13 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX V1.0 release and UI/UX redesign (13 December 2026)
+
+Released BooksEngineX V1.0 to `https://onlibry.in` (migrations `0016`-`0028`, both Workers, Books enabled) and applied the master UI/UX redesign: scoped Books design system, BookAdminX dashboard with real counts/search/status table and secondary navigation, two-column create page, template gallery, three-panel Visual Book Builder, filter-sidebar catalog, multi-column Book Details with real counts, and a SmartReaderX with progress bar, collapsible contents, optional Study tools panel, mobile controls and Full width reading. A new `admin-counts` Books API action backs the dashboard. Handbook, control inventory and 202-page PDF regenerated.
+
+Verified live in the in-app browser across admin, catalog, details and reader with no console errors and no horizontal overflow. Regression suites and both production builds pass.
+
+Open: manual screenshot capture at 1920/1536/1440/1366/1024/430/390/360 (in-app viewport is fixed at 912 CSS px and blocks zoom/popups), non-admin student sign-in acceptance, recommended/popular discovery rows and nested section numbering. See [verification](docs/booksenginex/TEST_REPORT.md) and [coverage](docs/booksenginex/MASTER_COVERAGE.md).
+
 ## BooksEngineX implementation sprint (13 December 2026)
 
 The gateway fixture now exercises active D1 ownership separately from Firestore legacy receipts. Implemented indexed catalog facets and sorting, Continue Reading, revisioned Books defaults, stable authoring duplication and cross-parent moves, and private aggregate activity. Apply local migrations through 0028 for these checks.

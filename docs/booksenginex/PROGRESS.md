@@ -1,5 +1,19 @@
 # BooksEngineX progress
 
+## 13 December 2026 — Master UI/UX redesign and production release
+
+BooksEngineX V1.0 is live on `https://onlibry.in`. The release followed the production migration/activation sprint recorded below: migrations `0016`-`0028` are applied, `BOOKS_ENGINE_ENABLED=true` and `VITE_BOOKS_ENGINE_ENABLED=true` are set on the existing Workers, and `/api/books` is serving.
+
+The master redesign replaced the narrow `.books-shell { max-width: 1180px }` stylesheet with a scoped Books design system in `src/booksenginex/books.css` (tokens, full-width workspaces, tables, badges, cards, three-panel editor and reader, breakpoints at 1500/1240/980/720/430, reader themes and reduced motion). `BookAdmin.jsx`, `PublicBooks.jsx`, `ReadingTopic.jsx`, `MediaLibrary.jsx`, `BookAnalytics.jsx` and `ReaderSettings.jsx` were restructured to use it:
+
+- BookAdminX now has a secondary navigation (All books, Create book, Templates, Media, Settings), a real dashboard table with counts/search/status filters, a two-column create page, a template gallery and a three-panel Visual Book Builder. A new `admin-counts` Books API action supplies the dashboard totals.
+- The public catalog has a filter sidebar and cover-first card grid; Book Details is multi-column with real counts and a dedicated contents section.
+- SmartReaderX adds a compact header, progress bar, collapsible contents rail, optional Study tools panel, sticky mobile controls and a Full width reading option.
+
+All existing handlers, routes, entitlement checks and student mock-test/quiz flows are untouched. Live checks: admin dashboard/create/templates/media/settings/edit, catalog, details and reader render with no console errors and no horizontal overflow. The in-app browser viewport is fixed at 912 CSS px and blocks zoom and popups, so the fixed-width screenshot set at 1920/1536/1440/1366/1024/430/390/360 is still open; the shipped media queries were audited in the browser instead. The handbook chapter, control inventory and 202-page PDF were regenerated.
+
+Next: capture the manual viewport set, then close the remaining non-blocking gaps (recommended/popular discovery rows and nested section numbering). See [verification](TEST_REPORT.md), [acceptance](ACCEPTANCE.md) and [coverage](MASTER_COVERAGE.md).
+
 ## 13 December 2026
 
 Starting commit c8f4137 on main. Verified BooksEngineX foundation commit e39bf86. The foundation spans `booksenginex/`, `src/booksenginex/`, Worker and SPA routes, app and admin navigation, Vite flag handling, `wrangler.jsonc`, D1 migration `0016_books.sql` and the admin handbook. The worktree already contained separate InstaPublishX documentation and temporary commerce review files when work started.

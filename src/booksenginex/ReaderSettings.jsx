@@ -4,7 +4,7 @@ const key = 'onlibry-books-reader';
 const controls = {
   theme: { label: 'Theme', options: { system: 'System', light: 'Light', dark: 'Dark', sepia: 'Sepia' } },
   font: { label: 'Text size', options: { standard: 'Standard', large: 'Large', larger: 'Extra large' } },
-  width: { label: 'Reading width', options: { standard: 'Standard', narrow: 'Narrow', wide: 'Wide' } },
+  width: { label: 'Reading width', options: { standard: 'Standard', narrow: 'Narrow', wide: 'Wide', full: 'Full width' } },
   spacing: { label: 'Line spacing', options: { standard: 'Standard', compact: 'Compact', loose: 'Loose' } },
 };
 const defaults = { theme: 'system', font: 'standard', width: 'standard', spacing: 'standard' };

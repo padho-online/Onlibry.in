@@ -30,7 +30,7 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 # BookAdminX
 @overview|BookAdmin,BookLinksEditor,MediaLibrary,BulkImport|/admin/books|books
 
-Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
+Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it. The **All books** dashboard shows total, published, draft and archived counts, a searchable and status-filterable table, and quick **Edit** and **Preview** actions. The **All books**, **Create book**, **Templates**, **Media** and **Settings** tabs switch between the BookAdminX workspaces.
 
 1. In **Visual Editor**, add a unit, topic and block. Choose a block type and fill in its text. For multiple-choice questions, enter the choices and select the correct one.
 2. Use **Move up** or **Move down** to reorder items. **Move topic to unit** and **Move block to topic** keep the original IDs. **Duplicate** copies the selected item and assigns fresh IDs to its contents. **Remove** edits the draft and asks for confirmation.
@@ -60,7 +60,7 @@ Open **PDF settings** in the Visual Editor or a reusable template. Choose **Text
 
 Use **Allow offline copies of this free book** in **Book access and price** to offer offline reading for a free publication. Restricted offline access comes from a SubscriptionX grant or an individual purchase that includes it. Readers choose **Save for offline reading** and open the copy from **Offline books**. Managed images are included within the same 40-image, 8 MiB limit. Restricted copies require online renewal within 24 hours or sooner if access expires. Free copies need renewal within seven days. When the device reconnects, authorized learner progress syncs and withdrawn copies are removed when checked.
 
-Readers can select plain passage text and choose **Highlight selection**. **Highlights in this topic** lists and removes saved passages. **Study overview** shows completion, bookmarks, notes and highlights. If revised text no longer matches a highlight, SmartReaderX skips that highlight in the new publication.
+Readers can select plain passage text and choose **Highlight selection**. **Highlights in this topic** lists and removes saved passages. **Study overview** shows completion, bookmarks, notes and highlights. On reader pages, open **Study tools** beside the reading canvas to see progress, bookmarks, notes and highlights together while reading. **Reader settings** chooses theme, text size, line spacing and reading width, including **Full width** for wide screens. If revised text no longer matches a highlight, SmartReaderX skips that highlight in the new publication.
 
 Choose **Continuous reading** in **Reading mode** to open successive topics on the same page. Use **Continue with** at the end of a topic to load the next one. Completion, bookmarks, notes and highlights remain available on the loaded topics.
 

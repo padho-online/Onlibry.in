@@ -77,25 +77,34 @@ export default function MediaLibrary({ user, select }) {
     finally { setBusy(false); }
   }
   return <section aria-label="Books media library">
-    <h3>Media library</h3>
-    <label>Upload PNG, JPEG, WebP or SVG <input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"
-      onChange={event => { upload(event.target.files[0]); event.target.value = ''; }} /></label>
-    <div className="books-actions">
-      <label>Image name starts with <input value={filters.q} onChange={event => setFilters({ ...filters, q: event.target.value })} /></label>
-      <label>Format <select value={filters.mime} onChange={event => setFilters({ ...filters, mime: event.target.value })}>
-        <option value="">All formats</option><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option>
-        <option value="image/webp">WebP</option><option value="image/svg+xml">SVG</option>
-      </select></label>
-      <button type="button" onClick={() => { setAfter(''); setError(''); setQuery({ ...filters }); }}>Search media</button>
+    <div className="books-toolbar">
+      <div className="books-toolbar-group">
+        <label>Upload PNG, JPEG, WebP or SVG <input disabled={busy} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml"
+          onChange={event => { upload(event.target.files[0]); event.target.value = ''; }} /></label>
+      </div>
+    </div>
+    <div className="books-toolbar">
+      <div className="books-toolbar-group">
+        <label>Image name starts with <input value={filters.q} onChange={event => setFilters({ ...filters, q: event.target.value })} /></label>
+        <label>Format <select value={filters.mime} onChange={event => setFilters({ ...filters, mime: event.target.value })}>
+          <option value="">All formats</option><option value="image/png">PNG</option><option value="image/jpeg">JPEG</option>
+          <option value="image/webp">WebP</option><option value="image/svg+xml">SVG</option>
+        </select></label>
+      </div>
+      <div className="books-toolbar-group">
+        <button type="button" onClick={() => { setAfter(''); setError(''); setQuery({ ...filters }); }}>Search media</button>
+      </div>
     </div>
     {error && <p role="alert">{error}</p>}
-    <div className="books-media-grid">{page?.assets.map(asset => <article key={asset.id}>
+    <div className="books-media-grid">{page?.assets.map(asset => <article className="books-media-card" key={asset.id}>
       <MediaThumbnail asset={asset} user={user} />
       <p>{asset.name}</p>
-      {select && <button type="button" onClick={() => select(asset)}>Use image</button>}
-      <button type="button" disabled={busy} onClick={() => retire(asset)}>Retire image</button>
+      <div className="books-actions">
+        {select && <button type="button" onClick={() => select(asset)}>Use image</button>}
+        <button type="button" disabled={busy} onClick={() => retire(asset)}>Retire image</button>
+      </div>
     </article>)}</div>
-    {page?.next && <button type="button" onClick={() => setAfter(page.next)}>Next media page</button>}
-    {after && <button type="button" onClick={() => setAfter('')}>First media page</button>}
+    {page?.next && <div className="books-actions"><button type="button" onClick={() => setAfter(page.next)}>Next media page</button></div>}
+    {after && <div className="books-actions"><button type="button" onClick={() => setAfter('')}>First media page</button></div>}
   </section>;
 }

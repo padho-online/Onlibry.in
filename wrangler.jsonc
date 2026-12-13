@@ -61,6 +61,7 @@
     "ONLIBRY_FIRESTORE_REST": "true",
     "RENDER_ASSET_ORIGIN": "https://onlibry-web.mdhabibul12212141.workers.dev",
     "EXAM_STUDENT_CUTOVER": "true",
+    "BOOKS_ENGINE_ENABLED": "true",
     "INSTAGRAM_USER_ID": "17841473965701914"
   },
   "assets": {
@@ -72,7 +73,9 @@
       "/api/*",
       "/robots.txt",
       "/sitemap.xml",
-      "/sitemap-pages.xml"
+      "/sitemap-pages.xml",
+      "/books",
+      "/books/*"
     ]
   }
 }
