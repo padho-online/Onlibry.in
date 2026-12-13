@@ -4,7 +4,7 @@
 // in-memory node:sqlite database. Gemini, the PDF extractor and support pages
 // are stubbed on globalThis.fetch; nothing reaches production D1/Firebase.
 import assert from 'node:assert/strict';
-import {groundedGemini} from './grounded-gemini.js';
+import {groundedGemini,researchIntervalReady} from './grounded-gemini.js';
 import {DatabaseSync} from 'node:sqlite';
 import {scheduler} from '../recruitfetchx/worker.js';
 
@@ -221,5 +221,11 @@ const recovered=await groundedGemini(env,'Search for published notices');
 assert.equal(recovered.grounded,true);
 assert.equal(recovered.text,'[]');
 assert.equal(fallbackCalls.length,2);
+const clock=Date.parse('2026-12-13T17:00:00Z');
+const legacyResult={created_at:'2026-12-13 16:50:00',operation:'autoblogx_auto_fixture',failure:'Gemini HTTP 400'};
+const history={prepare:()=>({first:async()=>legacyResult})};
+assert.equal(await researchIntervalReady(history,6,clock),true);
+legacyResult.operation='autoblogx_auto_grounded_fixture';
+assert.equal(await researchIntervalReady(history,6,clock),false);
 
 console.log('AutoBlogX pipeline: research -> generation -> draft -> manual job -> bounded retry passed');

@@ -1,4 +1,4 @@
-import {groundedGemini,recordGroundedUsage} from './grounded-gemini.js';
+import {groundedGemini,recordGroundedUsage,researchIntervalReady} from './grounded-gemini.js';
 
 // RecruitFetchX AI V3.3 — Grounded research drafts; verified summary publishing only.
 
@@ -662,10 +662,10 @@ async function readBlogs(env){
  for(;;){const batch=(await env.BLOG_DB.prepare("SELECT id,title,slug,published_at FROM posts WHERE id>? ORDER BY id LIMIT 500").bind(cursor).all()).results;rows.push(...batch);if(batch.length<500)return rows;cursor=batch[batch.length-1].id;if(rows.length>=10000)throw Error('Blog inventory exceeds safe research context');}
 }
 async function researchNew(env,settings,manual=false,retry=false){
- const blogs=await readBlogs(env), now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_'+run:'autoblogx_auto_'+run;
+ const blogs=await readBlogs(env), now=new Date(), day=now.toISOString().slice(0,10),month=day.slice(0,7),run=crypto.randomUUID(),slot=manual?'autoblogx_manual_grounded_'+run:'autoblogx_auto_grounded_'+run;
  const active=async()=>{const x=await readSettings(env);return automationReady(x)&&x.auto_blog==='true'&&x.activation_at===settings.activation_at;};
  if(!await active())return {status:'disabled'};
- if(!manual&&!retry){const last=await env.DB.prepare("SELECT created_at FROM api_usage WHERE operation LIKE 'autoblogx_auto_%' OR operation LIKE 'autoblogx_20%' OR operation LIKE 'autoblogx_manual_%' ORDER BY created_at DESC LIMIT 1").first();if(last&&Date.now()-Date.parse(last.created_at.replace(' ','T')+(last.created_at.endsWith('Z')?'':'Z'))<intervalHours(settings)*3600000)return {status:'interval_wait'};}
+ if(!manual&&!retry&&!await researchIntervalReady(env.DB,intervalHours(settings),now.getTime()))return {status:'interval_wait'};
  const inventory=JSON.stringify(blogs.map(({title,slug,published_at})=>({title,slug,published_at})));if(inventory.length>250000)throw Error('Blog inventory too large for safe budget');
  const reserved=await env.DB.prepare(`INSERT INTO api_usage(run_id,model,operation,estimated_cost_inr,search_count) SELECT ?,?,?,10,5 WHERE NOT EXISTS(SELECT 1 FROM api_usage WHERE operation=?) AND (SELECT value FROM settings WHERE key='engine_enabled')='true' AND (SELECT value FROM settings WHERE key='auto_blog')='true' AND (SELECT value FROM settings WHERE key='activation_at')=?`).bind(run,env.GEMINI_MODEL,slot,slot,settings.activation_at).run();
  if(!reserved.meta.changes)return {status:'slot_or_budget_blocked'};

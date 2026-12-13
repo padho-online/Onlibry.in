@@ -53,3 +53,17 @@ export async function recordGroundedUsage(db,run,result){
   await db.prepare('UPDATE api_usage SET input_tokens=?,output_tokens=?,search_count=?,estimated_cost_inr=? WHERE run_id=?')
     .bind(i,o,searches,118*((i*.30+o*2.50)/1e6+searches*.014),run).run();
 }
+
+export async function researchIntervalReady(db,hours,now){
+  const last=await db.prepare(`SELECT u.created_at,u.operation,s.message AS failure
+    FROM api_usage u LEFT JOIN sync_logs s ON s.run_id=u.run_id AND s.engine='AutoBlogX V7.2' AND s.status='ERROR'
+    WHERE u.operation LIKE 'autoblogx_auto_%' OR u.operation LIKE 'autoblogx_20%' OR u.operation LIKE 'autoblogx_manual_%'
+    ORDER BY u.created_at DESC,u.rowid DESC LIMIT 1`).first();
+  if(!last)return true;
+  const age=now-Date.parse(last.created_at.replace(' ','T')+(last.created_at.endsWith('Z')?'':'Z'));
+  // An attempt made before this client could read grounding may recover on the
+  // next ordinary cron. The new operation marker restores the normal interval.
+  const legacyFailure=!/autoblogx_(auto|manual)_grounded_/.test(last.operation)&&
+    ['Missing grounded results','Gemini HTTP 400'].includes(last.failure);
+  return age>=(legacyFailure?5*60000:hours*3600000);
+}
