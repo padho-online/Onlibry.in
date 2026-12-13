@@ -91,6 +91,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Completion percentages are accurate. | PARTIAL |
 | Bookmarks work. | PARTIAL |
 | Personal notes work. | PARTIAL |
+| Highlights persist. | PASS (local selection, persistence and sync fixture) |
 | Difficult question tracking works. | PARTIAL |
 | Self Study Mode works. | PARTIAL |
 | Revision Mode works. | PARTIAL |

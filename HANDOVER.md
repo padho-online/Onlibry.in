@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## SmartReaderX highlights checkpoint (13 December 2026)
+
+Continued from `a8c1902`. The reader and its account progress API now share version-validated highlights and a study overview with no new migration. Continue with ecosystem links, title discovery, SEO, LoggerX, content reporting and real authenticated acceptance.
+
 ## BooksEngineX offline checkpoint (13 December 2026)
 
 Continued from verified `666a495`. Migration 0022 and the feature-enabled Vite offline entry add browser-local offline copies with rechecked leases and synchronized progress. The existing Books and SubscriptionX bindings authorize packages. The service worker is scoped to the offline shell. Finish authenticated staging with real Firebase and R2 before release.

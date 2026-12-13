@@ -75,3 +75,11 @@ See [acceptance checklist](ACCEPTANCE.md) for scope-by-scope release status.
 | Offline application build | PASS | Feature-enabled build emits a separate scoped shell and a precache manifest with static assets only. |
 | Local Chromium | PASS | Local fixture saves a free book, reloads without network, opens a managed image, retains progress and removes the copy after withdrawal. |
 | Authenticated offline staging | PENDING | Verify the existing Firebase session across offline restart, paid leases, account switching and multi-device continuation. |
+
+## SmartReaderX highlights
+
+| Check | Status | Evidence |
+|---|---|---|
+| Highlight validation | PASS | API rejects stale quote ranges and saves exact matching passages. |
+| Local selection and sync | PASS | Chromium selects text, adds and removes a highlight, reloads to verify device persistence, and verifies a signed-in fixture sends highlights alongside note and completion patches. |
+| Regression | PASS | Books APIs, SubscriptionX, ExamEngineX and AdsManagerX, and Vite build. |

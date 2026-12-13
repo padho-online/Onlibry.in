@@ -1,6 +1,8 @@
+import { canHighlight, matchingHighlights, maxHighlights } from './highlights.mjs';
+
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 const validBookId = /^[a-f0-9-]{36}$/i;
-const maps = ['viewed','completed','bookmarks','difficult','notes','questions'];
+const maps = ['viewed','completed','bookmarks','difficult','notes','questions','highlights'];
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function progressPatch(input, book, reject) {
@@ -14,10 +16,14 @@ export function progressPatch(input, book, reject) {
   }
   const topics = new Map();
   const questions = new Set();
+  const passages = new Map();
   if ('last' in input || maps.some(field => field in input)) {
     for (const unit of book.units) for (const topic of unit.topics) {
       topics.set(topic.id, unit.id);
-      for (const block of topic.blocks) if (['question', 'mcq'].includes(block.type)) questions.add(block.id);
+      for (const block of topic.blocks) {
+        if (['question', 'mcq'].includes(block.type)) questions.add(block.id);
+        if ('highlights' in input && canHighlight(block)) passages.set(block.id, block.text);
+      }
     }
   }
   if ('last' in input) {
@@ -31,12 +37,17 @@ export function progressPatch(input, book, reject) {
   for (const field of maps) {
     if (!(field in input)) continue;
     if (!isObject(input[field])) reject(422, 'Invalid ' + field);
-    const allowed = ['difficult','questions'].includes(field) ? questions : topics;
+    const allowed = ['difficult','questions'].includes(field) ? questions : field === 'highlights' ? passages : topics;
     const entries = Object.entries(input[field]);
     count += entries.length;
     if (count > 150) reject(422, 'Too many progress updates');
     patch[field] = Object.fromEntries(entries.map(([id, value]) => {
       if (!validId.test(id) || (value !== null && !allowed.has(id))) reject(422, 'Unknown progress location');
+      if (value !== null && field === 'highlights') {
+        if (!Array.isArray(value) || !value.length || value.length > maxHighlights ||
+            matchingHighlights(passages.get(id), value).length !== value.length) reject(422, 'Highlights do not match the current passage');
+        return [id, value.map(({ start, end, quote }) => ({ start, end, quote }))];
+      }
       if (value !== null && (field === 'notes' ? typeof value !== 'string' || value.length > 4000 : value !== true)) {
         reject(422, 'Invalid value for ' + field);
       }

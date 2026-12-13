@@ -46,6 +46,8 @@ Open **PDF settings** in the Visual Editor or a reusable template. Choose **Text
 
 Use **Allow offline copies of this free book** in **Book access and price** to offer offline reading for a free publication. Restricted offline access comes from a SubscriptionX grant or an individual purchase that includes it. Readers choose **Save for offline reading** and open the copy from **Offline books**. Managed images are included within the same 40-image, 8 MiB limit. Restricted copies require online renewal within 24 hours or sooner if access expires. Free copies need renewal within seven days. When the device reconnects, authorized learner progress syncs and withdrawn copies are removed when checked.
 
+Readers can select plain passage text and choose **Highlight selection**. **Highlights in this topic** lists and removes saved passages. **Study overview** shows completion, bookmarks, notes and highlights. If revised text no longer matches a highlight, SmartReaderX skips that highlight in the new publication.
+
 Use the drag handle or the Move buttons to reorder items. **Undo edit** and **Redo edit** apply to recent visual changes in this editing session. Turn on **Autosave draft** to save valid changes after a short pause. Resolve any error or editing conflict before attempting another save.
 
 Choose a block type for fields such as table cells, list items, image descriptions, an HTTPS image URL, or a same-site link. Enter TeX in an equation block or paste SVG source into the SVG block. Rich text offers formatting buttons for selected text. Preview HTML and SVG to check how the allowed markup renders.

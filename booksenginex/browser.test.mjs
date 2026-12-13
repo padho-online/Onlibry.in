@@ -157,6 +157,22 @@ try {
     throw new Error(JSON.stringify({ url: page.url(), topicCalls, scriptErrors,
       reader: await page.$eval('.books-shell', node => node.innerText) }), { cause: error });
   }
+  await page.waitForSelector('#force [data-passage]');
+  await page.$eval('#force [data-passage]', node => {
+    const range = document.createRange();
+    range.setStart(node.firstChild, 0);
+    range.setEnd(node.firstChild, 6);
+    window.getSelection().removeAllRanges();
+    window.getSelection().addRange(range);
+  });
+  await page.locator('button::-p-text(Highlight selection)').click();
+  await page.waitForSelector('#force mark');
+  assert.equal(await page.$eval('#force mark', node => node.textContent), 'A push');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#force mark');
+  await page.locator('summary::-p-text(Highlights in this topic)').click();
+  await page.locator('button::-p-text(Remove highlight)').click();
+  await page.waitForSelector('#force mark', { hidden: true });
   await page.goBack();
   await page.waitForSelector('#velocity');
   const htmlResult = await page.evaluate(async content => {
@@ -228,6 +244,7 @@ try {
     const buttons = [...document.querySelectorAll('button')];
     buttons.find(node => node.textContent === 'Toggle completion').click();
     buttons.find(node => node.textContent === 'Save fixture note').click();
+    buttons.find(node => node.textContent === 'Save fixture highlight').click();
   });
   await page.waitForFunction(() => document.body.innerText.includes('Offline-safe fixture note'), { timeout: 10000 })
     .catch(async error => {
@@ -244,6 +261,7 @@ try {
   assert.equal(progressState.completed.topic, true);
   assert.equal(progressState.bookmarks.topic, true);
   assert.equal(progressState.notes.topic, 'Offline-safe fixture note');
+  assert.equal(progressState.highlights.passage[0].quote, 'Save this');
   assert.deepEqual(scriptErrors, []);
   console.log('Books browser fixture passed: catalog, details, reader, reader progress and settings, rich blocks, HTML round-trip, XLSX preview, draft autosave and account sync');
 } finally {

@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## SmartReaderX study checkpoint (13 December 2026)
+
+Passage highlights and the study overview are implemented locally. Continue with ExamEngineX, FileCollectionsX, site search, SEO and activity. Continuous reading, content reporting and full release acceptance remain open.
+
 ## BooksEngineX offline checkpoint (13 December 2026)
 
 Offline packages and the scoped reader shell are available in a Books-enabled build. Finish existing-environment Firebase, R2 and synchronization tests. Continue with remaining study tools and ecosystem integration before final handbook and release assessment.

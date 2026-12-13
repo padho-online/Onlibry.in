@@ -71,7 +71,8 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample', sample_text: 'Public introduction.' };
   const content = { schemaVersion: 1, bookType: 'textbook', units: [{
     id: 'unit', title: 'Mechanics', topics: [{ id: 'topic', title: 'Motion',
-      blocks: [{ id: 'q1', type: 'question', text: 'What is velocity?', answer: 'Rate of change of position.' }] }],
+      blocks: [{ id: 'q1', type: 'question', text: 'What is velocity?', answer: 'Rate of change of position.' },
+        { id: 'passage', type: 'paragraph', text: 'Linear motion keeps the same direction.' }] }],
   }] };
   const params = { slug: metadata.slug };
   assert.equal((await call('catalog', { enabled: false }))[0], 503);
@@ -119,8 +120,12 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('publish', { body: { id, revision: 7 } }))[0], 200);
   assert.deepEqual((await call('progress-get', { params: progressParams, account: 'reader1' }))[1], { progress: {}, revision: 0 });
   const progressBody = { id, revision: 0, patch: { saved: true, last: { unitId: 'unit', topicId: 'topic' },
-    notes: { topic: 'Personal note' }, questions: { q1: true } } };
+    notes: { topic: 'Personal note' }, questions: { q1: true },
+    highlights: { passage: [{ start: 0, end: 13, quote: 'Linear motion' }] } } };
+  assert.equal((await call('progress-save', { account: 'reader1', body: { id, revision: 0,
+    patch: { highlights: { passage: [{ start: 0, end: 13, quote: 'Changed text' }] } } } }))[0], 422);
   assert.equal((await call('progress-save', { body: progressBody, account: 'reader1' }))[0], 200);
+  assert.equal((await call('progress-get', { params: progressParams, account: 'reader1' }))[1].progress.highlights.passage[0].quote, 'Linear motion');
   assert.equal((await call('progress-save', { body: progressBody, account: 'reader1' }))[0], 409);
   assert.equal((await call('progress-get', { params: progressParams, account: 'reader2' }))[1].revision, 0);
   assert.equal((await call('my-books', { account: 'reader1' }))[1].books[0].id, id);

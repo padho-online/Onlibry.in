@@ -43,3 +43,9 @@ Continue with account-scoped offline packages, expiry and progress reconciliatio
 Continued from verified `666a495`. Migration 0022 allows explicit offline access for free books. The versioned offline endpoint reuses SubscriptionX permissions and the existing managed media binding. The offline shell reuses the reader and its IndexedDB progress pipeline. Account-scoped copies can be read within their lease and are revalidated on reconnect.
 
 Next implement remaining study tools, ExamEngineX and FileCollectionsX links, global title search, SEO and activity. Finish authenticated offline synchronization and revocation in the existing staging environment. Production remains disabled.
+
+## 13 December 2026 — Highlights and study overview
+
+Continued from verified `a8c1902`. SmartReaderX supports passage selection, persistent highlights, per-topic review and removal, and a summary of completion, bookmarks, notes and highlights. The same reader and progress schema support local offline copies. The server validates highlighted quotes against the current published source.
+
+Continue with ExamEngineX and FileCollectionsX links, public title discovery, SEO and LoggerX. Continuous reading, reporting and authenticated acceptance remain open.

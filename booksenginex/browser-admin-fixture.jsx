@@ -11,13 +11,16 @@ const initial = {
 };
 
 const user = { getIdToken: async () => 'fixture-token' };
+const progressBook = structuredClone(initial);
+progressBook.content.units[0].topics[0].blocks.push({ id: 'passage', type: 'paragraph', text: 'Save this passage.' });
 function ProgressFixture() {
-  const { progress, progressReady, toggle, saveNote, progressError } = useBookProgress('user:fixture', initial, user, 'unit', 'topic');
+  const { progress, progressReady, toggle, saveNote, saveHighlights, progressError } = useBookProgress('user:fixture', progressBook, user, 'unit', 'topic');
   return <>
     <p>{progress.notes.topic || 'No note'}</p>
     {progressError && <p role="alert">{progressError}</p>}
     {progressReady && <button onClick={() => toggle('completed', 'topic')}>Toggle completion</button>}
     {progressReady && <button onClick={() => saveNote('topic', 'Offline-safe fixture note')}>Save fixture note</button>}
+    {progressReady && <button onClick={() => saveHighlights('passage', [{ start: 0, end: 9, quote: 'Save this' }])}>Save fixture highlight</button>}
   </>;
 }
 

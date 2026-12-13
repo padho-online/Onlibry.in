@@ -4,6 +4,7 @@ import katex from 'katex';
 import { useMediaSource } from './MediaLibrary';
 import ExamDiagram from '../components/ExamDiagram';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
+import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
 import 'katex/dist/katex.min.css';
 
 function Markup({ text, rich }) {
@@ -54,14 +55,26 @@ function ManagedImage({ block, slug, user, version, offlineAssets }) {
   </figure>;
 }
 
-export default function BookBlock({ block, slug, user, version, offlineAssets, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
+function highlightedText(block, highlights) {
+  if (!canHighlight(block) || !highlights) return block.text;
+  let start = 0;
+  const parts = matchingHighlights(block.text, highlights).flatMap(range => {
+    const prefix = block.text.slice(start, range.start);
+    start = range.end;
+    return [prefix, <mark key={range.start}>{range.quote}</mark>];
+  });
+  return <span data-passage={block.id}>{parts}{block.text.slice(start)}</span>;
+}
+
+export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
   const { id, type, text, answer, options, correct, items, rows, url } = block;
+  const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
-  if (type === 'heading') return <h3 id={id}>{text}</h3>;
-  if (type === 'subheading') return <h4 id={id}>{text}</h4>;
+  if (type === 'heading') return <h3 id={id}>{passage}</h3>;
+  if (type === 'subheading') return <h4 id={id}>{passage}</h4>;
   if (type === 'code' || type === 'formula') return <pre id={id}><code>{text}</code></pre>;
-  if (type === 'quote') return <blockquote id={id}>{text}</blockquote>;
+  if (type === 'quote') return <blockquote id={id}>{passage}</blockquote>;
   if (type === 'rich-text' || type === 'html') return <div id={id}><Markup text={text} rich={type === 'rich-text'} /></div>;
   if (type === 'inline-equation' || type === 'equation') return <div id={id}><Equation text={text} display={type === 'equation'} /></div>;
   if (type === 'svg') return <figure id={id}><ExamDiagram svg={text} alt="Book diagram" /></figure>;
@@ -102,5 +115,5 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, s
       {difficult ? 'Remove difficult mark' : 'Mark question difficult'}
     </button>}
   </section>;
-  return <p id={id} className={'books-block-' + type}>{text}</p>;
+  return <p id={id} className={'books-block-' + type}>{passage}</p>;
 }

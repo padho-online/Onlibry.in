@@ -31,9 +31,9 @@ Each section of the 57-section master development brief is tracked here. The lin
 | 25. DYNAMIC BOOK INDEX | PARTIAL | Unit/topic navigation and question deep links. Further hierarchy pending. |
 | 26. SMART SEARCH ENGINE | PARTIAL | Protected, version-scoped in-book search index and deep links. Global search and staging load verification pending. |
 | 27. READING PROGRESS AND RESUME READING | PARTIAL | Device-local and authenticated free-book progress, completion and resume. Real Firebase multi-device staging acceptance pending. |
-| 28. BOOKMARKS, PERSONAL NOTES AND HIGHLIGHTS | PARTIAL | Bookmarks, notes and difficult questions sync for authenticated free-book readers. Highlights pending. |
+| 28. BOOKMARKS, PERSONAL NOTES AND HIGHLIGHTS | PARTIAL | Bookmarks, notes, difficult questions and text highlights sync with revision checks. Real multi-device and offline staging acceptance pending. |
 | 29. SELF STUDY MODE | PARTIAL | Local answer reveal and MCQ practice. Full mode pending. |
-| 30. REVISION MODE | PARTIAL | Local difficult-question filter. Full revision tools pending. |
+| 30. REVISION MODE | PARTIAL | Difficult-question view, topic highlight review and a study overview. Full study and accessibility acceptance pending. |
 | 31. MY BOOKS AND USER PROFILE INTEGRATION | PARTIAL | Authenticated My Books and account navigation wired. Broader profile integration remains open. |
 | 32. SUBSCRIPTIONX INTEGRATION | PARTIAL | Package Maker supports exact book IDs, all books, exclusions and dynamic conditions. Verified local payment fulfillment, independent capabilities, refund and expiry. Staging acceptance pending. |
 | 33. BOOK MONETIZATION AND ACCESS CONTROL | PARTIAL | Public metadata and authored samples. Manifests, topics, search, media and account progress are gated. Individual sales use SubscriptionX. Staging acceptance pending. |

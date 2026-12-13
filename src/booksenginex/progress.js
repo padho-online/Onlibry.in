@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 
 import { requestBooks } from './client';
+import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
 
-const maps = ['viewed','completed','bookmarks','difficult','notes','questions'];
-const initial = Object.freeze({ viewed: {}, completed: {}, bookmarks: {}, difficult: {}, notes: {}, questions: {}, last: null, saved: false });
+const maps = ['viewed','completed','bookmarks','difficult','notes','questions','highlights'];
+const initial = Object.freeze({ viewed: {}, completed: {}, bookmarks: {}, difficult: {}, notes: {}, questions: {}, highlights: {}, last: null, saved: false });
 let database;
 function open() {
   database ??= new Promise((resolve, reject) => {
@@ -51,9 +52,15 @@ function applyPatch(previous, patch) {
 function pendingPatch(book, pending, bounded = true) {
   const topics = new Map();
   const questions = new Set();
+  const passages = new Map();
   for (const unit of book.content.units) for (const topic of unit.topics) {
     topics.set(topic.id, unit.id);
     for (const question of topic.questions ?? topic.blocks.filter(block => ['question','mcq'].includes(block.type))) questions.add(question.id);
+    if (topic.blocks) {
+      for (const block of topic.blocks) if (canHighlight(block)) passages.set(block.id, block.text);
+    } else {
+      for (const id of topic.highlightBlocks ?? []) passages.set(id, null);
+    }
   }
   const patch = {};
   if ('saved' in pending) patch.saved = pending.saved;
@@ -61,9 +68,15 @@ function pendingPatch(book, pending, bounded = true) {
   let count = 0;
   for (const field of maps) {
     if (!pending[field]) continue;
-    const ids = ['difficult','questions'].includes(field) ? questions : topics;
-    const selected = Object.entries(pending[field]).filter(([id, value]) => ids.has(id) || value === null);
-    const batch = bounded ? selected.slice(0, Math.max(0, Math.min(150 - count, field === 'notes' ? 3 : 150))) : selected;
+    const ids = ['difficult','questions'].includes(field) ? questions : field === 'highlights' ? passages : topics;
+    const selected = Object.entries(pending[field]).filter(([id, value]) => {
+      if (value === null) return true;
+      if (!ids.has(id)) return false;
+      const text = field === 'highlights' ? passages.get(id) : null;
+      return typeof text !== 'string' || matchingHighlights(text, value).length === value.length;
+    });
+    const limit = field === 'notes' || field === 'highlights' ? 3 : 150;
+    const batch = bounded ? selected.slice(0, Math.max(0, Math.min(150 - count, limit))) : selected;
     if (batch.length) patch[field] = Object.fromEntries(batch);
     count += batch.length;
   }
@@ -75,7 +88,9 @@ function undoSent(pending, sent) {
   for (const field of Object.keys(sent)) {
     if (maps.includes(field)) {
       const current = { ...result[field] };
-      for (const [id, value] of Object.entries(sent[field])) if (current[id] === value) delete current[id];
+      for (const [id, value] of Object.entries(sent[field])) {
+        if (current[id] === value || (Array.isArray(value) && JSON.stringify(current[id]) === JSON.stringify(value))) delete current[id];
+      }
       if (Object.keys(current).length) result[field] = current;
       else delete result[field];
     } else if (JSON.stringify(result[field]) === JSON.stringify(sent[field])) delete result[field];
@@ -132,6 +147,10 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
           try {
             remote = await requestBooks('progress-save', { ...options, body: { ...params, revision: remote.revision, patch } });
           } catch (error) {
+            if (error.status === 422 && patch.highlights && error.message === 'Highlights do not match the current passage') {
+              await storage(key, currentState => ({ ...currentState, pending: undoSent(currentState.pending ?? {}, { highlights: patch.highlights }) }));
+              continue;
+            }
             if (error.status !== 409 || attempt === 2) throw error;
             remote = await requestBooks('progress-get', { ...options, params });
             continue;
@@ -181,6 +200,9 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
   function saveNote(topic, text) {
     write(() => ({ notes: { [topic]: text.trim() ? text : null } }));
   }
-  return { saveNote, progress: record?.key === key && record.value ? record.value : initial, toggle,
+  function saveHighlights(block, ranges) {
+    write(() => ({ highlights: { [block]: ranges.length ? ranges : null } }));
+  }
+  return { saveNote, saveHighlights, progress: record?.key === key && record.value ? record.value : initial, toggle,
     progressReady: record?.key === key, progressError: error || syncIssue, retrySync: syncIssue ? () => refresh(n => n + 1) : null };
 }
