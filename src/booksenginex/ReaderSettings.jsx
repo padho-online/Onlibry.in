@@ -1,13 +1,18 @@
-import React, { useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
 
 const key = 'onlibry-books-reader';
 const controls = {
   theme: { label: 'Theme', options: { system: 'System', light: 'Light', dark: 'Dark', sepia: 'Sepia' } },
   font: { label: 'Text size', options: { standard: 'Standard', large: 'Large', larger: 'Extra large' } },
+  family: { label: 'Typography', options: { serif: 'Book serif', sans: 'Sans serif' } },
   width: { label: 'Reading width', options: { standard: 'Standard', narrow: 'Narrow', wide: 'Wide', full: 'Full width' } },
   spacing: { label: 'Line spacing', options: { standard: 'Standard', compact: 'Compact', loose: 'Loose' } },
+  paragraphs: { label: 'Paragraph space', options: { standard: 'Standard', loose: 'Extra space' } },
+  answers: { label: 'Answers in Read mode', options: { show: 'Visible', hide: 'Collapsed' } },
 };
-const defaults = { theme: 'system', font: 'standard', width: 'standard', spacing: 'standard' };
+const defaults = { theme: 'system', font: 'standard', family: 'serif', width: 'standard', spacing: 'standard', paragraphs: 'standard', answers: 'show' };
+const preferences = createContext(null);
+export const useReaderPreferences = () => useContext(preferences)?.value;
 function read() {
   try {
     const stored = JSON.parse(localStorage.getItem(key));
@@ -16,23 +21,37 @@ function read() {
   } catch { return {}; }
 }
 
-export default function ReaderSettings({ children, defaultsForBook }) {
+export function ReaderAppearance() {
+  const context = useContext(preferences);
+  if (!context) return null;
+  const { value, update, reset } = context;
+  return (
+    <details className="books-settings">
+      <summary title="Appearance">Aa<span className="books-sr-only"> Reader settings</span></summary>
+      <div className="books-actions">
+        {Object.entries(controls).map(([field, { label, options }]) => <label key={field}>{label}{' '}
+          <select value={value[field]} onChange={event => update(field, event.target.value)}>
+            {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>)}
+        <button type="button" onClick={reset}>Reset appearance</button>
+      </div>
+    </details>
+  );
+}
+
+export default function ReaderSettings({ children, defaultsForBook, dedicated }) {
   const [overrides, setOverrides] = useState(read);
   const value = { ...defaults, ...defaultsForBook, ...overrides };
   useEffect(() => {
     try { localStorage.setItem(key, JSON.stringify(overrides)); } catch { /* Settings still apply to the current page. */ }
   }, [overrides]);
-  return <div className="books-preferences" data-theme={value.theme} data-font={value.font} data-width={value.width} data-spacing={value.spacing}>
-    <details className="books-settings">
-      <summary>Reader settings</summary>
-      <div className="books-actions">
-        {Object.entries(controls).map(([field, { label, options }]) => <label key={field}>{label}{' '}
-          <select value={value[field]} onChange={event => setOverrides({ ...overrides, [field]: event.target.value })}>
-            {Object.entries(options).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-          </select>
-        </label>)}
-      </div>
-    </details>
+  return <preferences.Provider value={{ value, update: (field, option) => setOverrides(current => ({ ...current, [field]: option })),
+    reset: () => setOverrides({}) }}>
+    <div className="books-preferences" data-theme={value.theme} data-font={value.font} data-width={value.width}
+      data-spacing={value.spacing} data-family={value.family} data-paragraphs={value.paragraphs}>
+    {!dedicated && <ReaderAppearance />}
     {children}
-  </div>;
+    </div>
+  </preferences.Provider>;
 }

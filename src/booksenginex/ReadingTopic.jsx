@@ -2,16 +2,15 @@ import React from 'react';
 import BookBlock from './BookBlock';
 import BookIssueReport from './BookIssueReport';
 import { matchingHighlights } from '../../booksenginex/highlights.mjs';
+import { useReaderPreferences } from './ReaderSettings';
 
-export default function ReadingTopic({ book, group, topic, mode, user, offlineAssets, study }) {
+export function TopicStudyTools({ book, group, topic, user, offlineAssets, study }) {
   const { progress, progressReady, toggle, saveNote, saveHighlights } = study;
-  const picked = mode === 'revision' ? topic.blocks.filter(block => progress.difficult?.[block.id] === true) : topic.blocks;
   const highlights = progressReady ? topic.blocks.flatMap(block => {
     const ranges = matchingHighlights(block.text ?? '', progress.highlights?.[block.id]);
     return ranges.length ? [{ block, ranges }] : [];
   }) : [];
-  return <section data-reader-topic={topic.id} className="books-topic-content">
-    <p className="books-topic-unit">{group.title}</p><h2 tabIndex={-1}>{topic.title}</h2>
+  return <>
     {progressReady && <>
       <div className="books-actions">
         <button type="button" aria-pressed={progress.completed[topic.id] === true} onClick={() => toggle('completed', topic.id)}>
@@ -38,12 +37,31 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
         </li>))}
       </ul></details>}
     </>}
+    {user && !offlineAssets && <BookIssueReport user={user} book={book} unit={group} topic={topic} />}
+  </>;
+}
+
+export default function ReadingTopic({ book, group, topic, mode, user, offlineAssets, study, dedicated, selectedQuestion, revisionQuestion }) {
+  const preferences = useReaderPreferences();
+  const { progress, progressReady, toggle } = study;
+  const picked = mode === 'revision' ? topic.blocks.filter(block => revisionQuestion ? block.id === revisionQuestion :
+    progress.difficult?.[block.id] === true) : mode === 'study' && dedicated ?
+    topic.blocks.filter(block => block.id === selectedQuestion) : topic.blocks;
+  let number = 0;
+  const questionNumbers = new Map(topic.blocks.filter(block => ['question', 'mcq'].includes(block.type)).map(block => [block.id, ++number]));
+  const first = group.topics[0]?.id === topic.id;
+  return <section data-reader-topic={topic.id} className="books-topic-content">
+    <p className="books-topic-unit">{group.number && <>{group.number} · </>}{group.title}</p><h2 tabIndex={-1}>{topic.title}</h2>
+    {first && group.description && <p>{group.description}</p>}
+    {first && group.introduction && <p>{group.introduction}</p>}
+    {!dedicated && <TopicStudyTools book={book} group={group} topic={topic} user={user} offlineAssets={offlineAssets} study={study} />}
     {picked.map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
       user={book.reading_access === 'restricted' ? user : null} studyMode={mode === 'study' || mode === 'revision'}
+      inlineAnswers={dedicated && preferences?.answers !== 'hide'} number={questionNumbers.get(block.id)}
       highlights={progressReady ? progress.highlights?.[block.id] ?? [] : null}
       questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
       difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
     {mode === 'revision' && !picked.length && <p>No difficult questions marked in this topic.</p>}
-    {user && !offlineAssets && <BookIssueReport user={user} book={book} unit={group} topic={topic} />}
+    {mode === 'study' && !picked.length && <p>No practice questions in this topic.</p>}
   </section>;
 }

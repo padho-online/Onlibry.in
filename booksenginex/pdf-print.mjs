@@ -69,9 +69,12 @@ async function blockHtml(block, images) {
   if (block.type === 'question' || block.type === 'mcq') {
     const options = block.options?.map(choice => '<li>' + escapeHtml(choice) + '</li>').join('');
     const answer = block.options?.[block.correct];
+    const prompt = [];
+    for (const part of block.promptBlocks ?? []) prompt.push(await blockHtml(part, images));
     const parts = [];
     for (const part of block.answerBlocks ?? []) parts.push(await blockHtml(part, images));
-    return '<section class="question"><h4>' + text + '</h4>' + (options ? '<ol type="A">' + options + '</ol>' : '') +
+    const label = block.questionMeta?.number ? 'Q' + escapeHtml(block.questionMeta.number) + '. ' : '';
+    return '<section class="question"><h4>' + label + text + '</h4>' + prompt.join('') + (options ? '<ol type="A">' + options + '</ol>' : '') +
       (answer ? '<p><b>Correct answer</b> ' + escapeHtml(answer) + '</p>' : '') +
       (block.answer ? '<p>' + escapeHtml(block.answer) + '</p>' : '') + parts.join('') + '</section>';
   }
@@ -85,7 +88,9 @@ export async function bookPrintDocument(book, images = new Map()) {
   const layout = pdfTemplates[settings.pdfTemplate] ?? pdfTemplates.textbook;
   const parts = [];
   for (const unit of units) {
-    parts.push('<section class="unit"><h2>' + escapeHtml(unit.title) + '</h2>');
+    parts.push('<section class="unit"><h2>' + escapeHtml([unit.number, unit.title].filter(Boolean).join(' · ')) + '</h2>');
+    if (unit.description) parts.push('<p>' + escapeHtml(unit.description) + '</p>');
+    if (unit.introduction) parts.push('<p>' + escapeHtml(unit.introduction) + '</p>');
     for (const topic of unit.topics) {
       parts.push('<h3 id="' + escapeHtml(topic.id) + '">' + escapeHtml(topic.title) + '</h3>');
       for (const block of topic.blocks) parts.push(await blockHtml(block, images));

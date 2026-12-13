@@ -142,6 +142,9 @@
           "maxLength": 180,
           "pattern": "\\S"
         },
+        "number": { "type": "string", "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 1600 },
+        "introduction": { "type": "string", "maxLength": 5000 },
         "topics": {
           "type": "array",
           "items": {
@@ -236,6 +239,21 @@
           "type": "string",
           "maxLength": 12000
         },
+        "questionMeta": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["short", "long", "essay", "definition", "numerical", "worked", "mcq", "boolean", "blanks", "other"] },
+            "number": { "type": "string", "maxLength": 180 },
+            "difficulty": { "type": "string", "maxLength": 180 },
+            "source": { "type": "string", "maxLength": 180 },
+            "marks": { "type": "number", "minimum": 0, "maximum": 1000 },
+            "year": { "type": "integer", "minimum": 1000, "maximum": 9999 },
+            "keywords": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+            "tags": { "type": "array", "maxItems": 20, "items": { "type": "string", "minLength": 1, "maxLength": 80 } }
+          }
+        },
+        "promptBlocks": { "$ref": "#/$defs/block/properties/answerBlocks" },
         "answerBlocks": {
           "type": "array",
           "maxItems": 20,
@@ -361,7 +379,9 @@
             "not": {
               "anyOf": [
                 { "required": ["answer"] },
-                { "required": ["answerBlocks"] }
+                { "required": ["answerBlocks"] },
+                { "required": ["promptBlocks"] },
+                { "required": ["questionMeta"] }
               ]
             }
           }

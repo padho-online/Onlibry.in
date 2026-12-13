@@ -61,17 +61,28 @@ export function progressPatch(input, book, reject) {
 export async function accountProgressRoute({ action, url, query, body, identity, reject, reply, authorizedBook }) {
   if (action === 'my-books') {
     const view = url.searchParams.get('view') || 'saved';
-    if (!['saved','continue'].includes(view)) reject(400, 'Invalid book library view');
+    if (!['saved','continue','completed'].includes(view)) reject(400, 'Invalid book library view');
     const after = url.searchParams.get('after') || '';
     const before = url.searchParams.get('before') || '';
     if ((after && !validBookId.test(after)) || (before && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(before)) || Boolean(after) !== Boolean(before)) {
       reject(400, 'Invalid saved books cursor');
     }
-    const filter = view === 'continue' ? "json_type(p.state,'$.last')='object'" : "json_extract(p.state,'$.saved')=1";
-    const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,
+    const topics = "json_each(COALESCE(v.reader_manifest,v.content),'$.units') u, json_each(u.value,'$.topics') t";
+    const filter = view === 'continue' ? "json_type(p.state,'$.last')='object'" : view === 'completed' ?
+      `EXISTS (SELECT 1 FROM ${topics}) AND NOT EXISTS (SELECT 1 FROM ${topics}
+        WHERE coalesce(json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"'),0)<>1)` :
+      "json_extract(p.state,'$.saved')=1";
+    const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,b.reading_access,v.category,v.version,
+      c.asset_id AS coverAssetId,json_extract(v.metadata,'$.author') AS author,
+      (SELECT count(*) FROM ${topics}) AS topics,
+      (SELECT count(*) FROM ${topics} WHERE json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"')=1) AS completedTopics,
+      (SELECT count(*) FROM json_each(p.state,'$.notes')) AS notes,
+      (SELECT count(*) FROM json_each(p.state,'$.bookmarks') WHERE value=1) AS bookmarks,
+      (SELECT count(*) FROM json_each(p.state,'$.highlights') h, json_each(h.value)) AS highlights,
       json_extract(p.state,'$.last.unitId') AS resumeUnit,json_extract(p.state,'$.last.topicId') AS resumeTopic
       FROM books_account_progress p
       JOIN books_catalog b ON b.id=p.book_id JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+      LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=v.version
       WHERE p.uid=? AND ${filter} AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
       AND b.status='published' ORDER BY p.updated_at DESC,p.book_id LIMIT 25`,
       identity.uid, before || '9999-12-31 23:59:59', before || '9999-12-31 23:59:59', after).all();

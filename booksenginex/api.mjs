@@ -11,6 +11,7 @@ import { booksInCollection, catalogBooks, discoverBooks } from './discovery.mjs'
 import { reportBookIssue } from './report.mjs';
 import { applyNewBookSettings, loadModuleSettings, validateModuleSettings } from './settings.mjs';
 import { bookActivitySummary, recordBookActivity } from './activity.mjs';
+import { bookDeletion } from './admin-delete.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET', 'cover-public': 'GET',
@@ -18,11 +19,12 @@ const methods = {
   'pdf-request': 'POST', 'pdf-status': 'GET', 'pdf-download': 'GET',
   'offline-package': 'GET', 'offline-status': 'GET',
   templates: 'GET', template: 'GET', 'template-save': 'POST', 'template-delete': 'POST',
-  catalog: 'GET', discover: 'GET', 'collection-books': 'GET', book: 'GET', manifest: 'GET', topic: 'GET',
+  catalog: 'GET', discover: 'GET', collections: 'GET', 'collection-books': 'GET', book: 'GET', manifest: 'GET', topic: 'GET',
   search: 'GET', report: 'POST', list: 'GET', draft: 'GET', versions: 'GET', 'admin-counts': 'GET',
   create: 'POST', save: 'POST', publish: 'POST', status: 'POST', restore: 'POST', commerce: 'POST',
   'module-settings': 'GET', 'module-settings-save': 'POST',
   analytics: 'GET',
+  'delete-impact': 'GET', delete: 'POST', 'admin-categories': 'GET', 'admin-pdf-jobs': 'GET',
 };
 const pageSize = 24;
 const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version, b.reading_access';
@@ -70,7 +72,8 @@ function validated(input, publishing) {
   catch (error) { reject(422, error.message); }
 }
 const hasExternalImages = content => content.units.some(unit => unit.topics.some(topic => topic.blocks.some(block =>
-  block.type === 'image' || block.answerBlocks?.some(part => part.type === 'image'))));
+  block.type === 'image' || block.answerBlocks?.some(part => part.type === 'image') ||
+  block.promptBlocks?.some(part => part.type === 'image'))));
 
 export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess, dispatchPdf }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {
@@ -131,6 +134,17 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const term = (url.searchParams.get('q') ?? '').trim();
       if (term.length < 2 || term.length > 80) reject(400, 'Enter 2 to 80 characters to search');
       return reply({ books: await discoverBooks(db, term) });
+    }
+    if (action === 'collections') {
+      const [manual, metadata] = await Promise.all([
+        query(`SELECT r.collection_slug AS slug,COUNT(*) AS books
+          FROM books_collection_refs r JOIN books_catalog b ON b.id=r.book_id AND b.published_version=r.version
+          WHERE b.status='published' GROUP BY r.collection_slug ORDER BY books DESC,slug LIMIT 24`).all(),
+        query(`SELECT field,value,COUNT(*) AS books FROM books_discovery_facets
+          WHERE field IN ('examination','university','course','subject','semester','year')
+          GROUP BY field,value HAVING COUNT(*)>=2 ORDER BY books DESC,field,value LIMIT 24`).all(),
+      ]);
+      return reply({ collections: manual.results, groups: metadata.results });
     }
     if (action === 'collection-books') {
       const slug = url.searchParams.get('collection') ?? '';
@@ -205,9 +219,15 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       }
       const { sale_price_paise: salePrice, free_offline: _offline, ...metadata } = book;
       const payload = capabilities.read.allowed ? action === 'manifest' ? await index(book, 'manifest') : await content(book) : null;
+      const readerManifest = action === 'manifest' ? payload ?? await currentVersion(book, 'v.reader_manifest') : payload;
+      const units = readerManifest?.units;
+      const topics = units?.flatMap(unit => unit.topics);
+      const counts = units && { units: units.length, topics: topics.length,
+        questions: topics.reduce((total, topic) => total + (topic.questions?.length ??
+          topic.blocks?.filter(block => ['question', 'mcq'].includes(block.type)).length ?? 0), 0) };
       if (payload) await recordBookActivity(query, book.id, identity?.uid, [['book_open', '']]);
       return reply({ book: { ...metadata, pricePaise: bookPurchasePrice({ ...metadata, sale_price_paise: salePrice }),
-        ...(payload ? { content: payload } : {}) }, capabilities });
+        ...(counts ? { counts } : {}), ...(payload ? { content: payload } : {}) }, capabilities });
     }
 
     if (action === 'media-public' || action === 'cover-public') {
@@ -257,13 +277,44 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const counts = Object.fromEntries(results.map(row => [row.status, Number(row.total)]));
       return reply({ counts, total: results.reduce((sum, row) => sum + Number(row.total), 0) });
     }
+    if (action === 'admin-categories') {
+      const { results } = await query(`SELECT category,COUNT(*) AS books,
+        SUM(status='published') AS published FROM books_catalog GROUP BY category ORDER BY category COLLATE NOCASE LIMIT 100`).all();
+      return reply({ categories: results });
+    }
+    if (action === 'admin-pdf-jobs') {
+      const { results } = await query(`SELECT b.id,b.title,p.version,p.state,p.attempts
+        FROM books_pdf_jobs p JOIN books_catalog b ON b.id=p.book_id
+        ORDER BY p.due_at DESC,b.id LIMIT 50`).all();
+      return reply({ jobs: results });
+    }
     if (action === 'list') {
       const after = url.searchParams.get('after');
-      const cursor = after ? await query('SELECT updated_at, id FROM books_catalog WHERE id=?', after).first() : null;
+      const status = url.searchParams.get('status') || 'all';
+      const access = url.searchParams.get('access') || 'all';
+      const term = (url.searchParams.get('q') || '').trim();
+      const category = (url.searchParams.get('category') || '').trim();
+      const sort = url.searchParams.get('sort') || 'recent';
+      if (!['all', 'published', 'draft', 'archived'].includes(status) || !['all', 'free', 'restricted'].includes(access) ||
+          !['recent', 'title'].includes(sort) || term.length > 180 || category.length > 120) reject(400, 'Invalid admin filters');
+      const conditions = [], params = [];
+      const add = (sql, ...values) => { conditions.push(sql); params.push(...values); };
+      if (status === 'draft') add("status IN ('draft','unpublished')");
+      else if (status !== 'all') add('status=?', status);
+      if (access !== 'all') add('reading_access=?', access);
+      if (term) add('instr(lower(title),lower(?)) + instr(slug,lower(?)) + instr(lower(category),lower(?))>0', term, term, term);
+      if (category) add('category=? COLLATE NOCASE', category);
+      const cursor = after ? await query('SELECT updated_at, id, title FROM books_catalog WHERE id=?', after).first() : null;
       if (after && !cursor) reject(400, 'Invalid admin cursor');
-      const { results } = cursor
-        ? await query('SELECT ' + adminFields + ' FROM books_catalog WHERE (updated_at, id) < (?, ?) ORDER BY updated_at DESC, id DESC LIMIT ?', cursor.updated_at, cursor.id, pageSize + 1).all()
-        : await query('SELECT ' + adminFields + ' FROM books_catalog ORDER BY updated_at DESC, id DESC LIMIT ?', pageSize + 1).all();
+      if (cursor && sort === 'title') add('(title COLLATE NOCASE,id) > (?,?)', cursor.title, cursor.id);
+      else if (cursor) add('(updated_at,id) < (?,?)', cursor.updated_at, cursor.id);
+      const { results } = await query(`SELECT ${adminFields},
+        (SELECT asset_id FROM books_cover_refs c WHERE c.book_id=books_catalog.id AND c.version=books_catalog.published_version) AS coverAssetId,
+        json_array_length(draft,'$.units') AS units,
+        (SELECT count(*) FROM json_each(draft,'$.units') u, json_each(u.value,'$.topics') t, json_each(t.value,'$.blocks') q
+          WHERE json_extract(q.value,'$.type') IN ('question','mcq')) AS questions
+        FROM books_catalog ${conditions.length ? 'WHERE ' + conditions.join(' AND ') : ''}
+        ORDER BY ${sort === 'title' ? 'title COLLATE NOCASE,id' : 'updated_at DESC,id DESC'} LIMIT ?`, ...params, pageSize + 1).all();
       const books = results.slice(0, pageSize);
       return reply({ books, next: results.length > pageSize ? books.at(-1).id : null });
     }
@@ -297,6 +348,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     const row = await query('SELECT ' + adminFields + ', draft, metadata FROM books_catalog WHERE id=?', id).first();
     if (!row) reject(404, 'Book not found');
     if (action === 'draft') return reply({ book: draftBook(row) });
+    if (action === 'delete-impact') return await bookDeletion({ action, book: draftBook(row), query, db, reply, reject });
     if (action === 'versions') {
       const before = Number(url.searchParams.get('before') ?? Number.MAX_SAFE_INTEGER);
       if (!Number.isSafeInteger(before) || before < 1) reject(400, 'Invalid version cursor');
@@ -306,6 +358,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       return reply({ versions: results.slice(0, pageSize), next: results.length > pageSize ? results[pageSize - 1].version : null });
     }
     if (row.revision !== body.revision) reject(409, 'This draft changed. Reload before trying again');
+    if (action === 'delete') return await bookDeletion({ action, book: draftBook(row), body, query, db, reply, reject });
     let result;
     if (action === 'save' || action === 'restore') {
       let book = body.book;

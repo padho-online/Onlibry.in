@@ -66,8 +66,9 @@ function highlightedText(block, highlights) {
   return <span data-passage={block.id}>{parts}{block.text.slice(start)}</span>;
 }
 
-export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult, toggleDifficult, questionComplete, toggleQuestion }) {
-  const { id, type, text, answer, answerBlocks, options, correct, items, rows, url } = block;
+export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
+  toggleDifficult, questionComplete, toggleQuestion, inlineAnswers = false, number }) {
+  const { id, type, text, answer, answerBlocks, promptBlocks, questionMeta, options, correct, items, rows, url } = block;
   const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
@@ -104,21 +105,25 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
     </List></div>;
   }
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{text}</h3>
+    <h3>{number && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{text}</h3>
+    {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
+    {promptBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
     {options && (studyMode ? <StudyChoices id={id} options={options} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}>{option}</li>)}</ol>)}
-    <details key={studyMode ? 'study' : 'read'}>
-      <summary>{studyMode ? 'Reveal answer when ready' : 'Show answer'}</summary>
+    <details key={studyMode ? 'study' : 'read'} open={inlineAnswers && !studyMode || undefined}>
+      <summary>{studyMode ? 'Reveal answer when ready' : 'Answer'}</summary>
       {options && <p>Correct answer: {options[correct]}</p>}
       {answer && <p>{answer}</p>}
       {answerBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
     </details>
+    <div className="books-question-actions">
     {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
       {questionComplete ? 'Mark question incomplete' : 'Mark question complete'}
     </button>}
     {toggleDifficult && <button type="button" aria-pressed={difficult} onClick={toggleDifficult}>
       {difficult ? 'Remove difficult mark' : 'Mark question difficult'}
     </button>}
+    </div>
   </section>;
   return <p id={id} className={'books-block-' + type}>{passage}</p>;
 }

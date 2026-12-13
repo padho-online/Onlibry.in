@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { routeBooks } from './api.mjs';
@@ -11,22 +11,10 @@ import { responseAdapter } from '../cloudflare/http.js';
 
 test('books lifecycle, publication isolation, authorization and stale updates', async t => {
   const sql = new DatabaseSync(':memory:');
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0007_file_access_requests.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0008_admin_inbox.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0016_books.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0017_books_authoring.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0018_books_progress.sql', import.meta.url), 'utf8'));
-  sql.exec('CREATE TABLE sub_packages(id TEXT); CREATE TABLE sub_entitlement_rules(id TEXT)');
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0019_books_commerce.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0020_books_reader_index.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0021_books_pdf_jobs.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0022_books_offline.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0023_books_discovery.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0024_books_metadata.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0025_books_discovery_facets.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0026_books_module_settings.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0027_books_continue_reading.sql', import.meta.url), 'utf8'));
-  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0028_books_activity.sql', import.meta.url), 'utf8'));
+  const migrations = new URL('../subscriptionx/migrations/', import.meta.url);
+  for (const name of readdirSync(migrations).filter(name => /^\d{4}_.+\.sql$/.test(name)).sort()) {
+    sql.exec(readFileSync(new URL(name, migrations), 'utf8'));
+  }
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -408,6 +396,40 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   }
   assert.deepEqual((await call('versions', { params: { id: retention.id } }))[1].versions.map(v => v.version), [4, 3]);
   assert.equal(sql.prepare('SELECT MIN(version) AS n FROM books_collection_refs WHERE book_id=?').get(retention.id).n, 3);
+  await t.test('permanent deletion protects commerce and removes only book-owned records', async () => {
+    const [created, disposable] = await call('create', { body: { title: 'Deletion fixture', slug: 'delete-fixture',
+      content: mediaContent, templateId: '' } });
+    assert.equal(created, 201);
+    const id = disposable.id;
+    const body = { id, revision: 1, confirmation: 'delete-fixture' };
+    assert.equal((await call('delete-impact', { params: { id }, admin: false }))[0], 401);
+    assert.equal((await call('delete', { body: { ...body, confirmation: 'other' } }))[0], 422);
+    assert.equal((await call('publish', { body }))[0], 200);
+    assert.equal((await call('delete', { body: { ...body, revision: 2 } }))[0], 409);
+    assert.equal((await call('status', { body: { id, revision: 2, status: 'unpublished' } }))[0], 200);
+    const deletion = { ...body, revision: 3 };
+    const impact = await call('delete-impact', { params: { id } });
+    assert.equal(impact[0], 200, JSON.stringify(impact));
+    assert.equal(impact[1].versions, 1);
+    sql.prepare("INSERT INTO sub_orders(id,user_id,item_type,item_id,amount,status,snapshot,created_at,updated_at) VALUES('book-order','fixture','individual',?,1,'paid','{}',1,1)")
+      .run('book:' + id);
+    assert.equal((await call('delete-impact', { params: { id } }))[1].commercial, 1);
+    assert.equal((await call('delete', { body: deletion }))[0], 409);
+    assert.equal(sql.prepare("SELECT status FROM sub_orders WHERE id='book-order'").get().status, 'paid');
+    const [, eligible] = await call('create', { body: { title: 'Clean fixture', slug: 'clean-fixture', content: mediaContent, templateId: '' } });
+    assert.equal((await call('publish', { body: { id: eligible.id, revision: 1 } }))[0], 200);
+    const [, visible] = await call('manifest', { params: { slug: 'clean-fixture' } });
+    assert.equal(visible.book.counts.units, 1);
+    assert.equal((await call('status', { body: { id: eligible.id, revision: 2, status: 'unpublished' } }))[0], 200);
+    sql.prepare("INSERT INTO books_pdf_jobs(book_id,version,render_revision,state,due_at) VALUES(?,1,1,'ready',1)").run(eligible.id);
+    assert.equal((await call('delete-impact', { params: { id: eligible.id } }))[1].pdfs, 1);
+    assert.equal((await call('delete', { body: { id: eligible.id, revision: 3, confirmation: 'clean-fixture' } }))[0], 200);
+    assert.equal((await call('draft', { params: { id: eligible.id } }))[0], 404);
+    assert.equal((await call('manifest', { params: { slug: 'clean-fixture' } }))[0], 404);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM books_media_refs WHERE book_id=?').get(eligible.id).n, 0);
+    assert.equal(sql.prepare('SELECT count(*) AS n FROM books_pdf_jobs WHERE book_id=?').get(eligible.id).n, 0);
+    assert.ok(sql.prepare('SELECT count(*) AS n FROM books_media_refs WHERE book_id=?').get(id).n > 0);
+  });
   assert.equal(sql.prepare('PRAGMA foreign_key_check').all().length, 0);
   sql.close();
 });

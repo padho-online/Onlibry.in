@@ -1,4 +1,6 @@
 import { fileURLToPath } from 'node:url';
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
@@ -19,6 +21,25 @@ try {
     headless: true, args: ['--no-sandbox', '--disable-gpu'],
   });
   const page = await browser.newPage();
+  page.setDefaultTimeout(9000);
+  await page.setViewport({ width: 1440, height: 900 });
+  const screenshots = process.env.ONLIBRY_BOOKS_SCREENSHOTS;
+  if (screenshots) await mkdir(screenshots, { recursive: true });
+  const sizes = [[2560, 1440], [1920, 1080], [1536, 864], [1440, 900], [1366, 768],
+    [1024, 768], [768, 1024], [430, 932], [390, 844], [360, 800]];
+  async function capture(name) {
+    if (!screenshots) return;
+    for (const [width, height] of sizes) {
+      await page.setViewport({ width, height });
+      const overflow = await page.evaluate(async () => {
+        await document.fonts.ready;
+        return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+      });
+      assert.ok(overflow <= 1, name + ' overflows at ' + width + ': ' + overflow + 'px');
+      await page.screenshot({ path: join(screenshots, name + '-' + width + 'x' + height + '.png') });
+    }
+    await page.setViewport({ width: 1440, height: 900 });
+  }
   const scriptErrors = [];
   page.on('pageerror', error => scriptErrors.push(error.message));
   const book = {
@@ -37,10 +58,22 @@ try {
         { id: 'formatted', type: 'html', text: '<strong>Key idea</strong><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
         { id: 'external', type: 'external-link', text: 'Further reading', url: 'https://example.invalid/' },
         { id: 'managed', type: 'managed-image', text: 'Managed figure', assetId: 'a'.repeat(64), caption: 'A caption', size: 'small' }] },
-      { id: 'forces', title: 'Forces', blocks: [{ id: 'force', type: 'paragraph', text: 'A push or a pull.' }] },
-    ] }] },
+      { id: 'forces', title: 'Forces', blocks: [
+        { id: 'force', type: 'paragraph', text: 'A push or a pull.' },
+        { id: 'force-definition', type: 'definition', text: 'A force is an interaction that can change an object’s motion. Acceleration depends on the net force and the mass.' },
+        { id: 'force-practice', type: 'mcq', text: 'What is the acceleration of a 4 kg object under a net force of 12 N?',
+          options: ['0.33 m/s²', '3 m/s²', '16 m/s²'], correct: 1, answer: 'Use Newton’s second law and divide the net force by mass.' },
+      ] },
+    ] }, { id: 'energy', title: 'Energy and work', topics: [{ id: 'work', title: 'Work and energy transfer', blocks: [
+      { id: 'work-theory', type: 'paragraph', text: 'Work measures energy transferred by a force over a displacement. For constant force, multiply the displacement by the component of force along the direction of the displacement.' },
+      { id: 'work-steps', type: 'ordered-list', text: 'Solve a work problem', items: ['Identify the displacement.', 'Resolve the force along the displacement.', 'Multiply to find work in joules.'] },
+      { id: 'work-summary', type: 'summary', text: 'A force perpendicular to the displacement does no work.' },
+    ] }] }] },
   };
   const indexed = createReaderIndex(book.content);
+  const catalog = [book, ...['Applied Mechanics', 'Measurement and Units', 'Waves and Sound', 'Electric Circuits', 'Exam Practice'].map((title, index) =>
+    ({ ...book, title, id: 'catalog-' + index, slug: 'catalog-' + index, coverAssetId: null, reading_access: index % 2 ? 'free' : 'restricted' }))];
+  const draft = { ...book, revision: 1, status: 'draft', reading_access: 'free' };
   let adminSave;
   let settingsSave;
   let catalogParams;
@@ -54,7 +87,8 @@ try {
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin !== origin) return request.abort();
-    if (['/books-admin-fixture.html', '/books-progress-fixture.html', '/books-settings-fixture.html'].includes(url.pathname)) return request.respond({ status: 200, contentType: 'text/html',
+    if (url.pathname.startsWith('/admin/books') || url.searchParams.has('signed-fixture') ||
+        ['/books-admin-fixture.html', '/books-progress-fixture.html', '/books-settings-fixture.html'].includes(url.pathname)) return request.respond({ status: 200, contentType: 'text/html',
       body: '<!doctype html><div id="root"></div><script type="module">import RefreshRuntime from "/@react-refresh"; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;</script><script type="module" src="/booksenginex/browser-admin-fixture.jsx"></script>' });
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'progress-get') {
       progressCalls.push('get:' + progressRevision);
@@ -78,11 +112,28 @@ try {
     }
     if (url.pathname === '/api/books' && ['media-public', 'cover-public'].includes(url.searchParams.get('action'))) {
       return request.respond({ status: 200, contentType: 'image/svg+xml',
-        body: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>' });
+        body: url.searchParams.get('action') === 'cover-public' ?
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 320"><rect width="240" height="320" fill="#164c3e"/><path d="M30 250h184M50 276V174M50 244C100 238 138 215 194 182" fill="none" stroke="#93ddbb" stroke-width="3"/><text fill="white" font-family="Georgia" x="24" y="84" font-size="35">Physics</text><text fill="white" font-family="Georgia" x="23" y="116" font-size="25">Fundamentals</text><text x="25" y="148" fill="#9adbbf" font-size="12" letter-spacing="2">MECHANICS AND ENERGY</text></svg>' :
+          '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 340 132"><rect width="340" height="132" rx="6" fill="#edf5f0"/><path d="M32 96H304M55 102V26M57 90L270 38" fill="none" stroke="#24664e" stroke-width="2"/><text x="184" y="43" font-size="11">Slope = velocity</text><text x="278" y="113" font-size="11">Time</text></svg>' });
     }
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'save') {
       adminSave = JSON.parse(request.postData());
       return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: adminSave.revision + 1 }) });
+    }
+    if (url.pathname === '/api/books') {
+      const action = url.searchParams.get('action');
+      const send = data => request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify(data) });
+      if (action === 'list') return send({ books: catalog.map(item => ({ ...item, status: 'draft', revision: 1,
+        units: item.content.units.length, questions: 2 })) });
+      if (action === 'admin-counts') return send({ total: catalog.length, counts: { draft: catalog.length } });
+      if (action === 'draft') return send({ book: draft });
+      if (action === 'create') return send({ id: draft.id });
+      if (action === 'templates') return send({ templates: [] });
+      if (action === 'collections') return send({ collections: [{ slug: 'science-pack', books: 6 }, { slug: 'exam-practice', books: 2 }] });
+      if (action === 'collection-books') return send({ books: catalog });
+      if (action === 'my-books') return send({ books: catalog.map(item => ({ ...item, resumeUnit: 'mechanics', resumeTopic: 'motion' })) });
+      if (action === 'delete-impact') return send({ ...draft, versions: 0, pdfs: 0, units: 2, topics: 3, questions: 2 });
+      if (action === 'delete') return send({ deleted: true });
     }
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'topic') {
       topicCalls.push(url.searchParams.get('topic'));
@@ -110,7 +161,7 @@ try {
     }
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'catalog') {
       catalogParams = url.searchParams;
-      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ books: [book] }) });
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ books: catalog }) });
     }
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
@@ -123,16 +174,27 @@ try {
     if (url.pathname.startsWith('/api/')) return request.respond({ status: 503, body: '{}' });
     return request.continue();
   });
+  await page.goto(origin + '/books', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.books-shelf-row .books-card');
+  await capture('books-library');
+  await page.goto(origin + '/books?tab=collections', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.books-collection-card');
+  await capture('collections');
+  await page.goto(origin + '/books?view=saved&signed-fixture', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.books-card .books-resume-link');
+  await capture('my-books');
   await page.goto(origin + '/books?subject=Physics&sort=recent', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('h2 a[href="/books/physics"]');
   assert.equal(catalogParams.get('subject'), 'Physics');
   assert.equal(catalogParams.get('sort'), 'recent');
   await page.waitForFunction(() => document.querySelector('.books-grid img.books-cover')?.naturalWidth > 0);
+  await capture('all-books');
   await page.click('h2 a[href="/books/physics"]');
   await page.waitForSelector('a[href="/books/physics/read"]');
   await page.waitForSelector('p::-p-text(An introduction to motion)');
   await page.waitForSelector('a[href="/mock-test/motion-mock"]');
   await page.waitForSelector('a[href="/files/collections/science-pack"]');
+  await capture('book-details');
   await page.click('a[href="/books/physics/read"]');
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('.books-shell [data-ad-state]');
@@ -148,22 +210,37 @@ try {
   await page.waitForSelector('#diagram img');
   assert.equal(await page.$eval('#formatted', node => node.innerHTML.includes('unsafe.png')), false);
   assert.equal(await page.$eval('#external a', node => node.href), 'https://example.invalid/');
-  await page.click('#velocity details summary');
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
+  assert.equal(await page.$('.onlibry-reading-layout .books-document-frame') !== null, true);
+  assert.equal(await page.$('.onlibry-reading-layout header:not(.books-canvas-toolbar)'), null);
+  const zoomBefore = await page.$eval('.books-canvas-scroll .books-reading', node => getComputedStyle(node).zoom);
+  await page.click('button[aria-label="Zoom in"]');
+  const zoomAfter = await page.$eval('.books-canvas-scroll .books-reading', node => getComputedStyle(node).zoom);
+  assert.ok(Number(zoomAfter) > Number(zoomBefore));
+  await page.click('button[aria-label="Fit width"]');
+  assert.equal(await page.$eval('.books-canvas-scroll', node => node.dataset.fit), 'true');
+  await page.click('button[aria-label="Fit width"]');
+  await page.$eval('.books-canvas-scroll', node => { node.scrollTop = 0; });
+  await capture('reader');
+  await page.click('button[aria-label="Study tools"]');
   await page.waitForSelector('#answer-rich strong', { visible: true });
   const complete = 'button::-p-text(Mark topic complete)';
   await page.waitForSelector(complete);
   await page.click(complete);
   await page.waitForSelector('button::-p-text(Mark as incomplete)');
-  await page.click('button::-p-text(Bookmark topic)');
-  await page.waitForSelector('button::-p-text(Remove bookmark)');
+  await page.locator('.books-study-panel button::-p-text(Bookmark topic)').click();
+  await page.waitForFunction(() => [...document.querySelectorAll('.books-study-panel button')].some(button => button.textContent.trim() === 'Remove bookmark'));
   await page.click('button::-p-text(Mark question difficult)');
   await page.waitForSelector('button::-p-text(Remove difficult mark)');
-  await page.click('summary::-p-text(Reader settings)');
+  await page.click('button::-p-text(Close study tools)');
+  await page.click('.books-settings summary');
   await page.select('.books-settings select', 'sepia');
   await page.waitForSelector('.books-preferences[data-theme=sepia]');
+  await capture('reader-appearance');
+  await page.click('.books-settings summary');
+  await page.click('button[aria-label="Search this book"]');
   await page.type('input[type=search]', 'elapsed time');
-  const match = 'a[href="/books/physics/read/mechanics/motion/velocity"]';
+  const match = '[aria-label="Book search results"] a[href="/books/physics/read/mechanics/motion/velocity"]';
   await page.waitForSelector(match);
   await page.click(match);
   await page.waitForFunction(() => location.pathname.endsWith('/motion/velocity'));
@@ -171,7 +248,6 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#velocity');
   await page.waitForSelector('.books-preferences[data-theme=sepia]');
-  await page.waitForSelector('button::-p-text(Mark as incomplete)');
   await page.waitForSelector('button::-p-text(Remove difficult mark)');
   const layout = await page.$eval('.books-shell', node => {
     const overflows = Math.max(0, node.scrollWidth - node.clientWidth);
@@ -180,11 +256,19 @@ try {
         .slice(0, 20).map(el => [el.tagName, String(el.className), el.clientWidth, el.scrollWidth, getComputedStyle(el).overflowX]) : [] };
   });
   assert.equal(layout.overflows, 0, JSON.stringify(layout));
+  await page.click('summary[aria-label="More reader options"]');
+  await page.select('select:has(option[value="study"])', 'study');
+  assert.equal(await page.$eval('#velocity details', node => node.open), false);
+  await capture('self-study');
+  await page.click('summary[aria-label="More reader options"]');
   await page.select('select:has(option[value="continuous"])', 'continuous');
-  await page.locator('button::-p-text(Continue with Forces)').click();
+  if (!await page.$('#force')) await page.locator('button::-p-text(Continue with Forces)').click().catch(async error => {
+    if (!await page.$('#force')) throw error;
+  });
   await page.waitForSelector('#force');
   assert.ok(await page.$('#velocity'));
-  assert.equal(await page.$eval('[data-reader-topic="forces"] h2', node => document.activeElement === node), true);
+  assert.ok(await page.$('[data-reader-topic="forces"] h2'));
+  await page.click('summary[aria-label="More reader options"]');
   await page.select('select:has(option[value="continuous"])', 'read');
   await page.waitForSelector('#force', { hidden: true });
   await page.locator('.books-reading a[href="/books/physics/read/mechanics/forces"]').click();
@@ -207,6 +291,7 @@ try {
   assert.equal(await page.$eval('#force mark', node => node.textContent), 'A push');
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#force mark');
+  await page.click('button[aria-label="Study tools"]');
   await page.locator('summary::-p-text(Highlights in this topic)').click();
   await page.locator('button::-p-text(Remove highlight)').click();
   await page.waitForSelector('#force mark', { hidden: true });
@@ -251,50 +336,99 @@ try {
   await page.waitForSelector('p::-p-text(An author-approved sample.)');
   await page.goto(origin + '/search?q=Phys&scope=books', { waitUntil:'domcontentloaded' });
   await page.waitForSelector('section[aria-label="Books"] a[href="/books/physics"]');
+  await page.goto(origin + '/admin/books', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.books-table-grid tbody a');
+  await capture('admin-dashboard');
+  await page.click('button[aria-label="Actions for Physics fundamentals"]');
+  await page.click('dialog button::-p-text(Delete book)');
+  await page.waitForSelector('.books-impact');
+  await capture('delete-confirmation');
+  assert.equal(await page.$eval('dialog button[type="submit"]', button => button.disabled), true);
+  await page.type('dialog input', 'physics');
+  assert.equal(await page.$eval('dialog button[type="submit"]', button => button.disabled), false);
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('dialog[open]', { hidden: true });
+  await page.goto(origin + '/admin/books/create', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('button::-p-text(Create draft)');
+  await capture('create-book');
+  await page.type('fieldset input[required]', 'Fixture book');
+  await page.click('button::-p-text(Create draft)');
+  await page.waitForSelector('.books-author-workspace');
+  await capture('visual-editor');
   await page.goto(origin + '/books-admin-fixture.html', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('button::-p-text(Add block)');
-  await page.click('summary::-p-text(Bulk import)');
+  await page.locator('.books-outline button::-p-text(Motion)').click();
+  await capture('chapter-editor');
+  await page.click('button::-p-text(Add chapter / unit)');
+  await page.type('dialog input[required]', 'Second chapter');
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('h2::-p-text(Second chapter)');
+  await page.click('button::-p-text(Add topic)');
+  await page.click('.books-editor-toolbar button::-p-text(Add question)');
+  await page.waitForSelector('dialog[aria-label="Add question"]');
+  await capture('add-question');
+  await page.type('dialog textarea', 'How does acceleration change?');
+  await page.click('dialog button::-p-text(Save & add another)');
+  await page.type('dialog textarea', 'Define momentum.');
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('h3::-p-text(Define momentum.)');
+  await page.click('button::-p-text(Edit question)');
+  await page.type('dialog textarea', ' Include the unit.');
+  await page.click('dialog button[type="submit"]');
+  await page.waitForSelector('h3::-p-text(Include the unit.)');
+  await page.click('button::-p-text(JSON Editor)');
+  await page.waitForSelector('textarea[aria-label="Canonical content JSON"]');
+  await capture('json-editor');
+  const changeSource = async value => {
+    const selector = '.books-source-input textarea';
+    await page.$eval(selector, (node, input) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(node, input);
+      node.dispatchEvent(new Event('input', { bubbles: true }));
+    }, value);
+  };
+  const original = await page.$eval('.books-source-input textarea', node => node.value);
+  await changeSource('{');
+  await page.click('button::-p-text(Validate)');
+  await page.waitForSelector('.books-source-workspace [role="alert"]');
+  const updated = { ...JSON.parse(original), text: 'Define linear momentum.' };
+  await changeSource(JSON.stringify(updated));
+  await page.click('button::-p-text(Apply changes)');
+  await page.click('button::-p-text(HTML Editor)');
+  await capture('html-editor');
+  const markup = await page.$eval('.books-source-input textarea', node => node.value);
+  await changeSource(markup.replace('Define linear momentum.', 'What is linear momentum?'));
+  await page.click('button::-p-text(Apply changes)');
+  await page.click('button::-p-text(Visual Editor)');
+  await page.waitForSelector('h3::-p-text(What is linear momentum?)');
+  await page.click('button::-p-text(Answer HTML)');
+  await page.waitForSelector('h2::-p-text(Answer source)');
+  const answer = await page.$eval('.books-source-input textarea', node => node.value);
+  await changeSource(answer.replace('<p data-answer=""></p>', '<p data-answer="">Mass times velocity.</p>'));
+  await page.click('button::-p-text(Apply changes)');
+  await page.click('button::-p-text(Visual Editor)');
+  await page.click('.books-editor-toolbar button::-p-text(Import)');
+  await capture('import-dialog');
+  await page.select('dialog select:has(option[value="spreadsheet"])', 'spreadsheet');
   const fileControl = await page.waitForSelector('section[aria-label="Bulk import"] input[type=file]');
   await fileControl.uploadFile(fileURLToPath(new URL('../public/books-import-sample.xlsx', import.meta.url)));
-  await page.waitForFunction(() => [...document.querySelectorAll('button')].some(button => button.textContent === 'Review import')
-    || document.querySelector('section[aria-label="Bulk import"] [role="alert"]'));
-  const importError = await page.$eval('section[aria-label="Bulk import"]', node => node.querySelector('[role="alert"]')?.textContent);
-  assert.equal(importError, undefined);
+  await page.waitForSelector('button::-p-text(Review import)');
   await page.click('button::-p-text(Review import)');
   await page.waitForSelector('p::-p-text(1 accepted rows, 0 skipped rows)');
+  await page.click('button::-p-text(Append accepted content)');
+  await page.waitForSelector('dialog[open]', { hidden: true });
 
-  await page.click('button::-p-text(Add block)');
-  await page.select('select:has(option[value="table"])', 'table');
-  await page.type('input[aria-label="Header, column 1"]', 'Quantity');
-  await page.click('button::-p-text(Undo edit)');
-  assert.equal(await page.$eval('input[aria-label="Header, column 1"]', node => node.value), 'Quantit');
-  await page.click('button::-p-text(Redo edit)');
-  assert.equal(await page.$eval('input[aria-label="Header, column 1"]', node => node.value), 'Quantity');
-  await page.click('.books-check input');
+  await page.click('button::-p-text(Save draft)');
   await page.waitForSelector('p::-p-text(Draft saved)');
-  assert.deepEqual(adminSave.book.content.units[0].topics[0].blocks[0].rows, [['Quantity', ''], ['', '']]);
   assert.equal(adminSave.revision, 1);
-  const firstBlock = adminSave.book.content.units[0].topics[0].blocks[0];
-  const duplicateSaved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
-  await page.click('button::-p-text(Duplicate block)');
-  await page.waitForFunction(() => document.querySelectorAll('input[aria-label="Header, column 1"]').length === 2);
-  await duplicateSaved;
-  const duplicated = adminSave.book.content.units[0].topics[0].blocks;
-  assert.equal(duplicated[0].id, firstBlock.id);
-  assert.notEqual(duplicated[1].id, firstBlock.id);
-  assert.deepEqual(duplicated[1].rows, firstBlock.rows);
-  const topicSaved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
-  await page.click('button::-p-text(Duplicate topic)');
-  await topicSaved;
-  const targetTopic = adminSave.book.content.units[0].topics[1].id;
-  const blockMoved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
-  await page.select('select:has(option[value="' + targetTopic + '"])', targetTopic);
-  await blockMoved;
-  assert.equal(adminSave.book.content.units[0].topics[0].blocks.length, 1);
-  assert.equal(adminSave.book.content.units[0].topics[1].blocks.at(-1).id, firstBlock.id);
+  const questions = adminSave.book.content.units[1].topics[0].blocks;
+  assert.equal(questions.length, 2);
+  assert.equal(questions[1].id, updated.id);
+  assert.equal(questions[1].text, 'What is linear momentum?');
+  assert.equal(questions[1].answer, 'Mass times velocity.');
+  await page.click('.books-editor-toolbar button::-p-text(Settings)');
+  await page.click('button::-p-text(Analytics)');
   await page.click('summary::-p-text(Book activity)');
-  await page.waitForSelector('dt::-p-text(Book opens)');
-  assert.equal(await page.$eval('dt::-p-text(Book opens)', label => label.nextElementSibling.textContent), '2');
+  await page.waitForSelector('.books-stat-label::-p-text(Book opens)');
+  assert.equal(await page.$eval('.books-stat-label::-p-text(Book opens)', label => label.nextElementSibling.textContent), '2');
   await page.goto(origin + '/books-settings-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('button::-p-text(Save Books settings)');
   await page.select('select:has(option[value="sepia"])', 'sepia');

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { BookOpen } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, LibraryBig, Search } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
-import ReadingTopic from './ReadingTopic';
+import ReadingTopic, { TopicStudyTools } from './ReadingTopic';
 import ReaderSettings from './ReaderSettings';
+import ReaderToolbar from './ReaderToolbar';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
 import { requestBooks } from './client';
@@ -15,21 +16,23 @@ import { useAdsConfig } from '../adsmanagerx/context/AdsContext';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import { createReaderIndex, searchBookIndex } from '../../booksenginex/reader-index.mjs';
-import { catalogFacets } from '../../booksenginex/discovery.mjs';
+import { catalogFacets, catalogSearchFields } from '../../booksenginex/discovery.mjs';
 import { offlineBookPath } from './offline-storage';
 import { matchingHighlights, maxHighlights } from '../../booksenginex/highlights.mjs';
 import { readerSelection } from './reader-highlights';
 import { useMeaningfulActivity } from '../algorithmx/activity';
+import '../pages/Library.css';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
-const catalogFilterKeys = ['q', 'access', 'sort', ...Object.keys(catalogFacets)];
+const catalogFilterKeys = ['q', 'searchBy', 'access', 'sort', ...Object.keys(catalogFacets)];
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 const contentCounts = content => {
   const units = content?.units ?? [];
   const topics = units.flatMap(unit => unit.topics ?? []);
   return { units: units.length, topics: topics.length,
-    questions: topics.flatMap(topic => topic.blocks ?? []).filter(block => ['question', 'mcq'].includes(block.type)).length };
+    questions: topics.reduce((total, topic) => total + (topic.questions?.length ??
+      topic.blocks?.filter(block => ['question', 'mcq'].includes(block.type)).length ?? 0), 0) };
 };
 const priceLabel = paise => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 2 }).format(paise / 100);
 
@@ -40,8 +43,50 @@ function BookCover({ book, asset }) {
   });
   return source && failedAsset !== source
     ? <img className="books-cover" src={source} alt="" loading="lazy" onError={() => setFailedAsset(source)} />
-    : <div className="books-cover books-cover-fallback" aria-hidden="true"><BookOpen /></div>;
+    : <div className="books-cover books-cover-fallback" aria-hidden="true">
+      <BookOpen size={18} /><strong>{book.title}</strong><small>{book.subject || book.category || 'Onlibry Books'}</small>
+    </div>;
 }
+
+function LibraryCard({ item }) {
+  return <article className="books-card">
+    <Link className="books-card-cover-link" to={basePath(item.slug)} tabIndex={-1} aria-hidden="true">
+      <BookCover book={item} asset={item.coverAssetId} />
+    </Link>
+    <div className="books-card-info">
+      <small>{item.subject || item.category || 'Book'}</small>
+      <h2><Link to={basePath(item.slug)}>{item.title}</Link></h2>
+      {(item.author || item.publisher) && <p>{item.author || item.publisher}</p>}
+      {item.reading_access && <span className="books-access">{item.reading_access === 'free' ? 'Free reading' : 'Premium'}</span>}
+      {item.topics > 0 && <div className="books-card-progress">
+        <progress value={item.completedTopics} max={item.topics} aria-label={item.title + ' reading progress'} />
+        <small>{item.completedTopics} / {item.topics} topics completed</small>
+      </div>}
+      {Boolean(item.notes || item.bookmarks || item.highlights) && <small>
+        {[[item.bookmarks, 'bookmarks'], [item.notes, 'notes'], [item.highlights, 'highlights']]
+          .filter(([count]) => count).map(([count, label]) => count + ' ' + label).join(' · ')}
+      </small>}
+      {item.resumeUnit && item.resumeTopic && <Link className="books-resume-link"
+        to={topicPath(item.slug, { id: item.resumeUnit }, { id: item.resumeTopic })}>Continue reading →</Link>}
+    </div>
+  </article>;
+}
+
+function BookShelf({ title, items, link }) {
+  const row = useRef(null);
+  if (!items.length) return null;
+  const shift = direction => row.current?.scrollBy({ left: direction * Math.max(180, row.current.clientWidth * 0.8), behavior: 'smooth' });
+  return <section className="books-shelf" aria-label={title}>
+    <header><h2>{title}</h2><div className="books-actions">
+      {link && <Link to={link}>See all</Link>}
+      <button type="button" aria-label={'Scroll ' + title + ' left'} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
+      <button type="button" aria-label={'Scroll ' + title + ' right'} onClick={() => shift(1)}><ChevronRight size={15} /></button>
+    </div></header>
+    <div className="books-shelf-row" ref={row}>{items.map(item => <LibraryCard key={item.id} item={item} />)}</div>
+  </section>;
+}
+
+const collectionName = slug => slug.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 
 function BookReferences({ settings }) {
   const exams = settings?.relatedExams ?? [];
@@ -63,19 +108,83 @@ export function BookContents(props) {
   return <ReaderContents {...props} session={session} />;
 }
 
-export function ReaderContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload, session, offlineAssets }) {
+function DetailsContents({ book, user, loading }) {
+  const owner = loading ? null : user ? 'user:' + user.uid : 'guest';
+  const { progress, progressReady, toggle, progressError, retrySync } = useBookProgress(owner, book, user, null, null);
+  const [shareStatus, setShareStatus] = useState('');
+  const units = book.content.units;
+  const resumeUnit = units.find(unit => unit.id === progress.last?.unitId);
+  const resumeTopic = resumeUnit?.topics.find(topic => topic.id === progress.last?.topicId);
+  return <>
+    <div className="books-actions">
+      {progressReady && <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>
+        {progress.saved ? 'Remove saved book' : 'Save book'}
+      </button>}
+      {resumeTopic && <Link to={topicPath(book.slug, resumeUnit, resumeTopic)}>Continue reading</Link>}
+      <button type="button" onClick={async () => {
+        const url = new URL(basePath(book.slug), location.origin).href;
+        try {
+          if (navigator.share) await navigator.share({ title: book.title, url });
+          else { await navigator.clipboard.writeText(url); setShareStatus('Book link copied.'); }
+        } catch (problem) { if (problem.name !== 'AbortError') setShareStatus('Unable to share the book link.'); }
+      }}>Share</button>
+      {shareStatus && <span role="status">{shareStatus}</span>}
+      {progressError && <span role="status">{progressError}</span>}
+      {retrySync && <button type="button" onClick={retrySync}>Retry sync</button>}
+    </div>
+    <h2>Table of contents</h2>
+    {units.map((unit, index) => <details key={unit.id} open={index === 0 || undefined}>
+      <summary>{unit.number ? unit.number + ' · ' : ''}{unit.title}</summary>
+      <ul>{unit.topics.map(topic => <li key={topic.id}><Link to={topicPath(book.slug, unit, topic)}>{topic.title}</Link></li>)}</ul>
+    </details>)}
+  </>;
+}
+
+export function ReaderContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload, session, offlineAssets, dedicated = false, extras, readerAd }) {
   const { units } = book.content;
   const { user, loading } = session;
   const [search, setSearch] = useState('');
   const [readingMode, setReadingMode] = useState('read');
+  const [revisionFilter, setRevisionFilter] = useState('difficult');
   const [navOpen, setNavOpen] = useState(() => !reading || typeof window === 'undefined' || window.innerWidth > 980);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [topicResult, setTopicResult] = useState(null);
   const [searchResult, setSearchResult] = useState(null);
   const [selection, setSelection] = useState(null);
   const [continuation, setContinuation] = useState(null);
+  const [activeTopic, setActiveTopic] = useState(null);
   const pendingTopic = useRef(null);
   const article = useRef(null);
+  const searchField = useRef(null);
+  const frame = useRef(null);
+  const canvas = useRef(null);
+  const [zoom, setZoom] = useState(100);
+  const [fit, setFit] = useState(false);
+  useEffect(() => {
+    if (!dedicated) return;
+    const mobile = window.matchMedia('(max-width: 800px)');
+    const close = () => { if (mobile.matches) { setNavOpen(false); setToolsOpen(false); } };
+    mobile.addEventListener('change', close);
+    return () => mobile.removeEventListener('change', close);
+  }, [dedicated]);
+  function setScale(scale, width = false) {
+    const scroll = canvas.current;
+    const ratio = scroll ? scroll.scrollTop / Math.max(scroll.scrollHeight - scroll.clientHeight, 1) : 0;
+    setZoom(scale);
+    setFit(width);
+    requestAnimationFrame(() => {
+      if (scroll) scroll.scrollTop = ratio * (scroll.scrollHeight - scroll.clientHeight);
+    });
+  }
+  useEffect(() => {
+    if (dedicated && canvas.current) canvas.current.scrollTop = 0;
+  }, [topicId, unitId, dedicated]);
+  function dismissMobilePanels() {
+    if (window.matchMedia('(max-width: 800px)').matches) {
+      setNavOpen(false);
+      setToolsOpen(false);
+    }
+  }
   const term = search.trim();
   const offlineIndex = useMemo(() => offlineAssets ? createReaderIndex(book.content).search : null, [offlineAssets, book]);
   const locationFor = (group, item, question) => offlineAssets
@@ -115,17 +224,18 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const lastAppended = appended.at(-1)?.item.id;
   useEffect(() => {
     setContinuation(null);
+    setActiveTopic(null);
     return () => {
       pendingTopic.current?.abort();
       pendingTopic.current = null;
     };
   }, [anchor, readingMode, user]);
   useEffect(() => {
-    if (!lastAppended) return;
+    if (!lastAppended || continuation?.passive) return;
     const heading = article.current?.querySelector('[data-reader-topic="' + lastAppended + '"] h2');
     heading?.focus({ preventScroll: true });
     heading?.scrollIntoView({ block: 'start' });
-  }, [lastAppended]);
+  }, [lastAppended, continuation?.passive]);
   const question = questionId && currentTopic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
     if (!reading || preview || !progressReady) return;
@@ -150,6 +260,20 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const previous = topics[current - 1];
   const more = topics[current + appended.length + 1];
   const visibleTopics = currentTopic ? [{ group: unit, item: currentTopic }, ...appended] : [];
+  const questions = topics.flatMap(({ group, item }) => (item.questions ??
+    item.blocks?.filter(block => ['question', 'mcq'].includes(block.type)) ?? []).map(block => ({ group, item, block })));
+  const selectedQuestion = readingMode === 'study' && currentTopic ?
+    question ?? currentTopic.blocks.find(block => ['question', 'mcq'].includes(block.type)) : null;
+  const questionIndex = selectedQuestion ? questions.findIndex(({ block }) => block.id === selectedQuestion.id) : -1;
+  const revisionGroups = {
+    all: ['All questions', () => true],
+    incomplete: ['Incomplete', ({ block }) => progress.questions?.[block.id] !== true],
+    difficult: ['Difficult', ({ block }) => progress.difficult?.[block.id] === true],
+    bookmarks: ['Bookmarked topics', ({ item }) => progress.bookmarks?.[item.id] === true],
+    recent: ['Recently read topic', ({ item }) => progress.last?.topicId === item.id],
+    chapter: ['This chapter', ({ group }) => group.id === unit?.id],
+    topic: ['This topic', ({ item }) => item.id === topic?.id],
+  };
   const selectedTopic = selection && visibleTopics.find(({ item }) => item.id === selection.topic)?.item;
   const selectedBlock = selectedTopic?.blocks.find(block => block.id === selection.id);
   const passageHighlights = selectedBlock ? matchingHighlights(selectedBlock.text, progress.highlights?.[selectedBlock.id]) : [];
@@ -158,7 +282,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const lastUnit = units.find(group => group.id === progress.last?.unitId);
   const lastTopic = lastUnit?.topics.find(item => item.id === progress.last.topicId);
 
-  async function continueHere() {
+  async function continueHere(passive = false) {
     if (!more || pendingTopic.current) return;
     const controller = new AbortController();
     pendingTopic.current = controller;
@@ -167,8 +291,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       const item = more.item.blocks ? more.item : (await requestBooks('topic', { user, signal: controller.signal,
         params: { slug: book.slug, version: book.version, unit: more.group.id, topic: more.item.id } })).topic;
       if (!controller.signal.aborted) {
-        setContinuation({ anchor, items: [...appended, { group: more.group, item }] });
-        study.visit(more.group.id, item.id);
+        setContinuation({ anchor, items: [...appended, { group: more.group, item }], passive });
+        if (!passive) study.visit(more.group.id, item.id);
       }
     } catch (error) {
       if (!controller.signal.aborted) setContinuation({ anchor, items: appended, error: error.message });
@@ -176,20 +300,53 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       if (pendingTopic.current === controller) pendingTopic.current = null;
     }
   }
-  return <div className={'books-reader' + (navOpen ? '' : ' books-nav-collapsed') + (reading && toolsOpen ? ' books-reader-with-tools' : '')}>
+  function observeReading(event) {
+    if (!dedicated || readingMode !== 'continuous') return;
+    const scroll = event.currentTarget;
+    const top = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
+    const active = [...(article.current?.querySelectorAll('[data-reader-topic]') ?? [])].findLast(node =>
+      node.getBoundingClientRect().top <= top)?.dataset.readerTopic;
+    if (active && active !== activeTopic) {
+      const location = visibleTopics.find(({ item }) => item.id === active);
+      setActiveTopic(active);
+      if (progressReady && location) study.visit(location.group.id, active);
+    }
+    if (!continuation?.error && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 180) continueHere(true);
+  }
+  const activeIndex = activeTopic ? topics.findIndex(({ item }) => item.id === activeTopic) : current;
+  const complete = topics.filter(({ item }) => progress.completed[item.id]).length;
+  const progressPercent = topics.length ? Math.round(complete / topics.length * 100) : 0;
+  const readerNav = 'books-reader' + (navOpen ? '' : ' books-nav-collapsed') + (reading && toolsOpen ? ' books-reader-with-tools' : '');
+  return <div ref={frame} className={dedicated ? 'books-document-frame' : undefined}>
+    {dedicated && <>
+      <ReaderToolbar book={book} frame={frame} title={topics[activeIndex]?.item.title || topic?.title} current={activeIndex + 1} total={topics.length}
+        navOpen={navOpen} toggleNav={() => { setNavOpen(!navOpen); if (!navOpen && window.innerWidth <= 800) setToolsOpen(false); }}
+        toolsOpen={toolsOpen} toggleTools={() => { setToolsOpen(!toolsOpen); if (!toolsOpen && window.innerWidth <= 800) setNavOpen(false); }}
+        previous={previous && locationFor(previous.group, previous.item)} next={next && locationFor(next.group, next.item)}
+        zoom={zoom} fit={fit} setScale={setScale} readingMode={readingMode}
+        setReadingMode={value => { setReadingMode(value); if (value === 'revision') setNavOpen(true); }}
+        revision={progressReady} extras={extras}
+        onSearch={() => { setNavOpen(true); if (window.innerWidth <= 800) setToolsOpen(false); requestAnimationFrame(() => searchField.current?.focus()); }}
+        onBookmark={currentTopic && progressReady ? () => toggle('bookmarks', currentTopic.id) : undefined}
+        bookmarked={progress.bookmarks?.[currentTopic?.id] === true} />
+      {progressReady && topics.length > 0 && <div className="books-canvas-progress" role="progressbar" aria-valuemin={0}
+        aria-valuemax={topics.length} aria-valuenow={complete} aria-label="Book progress"><span style={{ width: progressPercent + '%' }} /></div>}
+    </>}
+    <div className={readerNav}>
+    {dedicated && (navOpen || toolsOpen) && <button className="books-reader-scrim" aria-label="Close reader panel" onClick={dismissMobilePanels} />}
     {navOpen && <nav aria-label="Book contents">
       <h2>{book.content.settings?.contentsLabel || 'Contents'}</h2>
       <div className="books-actions">
         <button type="button" onClick={() => setNavOpen(false)}>Hide contents</button>
       </div>
       {!preview && <>
-        {progressReady && <div className="books-actions">
+        {progressReady && !dedicated && <div className="books-actions">
           {!reading && lastTopic && <Link to={locationFor(lastUnit, lastTopic)}>Resume reading</Link>}
           <button type="button" aria-pressed={progress.saved} onClick={() => toggle('saved')}>{progress.saved ? 'Remove saved book' : user ? 'Save book' : 'Save book on this device'}</button>
         </div>}
         {progressError && <p role="status">{progressError}</p>}
         {retrySync && <button type="button" onClick={retrySync}>Retry sync</button>}
-        {progressReady && <details>
+        {progressReady && !dedicated && <details>
           <summary>Study overview</summary>
           <ul>
             <li>{topics.filter(({ item }) => progress.completed[item.id]).length} of {topics.length} topics completed</li>
@@ -199,24 +356,28 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
           </ul>
         </details>}
       </>}
-      {reading && !preview && <div className="books-actions">
+      {reading && !preview && !dedicated && <div className="books-actions">
         <label>Reading mode <select value={readingMode} onChange={event => setReadingMode(event.target.value)}>
           <option value="read">Read</option><option value="study">Self study</option>
           <option value="continuous">Continuous reading</option>
           {progressReady && <option value="revision">Revise difficult questions</option>}
         </select></label>
       </div>}
-      {readingMode === 'revision' && progressReady && <ul aria-label="Difficult questions">
-        {topics.flatMap(({ group, item }) => (item.questions ?? item.blocks.filter(block => ['question', 'mcq'].includes(block.type)))
-          .filter(block => progress.difficult?.[block.id] === true).map(block =>
-          <li key={block.id}><Link to={locationFor(group, item, block.id)}>{block.text}</Link></li>))}
-      </ul>}
+      {readingMode === 'revision' && progressReady && <section aria-label="Revision centre" className="books-form">
+        <label>Revision centre<select value={revisionFilter} onChange={event => setRevisionFilter(event.target.value)}>
+          {Object.entries(revisionGroups).map(([id, [label, filter]]) =>
+            <option value={id} key={id}>{label} ({questions.filter(filter).length})</option>)}
+        </select></label>
+        <ul>{questions.filter(revisionGroups[revisionFilter][1]).map(({ group, item, block }) =>
+          <li key={block.id}><Link onClick={dedicated ? dismissMobilePanels : undefined}
+            to={locationFor(group, item, block.id)}>{block.text}</Link></li>)}</ul>
+      </section>}
       {!preview && <div className="books-search">
-        <label>Search this book<input type="search" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} /></label>
+        <label>Search this book<input ref={searchField} type="search" value={search} maxLength={100} onChange={event => setSearch(event.target.value)} /></label>
         {term.length >= 2 && (results?.error ? <p role="alert">{results.error}</p> :
           <ul aria-label="Book search results">{results?.matches?.length ? results.matches.map(match => {
             const target = locationFor({ id: match.unitId }, { id: match.topicId }, match.question ? match.blockId : undefined);
-            return <li key={match.blockId}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); }}
+            return <li key={match.blockId}><Link onClick={() => { setSearch(''); if (readingMode === 'revision') setReadingMode('read'); if (dedicated) dismissMobilePanels(); }}
               to={target + (match.question ? '' : '#' + match.blockId)}>{match.label}</Link></li>;
           }) : <li>{results ? 'No matches' : 'Searching…'}</li>}</ul>)}
       </div>}
@@ -225,22 +386,31 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         {!preview && progressReady && <p>{group.topics.filter(item => progress.completed[item.id] === true).length} / {group.topics.length} completed</p>}
         <ul>{group.topics.map(item => <li key={item.id}>
           {preview ? <a href={'#' + item.id}>{item.title}</a> :
-            <Link aria-current={reading && item === topic ? 'location' : undefined} to={locationFor(group, item)}>{item.title}</Link>}
+            <Link onClick={dedicated ? dismissMobilePanels : undefined} aria-current={reading && item.id === (activeTopic || topic?.id) ? 'location' : undefined} to={locationFor(group, item)}>{item.title}</Link>}
           {!preview && progressReady && (progress.completed[item.id] === true ? ' / Completed' :
             progress.viewed[item.id] === true ? ' / Viewed' : '')}
           {!preview && progress.bookmarks?.[item.id] === true && ' / Bookmarked'}
+          {dedicated && item.questions?.length > 0 && item.id === topic?.id && <details>
+            <summary>Questions</summary><ol>{item.questions.map((question, index) => <li key={question.id}>
+              <Link to={locationFor(group, item, question.id)} onClick={dismissMobilePanels}>{index + 1}. {question.text}</Link>
+            </li>)}</ol>
+          </details>}
         </li>)}</ul>
       </section>)}
     </nav>}
-    {reading && <article className="books-reading" key={topic?.id} ref={article}>
-      {!navOpen && <div className="books-actions"><button type="button" onClick={() => setNavOpen(true)}>Show contents</button></div>}
-      {!preview && <div className="books-reader-controls">
+    {reading && <div className={dedicated ? 'books-canvas-scroll' : 'books-reading-column'} ref={canvas}
+      onScroll={dedicated ? observeReading : undefined} data-fit={fit || undefined}>
+      {dedicated && readerAd && <div className="books-reader-ad">{readerAd}</div>}
+      <article className="books-reading" key={topic?.id} ref={article}
+        style={dedicated ? { '--book-zoom': zoom / 100 } : undefined}>
+      {!dedicated && !navOpen && <div className="books-actions"><button type="button" onClick={() => setNavOpen(true)}>Show contents</button></div>}
+      {!preview && !dedicated && <div className="books-reader-controls">
         <button type="button" aria-pressed={toolsOpen} onClick={() => setToolsOpen(!toolsOpen)}>
           {toolsOpen ? 'Hide study tools' : 'Study tools'}</button>
         {previous && <Link className="books-pager-link" to={locationFor(previous.group, previous.item)}>← Previous</Link>}
         {next && <Link className="books-pager-link" to={locationFor(next.group, next.item)}>Next →</Link>}
       </div>}
-      {!preview && progressReady && <div className="books-progress books-progress-inline" role="progressbar"
+      {!preview && !dedicated && progressReady && <div className="books-progress books-progress-inline" role="progressbar"
         aria-valuemin={0} aria-valuemax={topics.length} aria-label="Book progress"
         aria-valuenow={topics.filter(({ item }) => progress.completed[item.id]).length}>
         <span style={{ width: (topics.length ? Math.round(topics.filter(({ item }) => progress.completed[item.id]).length / topics.length * 100) : 0) + '%' }} />
@@ -253,11 +423,18 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
           saveHighlights(selectedBlock.id, [...passageHighlights, { start, end, quote }].sort((a,b) => a.start - b.start));
           window.getSelection()?.removeAllRanges();
         }}>Highlight selection</button>}
+        {dedicated && readingMode === 'study' && <nav className="books-practice-navigation" aria-label="Question practice">
+          {questionIndex >= 0 ? <><span>Question {questionIndex + 1} of {questions.length}</span>
+            {[['Previous question', questions[questionIndex - 1]], ['Next question', questions[questionIndex + 1]]].map(([label, target]) =>
+              target && <Link key={label} to={locationFor(target.group, target.item, target.block.id)}>{label}</Link>)}</> :
+            questions.length > 0 && <Link to={locationFor(questions[0].group, questions[0].item, questions[0].block.id)}>Open first practice question</Link>}
+        </nav>}
         {visibleTopics.map(({ group, item }) => <ReadingTopic key={item.id} book={book} group={group} topic={item}
-          study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} />)}
+          study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
+          selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined} />)}
         <div className="books-actions">
           {readingMode === 'continuous' ? <>
-            {more && <button type="button" onClick={continueHere} disabled={continuation?.anchor === anchor && continuation.loading}>
+            {more && <button type="button" onClick={() => continueHere()} disabled={continuation?.anchor === anchor && continuation.loading}>
               {continuation?.anchor === anchor && continuation.loading ? 'Loading topic…' : 'Continue with ' + more.item.title}
             </button>}
             {continuation?.anchor === anchor && continuation.error && <p role="alert">{continuation.error}</p>}
@@ -268,9 +445,11 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         </div>
       </> : topicError ? <p role="alert">{topicError} <button type="button" onClick={onReload}>Reload book</button></p> :
         <p role="status">{topic ? 'Loading topic…' : 'This book has no topics yet.'}</p>}
-    </article>}
+    </article></div>}
     {reading && !preview && toolsOpen && <aside className="books-study-panel" aria-label="Study tools">
-      <div className="books-props-title">Study tools</div>
+      <div className="books-actions"><strong>Study tools</strong>
+        {dedicated && <button type="button" onClick={() => setToolsOpen(false)}>Close study tools</button>}
+      </div>
       {progressReady && <>
         <h2>Progress</h2>
         <p>{topics.filter(({ item }) => progress.completed[item.id]).length} of {topics.length} topics completed</p>
@@ -291,12 +470,14 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         <p>{Object.values(progress.highlights ?? {}).reduce((sum, ranges) => sum + ranges.length, 0)} saved highlights</p>
       </>}
       <h2>This topic</h2>
+      {dedicated && currentTopic && <TopicStudyTools book={book} group={unit} topic={currentTopic} user={user} study={study} />}
       <ul>
         <li>{currentTopic?.title}</li>
         {previous && <li><Link to={locationFor(previous.group, previous.item)}>← {previous.item.title}</Link></li>}
         {next && <li><Link to={locationFor(next.group, next.item)}>{next.item.title} →</Link></li>}
       </ul>
     </aside>}
+    </div>
   </div>;
 }
 
@@ -306,31 +487,46 @@ export default function PublicBooks({ reading = false }) {
   const { user, loading } = useAuth();
   const adsConfig = useAdsConfig();
   const params = new URLSearchParams(search);
-  const libraryView = !bookSlug && ['saved', 'continue'].includes(params.get('view')) ? params.get('view') : null;
+  const libraryView = !bookSlug && ['saved', 'continue', 'completed'].includes(params.get('view')) ? params.get('view') : null;
   const savedView = Boolean(libraryView);
-  const libraryTitle = libraryView === 'continue' ? 'Continue reading' : 'My Books';
+  const collection = params.get('collection');
+  const hasFilters = catalogFilterKeys.some(key => params.has(key));
+  const tab = params.get('tab') === 'collections' ? 'collections' : params.get('tab') === 'all' || hasFilters ? 'all' : 'for-you';
+  const discoveryView = !bookSlug && !savedView && tab === 'for-you';
+  const collectionView = !bookSlug && !savedView && tab === 'collections';
+  const libraryTitle = 'My Books';
   const catalogFilters = useMemo(() => {
     const locationParams = new URLSearchParams(search);
-    return { sort: 'title', ...Object.fromEntries(catalogFilterKeys.flatMap(key => {
+    return { sort: discoveryView ? 'recent' : 'title', ...Object.fromEntries(catalogFilterKeys.flatMap(key => {
       const value = locationParams.get(key);
       return value ? [[key, value]] : [];
     })) };
-  }, [search]);
-  const filterKey = JSON.stringify([libraryView, catalogFilters]);
-  const filtered = Object.entries(catalogFilters).some(([key, value]) => key !== 'sort' && (key !== 'access' || value !== 'all'));
+  }, [search, discoveryView]);
+  const filterKey = JSON.stringify([libraryView, tab, collection, catalogFilters]);
+  const filtered = Object.entries(catalogFilters).some(([key, value]) => !['sort', 'searchBy'].includes(key) && (key !== 'access' || value !== 'all'));
   const scope = savedView || bookSlug ? user?.uid : null;
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [payment, setPayment] = useState(null);
+  const [continueReading, setContinueReading] = useState(null);
+  useEffect(() => {
+    if (!discoveryView || !user) return;
+    const controller = new AbortController();
+    requestBooks('my-books', { params: { view: 'continue' }, user, signal: controller.signal })
+      .then(data => { if (!controller.signal.aborted) setContinueReading({ user, books: data.books }); }).catch(() => {});
+    return () => controller.abort();
+  }, [discoveryView, user]);
   useEffect(() => {
     const controller = new AbortController();
     setResult(null);
     setError('');
     if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
-    requestBooks(bookSlug ? 'manifest' : savedView ? 'my-books' : 'catalog', {
-      params: bookSlug ? { slug: bookSlug } : savedView ? { view: libraryView } : catalogFilters, signal: controller.signal,
+    const action = bookSlug ? 'manifest' : savedView ? 'my-books' : collectionView ? collection ? 'collection-books' : 'collections' : 'catalog';
+    requestBooks(action, {
+      params: bookSlug ? { slug: bookSlug } : savedView ? { view: libraryView } : collectionView ?
+        collection ? { collection } : {} : catalogFilters, signal: controller.signal,
       user: savedView || bookSlug ? user : undefined,
     }).then(data => {
       if (!controller.signal.aborted) setResult({ ...data, savedView, scope, filterKey });
@@ -338,7 +534,7 @@ export default function PublicBooks({ reading = false }) {
       if (!controller.signal.aborted) setError(error.message);
     });
     return () => controller.abort();
-  }, [bookSlug, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey]);
+  }, [bookSlug, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey, collectionView, collection]);
 
   async function checkout(book) {
     const update = (busy, message = '') => setPayment({ id: book.id, uid: user.uid, busy, message });
@@ -402,26 +598,20 @@ export default function PublicBooks({ reading = false }) {
     return () => { clearTimeout(timer); window.removeEventListener('focus', onFocus); };
   }, [book, readExpiry]);
   const reload = () => setRefresh(value => value + 1);
-  const counts = contentCounts(book?.content);
+  const counts = book?.counts ?? (book?.content ? contentCounts(book.content) : null);
   const listing = <>
     {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open your book library.</p>}
     {error && <p role="alert">{error}</p>}
     {!result && !error && (!savedView || user || loading) && <p role="status">Loading books…</p>}
     {result?.books && result.savedView === savedView && result.scope === scope && result.filterKey === filterKey && (!savedView || user) && !bookSlug && <>
-      {!result.books.length && <div className="books-panel"><p>{libraryView === 'continue' ? 'No books in progress.' : savedView ? 'You have no saved books.' :
+      {!result.books.length && <div className="books-panel"><p>{libraryView === 'continue' ? 'No books in progress.' :
+        libraryView === 'completed' ? 'No completed books yet.' : savedView ? 'You have no saved books.' :
         filtered ? 'No books match these filters.' : 'No books have been published yet.'}</p></div>}
-      <div className="books-grid">{result.books.map(item => <article className="books-card" key={item.id}>
-        {!savedView && <BookCover book={item} asset={item.coverAssetId} />}
-        <h2><Link to={basePath(item.slug)}>{item.title}</Link></h2>
-        <p>{[item.author || item.publisher, item.subject || item.category, item.language].filter(Boolean).join(' · ')}</p>
-        {item.reading_access && <span className="books-access">{item.reading_access === 'free' ? 'Free reading' : 'Premium access'}</span>}
-        {item.resumeUnit && item.resumeTopic &&
-          <div className="books-card-actions"><Link to={topicPath(item.slug, { id: item.resumeUnit }, { id: item.resumeTopic })}>Continue reading</Link></div>}
-      </article>)}</div>
+      <div className="books-grid">{result.books.map(item => <LibraryCard key={item.id} item={item} />)}</div>
       {result.next && <div className="books-actions"><button type="button" disabled={more} onClick={loadMore}>Load more books</button></div>}
     </>}
   </>;
-  return <main className={'books-shell books-public' + (reading ? ' books-reading-page' : '')}>
+  return <main className={'books-shell books-public library-surface' + (reading ? ' books-reading-page' : '')}>
     <title>{book ? book.title + ' | Onlibry Books' : savedView ? libraryTitle + ' | Onlibry' : 'Onlibry Books'}</title>
     <meta name="description" content={book?.description || 'Explore textbooks, study notes and practice questions.'} />
     <link rel="canonical" href={'https://onlibry.in' + (book ? basePath(book.slug) : '/books')} />
@@ -431,21 +621,28 @@ export default function PublicBooks({ reading = false }) {
       {JSON.stringify({ '@context':'https://schema.org', '@type':'Book', name:book.title, description:book.description,
         url:'https://onlibry.in' + basePath(book.slug) }).replace(/</g, '\\u003c')}
     </script>}
-    {bookSlug && <p className="books-actions">
+    {bookSlug && (!reading || !book?.content) && <p className="books-actions">
       <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? '← Book details' : '← Onlibry Books'}</Link>
     </p>}
-    {!bookSlug && <header className="books-public-head">
-      <div>
+    {!bookSlug && <>
+      <header className="library-header books-library-header">
         <h1>{savedView ? libraryTitle : 'Onlibry Books'}</h1>
-        <p>{savedView ? 'Your saved books, reading progress and purchases.' : 'Explore textbooks, study notes and practice questions.'}</p>
-      </div>
-      <nav className="books-nav" aria-label="Book library">
-        <Link className="books-nav-link" to="/books" aria-current={!savedView ? 'page' : undefined}>Library</Link>
-        {user && <><Link className="books-nav-link" to="/books?view=saved" aria-current={libraryView === 'saved' ? 'page' : undefined}>My Books</Link>
-          <Link className="books-nav-link" to="/books?view=continue" aria-current={libraryView === 'continue' ? 'page' : undefined}>Continue reading</Link></>}
-        <a className="books-nav-link" href={offlineBookPath()}>Offline books</a>
+        <div className="books-actions">
+          {savedView ? <Link to="/my-subscriptions">Purchases and plans</Link> : <Link to="/books?view=saved">My Books</Link>}
+          <a href={offlineBookPath()}>Offline</a>
+        </div>
+      </header>
+      <nav className="library-tabs books-library-tabs" aria-label={savedView ? 'My Books' : 'Books library'}>
+        {savedView ? <>
+          <Link to="/books">Library</Link>
+          <Link to="/books?view=saved" aria-current={libraryView === 'saved' ? 'page' : undefined}>Saved</Link>
+          <Link to="/books?view=continue" aria-current={libraryView === 'continue' ? 'page' : undefined}>Continue reading</Link>
+          <Link to="/books?view=completed" aria-current={libraryView === 'completed' ? 'page' : undefined}>Completed</Link>
+        </> : [
+          ['for-you', 'For You', '/books'], ['collections', 'Collections', '/books?tab=collections'], ['all', 'All Books', '/books?tab=all'],
+        ].map(([key, label, path]) => <Link to={path} key={key} aria-current={tab === key ? 'page' : undefined}>{label}</Link>)}
       </nav>
-    </header>}
+    </>}
     {!bookSlug && !savedView && <SurfaceAd placement="books_catalog" />}
     {book && !reading && <>
       <div className="books-detail">
@@ -457,9 +654,11 @@ export default function PublicBooks({ reading = false }) {
           {classification && <p className="books-classification">{classification}</p>}
           <p>{book.description}</p>
           <div className="books-detail-stats">
-            <span><strong>{counts.units}</strong>Units</span>
-            <span><strong>{counts.topics}</strong>Topics</span>
-            <span><strong>{counts.questions}</strong>Questions</span>
+            {counts && <>
+              <span><strong>{counts.units}</strong>Chapters</span>
+              <span><strong>{counts.topics}</strong>Topics</span>
+              <span><strong>{counts.questions}</strong>Questions</span>
+            </>}
             <span><strong>{book.reading_access === 'free' ? 'Free' : book.pricePaise ? priceLabel(book.pricePaise) : 'Subscription'}</strong>Access</span>
           </div>
           <p>{book.reading_access === 'free' ? 'Free reading' : 'Restricted reading'}
@@ -489,7 +688,7 @@ export default function PublicBooks({ reading = false }) {
         </aside>
       </div>
       {book.content && <section className="books-section books-detail-contents" aria-label="Inside this book">
-        <BookContents key={book.id + ':' + book.version + ':' + scope} book={book} reading={false} />
+        <DetailsContents key={book.id + ':' + book.version + ':' + scope} book={book} user={user} loading={loading} />
       </section>}
       {book.content && book.content.settings?.allowAds !== false && <DisplayAd placement="books_details" config={adsConfig}
         access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
@@ -499,28 +698,18 @@ export default function PublicBooks({ reading = false }) {
       </section>}
     </>}
     {book && reading && <>
-      <div className="books-reader-head">
-        <div className="books-title-block">
-          <h2>{book.title}</h2>
-          <span className="books-meta">{book.reading_access === 'free' ? 'Free reading' : 'Premium access'} · Version {book.version}</span>
-        </div>
-        <div className="books-actions">
-          <Link to={basePath(book.slug)}>Details</Link>
-          <a href={offlineBookPath()}>Offline copy</a>
-        </div>
-      </div>
-      {paymentState?.message && <p role="status">{paymentState.message}</p>}
-      {user && result.capabilities?.pdf?.allowed &&
-        <BookPdfDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
-      {result.capabilities?.offline?.allowed &&
-        <OfflineBookDownload key={book.id + ':' + book.version + ':' + scope} book={book} user={user} />}
-      {book.content ? <>
-        {book.content.settings?.allowAds !== false && <DisplayAd placement="books_reader" config={adsConfig}
-          access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
-            isPaid: book.reading_access === 'restricted' }} />}
-        <ReaderSettings defaultsForBook={book.content.settings}><BookContents key={book.id + ':' + book.version + ':' + scope} book={book}
-          reading unitId={unitId} topicId={topicId} questionId={questionId} hash={hash} onReload={reload} /></ReaderSettings>
-      </> : <div className="books-actions">
+      {book.content ? <ReaderSettings dedicated defaultsForBook={book.content.settings}>
+        <BookContents key={book.id + ':' + book.version + ':' + scope} book={book} reading dedicated
+          unitId={unitId} topicId={topicId} questionId={questionId} hash={hash} onReload={reload}
+          readerAd={book.content.settings?.allowAds !== false && <DisplayAd placement="books_reader" config={adsConfig}
+            access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
+              isPaid: book.reading_access === 'restricted' }} />}
+          extras={<>
+            <a href={offlineBookPath()}>Offline books</a>
+            {user && result.capabilities?.pdf?.allowed && <BookPdfDownload book={book} user={user} />}
+            {result.capabilities?.offline?.allowed && <OfflineBookDownload book={book} user={user} />}
+          </>} />
+      </ReaderSettings> : <div className="books-actions">
         <p>Reading access is required.</p>
         {user ? <Link to="/subscriptionx">See plans and packages</Link> : <Link to="/login">Sign in to check access</Link>}
         {user && result.capabilities?.checkoutAvailable && book.pricePaise > 0 &&
@@ -529,35 +718,87 @@ export default function PublicBooks({ reading = false }) {
           </button>}
       </div>}
     </>}
-    {!bookSlug && <>
-      {!savedView ? <div className="books-catalog">
-        <aside className="books-filters" aria-label="Catalog filters">
-          <h2>Filter books</h2>
+    {!bookSlug && <section className="books-library-body">
+      {!savedView && <form action="/books" className="books-library-search" method="get" key={filterKey}>
+        <input type="hidden" name="tab" value="all" />
+        <input name="q" type="search" maxLength={80} placeholder="Search books" aria-label="Search books" defaultValue={catalogFilters.q} />
+        <select name="searchBy" aria-label="Search field" defaultValue={catalogFilters.searchBy ?? 'title'}>
+          {Object.entries(catalogSearchFields).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        <button type="submit" className="books-primary"><Search size={16} aria-hidden="true" /> Search</button>
+      </form>}
+      {savedView ? listing : discoveryView ? <>
+        <BookShelf title="Continue reading" items={continueReading?.user === user ? continueReading?.books ?? [] : []} link="/books?view=continue" />
+        {error && <p role="alert">{error}</p>}
+        {!result && !error && <p role="status">Loading books…</p>}
+        {result?.filterKey === filterKey && (() => {
+          const inProgress = new Set(continueReading?.user === user ? continueReading?.books?.map(book => book.id) : []);
+          const books = result.books.filter(book => !inProgress.has(book.id));
+          const recent = books.filter(book => book.version <= 1 || !book.version).slice(0, 8);
+          const updates = books.filter(book => book.version > 1).slice(0, 8);
+          const featured = new Set([...recent, ...updates].map(book => book.id));
+          const groups = new Map();
+          for (const item of books.filter(book => !featured.has(book.id))) {
+            const category = item.category || (item.reading_access === 'free' ? 'Free books' : 'Premium books');
+            groups.set(category, [...(groups.get(category) ?? []), item]);
+          }
+          return <>
+            <BookShelf title="Recently added" items={recent} link="/books?tab=all&sort=recent" />
+            <BookShelf title="Recently updated" items={updates} link="/books?tab=all&sort=recent" />
+            {[...groups].map(([category, items]) => <BookShelf key={category} title={category} items={items}
+              link={'/books?tab=all&' + new URLSearchParams(items[0].category ? { category } : { access: items[0].reading_access })} />)}
+            {!result.books.length && <p>No books have been published yet.</p>}
+          </>;
+        })()}
+      </> : collectionView ? <>
+        {collection && <><Link to="/books?tab=collections">← Collections</Link><h2>{collectionName(collection)}</h2></>}
+        {collection ? listing : <>
+          {error && <p role="alert">{error}</p>}
+          {!result && !error && <p role="status">Loading collections…</p>}
+          {result?.collections && !result.collections.length && !result.groups?.length && <p>No book collections yet.</p>}
+          <div className="books-collection-grid">
+            {result?.collections?.map(group => <Link className="books-collection-card" key={group.slug}
+              to={'/books?tab=collections&collection=' + encodeURIComponent(group.slug)}>
+              <span><LibraryBig aria-hidden="true" size={29} /></span>
+              <strong>{collectionName(group.slug)}</strong><small>{group.books} {group.books === 1 ? 'book' : 'books'}</small>
+            </Link>)}
+            {result?.groups?.map(group => <Link className="books-collection-card" key={group.field + ':' + group.value}
+              to={'/books?tab=all&' + new URLSearchParams({ [group.field]: group.value })}>
+              <span><LibraryBig aria-hidden="true" size={29} /></span>
+              <strong>{group.value}</strong><small>{catalogFacets[group.field]?.[0]} · {group.books} books</small>
+            </Link>)}
+          </div>
+        </>}
+      </> : <>
+        <details className="books-library-filters" open={filtered || undefined}>
+          <summary>Filters and sorting</summary>
           <form action="/books" method="get" className="books-form" key={filterKey}>
-            <label>Book title <input name="q" type="search" maxLength={80} defaultValue={catalogFilters.q} /></label>
-            <label>Category <input name="category" maxLength={120} defaultValue={catalogFilters.category} /></label>
-            <label>Reading access <select name="access" defaultValue={catalogFilters.access ?? 'all'}>
-              <option value="all">All books</option><option value="free">Free</option><option value="restricted">Restricted</option>
-            </select></label>
-            <label>Sort by <select name="sort" defaultValue={catalogFilters.sort}>
-              <option value="title">Title A–Z</option><option value="recent">Newest publication</option>
-            </select></label>
-            <details open={Object.keys(catalogFacets).some(field => field !== 'category' && catalogFilters[field])}>
+            <input type="hidden" name="tab" value="all" />
+            <input type="hidden" name="q" value={catalogFilters.q ?? ''} />
+            <input type="hidden" name="searchBy" value={catalogFilters.searchBy ?? 'title'} />
+            <div className="books-field-grid">
+              <label>Category <input name="category" maxLength={120} defaultValue={catalogFilters.category} /></label>
+              <label>Reading access <select name="access" defaultValue={catalogFilters.access ?? 'all'}>
+                <option value="all">All books</option><option value="free">Free</option><option value="restricted">Premium</option>
+              </select></label>
+              <label>Sort by <select name="sort" defaultValue={catalogFilters.sort}>
+                <option value="title">Title A–Z</option><option value="recent">Newest publication</option>
+              </select></label>
+            </div>
+            <details open={Object.keys(catalogFacets).some(field => field !== 'category' && catalogFilters[field]) || undefined}>
               <summary>More filters</summary>
-              <div className="books-form">
+              <div className="books-field-grid">
                 {Object.entries(catalogFacets).filter(([field]) => field !== 'category').map(([field, [label, max]]) =>
-                  <label key={field}>{label} <input name={field} maxLength={max}
+                  <label key={field}>{label}<input name={field} maxLength={max}
                     inputMode={field === 'year' ? 'numeric' : undefined} defaultValue={catalogFilters[field]} /></label>)}
               </div>
             </details>
-            <div className="books-actions">
-              <button className="books-primary" type="submit">Filter books</button>
-              {(filtered || catalogFilters.sort !== 'title') && <Link to="/books">Clear filters</Link>}
-            </div>
+            <div className="books-actions"><button className="books-primary" type="submit">Apply filters</button>
+              <Link to="/books?tab=all">Clear filters</Link></div>
           </form>
-        </aside>
-        <section className="books-catalog-main">{listing}</section>
-      </div> : <section className="books-catalog-main">{listing}</section>}
-    </>}
+        </details>
+        {listing}
+      </>}
+    </section>}
   </main>;
 }

@@ -23,11 +23,12 @@ export function duplicateBookNode(node) {
   const copy = structuredClone(node);
   function renew(item) {
     item.id = newId();
-    for (const key of ['topics', 'blocks', 'answerBlocks']) {
+    for (const key of ['units', 'topics', 'blocks', 'promptBlocks', 'answerBlocks']) {
       for (const child of item[key] ?? []) renew(child);
     }
   }
-  renew(copy);
+  if (Array.isArray(copy.units)) copy.units.forEach(renew);
+  else renew(copy);
   return copy;
 }
 

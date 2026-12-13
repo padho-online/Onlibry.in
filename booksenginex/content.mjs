@@ -7,6 +7,11 @@ export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definitio
   'ordered-list', 'unordered-list', 'checklist', 'internal-link', 'external-link'];
 
 export const questionTypes = ['question', 'mcq'];
+export const questionKinds = {
+  short: 'Short answer', long: 'Long answer', essay: 'Essay', definition: 'Definition',
+  numerical: 'Numerical problem', worked: 'Worked example', mcq: 'Multiple choice', boolean: 'True or false',
+  blanks: 'Fill in the blanks', other: 'Other',
+};
 export const answerBlockTypes = blockTypes.filter(type => !questionTypes.includes(type));
 export const maxAnswerBlocks = 20;
 
@@ -147,7 +152,8 @@ export function validateBook(input, { publishing = false } = {}) {
   }
   const counts = { units: 0, topics: 0, blocks: 0, questions: 0 };
   function validateBlock(block, bp, nested = false) {
-    object(block, bp, ['id', 'type', 'text', 'answer', 'answerBlocks', 'options', 'correct', 'items', 'rows', 'url', 'assetId', 'caption', 'alignment', 'size']);
+    object(block, bp, ['id', 'type', 'text', 'promptBlocks', 'answer', 'answerBlocks', 'questionMeta',
+      'options', 'correct', 'items', 'rows', 'url', 'assetId', 'caption', 'alignment', 'size']);
     id(block.id, bp + '.id');
     if (!(nested ? answerBlockTypes : blockTypes).includes(block.type)) invalid(bp + '.type', 'is unsupported');
     const { type } = block;
@@ -180,7 +186,22 @@ export function validateBook(input, { publishing = false } = {}) {
       const parts = 'answerBlocks' in block ? array(block.answerBlocks, bp + '.answerBlocks', maxAnswerBlocks) : [];
       string(block.answer ?? '', bp + '.answer', 12000, publishing && type === 'question' && !parts.some(part => part && part.type !== 'separator'));
       parts.forEach((part, index) => validateBlock(part, bp + '.answerBlocks[' + index + ']', true));
-    } else if ('answer' in block || 'answerBlocks' in block) invalid(bp, 'answer fields require a question');
+      if ('promptBlocks' in block) array(block.promptBlocks, bp + '.promptBlocks', maxAnswerBlocks)
+        .forEach((part, index) => validateBlock(part, bp + '.promptBlocks[' + index + ']', true));
+      if ('questionMeta' in block) {
+        const meta = block.questionMeta;
+        const path = bp + '.questionMeta';
+        object(meta, path, ['kind', 'number', 'marks', 'difficulty', 'keywords', 'source', 'year', 'tags']);
+        if ('kind' in meta && (!Object.hasOwn(questionKinds, meta.kind) || (['mcq', 'boolean'].includes(meta.kind) !== (type === 'mcq')))) {
+          invalid(path + '.kind', 'does not match the question type');
+        }
+        for (const field of ['number', 'difficulty', 'source']) if (field in meta) string(meta[field], path + '.' + field, 180);
+        for (const field of ['keywords', 'tags']) if (field in meta) array(meta[field], path + '.' + field, 20)
+          .forEach(value => string(value, path + '.' + field, 80, true));
+        if ('marks' in meta && (!Number.isFinite(meta.marks) || meta.marks < 0 || meta.marks > 1000)) invalid(path + '.marks', 'must be 0 to 1000');
+        if ('year' in meta && (!Number.isInteger(meta.year) || meta.year < 1000 || meta.year > 9999)) invalid(path + '.year', 'must be a four-digit year');
+      }
+    } else if (['answer', 'answerBlocks', 'promptBlocks', 'questionMeta'].some(field => field in block)) invalid(bp, 'question fields require a question');
     if (block.type === 'mcq') {
       array(block.options, bp + '.options', 8, true);
       if (block.options.length < 2) invalid(bp + '.options', 'requires at least two choices');
@@ -191,9 +212,12 @@ export function validateBook(input, { publishing = false } = {}) {
   }
   array(content.units, 'units', 100, publishing).forEach((unit, u) => {
     const up = 'units[' + u + ']';
-    object(unit, up, ['id', 'title', 'topics']);
+    object(unit, up, ['id', 'title', 'topics', 'number', 'description', 'introduction']);
     id(unit.id, up + '.id');
     string(unit.title, up + '.title', 180, true);
+    for (const [field, limit] of [['number', 40], ['description', 1600], ['introduction', 5000]]) {
+      if (field in unit) string(unit[field], up + '.' + field, limit);
+    }
     counts.units++;
     array(unit.topics, up + '.topics', 100, publishing).forEach((topic, t) => {
       const tp = up + '.topics[' + t + ']';

@@ -5,7 +5,8 @@ const escape = value => String(value).replace(/[&<>"'\r]/g, character =>
 
 function writeBlock(lines, block, indent) {
   const line = (html, depth = 1) => lines.push(indent + '  '.repeat(depth) + html);
-  line('<div data-block="' + escape(block.id) + '" data-type="' + escape(block.type) + '">', 0);
+  line('<div data-block="' + escape(block.id) + '" data-type="' + escape(block.type) + '"' +
+    (block.questionMeta ? ' data-question="' + escape(JSON.stringify(block.questionMeta)) + '"' : '') + '>', 0);
   line('<p>' + escape(block.text) + '</p>');
   if (block.type === 'managed-image') {
     for (const field of ['assetId', 'caption', 'alignment', 'size']) {
@@ -30,20 +31,26 @@ function writeBlock(lines, block, indent) {
     line('</ol>');
   }
   if ('answer' in block) line('<p data-answer="">' + escape(block.answer) + '</p>');
-  if (block.answerBlocks) {
-    line('<div data-answer-blocks="">');
-    for (const part of block.answerBlocks) writeBlock(lines, part, indent + '    ');
-    line('</div>');
+  for (const [field, attribute] of [['promptBlocks', 'data-prompt-blocks'], ['answerBlocks', 'data-answer-blocks']]) {
+    if (block[field]) {
+      line('<div ' + attribute + '="">');
+      for (const part of block[field]) writeBlock(lines, part, indent + '    ');
+      line('</div>');
+    }
   }
   line('</div>', 0);
 }
 
-export function contentToHtml(content) {
+export function contentToHtml(content, metadata) {
   const lines = ['<article data-schema-version="1" data-book-type="' + escape(content.bookType) + '"' +
-    (content.settings ? ' data-settings="' + escape(JSON.stringify(content.settings)) + '"' : '') + '>'];
+    (content.settings ? ' data-settings="' + escape(JSON.stringify(content.settings)) + '"' : '') +
+    (metadata ? ' data-book="' + escape(JSON.stringify(metadata)) + '"' : '') + '>'];
   for (const unit of content.units) {
-    lines.push('  <section data-unit="' + escape(unit.id) + '">', '    <h2>' + escape(unit.title) + '</h2>');
-    for (const topic of unit.topics) {
+    const { id, title, topics, ...properties } = unit;
+    lines.push('  <section data-unit="' + escape(id) + '"' +
+      (Object.keys(properties).length ? ' data-chapter="' + escape(JSON.stringify(properties)) + '"' : '') + '>',
+    '    <h2>' + escape(title) + '</h2>');
+    for (const topic of topics) {
       lines.push('    <section data-topic="' + escape(topic.id) + '">', '      <h3>' + escape(topic.title) + '</h3>');
       for (const block of topic.blocks) writeBlock(lines, block, '      ');
       lines.push('    </section>');
@@ -53,7 +60,7 @@ export function contentToHtml(content) {
   return [...lines, '</article>'].join('\n');
 }
 
-export function htmlToContent(source) {
+export function htmlToContent(source, readBook) {
   if (source.length > 3 * 1024 * 1024 || /<!|<\?/.test(source)) throw new TypeError('Use the exported HTML structure without declarations or comments.');
   const document = new DOMParser().parseFromString(source, 'application/xml');
   function expect(node, tag, attributes = []) {
@@ -73,11 +80,13 @@ export function htmlToContent(source) {
     return node.textContent;
   }
   function parseBlock(block, nested = false) {
-    expect(block, 'div', ['data-block', 'data-type']);
+    const meta = block.hasAttribute('data-question');
+    expect(block, 'div', meta ? ['data-block', 'data-type', 'data-question'] : ['data-block', 'data-type']);
     const type = block.getAttribute('data-type');
     if (nested && !answerBlockTypes.includes(type)) throw new TypeError('Use content blocks inside an answer.');
     const [body, ...fields] = children(block);
     const value = { id: block.getAttribute('data-block'), type, text: text(body, 'p') };
+    if (meta) value.questionMeta = JSON.parse(block.getAttribute('data-question'));
     if (type === 'managed-image') {
       for (const field of ['assetId', 'caption', 'alignment', 'size']) {
         if (fields[0]?.getAttribute('data-media') === field) value[field] = text(fields.shift(), 'p', ['data-media']);
@@ -101,10 +110,12 @@ export function htmlToContent(source) {
     }
     if (questionTypes.includes(type)) {
       if (fields[0]?.hasAttribute('data-answer')) value.answer = text(fields.shift(), 'p', ['data-answer']);
-      if (fields[0]?.hasAttribute('data-answer-blocks')) {
-        const parts = children(expect(fields.shift(), 'div', ['data-answer-blocks']));
-        if (parts.length > maxAnswerBlocks) throw new TypeError('Too many answer blocks.');
-        value.answerBlocks = parts.map(part => parseBlock(part, true));
+      for (const [field, attribute] of [['promptBlocks', 'data-prompt-blocks'], ['answerBlocks', 'data-answer-blocks']]) {
+        if (fields[0]?.hasAttribute(attribute)) {
+          const parts = children(expect(fields.shift(), 'div', [attribute]));
+          if (parts.length > maxAnswerBlocks) throw new TypeError('Too many ' + field + '.');
+          value[field] = parts.map(part => parseBlock(part, true));
+        }
       }
     }
     if (fields.length) throw new TypeError('Unsupported markup in block ' + value.id + '.');
@@ -112,15 +123,19 @@ export function htmlToContent(source) {
   }
   const attributes = ['data-schema-version', 'data-book-type'];
   if (document.documentElement?.hasAttribute('data-settings')) attributes.push('data-settings');
+  if (document.documentElement?.hasAttribute('data-book')) attributes.push('data-book');
   const root = expect(document.documentElement, 'article', attributes);
+  if (root.hasAttribute('data-book')) readBook?.(JSON.parse(root.getAttribute('data-book')));
   return {
     schemaVersion: Number(root.getAttribute('data-schema-version')),
     bookType: root.getAttribute('data-book-type'),
     ...(root.hasAttribute('data-settings') ? { settings: JSON.parse(root.getAttribute('data-settings')) } : {}),
     units: children(root).map(unit => {
-      expect(unit, 'section', ['data-unit']);
+      const properties = unit.hasAttribute('data-chapter');
+      expect(unit, 'section', properties ? ['data-unit', 'data-chapter'] : ['data-unit']);
       const [title, ...topics] = children(unit);
       return {
+        ...(properties ? JSON.parse(unit.getAttribute('data-chapter')) : {}),
         id: unit.getAttribute('data-unit'), title: text(title, 'h2'),
         topics: topics.map(topic => {
           expect(topic, 'section', ['data-topic']);

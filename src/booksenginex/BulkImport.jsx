@@ -18,7 +18,7 @@ function readExcel(file) {
   });
 }
 
-export default function BulkImport({ book, onApply }) {
+export default function BulkImport({ book, onApply, structured = true }) {
   const [source, setSource] = useState(null);
   const [mapping, setMapping] = useState({});
   const [replace, setReplace] = useState(false);
@@ -73,7 +73,7 @@ export default function BulkImport({ book, onApply }) {
           ['Mechanics', 'Motion', 'mcq', 'What is speed?', '', 'Distance per time', 'Distance times time', 'A'],
         ].map(row => row.join({ csv: ',', tsv: '\t', txt: '|' }[ext])).join('\n'))}>Sample {ext.toUpperCase()}</a>)}
     </div>
-    <label>Import file<input type="file" accept=".xlsx,.csv,.tsv,.txt,.json,.html,.xhtml" disabled={busy}
+    <label>Import file<input type="file" accept={'.xlsx,.csv,.tsv,.txt' + (structured ? ',.json,.html,.xhtml' : '')} disabled={busy}
       onChange={event => { load(event.target.files[0]); event.target.value = ''; }} /></label>
     {source && <>
       {source.header && <div className="books-actions">{columns.map(field => <label key={field}>{field}

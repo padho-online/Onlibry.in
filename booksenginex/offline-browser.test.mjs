@@ -84,6 +84,7 @@ try {
   await page.setOfflineMode(true);
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#offline-text');
+  if (!await page.$('select:has(option[value="continuous"])')) await page.locator('button::-p-text(Show contents)').click();
   await page.select('select:has(option[value="continuous"])', 'continuous');
   await page.locator('button::-p-text(Continue with Second topic)').click();
   await page.waitForSelector('#offline-answer');

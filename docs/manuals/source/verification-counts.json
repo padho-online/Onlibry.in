@@ -2,10 +2,10 @@
   "modules": 16,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 118,
+  "subsections": 121,
   "tabs": 65,
-  "controls": 1079,
-  "settings": 600,
+  "controls": 1111,
+  "settings": 613,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "97de2d51fd4cc4027c5dde74cc70a8a284448e14",
+  "revision": "d84d90c348c5ceba8cfa3bf3a29d80d2e77d77fd",
   "chapterList": [
     {
       "n": 1,
@@ -58,6 +58,10 @@
       "name": "BookAdminX",
       "parts": [
         "BookAdmin",
+        "ChapterWorkspace",
+        "SourceWorkspace",
+        "ImportWorkspace",
+        "BookDialogs",
         "BookLinksEditor",
         "MediaLibrary",
         "BulkImport"
@@ -65,10 +69,10 @@
       "routes": [
         "/admin/books"
       ],
-      "subsections": 16,
+      "subsections": 19,
       "tabs": 0,
-      "controls": 113,
-      "settings": 52
+      "controls": 145,
+      "settings": 65
     },
     {
       "n": 4,

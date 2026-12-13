@@ -1,5 +1,13 @@
 # BooksEngineX progress
 
+## Books V2 rollout (13 December 2026)
+
+The release candidate continues from verified GitHub main `d84d90c`. BookAdminX now provides chapter, topic and question workspaces, rich question and answer blocks, scoped JSON and HTML editing, import review, and dependency-aware deletion. Books discovery uses PDF Files-style shelves and collections, and SmartReaderX uses a dedicated accessible document viewport. Changes are scoped to `booksenginex/`, `src/booksenginex/`, the Books branches in `MainLayout.jsx`, the handbook and migration `0029_books_author_discovery.sql`.
+
+Local verification passed for Books API and migration, Chromium admin and reader fixtures, offline reading, SubscriptionX emulator and the ExamEngineX, AdsManagerX and Cloudflare regressions. Chromium captured 170 screenshots at ten viewport sizes. The admin control inventory and downloadable handbook were rebuilt and verified.
+
+Migration 0029 adds a partial author index to immutable Books publication metadata. GitHub main was verified at `d84d90c` before the release. The verified pre-release web rollback version was `91108006-ab7d-4d07-83b5-efc07d297886`. To release the candidate, verify production has applied 0029, commit and fast-forward GitHub main, run `npm run build:cloudflare:production`, deploy `onlibry-web`, then verify the public library, a published title and reader, and the authenticated admin route.
+
 ## 13 December 2026 — Master UI/UX redesign and production release
 
 BooksEngineX V1.0 is live on `https://onlibry.in`. The release followed the production migration/activation sprint recorded below: migrations `0016`-`0028` are applied, `BOOKS_ENGINE_ENABLED=true` and `VITE_BOOKS_ENGINE_ENABLED=true` are set on the existing Workers, and `/api/books` is serving.

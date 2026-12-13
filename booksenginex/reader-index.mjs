@@ -11,7 +11,8 @@ export function normalizeBookSearch(value) {
 export function createReaderIndex(content) {
   const search = [];
   const units = content.units.map(unit => ({
-    id: unit.id, title: unit.title,
+    id: unit.id, title: unit.title, ...(unit.number ? { number: unit.number } : {}),
+    ...(unit.description ? { description: unit.description } : {}), ...(unit.introduction ? { introduction: unit.introduction } : {}),
     topics: unit.topics.map(topic => {
       const questions = [];
       const highlightBlocks = [];
@@ -19,7 +20,8 @@ export function createReaderIndex(content) {
         const question = questionTypes.has(block.type);
         if (question) questions.push({ id: block.id, text: block.text.slice(0, 180) });
         if (canHighlight(block)) highlightBlocks.push(block.id);
-        const text = [...searchable(block), ...(block.answerBlocks ?? []).flatMap(searchable)].filter(Boolean).join('\n');
+        const text = [...searchable(block), ...(block.promptBlocks ?? []).flatMap(searchable),
+          ...(block.answerBlocks ?? []).flatMap(searchable)].filter(Boolean).join('\n');
         if (text) search.push({ unitId: unit.id, topicId: topic.id, blockId: block.id, question,
           label: labelFromTopic.has(block.type) ? topic.title : block.text?.slice(0, 105) || topic.title,
           terms: normalizeBookSearch(text) });

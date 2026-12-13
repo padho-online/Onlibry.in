@@ -12,12 +12,17 @@ const catalogOrders = {
   title: { key: 'd.title COLLATE NOCASE', cursor: 'title' },
   recent: { key: 'd.published_at', cursor: 'published_at', descending: true },
 };
+export const catalogSearchFields = {
+  title: 'Title', author: 'Author', subject: 'Subject', examination: 'Examination',
+  course: 'Course', university: 'University', category: 'Category', tag: 'Tag',
+};
 
 export async function catalogBooks({ query, params, pageSize, reject }) {
   const after = params.get('after') ?? '';
   const sort = params.get('sort') ?? 'slug';
   const access = params.get('access') ?? 'all';
   const term = (params.get('q') ?? '').trim();
+  const searchBy = params.get('searchBy') || 'title';
   const filters = Object.entries(catalogFacets).map(([field, [, max]]) => {
     const value = (params.get(field) ?? '').trim();
     if (value.length > max || (field === 'year' && value && !/^[1-9]\d{3}$/.test(value))) {
@@ -25,7 +30,8 @@ export async function catalogBooks({ query, params, pageSize, reject }) {
     }
     return [field, value];
   }).filter(([, value]) => value);
-  if (!Object.hasOwn(catalogOrders, sort) || !['all','free','restricted'].includes(access) || term.length > 80) {
+  if (!Object.hasOwn(catalogOrders, sort) || !Object.hasOwn(catalogSearchFields, searchBy) ||
+      !['all','free','restricted'].includes(access) || term.length > 80) {
     reject(400, 'Invalid book catalog filters');
   }
   const order = catalogOrders[sort];
@@ -52,7 +58,19 @@ export async function catalogBooks({ query, params, pageSize, reject }) {
     else matches('d.slug>?', slug);
   }
   if (access !== 'all') matches('d.reading_access=?', access);
-  if (term) matches('d.title COLLATE NOCASE>=? AND d.title COLLATE NOCASE<?', term, term + String.fromCodePoint(0x10ffff));
+  if (term) {
+    const end = term + String.fromCodePoint(0x10ffff);
+    if (searchBy === 'title' || searchBy === 'category') {
+      matches(`d.${searchBy} COLLATE NOCASE>=? AND d.${searchBy} COLLATE NOCASE<?`, term, end);
+    } else if (searchBy === 'author') {
+      const author = "json_extract(a.metadata,'$.author') COLLATE NOCASE";
+      matches(`d.book_id IN (SELECT a.book_id FROM books_versions a
+        JOIN books_catalog b ON b.id=a.book_id AND b.published_version=a.version
+        WHERE ${author}>=? AND ${author}<?)`, term, end);
+    } else {
+      matches('d.book_id IN (SELECT book_id FROM books_discovery_facets WHERE field=? AND value>=? AND value<?)', searchBy, term, end);
+    }
+  }
   for (const [field, value] of filters) {
     if (field === 'category') matches('d.category=? COLLATE NOCASE', value);
     else matches('d.book_id IN (SELECT book_id FROM books_discovery_facets WHERE field=? AND value=?)', field, value);
@@ -83,9 +101,12 @@ export async function discoverBooks(db, term) {
 }
 
 export async function booksInCollection(db, slug) {
-  const { results } = await db.prepare(`SELECT d.book_id AS id,d.slug,d.title,d.category,d.description,d.reading_access
+  const { results } = await db.prepare(`SELECT d.book_id AS id,d.slug,d.title,d.category,d.description,d.reading_access,
+    b.published_version AS version,c.asset_id AS coverAssetId
     FROM books_collection_refs r JOIN books_catalog b ON b.id=r.book_id AND b.published_version=r.version
-    JOIN books_discovery d ON d.book_id=b.id WHERE r.collection_slug=? ORDER BY r.book_id LIMIT 15`).bind(slug).all();
+    JOIN books_discovery d ON d.book_id=b.id
+    LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version
+    WHERE r.collection_slug=? ORDER BY r.book_id LIMIT 24`).bind(slug).all();
   return results;
 }
 

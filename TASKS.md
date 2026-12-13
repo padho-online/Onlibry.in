@@ -1,5 +1,13 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Books V2 rollout (13 December 2026)
+
+The release candidate continues from verified GitHub main `d84d90c`. BookAdminX now provides chapter, topic and question workspaces, rich question and answer blocks, scoped JSON and HTML editing, import review, and dependency-aware deletion. Books discovery uses PDF Files-style shelves and collections, and SmartReaderX uses a dedicated accessible document viewport. Changes are scoped to `booksenginex/`, `src/booksenginex/`, the Books branches in `MainLayout.jsx`, the handbook and migration `0029_books_author_discovery.sql`.
+
+Local verification passed for Books API and migration, Chromium admin and reader fixtures, offline reading, SubscriptionX emulator and the ExamEngineX, AdsManagerX and Cloudflare regressions. Chromium captured 170 screenshots at ten viewport sizes. The admin control inventory and downloadable handbook were rebuilt and verified.
+
+Migration 0029 adds a partial author index to immutable Books publication metadata. GitHub main was verified at `d84d90c` before the release. The verified pre-release web rollback version was `91108006-ab7d-4d07-83b5-efc07d297886`. To release the candidate, verify production has applied 0029, commit and fast-forward GitHub main, run `npm run build:cloudflare:production`, deploy `onlibry-web`, then verify the public library, a published title and reader, and the authenticated admin route.
+
 ## BooksEngineX V1.0 release and UI/UX redesign (13 December 2026)
 
 Released BooksEngineX V1.0 to `https://onlibry.in` (migrations `0016`-`0028`, both Workers, Books enabled) and applied the master UI/UX redesign: scoped Books design system, BookAdminX dashboard with real counts/search/status table and secondary navigation, two-column create page, template gallery, three-panel Visual Book Builder, filter-sidebar catalog, multi-column Book Details with real counts, and a SmartReaderX with progress bar, collapsible contents, optional Study tools panel, mobile controls and Full width reading. A new `admin-counts` Books API action backs the dashboard. Handbook, control inventory and 202-page PDF regenerated.

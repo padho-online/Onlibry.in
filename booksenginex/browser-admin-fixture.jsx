@@ -1,8 +1,12 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { useBookProgress } from '../src/booksenginex/progress';
-import { DraftEditor } from '../src/booksenginex/BookAdmin';
+import BookAdmin, { DraftEditor } from '../src/booksenginex/BookAdmin';
 import ModuleSettings from '../src/booksenginex/ModuleSettings';
+import { AuthContext } from '../src/contexts/AuthContext';
+import PublicBooks from '../src/booksenginex/PublicBooks';
+import '../src/index.css';
 
 const initial = {
   id: 'fixture', title: 'Physics', slug: 'physics', description: '', category: '', status: 'draft', revision: 1,
@@ -11,7 +15,7 @@ const initial = {
   ] }] },
 };
 
-const user = { getIdToken: async () => 'fixture-token' };
+const user = { uid: 'fixture', getIdToken: async () => 'fixture-token' };
 const progressBook = structuredClone(initial);
 progressBook.content.units[0].topics[0].blocks.push({ id: 'passage', type: 'paragraph', text: 'Save this passage.' });
 function ProgressFixture() {
@@ -25,7 +29,14 @@ function ProgressFixture() {
   </>;
 }
 
-const pathname = location.pathname;
-createRoot(document.getElementById('root')).render(pathname === '/books-progress-fixture.html'
-  ? <ProgressFixture /> : pathname === '/books-settings-fixture.html'
-    ? <ModuleSettings user={user} /> : <DraftEditor initial={initial} user={user} />);
+createRoot(document.getElementById('root')).render(<AuthContext.Provider value={{ user, loading: false }}>
+  <BrowserRouter><Routes>
+    <Route path="/books-progress-fixture.html" element={<ProgressFixture />} />
+    <Route path="/books-settings-fixture.html" element={<div className="books-shell"><ModuleSettings user={user} /></div>} />
+    <Route path="/books-admin-fixture.html" element={<div className="books-shell"><DraftEditor initial={initial} user={user} /></div>} />
+    <Route path="/admin/books" element={<BookAdmin />} />
+    <Route path="/admin/books/create" element={<BookAdmin create />} />
+    <Route path="/admin/books/:bookId/edit" element={<BookAdmin />} />
+    <Route path="/books" element={<PublicBooks />} />
+  </Routes></BrowserRouter>
+</AuthContext.Provider>);

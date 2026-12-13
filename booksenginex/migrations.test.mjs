@@ -54,9 +54,15 @@ test('Books migrations preserve existing SubscriptionX records and published Boo
     assert.equal(database.prepare("SELECT title FROM books_discovery WHERE slug='fixture-book'").get().title, 'Published title');
     assert.equal(database.prepare("SELECT metadata FROM books_versions WHERE book_id='book'").get().metadata, '{}');
     assert.throws(() => database.exec("UPDATE books_catalog SET metadata='[]' WHERE id='book'"), /CHECK constraint/);
-    database.exec(`UPDATE books_versions SET metadata='{"subject":"Physics","tags":["motion","vectors"]}' WHERE book_id='book'`);
+    database.exec(`UPDATE books_versions SET metadata='{"author":"A. Example","subject":"Physics","tags":["motion","vectors"]}' WHERE book_id='book'`);
     apply(25, 28);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM books_discovery_facets WHERE book_id='book'").get().n, 3);
+    apply(29, 29);
+    const author = "json_extract(metadata,'$.author') COLLATE NOCASE";
+    assert.equal(database.prepare(`SELECT book_id FROM books_versions WHERE ${author}>=? AND ${author}<?`).get('A.', 'A.\uffff').book_id, 'book');
+    assert.match(database.prepare(`EXPLAIN QUERY PLAN SELECT book_id FROM books_versions WHERE ${author}>=? AND ${author}<?`)
+      .get('A.', 'A.\uffff').detail, /books_versions_author/);
+    assert.deepEqual(snapshot(), before);
     const plan = database.prepare("EXPLAIN QUERY PLAN SELECT book_id FROM books_discovery_facets WHERE field='tag' AND value='motion'").all();
     assert.match(plan[0].detail, /USING PRIMARY KEY/);
     database.exec("UPDATE books_catalog SET status='unpublished' WHERE id='book'");
