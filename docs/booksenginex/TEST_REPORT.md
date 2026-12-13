@@ -116,3 +116,14 @@ Node validates nested answer types, stable IDs, template copies and publication 
 | Handbook checkpoint | PASS | Regenerated the inventory and the 201-page PDF. It has 96 outline entries, 708 clickable links, 23 validated JSON examples, zero blank pages and zero out-of-margin text lines. |
 | Production ledger, live baseline and recovery | PASS | Read-only D1 ledger and schema review confirmed 0016–0024 pending. Active versions, D1 bookmark, bounded resource reads and anonymous endpoint results are in [deployment and rollback](DEPLOYMENT.md). |
 | Authenticated staging and live Books | BLOCKED | Previous isolated staging resources were retired. No suitable isolated D1 was identified. Manual Google sign-in, hosted Browser Rendering/R2 privacy verification and rollback acceptance remain open. |
+
+## 13 December implementation sprint
+
+| Check | Status | Evidence |
+|---|---|---|
+| Legacy gateway owner-access assertion | PASS | The original fixture relied on a Firestore fallback removed by `dd27035`. The rewritten fixture uses the real SubscriptionX Worker over disposable SQLite. It verifies callback and webhook replay, Firestore-only denial, active D1 owner access, denial for other users and content types, expiry, and cleanup. The test process exited 0. The Firebase CLI reported an emulator shutdown error after the test passed. |
+| Catalog and resume | PASS | API fixtures exercised grouped facet filters, case-insensitive exact tag matches, title/date cursor pagination, authenticated Continue Reading and account isolation. Chromium checked filter and sort forwarding. |
+| Defaults and authoring | PASS | API and UI fixtures exercised authorization, revision conflicts, settings persistence, template defaults, per-book overrides, private publication samples, upload caps, copied descendant IDs and moves that preserve the original ID. |
+| Activity | PASS | The fixture checks private admin access, deduplicated report and download retries, measured PDF render and offline delivery, and progress counts with no persisted note or highlight text. Chromium verified the aggregate panel. |
+| Builds and regression | PASS | Books and SubscriptionX, payment rules, legacy access, Worker policy and routes, ExamEngineX, AdsManagerX, file delivery, default and Books-enabled builds, and Chromium online and offline fixtures passed locally. |
+| Acceptance preflight | PARTIAL | Loopback startup applies the full migration sequence to in-memory SQLite. The role-read boundary has a regression test. Google sign-in and the authenticated browser workflows are separate acceptance steps. |

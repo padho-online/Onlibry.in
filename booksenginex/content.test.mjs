@@ -1,7 +1,7 @@
 import { validateBook } from './content.mjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { instantiateTemplate } from './templates.mjs';
+import { duplicateBookNode, instantiateTemplate } from './templates.mjs';
 
 function wrap(block) {
   return { title: 'Physics', slug: 'physics', content: {
@@ -51,6 +51,12 @@ test('published questions accept rich answer blocks with unique stable identitie
   assert.deepEqual(parsed.counts, { units: 1, topics: 1, blocks: 3, questions: 1 });
   const copied = instantiateTemplate(parsed.content);
   assert.notEqual(copied.units[0].topics[0].blocks[0].answerBlocks[0].id, 'formula');
+  const sourceUnit = parsed.content.units[0];
+  const copy = duplicateBookNode(sourceUnit);
+  assert.notEqual(copy.id, sourceUnit.id);
+  assert.notEqual(copy.topics[0].id, sourceUnit.topics[0].id);
+  assert.notEqual(copy.topics[0].blocks[0].id, sourceUnit.topics[0].blocks[0].id);
+  assert.equal(copy.topics[0].blocks[0].answerBlocks[0].text, 'x=4');
   assert.equal(parsed.content.units[0].topics[0].blocks[0].answerBlocks[0].id, 'formula');
   assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'b', type:'paragraph', text:'Duplicate' }] }), /identifier/);
   assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'child', type:'question', text:'Nested question' }] }), /unsupported/);

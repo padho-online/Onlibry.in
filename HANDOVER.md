@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX implementation sprint (13 December 2026)
+
+Started at verified `9f6d2c4` on `codex/booksenginex-reconciliation`. The current sprint commit includes Books API, catalog, authoring, operator controls, activity, the gateway regression fixture, loopback acceptance and migration files 0025–0028. The old gateway expectation predated D1-only ownership. The new test preserves the owner-access assertion against the real Worker access path and tests Firestore-only denial separately.
+
+Continue with the authenticated workflow in [deployment](docs/booksenginex/DEPLOYMENT.md#authenticated-acceptance-proposal). The approved UID source remains outside the repository. Follow [coverage](docs/booksenginex/MASTER_COVERAGE.md) for nested sections, numbering, retention, analytics breadth and broader discovery, then complete hosted rendering, R2 and rollback acceptance before production release. The handbook source changed and the checkpoint PDF remains available until final regeneration.
+
 ## BooksEngineX release reconciliation (13 December 2026)
 
 Started at verified `a3e36b4` on local and GitHub main. Recovered the code in `booksenginex/`, `src/booksenginex/`, SubscriptionX and Package Maker, and verified additive migration `0024_books_metadata.sql`. The checkpoint on `codex/booksenginex-reconciliation` contains the source, migration fixtures, Firebase emulator fixture and handbook inventory/PDF. `debug.log` is excluded.

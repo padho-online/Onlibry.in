@@ -1,4 +1,77 @@
+import { slugPattern } from './content.mjs';
+
 const publicFields = 'book_id AS id,slug,title,category,description,reading_access';
+
+export const catalogFacets = {
+  category: ['Category', 120], subject: ['Subject', 120], course: ['Course', 120], university: ['University', 160],
+  examination: ['Examination', 140], language: ['Language', 80], year: ['Publication year', 4],
+  academicYear: ['Academic year', 40], semester: ['Semester', 40], difficulty: ['Difficulty', 60], tag: ['Tag', 80],
+};
+const catalogOrders = {
+  slug: { key: 'd.slug' },
+  title: { key: 'd.title COLLATE NOCASE', cursor: 'title' },
+  recent: { key: 'd.published_at', cursor: 'published_at', descending: true },
+};
+
+export async function catalogBooks({ query, params, pageSize, reject }) {
+  const after = params.get('after') ?? '';
+  const sort = params.get('sort') ?? 'slug';
+  const access = params.get('access') ?? 'all';
+  const term = (params.get('q') ?? '').trim();
+  const filters = Object.entries(catalogFacets).map(([field, [, max]]) => {
+    const value = (params.get(field) ?? '').trim();
+    if (value.length > max || (field === 'year' && value && !/^[1-9]\d{3}$/.test(value))) {
+      reject(400, 'Invalid book catalog filters');
+    }
+    return [field, value];
+  }).filter(([, value]) => value);
+  if (!Object.hasOwn(catalogOrders, sort) || !['all','free','restricted'].includes(access) || term.length > 80) {
+    reject(400, 'Invalid book catalog filters');
+  }
+  const order = catalogOrders[sort];
+  const predicates = [];
+  const args = [];
+  const matches = (predicate, ...values) => {
+    predicates.push(predicate);
+    args.push(...values);
+  };
+  if (after) {
+    let slug = after;
+    let value;
+    if (order.cursor) {
+      try {
+        const cursor = after.length <= 1300 && JSON.parse(after);
+        if (!Array.isArray(cursor) || cursor.length !== 3 || cursor[0] !== sort) throw Error();
+        [, value, slug] = cursor;
+      } catch { reject(400, 'Invalid catalog cursor'); }
+      if (typeof value !== 'string' || (sort === 'title' ? !value || value.length > 180
+        : !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value))) reject(400, 'Invalid catalog cursor');
+    }
+    if (typeof slug !== 'string' || slug.length > 100 || !slugPattern.test(slug)) reject(400, 'Invalid catalog cursor');
+    if (order.cursor) matches(`(${order.key},d.slug) ${order.descending ? '<' : '>'} (?,?)`, value, slug);
+    else matches('d.slug>?', slug);
+  }
+  if (access !== 'all') matches('d.reading_access=?', access);
+  if (term) matches('d.title COLLATE NOCASE>=? AND d.title COLLATE NOCASE<?', term, term + String.fromCodePoint(0x10ffff));
+  for (const [field, value] of filters) {
+    if (field === 'category') matches('d.category=? COLLATE NOCASE', value);
+    else matches('d.book_id IN (SELECT book_id FROM books_discovery_facets WHERE field=? AND value=?)', field, value);
+  }
+  const orderBy = order.cursor ? order.key + (order.descending ? ' DESC,d.slug DESC' : ',d.slug') : order.key;
+  const { results } = await query(
+    `SELECT d.book_id AS id,d.slug,d.title,d.category,d.reading_access,d.published_at,b.published_version AS version,c.asset_id AS coverAssetId,
+            COALESCE(json_extract(v.metadata,'$.shortDescription'),d.description) AS description,
+            json_extract(v.metadata,'$.author') AS author, json_extract(v.metadata,'$.publisher') AS publisher,
+            json_extract(v.metadata,'$.subject') AS subject, json_extract(v.metadata,'$.language') AS language
+     FROM books_discovery d JOIN books_catalog b ON b.id=d.book_id
+     JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+     LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version
+     ${predicates.length ? 'WHERE ' + predicates.join(' AND ') : ''} ORDER BY ${orderBy} LIMIT ?`, ...args, pageSize + 1).all();
+  const books = results.slice(0, pageSize);
+  const last = books.at(-1);
+  const next = results.length <= pageSize ? null : order.cursor ? JSON.stringify([sort, last[order.cursor], last.slug]) : last.slug;
+  return { books, next };
+}
 
 export async function discoverBooks(db, term) {
   const conditions = ' COLLATE NOCASE>=? AND ';

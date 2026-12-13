@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX implementation sprint (13 December 2026)
+
+The gateway fixture now exercises active D1 ownership separately from Firestore legacy receipts. Implemented indexed catalog facets and sorting, Continue Reading, revisioned Books defaults, stable authoring duplication and cross-parent moves, and private aggregate activity. Apply local migrations through 0028 for these checks.
+
+Continue with authenticated local browser acceptance, nested sections and numbering, non-destructive retention policy, and the remaining discovery, bulk authoring, analytics and hosted gates in [master coverage](docs/booksenginex/MASTER_COVERAGE.md). The loopback harness runs on port 4179. Leave production migrations and activation gated.
+
 ## BooksEngineX release reconciliation (13 December 2026)
 
 Recovered metadata, full-book JSON transfer, cover delivery and published-metadata package rules from the dirty `a3e36b4` checkout. Local migrations and the populated upgrade test passed. Production remains at SubscriptionX migration 0015, and the Books API is disabled. See the [coverage](docs/booksenginex/MASTER_COVERAGE.md), [test evidence](docs/booksenginex/TEST_REPORT.md) and [acceptance and rollback plan](docs/booksenginex/DEPLOYMENT.md).

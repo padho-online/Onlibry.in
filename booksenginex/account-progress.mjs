@@ -1,4 +1,5 @@
 import { canHighlight, matchingHighlights, maxHighlights } from './highlights.mjs';
+import { progressActivity, recordBookActivity } from './activity.mjs';
 
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 const validBookId = /^[a-f0-9-]{36}$/i;
@@ -59,14 +60,19 @@ export function progressPatch(input, book, reject) {
 
 export async function accountProgressRoute({ action, url, query, body, identity, reject, reply, authorizedBook }) {
   if (action === 'my-books') {
+    const view = url.searchParams.get('view') || 'saved';
+    if (!['saved','continue'].includes(view)) reject(400, 'Invalid book library view');
     const after = url.searchParams.get('after') || '';
     const before = url.searchParams.get('before') || '';
     if ((after && !validBookId.test(after)) || (before && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(before)) || Boolean(after) !== Boolean(before)) {
       reject(400, 'Invalid saved books cursor');
     }
-    const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at FROM books_account_progress p
+    const filter = view === 'continue' ? "json_type(p.state,'$.last')='object'" : "json_extract(p.state,'$.saved')=1";
+    const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,
+      json_extract(p.state,'$.last.unitId') AS resumeUnit,json_extract(p.state,'$.last.topicId') AS resumeTopic
+      FROM books_account_progress p
       JOIN books_catalog b ON b.id=p.book_id JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
-      WHERE p.uid=? AND json_extract(p.state,'$.saved')=1 AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
+      WHERE p.uid=? AND ${filter} AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
       AND b.status='published' ORDER BY p.updated_at DESC,p.book_id LIMIT 25`,
       identity.uid, before || '9999-12-31 23:59:59', before || '9999-12-31 23:59:59', after).all();
     const books = results.slice(0, 24);
@@ -82,7 +88,8 @@ export async function accountProgressRoute({ action, url, query, body, identity,
     return reply({ progress: row ? JSON.parse(row.state) : {}, revision: row?.revision ?? 0 });
   }
   if (!Number.isSafeInteger(body.revision) || body.revision < 0) reject(422, 'Invalid progress revision');
-  const patch = JSON.stringify(progressPatch(body.patch, book, reject));
+  const validated = progressPatch(body.patch, book, reject);
+  const patch = JSON.stringify(validated);
   if (new TextEncoder().encode(patch).byteLength > 64 * 1024) reject(413, 'Progress update exceeds 64 KiB');
   let row;
   try {
@@ -96,5 +103,6 @@ export async function accountProgressRoute({ action, url, query, body, identity,
     throw error;
   }
   if (!row) reject(409, 'Progress changed on another device');
+  await recordBookActivity(query, id, identity.uid, progressActivity(validated, body.mode === 'offline'));
   return reply({ progress: JSON.parse(row.state), revision: row.revision });
 }

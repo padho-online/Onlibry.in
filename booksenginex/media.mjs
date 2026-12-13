@@ -44,7 +44,7 @@ export async function normalizeMedia(bytes, reject) {
   return { id, mime, bytes };
 }
 
-export async function mediaRoute({ action, request, url, query, bucket, reject, reply, admin, book }) {
+export async function mediaRoute({ action, request, url, query, bucket, reject, reply, admin, book, uploadKiB = 2048 }) {
   if (!bucket) reject(503, 'Books media storage is unavailable');
   if (action === 'media-list') {
     const prefix = (url.searchParams.get('q') ?? '').trim().slice(0, 120);
@@ -79,7 +79,7 @@ export async function mediaRoute({ action, request, url, query, bucket, reject, 
         const { value, done } = await reader.read();
         if (done) break;
         length += value.length;
-        if (length > 2 * 1024 * 1024) { await reader.cancel(); reject(413, 'Image exceeds 2 MiB'); }
+        if (length > uploadKiB * 1024) { await reader.cancel(); reject(413, 'Image exceeds ' + uploadKiB + ' KiB'); }
         chunks.push(value);
       }
     } finally { reader.releaseLock(); }
@@ -87,6 +87,7 @@ export async function mediaRoute({ action, request, url, query, bucket, reject, 
     let offset = 0;
     for (const chunk of chunks) { input.set(chunk, offset); offset += chunk.length; }
     const { id, mime, bytes } = await normalizeMedia(input, reject);
+    if (bytes.length > uploadKiB * 1024) reject(413, 'Normalized image exceeds ' + uploadKiB + ' KiB');
     const name = (url.searchParams.get('name') ?? '').trim().slice(0, 120) || 'Image';
     const existing = await query('SELECT id,mime,bytes,name FROM books_media WHERE id=? AND retired=0', id).first();
     if (existing) return reply({ asset: existing });

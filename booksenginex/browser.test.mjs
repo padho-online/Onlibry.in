@@ -5,6 +5,7 @@ import puppeteer from 'puppeteer-core';
 import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
 import { DEFAULT_CONFIG } from '../src/adsmanagerx/config.js';
 import { PDFDocument } from 'pdf-lib';
+import { moduleDefaults } from './settings.mjs';
 import { bookPrintDocument, renderBookPrint } from './pdf-print.mjs';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
@@ -41,6 +42,8 @@ try {
   };
   const indexed = createReaderIndex(book.content);
   let adminSave;
+  let settingsSave;
+  let catalogParams;
   const progressCalls = [];
   const topicCalls = [];
   let progressSave;
@@ -51,7 +54,7 @@ try {
   page.on('request', request => {
     const url = new URL(request.url());
     if (url.origin !== origin) return request.abort();
-    if (['/books-admin-fixture.html', '/books-progress-fixture.html'].includes(url.pathname)) return request.respond({ status: 200, contentType: 'text/html',
+    if (['/books-admin-fixture.html', '/books-progress-fixture.html', '/books-settings-fixture.html'].includes(url.pathname)) return request.respond({ status: 200, contentType: 'text/html',
       body: '<!doctype html><div id="root"></div><script type="module">import RefreshRuntime from "/@react-refresh"; RefreshRuntime.injectIntoGlobalHook(window); window.$RefreshReg$=()=>{};window.$RefreshSig$=()=>type=>type;</script><script type="module" src="/booksenginex/browser-admin-fixture.jsx"></script>' });
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'progress-get') {
       progressCalls.push('get:' + progressRevision);
@@ -95,10 +98,23 @@ try {
       return request.respond({ status: 200, contentType: 'application/json',
         body: JSON.stringify({ books: [{ id: book.id, title: book.title, slug: book.slug, category: book.category }] }) });
     }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'module-settings') {
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ revision: 0, settings: moduleDefaults }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'module-settings-save') {
+      settingsSave = JSON.parse(request.postData());
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...settingsSave, revision: 1 }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'analytics') {
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ days: 30, totals: { book_open: 2 } }) });
+    }
+    if (url.pathname === '/api/books' && url.searchParams.get('action') === 'catalog') {
+      catalogParams = url.searchParams;
+      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ books: [book] }) });
+    }
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
-      body: JSON.stringify(url.searchParams.get('action') === 'catalog' ? { books: [book] } :
-        url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted',
+      body: JSON.stringify(url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted',
           sample_text: 'An author-approved sample.' } } : url.searchParams.get('action') === 'manifest'
           ? { book: { ...book, content: indexed.manifest }, capabilities: { adsResolved: true, ads: { allowed: false } } } : { book }),
     });
@@ -107,8 +123,10 @@ try {
     if (url.pathname.startsWith('/api/')) return request.respond({ status: 503, body: '{}' });
     return request.continue();
   });
-  await page.goto(origin + '/books', { waitUntil: 'domcontentloaded' });
+  await page.goto(origin + '/books?subject=Physics&sort=recent', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('h2 a[href="/books/physics"]');
+  assert.equal(catalogParams.get('subject'), 'Physics');
+  assert.equal(catalogParams.get('sort'), 'recent');
   await page.waitForFunction(() => document.querySelector('.books-grid img.books-cover')?.naturalWidth > 0);
   await page.click('h2 a[href="/books/physics"]');
   await page.waitForSelector('a[href="/books/physics/read"]');
@@ -256,6 +274,34 @@ try {
   await page.waitForSelector('p::-p-text(Draft saved)');
   assert.deepEqual(adminSave.book.content.units[0].topics[0].blocks[0].rows, [['Quantity', ''], ['', '']]);
   assert.equal(adminSave.revision, 1);
+  const firstBlock = adminSave.book.content.units[0].topics[0].blocks[0];
+  const duplicateSaved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
+  await page.click('button::-p-text(Duplicate block)');
+  await page.waitForFunction(() => document.querySelectorAll('input[aria-label="Header, column 1"]').length === 2);
+  await duplicateSaved;
+  const duplicated = adminSave.book.content.units[0].topics[0].blocks;
+  assert.equal(duplicated[0].id, firstBlock.id);
+  assert.notEqual(duplicated[1].id, firstBlock.id);
+  assert.deepEqual(duplicated[1].rows, firstBlock.rows);
+  const topicSaved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
+  await page.click('button::-p-text(Duplicate topic)');
+  await topicSaved;
+  const targetTopic = adminSave.book.content.units[0].topics[1].id;
+  const blockMoved = page.waitForResponse(response => response.url().includes('/api/books?action=save') && response.ok());
+  await page.select('select:has(option[value="' + targetTopic + '"])', targetTopic);
+  await blockMoved;
+  assert.equal(adminSave.book.content.units[0].topics[0].blocks.length, 1);
+  assert.equal(adminSave.book.content.units[0].topics[1].blocks.at(-1).id, firstBlock.id);
+  await page.click('summary::-p-text(Book activity)');
+  await page.waitForSelector('dt::-p-text(Book opens)');
+  assert.equal(await page.$eval('dt::-p-text(Book opens)', label => label.nextElementSibling.textContent), '2');
+  await page.goto(origin + '/books-settings-fixture.html', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('button::-p-text(Save Books settings)');
+  await page.select('select:has(option[value="sepia"])', 'sepia');
+  await page.click('button::-p-text(Save Books settings)');
+  await page.waitForSelector('p::-p-text(Books settings saved)');
+  assert.equal(settingsSave.settings.theme, 'sepia');
+  assert.equal(settingsSave.revision, 0);
   await page.goto(origin + '/books-progress-fixture.html', { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => document.body.innerText.includes('From another device') ||
     document.querySelector('[role="alert"]'), { timeout: 12000 }).catch(async error => {

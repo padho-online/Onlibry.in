@@ -3,9 +3,12 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { answerBlockTypes, blockTypes, bookMetadataFields, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
+import { duplicateBookNode } from '../../booksenginex/templates.mjs';
 import BulkImport from './BulkImport';
 import BookLinksEditor from './BookLinksEditor';
 import MediaLibrary from './MediaLibrary';
+import ModuleSettings, { BookReaderDefaults } from './ModuleSettings';
+import BookAnalytics from './BookAnalytics';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
 import { contentToHtml, htmlToContent } from './html';
@@ -149,6 +152,11 @@ function EditorList({ items, change, make, label, render, limit }) {
         }} onDragEnd={() => { dragging.current = null; }} className="books-drag">Drag to reorder</span>
         <button type="button" disabled={!index} onClick={() => move(index, index - 1)}>Move up</button>
         <button type="button" disabled={index === items.length - 1} onClick={() => move(index, index + 1)}>Move down</button>
+        <button type="button" disabled={items.length >= (limit ?? Infinity)} onClick={() => {
+          const updated = [...items];
+          updated.splice(index + 1, 0, duplicateBookNode(item));
+          change(updated);
+        }}>Duplicate {label.toLowerCase()}</button>
         <button type="button" onClick={() => {
           if (window.confirm('Remove this ' + label.toLowerCase() + ' from the draft?')) change(items.filter(row => row.id !== item.id));
         }}>Remove {label.toLowerCase()}</button>
@@ -257,18 +265,47 @@ function MediaPicker({ user, select, label = 'Add an uploaded image' }) {
 }
 
 export function Structure({ content, change, user }) {
+  function moveTopic(from, topic, to) {
+    change({ ...content, units: content.units.map(unit => {
+      if (unit.id === from) return { ...unit, topics: unit.topics.filter(item => item.id !== topic.id) };
+      if (unit.id === to) return { ...unit, topics: [...unit.topics, topic] };
+      return unit;
+    }) });
+  }
+  function moveBlock(from, block, to) {
+    change({ ...content, units: content.units.map(unit => ({ ...unit, topics: unit.topics.map(topic => {
+      if (topic.id === from) return { ...topic, blocks: topic.blocks.filter(item => item.id !== block.id) };
+      if (topic.id === to) return { ...topic, blocks: [...topic.blocks, block] };
+      return topic;
+    }) })) });
+  }
+  const topics = content.units.flatMap(unit => unit.topics.map(topic => ({ unit, topic })));
   return <>
     <label>Book type<select value={content.bookType} onChange={event => change({ ...content, bookType: event.target.value })}>
       {bookTypes.map(type => <option key={type} value={type}>{labels(type)}</option>)}
     </select></label>
-    <EditorList items={content.units} change={units => change({ ...content, units })} label="Unit"
+    <EditorList items={content.units} change={units => change({ ...content, units })} label="Unit" limit={100}
       make={() => ({ title: 'New unit', topics: [] })} render={(unit, updateUnit) => <>
         <label>Unit title<input value={unit.title} onChange={event => updateUnit({ ...unit, title: event.target.value })} /></label>
-        <EditorList items={unit.topics} change={topics => updateUnit({ ...unit, topics })} label="Topic"
+        <EditorList items={unit.topics} change={topics => updateUnit({ ...unit, topics })} label="Topic" limit={100}
           make={() => ({ title: 'New topic', blocks: [] })} render={(topic, updateTopic) => <>
             <label>Topic title<input value={topic.title} onChange={event => updateTopic({ ...topic, title: event.target.value })} /></label>
-            <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block"
-              make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <BlockEditor block={block} update={update} user={user} />} />
+            {content.units.some(target => target.id !== unit.id && target.topics.length < 100) &&
+              <label>Move topic to unit<select value="" onChange={event => moveTopic(unit.id, topic, event.target.value)}>
+                <option value="" disabled>Choose a unit</option>
+                {content.units.filter(target => target.id !== unit.id && target.topics.length < 100).map(target =>
+                  <option key={target.id} value={target.id}>{target.title}</option>)}
+              </select></label>}
+            <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block" limit={150}
+              make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <>
+                <BlockEditor block={block} update={update} user={user} />
+                {topics.some(target => target.topic.id !== topic.id && target.topic.blocks.length < 150) &&
+                  <label>Move block to topic<select value="" onChange={event => moveBlock(topic.id, block, event.target.value)}>
+                    <option value="" disabled>Choose a topic</option>
+                    {topics.filter(target => target.topic.id !== topic.id && target.topic.blocks.length < 150).map(target =>
+                      <option key={target.topic.id} value={target.topic.id}>{target.unit.title} / {target.topic.title}</option>)}
+                  </select></label>}
+              </>} />
             {user && <MediaPicker user={user} select={asset =>
               updateTopic({ ...topic, blocks: [...topic.blocks, { id: newId(), type: 'managed-image', assetId: asset.id, text: asset.name }] })} />}
           </>} />
@@ -371,7 +408,7 @@ function TemplateLibrary({ user }) {
 function CreateBook({ user }) {
   const navigate = useNavigate();
   const templates = useTemplates(user);
-  const [templateId, setTemplateId] = useState('');
+  const [templateId, setTemplateId] = useState('module-default');
   const [book, setBook] = useState({ title: '', slug: '', description: '', category: '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -394,7 +431,7 @@ function CreateBook({ user }) {
     setBusy(true);
     setError('');
     try {
-      const { id } = await requestBooks('create', { body: { ...book, templateId }, user });
+      const { id } = await requestBooks('create', { body: { ...book, ...(templateId === 'module-default' ? {} : { templateId }) }, user });
       navigate(root + '/' + id + '/edit', { replace: true });
     } catch (error) { setError(error.message); }
     finally { setBusy(false); }
@@ -406,6 +443,7 @@ function CreateBook({ user }) {
     </div>}
     <Metadata value={book} change={(key, value) => setBook({ ...book, [key]: value })} user={user} creating />
     <label>Starting template<select value={templateId} disabled={Boolean(book.content)} onChange={event => setTemplateId(event.target.value)}>
+      <option value="module-default">Use Books default</option>
       <option value="">Empty book</option>{templates.items.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
     </select></label>
     {templates.next && <button type="button" onClick={() => templates.load(templates.next)}>More templates</button>}
@@ -560,6 +598,7 @@ export function DraftEditor({ initial, user }) {
       </div>
       <label className="books-check"><input type="checkbox" checked={autosave} onChange={event => setAutosave(event.target.checked)} /> Autosave draft</label>
       <BookCommerce key={saved.id} book={saved} disabled={dirty} onSave={settings => run('commerce', settings)} />
+      <BookAnalytics id={saved.id} user={user} />
       {dirty && <p>{autosave && !error ? 'Waiting to autosave...' : 'Unsaved edits'}</p>}
       {busy && <p role="status">Working...</p>}
       {notice && <p role="status">{notice}</p>}
@@ -576,6 +615,7 @@ export function DraftEditor({ initial, user }) {
       </section>}
       {mode !== 'preview' && <Metadata value={book} change={edit} user={user} />}
       {mode === 'visual' && <PdfSettings content={book.content} change={content => edit('content', content)} />}
+      {mode === 'visual' && <BookReaderDefaults content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <BookLinksEditor content={book.content} change={content => edit('content', content)} />}
       {mode === 'visual' && <details><summary>Bulk import</summary><BulkImport book={fields(book)} onApply={content => edit('content', content)} /></details>}
       {mode === 'visual' && <Structure user={user} content={book.content} change={content => edit('content', content)} />}
@@ -611,9 +651,11 @@ function AdminList({ user }) {
       <button onClick={() => setPanel('books')}>Books</button>
       <button onClick={() => setPanel('templates')}>Templates</button>
       <button onClick={() => setPanel('media')}>Media</button>
+      <button onClick={() => setPanel('settings')}>Settings</button>
     </div>
     {panel === 'templates' && <TemplateLibrary user={user} />}
     {panel === 'media' && <MediaLibrary user={user} />}
+    {panel === 'settings' && <ModuleSettings user={user} />}
     {panel === 'books' && <>
     <Link className="books-primary" to={root + '/create'}>Create book</Link>
     {error && <p role="alert">{error}</p>}

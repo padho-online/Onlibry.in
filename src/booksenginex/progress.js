@@ -64,7 +64,9 @@ function pendingPatch(book, pending, bounded = true) {
   }
   const patch = {};
   if ('saved' in pending) patch.saved = pending.saved;
-  if (pending.last && topics.get(pending.last.topicId) === pending.last.unitId) patch.last = pending.last;
+  if (pending.last && topics.has(pending.last.topicId)) {
+    patch.last = { unitId: topics.get(pending.last.topicId), topicId: pending.last.topicId };
+  }
   let count = 0;
   for (const field of maps) {
     if (!pending[field]) continue;
@@ -93,7 +95,8 @@ function undoSent(pending, sent) {
       }
       if (Object.keys(current).length) result[field] = current;
       else delete result[field];
-    } else if (JSON.stringify(result[field]) === JSON.stringify(sent[field])) delete result[field];
+    } else if (field === 'last' ? result.last?.topicId === sent.last.topicId :
+      JSON.stringify(result[field]) === JSON.stringify(sent[field])) delete result[field];
   }
   return result;
 }
@@ -171,7 +174,7 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
         if (active) setSyncIssue('Progress is saved on this device. Sync will retry when you reconnect or choose Retry sync.');
       }
     }
-    const timer = setTimeout(sync, 650);
+    const timer = setTimeout(sync, book.content.settings?.syncDelayMs ?? 650);
     return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [key, user, book, revision, offline]);
 

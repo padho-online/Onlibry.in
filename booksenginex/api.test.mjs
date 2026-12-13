@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { test } from 'node:test';
 import { routeBooks } from './api.mjs';
 import { processBookPdf } from './pdf-jobs.mjs';
-import { bookSeoRow, bookSitemapRows } from './discovery.mjs';
+import { bookSeoRow, bookSitemapRows, catalogBooks } from './discovery.mjs';
 import renderPage from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
 import { responseAdapter } from '../cloudflare/http.js';
@@ -23,6 +23,10 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0022_books_offline.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0023_books_discovery.sql', import.meta.url), 'utf8'));
   sql.exec(readFileSync(new URL('../subscriptionx/migrations/0024_books_metadata.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0025_books_discovery_facets.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0026_books_module_settings.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0027_books_continue_reading.sql', import.meta.url), 'utf8'));
+  sql.exec(readFileSync(new URL('../subscriptionx/migrations/0028_books_activity.sql', import.meta.url), 'utf8'));
   const objects = new Map();
   const bucket = {
     async put(key, bytes) { objects.set(key, bytes); },
@@ -165,12 +169,24 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('progress-save', { body: progressBody, account: 'reader1' }))[0], 409);
   assert.equal((await call('progress-get', { params: progressParams, account: 'reader2' }))[1].revision, 0);
   assert.equal((await call('my-books', { account: 'reader1' }))[1].books[0].id, id);
+  const [, resumeList] = await call('my-books', { account: 'reader1', params: { view: 'continue' } });
+  assert.deepEqual(resumeList.books.map(book => [book.id, book.resumeUnit, book.resumeTopic]), [[id, 'unit', 'topic']]);
+  assert.deepEqual((await call('my-books', { account: 'reader2', params: { view: 'continue' } }))[1].books, []);
   assert.deepEqual((await call('my-books', { account: 'reader2' }))[1].books, []);
   assert.equal((await call('progress-save', { body: { id, revision: 1, patch: { completed: { bogus: true } } }, account: 'reader1' }))[0], 422);
   const [, merged] = await call('progress-save', { body: { id, revision: 1, patch: { completed: { topic: true }, notes: { topic: null } } }, account: 'reader1' });
   assert.equal(merged.revision, 2);
   assert.deepEqual(merged.progress.notes, {});
   assert.deepEqual(merged.progress.questions, { q1: true });
+  assert.equal((await call('analytics', { params: { id }, admin: false }))[0], 401);
+  const { days, totals } = (await call('analytics', { params: { id } }))[1];
+  assert.equal(days, 30);
+  assert.equal(totals.questions, 1);
+  assert.equal(totals.completed, 1);
+  assert.equal(totals.issue_report, 1);
+  assert.equal(totals.study, 2);
+  assert.ok(sql.prepare('SELECT actor,location FROM books_activity_events').all().every(row => /^[a-f0-9]{64}$/.test(row.actor)
+    && !row.location.includes('Personal note') && !row.location.includes('Linear motion')));
   const svg = '<svg viewBox="0 0 100 100"><script>unsafe_marker</script><circle onclick="bad()" fill="url(#other)" r="25"/></svg>';
   assert.equal((await call('media-upload', { raw: svg, admin: false }))[0], 401);
   const [uploaded, { asset }] = await call('media-upload', { raw: svg, params: { name: 'Circle' } });
@@ -194,7 +210,9 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal(createdTemplate, 201);
   const cover = (await call('media-upload', { raw: '<svg viewBox="0 0 20 20"><rect width="20" height="20"/></svg>' }))[1].asset;
   const coverParams = { asset: cover.id, slug: 'media-book', version: 1 };
-  const publicationMetadata = { author: 'Sample Author', subject: 'Physics', tags: ['Motion'], coverAssetId: cover.id };
+  const publicationMetadata = { author: 'Sample Author', subject: 'Physics', course: 'BSc', university: 'Sample University',
+    examination: 'Final', language: 'English', year: 2026, academicYear: '2026–27', semester: '1',
+    difficulty: 'Introductory', tags: ['Motion', 'Mechanics'], coverAssetId: cover.id };
   const [createdBook, mediaBook] = await call('create', { body: { title: 'Media book', slug: 'media-book', category: 'Science',
     metadata: publicationMetadata, templateId: savedTemplate.id } });
   assert.equal(createdBook, 201);
@@ -226,6 +244,13 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('cover-public', { params: { slug: 'media-book', asset: cover.id }, admin: false }))[0], 404);
   const [, filtered] = await call('catalog', { params: { category: 'science', access: 'restricted' }, admin: false });
   assert.deepEqual(filtered.books.map(book => [book.id, book.author, book.coverAssetId]), [[mediaBook.id, publicationMetadata.author, cover.id]]);
+  const matchingFacets = { q: 'Med', category: 'science', subject: 'physics', course: 'BSC', university: 'Sample University',
+    examination: 'final', language: 'English', year: 2026, academicYear: '2026–27', semester: '1',
+    difficulty: 'introductory', tag: 'mechanics', access: 'restricted', sort: 'title' };
+  assert.deepEqual((await call('catalog', { params: matchingFacets }))[1].books.map(book => book.id), [mediaBook.id]);
+  assert.deepEqual((await call('catalog', { params: { ...matchingFacets, tag: 'mech' } }))[1].books, []);
+  assert.equal((await call('catalog', { params: { year: '202x' } }))[0], 400);
+  assert.equal((await call('catalog', { params: { sort: 'recent', after: 'media-book' } }))[0], 400);
   assert.equal((await call('catalog', { params: { access: 'invalid' }, admin: false }))[0], 400);
   const lockedParams = { slug: 'media-book' };
   const [, locked] = await call('book', { params: lockedParams, admin: false, account: 'reader2' });
@@ -280,6 +305,12 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await processBookPdf(pdfJob)).completed, 0);
   assert.equal((await call('pdf-request', { body: pdfParams, account: 'pdf-only' }))[1].state, 'ready');
   assert.deepEqual(await call('pdf-download', { params: pdfParams, account: 'pdf-only' }), [200, '%PDF-local-test']);
+  assert.deepEqual(await call('pdf-download', { params: pdfParams, account: 'pdf-only' }), [200, '%PDF-local-test']);
+  const mediaAnalytics = (await call('analytics', { params: { id: mediaBook.id } }))[1].totals;
+  assert.equal(mediaAnalytics.pdf_ready, 1);
+  assert.equal(mediaAnalytics.pdf_download, 1);
+  assert.equal(mediaAnalytics.offline_copy, 1);
+  assert.equal(mediaAnalytics.topic_read, 1);
   allowedPdf = null;
   assert.equal((await call('pdf-download', { params: pdfParams, account: 'pdf-only' }))[0], 403);
   allowedReader = null;
@@ -320,5 +351,50 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal(largeTopic.topic.blocks[0].id, 'block-29');
   assert.ok(size(largeTopic) < 13 * 1024);
   t.diagnostic(`Large fixture JSON bytes: ${size(largeContent)} stored, ${size(largeManifest)} manifest, ${size(largeTopic)} topic`);
+
+  assert.equal((await call('module-settings', { admin: false }))[0], 401);
+  assert.equal((await call('module-settings-save', { admin: false, body: {} }))[0], 401);
+  const [, initialSettings] = await call('module-settings');
+  assert.equal(initialSettings.revision, 0);
+  assert.equal((await call('module-settings-save', { body: { revision: 0, settings: { readingAccess: 'restricted', freeOffline: true } } }))[0], 422);
+  const settings = { ...initialSettings.settings, templateId: 'formula', theme: 'sepia', font: 'larger',
+    paper: 'Letter', publicPreview: false, allowAds: false, readingAccess: 'restricted', includePdf: true,
+    syncDelayMs: 1250, mediaUploadKiB: 64, pdfAttempts: 1 };
+  assert.deepEqual(await call('module-settings-save', { body: { revision: 0, settings } }), [200, { revision: 1, settings }]);
+  assert.equal((await call('module-settings-save', { body: { revision: 0, settings } }))[0], 409);
+  assert.equal((await call('media-upload', { raw: 'x'.repeat(65 * 1024) }))[0], 413);
+  const [fromTemplateStatus, fromTemplate] = await call('create', { body: { title: 'Formula default', slug: 'formula-default' } });
+  assert.equal(fromTemplateStatus, 201);
+  const { book: formula } = (await call('draft', { params: { id: fromTemplate.id } }))[1];
+  assert.equal(formula.content.bookType, 'formula');
+  assert.equal(formula.content.settings.theme, 'sepia');
+  assert.equal(formula.content.settings.syncDelayMs, 1250);
+  assert.equal(formula.purchase_permissions, 3);
+  const noSampleBody = { title: 'Hidden sample', slug: 'hidden-sample', sample_text: 'Author draft excerpt',
+    content: { ...content, settings: { theme: 'dark' } } };
+  const [, noSample] = await call('create', { body: noSampleBody });
+  const { book: hiddenDraft } = (await call('draft', { params: { id: noSample.id } }))[1];
+  assert.equal(hiddenDraft.content.settings.theme, 'dark');
+  assert.equal(hiddenDraft.content.settings.allowAds, false);
+  assert.equal((await call('publish', { body: { id: noSample.id, revision: 1 } }))[0], 200);
+  assert.equal((await call('book', { params: { slug: 'hidden-sample' } }))[1].book.sample_text, '');
+  assert.equal((await bookSeoRow(db, 'hidden-sample')).indexable, 0);
+  assert.equal((await call('restore', { body: { id: noSample.id, revision: 2, version: 1 } }))[0], 200);
+  assert.equal((await call('draft', { params: { id: noSample.id } }))[1].book.sample_text, noSampleBody.sample_text);
+  for (const sort of ['title', 'recent']) {
+    const seen = [];
+    const params = new URLSearchParams({ sort });
+    do {
+      const page = await catalogBooks({ query: (statement, ...values) => db.prepare(statement).bind(...values), params,
+        pageSize: 1, reject: (_, message) => assert.fail(message) });
+      assert.equal(page.books.length, 1);
+      assert.ok(!seen.includes(page.books[0].slug));
+      seen.push(page.books[0].slug);
+      if (!page.next) break;
+      params.set('after', page.next);
+    } while (seen.length < 12);
+    const order = sort === 'title' ? 'title COLLATE NOCASE,slug' : 'published_at DESC,slug DESC';
+    assert.deepEqual(seen, sql.prepare('SELECT slug FROM books_discovery ORDER BY ' + order).all().map(row => row.slug));
+  }
   sql.close();
 });

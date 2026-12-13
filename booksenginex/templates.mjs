@@ -19,18 +19,20 @@ export const builtins = presets.map(([id, name, unit, topic, type]) => ({
     ] }] }] : [] },
 }));
 
-export function instantiateTemplate(content) {
-  const cloned = structuredClone(content);
-  function newBlockId(block) {
-    block.id = newId();
-    for (const part of block.answerBlocks ?? []) part.id = newId();
-    return block;
+export function duplicateBookNode(node) {
+  const copy = structuredClone(node);
+  function renew(item) {
+    item.id = newId();
+    for (const key of ['topics', 'blocks', 'answerBlocks']) {
+      for (const child of item[key] ?? []) renew(child);
+    }
   }
-  return { ...cloned, units: cloned.units.map(unit => ({ ...unit, id: newId(),
-    topics: unit.topics.map(topic => ({ ...topic, id: newId(),
-      blocks: topic.blocks.map(newBlockId),
-    })),
-  })) };
+  renew(copy);
+  return copy;
+}
+
+export function instantiateTemplate(content) {
+  return { ...structuredClone(content), units: content.units.map(duplicateBookNode) };
 }
 
 export async function templatesRoute({ action, query, url, body, admin, reject, reply }) {

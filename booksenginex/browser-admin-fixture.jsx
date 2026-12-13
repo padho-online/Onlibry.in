@@ -2,6 +2,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { useBookProgress } from '../src/booksenginex/progress';
 import { DraftEditor } from '../src/booksenginex/BookAdmin';
+import ModuleSettings from '../src/booksenginex/ModuleSettings';
 
 const initial = {
   id: 'fixture', title: 'Physics', slug: 'physics', description: '', category: '', status: 'draft', revision: 1,
@@ -24,5 +25,7 @@ function ProgressFixture() {
   </>;
 }
 
-createRoot(document.getElementById('root')).render(location.pathname === '/books-progress-fixture.html'
-  ? <ProgressFixture /> : <DraftEditor initial={initial} user={user} />);
+const pathname = location.pathname;
+createRoot(document.getElementById('root')).render(pathname === '/books-progress-fixture.html'
+  ? <ProgressFixture /> : pathname === '/books-settings-fixture.html'
+    ? <ModuleSettings user={user} /> : <DraftEditor initial={initial} user={user} />);

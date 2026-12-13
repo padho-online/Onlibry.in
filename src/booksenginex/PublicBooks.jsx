@@ -15,6 +15,7 @@ import { useAdsConfig } from '../adsmanagerx/context/AdsContext';
 import DisplayAd from '../adsmanagerx/components/DisplayAd';
 import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import { createReaderIndex, searchBookIndex } from '../../booksenginex/reader-index.mjs';
+import { catalogFacets } from '../../booksenginex/discovery.mjs';
 import { offlineBookPath } from './offline-storage';
 import { matchingHighlights, maxHighlights } from '../../booksenginex/highlights.mjs';
 import { readerSelection } from './reader-highlights';
@@ -22,6 +23,7 @@ import { useMeaningfulActivity } from '../algorithmx/activity';
 import './books.css';
 
 const basePath = slug => '/books/' + slug;
+const catalogFilterKeys = ['q', 'access', 'sort', ...Object.keys(catalogFacets)];
 const topicPath = (slug, unit, topic) => basePath(slug) + '/read/' + unit.id + '/' + topic.id;
 
 function BookCover({ book, asset }) {
@@ -70,7 +72,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const locationFor = (group, item, question) => offlineAssets
     ? offlineBookPath(book.slug, group.id, item.id, question)
     : topicPath(book.slug, group, item) + (question ? '/' + question : '');
-  const unit = unitId ? units.find(item => item.id === unitId) : units[0];
+  const unit = (topicId && units.find(item => item.topics.some(candidate => candidate.id === topicId))) ||
+    (unitId ? units.find(item => item.id === unitId) : units[0]);
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
   const topicKey = reading && !preview && topic && !topic.blocks ? String(book.version) + ':' + topic.id : null;
   const currentTopic = topicKey ? topicResult?.key === topicKey ? topicResult.topic : null : topic;
@@ -251,10 +254,18 @@ export default function PublicBooks({ reading = false }) {
   const { user, loading } = useAuth();
   const adsConfig = useAdsConfig();
   const params = new URLSearchParams(search);
-  const savedView = !bookSlug && params.get('view') === 'saved';
-  const category = params.get('category') ?? '';
-  const access = params.get('access') ?? 'all';
-  const filterKey = JSON.stringify([category, access]);
+  const libraryView = !bookSlug && ['saved', 'continue'].includes(params.get('view')) ? params.get('view') : null;
+  const savedView = Boolean(libraryView);
+  const libraryTitle = libraryView === 'continue' ? 'Continue reading' : 'My Books';
+  const catalogFilters = useMemo(() => {
+    const locationParams = new URLSearchParams(search);
+    return { sort: 'title', ...Object.fromEntries(catalogFilterKeys.flatMap(key => {
+      const value = locationParams.get(key);
+      return value ? [[key, value]] : [];
+    })) };
+  }, [search]);
+  const filterKey = JSON.stringify([libraryView, catalogFilters]);
+  const filtered = Object.entries(catalogFilters).some(([key, value]) => key !== 'sort' && (key !== 'access' || value !== 'all'));
   const scope = savedView || bookSlug ? user?.uid : null;
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -267,7 +278,7 @@ export default function PublicBooks({ reading = false }) {
     setError('');
     if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
     requestBooks(bookSlug ? 'manifest' : savedView ? 'my-books' : 'catalog', {
-      params: bookSlug ? { slug: bookSlug } : savedView ? {} : { category, access }, signal: controller.signal,
+      params: bookSlug ? { slug: bookSlug } : savedView ? { view: libraryView } : catalogFilters, signal: controller.signal,
       user: savedView || bookSlug ? user : undefined,
     }).then(data => {
       if (!controller.signal.aborted) setResult({ ...data, savedView, scope, filterKey });
@@ -275,7 +286,7 @@ export default function PublicBooks({ reading = false }) {
       if (!controller.signal.aborted) setError(error.message);
     });
     return () => controller.abort();
-  }, [bookSlug, savedView, scope, user, loading, refresh, category, access, filterKey]);
+  }, [bookSlug, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey]);
 
   async function checkout(book) {
     const update = (busy, message = '') => setPayment({ id: book.id, uid: user.uid, busy, message });
@@ -307,7 +318,7 @@ export default function PublicBooks({ reading = false }) {
     setError('');
     try {
       const page = await requestBooks(savedView ? 'my-books' : 'catalog', {
-        params: savedView ? result.next : { after: result.next, category, access }, user: savedView ? user : undefined,
+        params: savedView ? { ...result.next, view: libraryView } : { ...catalogFilters, after: result.next }, user: savedView ? user : undefined,
       });
       setResult(current => current?.books && current.scope === scope && current.savedView === savedView && current.filterKey === filterKey
         ? { ...page, savedView, scope, filterKey, books: [...current.books, ...page.books] } : current);
@@ -340,10 +351,11 @@ export default function PublicBooks({ reading = false }) {
   }, [book, readExpiry]);
   const reload = () => setRefresh(value => value + 1);
   return <main className="books-shell">
-    <title>{book ? book.title + ' | Onlibry Books' : savedView ? 'My Books | Onlibry' : 'Onlibry Books'}</title>
+    <title>{book ? book.title + ' | Onlibry Books' : savedView ? libraryTitle + ' | Onlibry' : 'Onlibry Books'}</title>
     <meta name="description" content={book?.description || 'Explore textbooks, study notes and practice questions.'} />
     <link rel="canonical" href={'https://onlibry.in' + (book ? basePath(book.slug) : '/books')} />
-    {(reading || savedView || (book?.reading_access === 'restricted' && !book.sample_text)) && <meta name="robots" content="noindex, follow" />}
+    {(reading || savedView || (!bookSlug && filtered) || (book?.reading_access === 'restricted' && !book.sample_text)) &&
+      <meta name="robots" content="noindex, follow" />}
     {book && !reading && (book.reading_access === 'free' || book.sample_text) && <script type="application/ld+json">
       {JSON.stringify({ '@context':'https://schema.org', '@type':'Book', name:book.title, description:book.description,
         url:'https://onlibry.in' + basePath(book.slug) }).replace(/</g, '\\u003c')}
@@ -351,7 +363,7 @@ export default function PublicBooks({ reading = false }) {
     {bookSlug && <Link to={reading ? basePath(bookSlug) : '/books'}>{reading ? 'Book details' : 'Onlibry Books'}</Link>}
     <header className="books-hero">
       {book && !reading ? <BookCover book={book} asset={metadata?.coverAssetId} /> : <BookOpen aria-hidden="true" />}
-      <h1>{book?.title || (savedView ? 'My Books' : 'Onlibry Books')}</h1>
+      <h1>{book?.title || (savedView ? libraryTitle : 'Onlibry Books')}</h1>
       {metadata?.subtitle && !reading && <p>{metadata.subtitle}</p>}
       {byline && !reading && <p>{byline}</p>}
       {classification && !reading && <p>{classification}</p>}
@@ -361,26 +373,42 @@ export default function PublicBooks({ reading = false }) {
       <p>{book ? book.description : 'Explore textbooks, study notes and practice questions.'}</p>
     </header>
     {!bookSlug && <nav className="books-actions" aria-label="Book library">
-      <Link to="/books">Onlibry Books</Link>{user && <Link to="/books?view=saved">My Books</Link>}
+      <Link to="/books">Onlibry Books</Link>
+      {user && <><Link to="/books?view=saved">My Books</Link><Link to="/books?view=continue">Continue reading</Link></>}
       <a href={offlineBookPath()}>Offline books</a>
     </nav>}
     {!bookSlug && !savedView && <SurfaceAd placement="books_catalog" />}
     {!bookSlug && !savedView && <form action="/books" method="get" className="books-actions" key={filterKey}>
-      <label>Category <input name="category" maxLength={120} defaultValue={category} /></label>
-      <label>Reading access <select name="access" defaultValue={access}>
+      <label>Book title <input name="q" type="search" maxLength={80} defaultValue={catalogFilters.q} /></label>
+      <label>Category <input name="category" maxLength={120} defaultValue={catalogFilters.category} /></label>
+      <label>Reading access <select name="access" defaultValue={catalogFilters.access ?? 'all'}>
         <option value="all">All books</option><option value="free">Free</option><option value="restricted">Restricted</option>
       </select></label>
+      <label>Sort by <select name="sort" defaultValue={catalogFilters.sort}>
+        <option value="title">Title A–Z</option><option value="recent">Newest publication</option>
+      </select></label>
+      <details open={Object.keys(catalogFacets).some(field => field !== 'category' && catalogFilters[field])}>
+        <summary>More filters</summary>
+        <div className="books-actions">
+          {Object.entries(catalogFacets).filter(([field]) => field !== 'category').map(([field, [label, max]]) =>
+            <label key={field}>{label} <input name={field} maxLength={max}
+              inputMode={field === 'year' ? 'numeric' : undefined} defaultValue={catalogFilters[field]} /></label>)}
+        </div>
+      </details>
       <button type="submit">Filter books</button>
-      {(category || access !== 'all') && <Link to="/books">Clear filters</Link>}
+      {(filtered || catalogFilters.sort !== 'title') && <Link to="/books">Clear filters</Link>}
     </form>}
-    {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open My Books.</p>}
+    {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open your book library.</p>}
     {error && <p role="alert">{error}</p>}
     {!result && !error && (!savedView || user || loading) && <p role="status">Loading books...</p>}
     {result?.books && result.savedView === savedView && result.scope === scope && result.filterKey === filterKey && (!savedView || user) && !bookSlug && <>
-      {!result.books.length && <p>{savedView ? 'You have no saved books.' : category || access !== 'all' ? 'No books match these filters.' : 'No books have been published yet.'}</p>}
+      {!result.books.length && <p>{libraryView === 'continue' ? 'No books in progress.' : savedView ? 'You have no saved books.' :
+        filtered ? 'No books match these filters.' : 'No books have been published yet.'}</p>}
       <div className="books-grid">{result.books.map(item => <article key={item.id}>
         {!savedView && <BookCover book={item} asset={item.coverAssetId} />}
         <h2><Link to={basePath(item.slug)}>{item.title}</Link></h2>
+        {item.resumeUnit && item.resumeTopic &&
+          <Link to={topicPath(item.slug, { id: item.resumeUnit }, { id: item.resumeTopic })}>Continue reading</Link>}
         <p>{[item.author || item.publisher, item.subject || item.category, item.language].filter(Boolean).join(' · ')}</p>
         {item.description && <p>{item.description}</p>}
         {item.reading_access && <p>{item.reading_access === 'free' ? 'Free reading' : 'Restricted reading'}</p>}
@@ -391,7 +419,7 @@ export default function PublicBooks({ reading = false }) {
       {!reading && book.sample_text && <section className="books-reading">
         <h2>Sample</h2><p style={{ whiteSpace: 'pre-wrap' }}>{book.sample_text}</p>
       </section>}
-      {book.content && <DisplayAd placement={reading ? 'books_reader' : 'books_details'} config={adsConfig}
+      {book.content && book.content.settings?.allowAds !== false && <DisplayAd placement={reading ? 'books_reader' : 'books_details'} config={adsConfig}
         access={{ loading: loading || !result.capabilities?.adsResolved, isSubscribed: result.capabilities?.ads?.allowed,
           isPaid: book.reading_access === 'restricted' }} />}
       {paymentState?.message && <p role="status">{paymentState.message}</p>}

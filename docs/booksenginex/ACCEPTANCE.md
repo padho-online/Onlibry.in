@@ -25,6 +25,8 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Admin can select reusable templates. | PARTIAL |
 | Admin can create custom templates. | PARTIAL |
 | Admin can manage units and topics. | PARTIAL |
+| Duplicate and move authorized draft structure without reusing copied IDs. | PASS (local UI and canonical fixtures) |
+| Admin can save revisioned Books defaults and runtime limits. | PASS (local API and UI) |
 | Admin can create questions and answers. | PASS (local plain and rich answer fixtures) |
 | Admin can create theory-based books. | PARTIAL |
 | Admin can insert images. | PARTIAL |
@@ -97,6 +99,7 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | Self Study Mode works. | PARTIAL |
 | Revision Mode works. | PARTIAL |
 | My Books works. | PARTIAL |
+| Continue Reading shows the account's recent positions. | PASS (local API) |
 | Cross-device synchronization works. | PARTIAL |
 | Content reporting works. | PASS (local signed-in API fixture) |
 
@@ -138,9 +141,11 @@ PASS applies to the local implementation and the evidence in [Verification](TEST
 | ExamEngineX linking works. | PASS (local published reference and student URL) |
 | FileCollectionsX linking works. | PASS (local version-scoped links) |
 | Global search discovers books. | PASS (local API and Chromium) |
+| Books catalog filters and sorting work with keyset pagination. | PASS (local API and Chromium) |
 | SEO metadata works. | PASS (local RenderX fixture) |
 | Sitemap integration works. | PASS (local sitemap fixture) |
 | Book activity tracking works. | PASS (local LoggerX activity fixture) |
+| Admin can inspect privacy-safe book activity totals. | PASS (local authorization, deduplication and browser panel) |
 | Existing infrastructure is reused. | PASS |
 | No unauthorized infrastructure resources were created. | PASS |
 | Database queries are optimized. | PARTIAL |

@@ -79,6 +79,17 @@
         "pageNumbers": {
           "type": "boolean"
         },
+        "allowAds": {
+          "type": "boolean"
+        },
+        "publicPreview": {
+          "type": "boolean"
+        },
+        "syncDelayMs": {
+          "type": "integer",
+          "minimum": 500,
+          "maximum": 10000
+        },
         "pdfTemplate": {
           "enum": ["textbook", "study-notes", "exam-practice"]
         },

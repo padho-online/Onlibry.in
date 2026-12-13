@@ -1,5 +1,7 @@
+import { loadModuleSettings, moduleDefaults } from './settings.mjs';
+import { recordBookActivity } from './activity.mjs';
+
 const renderRevision = 1;
-const maxAttempts = 3;
 const queueSize = 24;
 const claimMs = 90000;
 const maxPdfBytes = 25 * 1024 * 1024;
@@ -49,6 +51,7 @@ export async function processBookPdf({ db, bucket, render, now = Date.now }) {
       AND due_at<=? ORDER BY due_at LIMIT 1)
     RETURNING book_id,version,attempts`, lease, started + claimMs, renderRevision, started).first();
   if (!job) return { completed: 0 };
+  let maxAttempts = moduleDefaults.pdfAttempts;
 
   function finish(state, dueAt = now(), attemptCredit = 0) {
     return query(`UPDATE books_pdf_jobs SET state=?, due_at=?, lease=NULL, attempts=attempts-?
@@ -64,7 +67,9 @@ export async function processBookPdf({ db, bucket, render, now = Date.now }) {
       return { completed: 0 };
     }
     const key = objectKey(job.book_id, job.version);
-    if (!await bucket.head(key)) {
+    const needsRender = !await bucket.head(key);
+    if (needsRender) {
+      maxAttempts = (await loadModuleSettings(query)).settings.pdfAttempts;
       if (job.attempts > maxAttempts) {
         await finish('failed');
         return { completed: 0 };
@@ -77,7 +82,10 @@ export async function processBookPdf({ db, bucket, render, now = Date.now }) {
       if (pdf.byteLength > maxPdfBytes) throw Object.assign(new Error('Book PDF exceeds the download limit'), { terminal: true });
       await bucket.put(key, pdf, { onlyIf: { etagDoesNotMatch: '*' }, httpMetadata: { contentType: 'application/pdf' } });
     }
-    await finish('ready');
+    const completed = await finish('ready');
+    if (needsRender && completed.meta.changes) {
+      await recordBookActivity(query, job.book_id, 'pdf-worker', [['pdf_ready', String(job.version)]]);
+    }
     return { completed: 1 };
   } catch (error) {
     if (error?.code === 'BROWSER_CAPACITY') {

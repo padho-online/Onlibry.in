@@ -20,7 +20,7 @@ import { logUserLogin, logUserRegistration, logUserLogout, syncSavedFilesSnapsho
 
 const AUTH_SESSION_KEY = 'loggerx_auth_uid';
 
-const AuthContext = createContext();
+export const AuthContext = createContext();
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);

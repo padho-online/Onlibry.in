@@ -33,7 +33,7 @@ Explicit premium flag and valid price se paid classification hoti hai. Unknown p
 Open **BookAdminX** in a feature-enabled environment and choose **Create book**. Enter the title and a short slug with lowercase letters, numbers and hyphens. Check the slug before saving because the reading URL uses it.
 
 1. In **Visual Editor**, add a unit, topic and block. Choose a block type and fill in its text. For multiple-choice questions, enter the choices and select the correct one.
-2. Use **Move up** or **Move down** to reorder items. **Remove** edits the draft and asks for confirmation.
+2. Use **Move up** or **Move down** to reorder items. **Move topic to unit** and **Move block to topic** keep the original IDs. **Duplicate** copies the selected item and assigns fresh IDs to its contents. **Remove** edits the draft and asks for confirmation.
 3. Use **Draft preview** to see the reading layout. **JSON Editor** accepts schema version 1 content and preserves IDs when the content is reordered. **HTML Editor** accepts the structured HTML shown in that mode. Keep its element structure and ID attributes. Resolve validation errors before switching back to Visual Editor.
 4. Choose **Save draft**, then **Publish saved draft**. Every unit and topic must contain readable content. Use **Version history** to copy an old version back to the draft. Save any further edits and publish when ready.
 5. **Unpublish** removes the public reading link. **Archive** hides the entry from public reading. **Restore archived book** brings it back to the editorial workflow.
@@ -47,6 +47,14 @@ Use **Export full book JSON** to copy a draft with its title, slug, description,
 Open **Book access and price** to copy the Book ID, choose **Free** or **SubscriptionX or purchase**, and set the individual price in rupees. A zero price limits restricted reading to SubscriptionX grants. Paid individual purchases always include reading. Use the separate options to include PDF downloads or offline access in new purchases. Choose **Save book access** to apply the settings to the current publication. Existing orders retain the terms captured at checkout.
 
 Use **Public sample** in the book draft when you want visitors to see an excerpt without reading access. Save and publish the draft to make this plain-text excerpt visible on the details page. Leave the sample blank to omit the excerpt. For a restricted book, upload book images to **Media** and insert them as managed images.
+
+Open **BookAdminX → Settings** to set the starting template, reader theme, text size, width, line spacing, ad and sample defaults, sync delay, reading access, PDF purchase benefit, free offline copies, paper and PDF template. Choose **Save Books settings** to apply them to new drafts. Choose **Use Books default** when creating a book, or pick another template. Existing drafts can override the reader and sample choices under **Reader and preview settings**. Changes take effect on the next publication. AdsManagerX eligibility and SubscriptionX entitlement checks still apply.
+
+In **Service limits**, change the maximum upload size or the number of PDF render attempts. Both apply to subsequent service operations. Use **Reload saved settings** to resolve a conflicting settings save.
+
+Open **Book activity** in a draft to see the last 30 days of recorded activity for that title. Reader totals count signed-in users once per day for each activity and location. PDF render totals record completed generation. The report shows counts and keeps notes and highlighted text in the reader's private study state.
+
+The Books catalog supports title-prefix search, category and access filters, educational filters under **More filters**, and title or publication-date sorting. Readers use **My Books** for saved titles and **Continue reading** for titles with recent account progress.
 
 Open **PDF settings** in the Visual Editor or a reusable template. Choose **Textbook**, **Study notes**, or **Exam practice**, then set paper size and orientation. Type the header and footer as plain text. Available variables are `{{title}}`, `{{category}}`, `{{slug}}`, `{{version}}`, `{{date}}`, `{{author}}`, `{{language}}`, `{{edition}}`, `{{page}}` and `{{pages}}`. Turning off **PDF page numbers** suppresses both page variables. Save and publish the draft to apply its settings. Readers with PDF permission use **Prepare PDF** and then **Download PDF**. Rendering embeds up to 40 managed images totaling 8 MiB, including the cover. Images linked to external sites appear as links in the PDF.
 

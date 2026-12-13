@@ -27,6 +27,11 @@ export const bookTypes = ['textbook', 'question-answer', 'previous-year', 'study
   'formula', 'mcq-practice', 'revision', 'current-affairs', 'custom'];
 
 export const newBookContent = () => ({ schemaVersion: 1, bookType: 'textbook', units: [] });
+export const presentationChoices = {
+  theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
+  width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'],
+  paper: ['A4','Letter'], pdfTemplate: Object.keys(pdfTemplates),
+};
 export const newId = () => crypto.randomUUID();
 export const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 export const bookMetadataFields = {
@@ -111,15 +116,18 @@ export function validateBook(input, { publishing = false } = {}) {
   if ('settings' in content) {
     const settings = content.settings;
     object(settings, 'settings', ['contentsLabel', 'theme', 'font', 'width', 'spacing', 'paper', 'orientation', 'pageNumbers',
-      'pdfTemplate', 'pdfHeader', 'pdfFooter', 'relatedExams', 'relatedCollections']);
-    const choices = { theme: ['system','light','dark','sepia'], font: ['standard','large','larger'],
-      width: ['standard','narrow','wide'], spacing: ['standard','compact','loose'],
-      paper: ['A4','Letter'], orientation: ['portrait','landscape'], pdfTemplate: Object.keys(pdfTemplates) };
+      'pdfTemplate', 'pdfHeader', 'pdfFooter', 'relatedExams', 'relatedCollections', 'allowAds', 'publicPreview', 'syncDelayMs']);
+    const choices = { ...presentationChoices, orientation: ['portrait','landscape'] };
     for (const [key, options] of Object.entries(choices)) {
       if (key in settings && !options.includes(settings[key])) invalid('settings.' + key, 'is unsupported');
     }
     if ('contentsLabel' in settings) string(settings.contentsLabel, 'settings.contentsLabel', 80, true);
-    if ('pageNumbers' in settings && typeof settings.pageNumbers !== 'boolean') invalid('settings.pageNumbers', 'must be boolean');
+    for (const field of ['pageNumbers', 'allowAds', 'publicPreview']) {
+      if (field in settings && typeof settings[field] !== 'boolean') invalid('settings.' + field, 'must be boolean');
+    }
+    if ('syncDelayMs' in settings && (!Number.isInteger(settings.syncDelayMs) || settings.syncDelayMs < 500 || settings.syncDelayMs > 10000)) {
+      invalid('settings.syncDelayMs', 'must be an integer from 500 to 10000');
+    }
     for (const field of ['pdfHeader','pdfFooter']) {
       if (field in settings && !validPdfTemplateText(string(settings[field], 'settings.' + field, 240))) {
         invalid('settings.' + field, 'contains an unknown PDF variable');
