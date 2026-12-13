@@ -212,8 +212,12 @@ assert.equal(settingsRow('autoblogx_job_lock'), undefined);
 const fallbackCalls=[];
 globalThis.fetch=async (url,options)=>{
   fallbackCalls.push(url);
-  if(url.endsWith('/interactions'))return Response.json({error:{status:'INVALID_ARGUMENT'}},{status:400});
   const body=JSON.parse(options.body);
+  if(url.endsWith('/interactions')){
+    assert.equal(body.generation_config.tool_choice,'any');
+    if(fallbackCalls.length===1)return Response.json({error:{status:'INVALID_ARGUMENT'}},{status:400});
+    return Response.json({status:'completed',usage:{total_input_tokens:5},steps:[{type:'model_output',content:[{type:'text',text:'[]'}]}]});
+  }
   assert.deepEqual(body.tools,[{googleSearch:{}}]);
   return Response.json({candidates:[{content:{parts:[{text:'[]'}]},groundingMetadata:{webSearchQueries:['current exam notice']}}]});
 };
@@ -221,6 +225,10 @@ const recovered=await groundedGemini(env,'Search for published notices');
 assert.equal(recovered.grounded,true);
 assert.equal(recovered.text,'[]');
 assert.equal(fallbackCalls.length,2);
+const ungroundedRecovery=await groundedGemini(env,'Search for published notices');
+assert.equal(ungroundedRecovery.grounded,true);
+assert.equal(ungroundedRecovery.inputTokens,5);
+assert.equal(fallbackCalls.length,4);
 const clock=Date.parse('2026-12-13T17:00:00Z');
 const legacyResult={created_at:'2026-12-13 16:50:00',operation:'autoblogx_auto_fixture',failure:'Gemini HTTP 400'};
 const history={prepare:()=>({first:async()=>legacyResult})};

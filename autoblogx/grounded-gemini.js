@@ -28,15 +28,22 @@ export async function groundedGemini(env,input){
   const model=String(env.GEMINI_MODEL||'').trim().replace(/^models\//,'');
   if(!/^[a-z0-9.-]+$/i.test(model)||!env.GEMINI_API_KEY)throw Error('Gemini research configuration is missing');
   const headers={'x-goog-api-key':env.GEMINI_API_KEY,'Content-Type':'application/json'};
+  const prompt='Run Google Search before answering. Check current official sources before reporting that no evidence is available.\n\n'+input;
   const response=await fetch(endpoint+'/interactions',{method:'POST',headers:{...headers,'Api-Revision':'2026-05-20'},
-    body:JSON.stringify({model,tools:[{type:'google_search'}],input}),signal:AbortSignal.timeout(65000)});
-  if(response.ok)return readGroundedInteraction(await response.json());
-  if(![400,404].includes(response.status))throw await problem(response);
-  await response.body?.cancel();
+    body:JSON.stringify({model,tools:[{type:'google_search'}],input:prompt,generation_config:{tool_choice:'any'}}),
+    signal:AbortSignal.timeout(65000)});
+  let previous;
+  if(response.ok){
+    previous=readGroundedInteraction(await response.json());
+    if(previous.grounded)return previous;
+  }else{
+    if(![400,404].includes(response.status))throw await problem(response);
+    await response.body?.cancel();
+  }
 
   // Some models or account configurations support the same search tool only on generateContent.
   const fallback=await fetch(`${endpoint}/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers,
-    body:JSON.stringify({contents:[{parts:[{text:input}]}],tools:[{googleSearch:{}}]}),signal:AbortSignal.timeout(45000)});
+    body:JSON.stringify({contents:[{parts:[{text:prompt}]}],tools:[{googleSearch:{}}]}),signal:AbortSignal.timeout(45000)});
   if(!fallback.ok)throw await problem(fallback);
   const value=await fallback.json();
   const candidate=value.candidates?.[0];
@@ -44,8 +51,9 @@ export async function groundedGemini(env,input){
   const searches=(grounding?.webSearchQueries||[]).filter(query=>typeof query==='string'&&query.trim()).length;
   const usage=value.usageMetadata||{};
   return {text:(candidate?.content?.parts||[]).filter(part=>!part.thought).map(part=>part.text||'').join('\n'),
-    grounded:searches>0||Boolean(grounding?.groundingChunks?.length),searches,
-    inputTokens:Number(usage.promptTokenCount||0),outputTokens:Number(usage.candidatesTokenCount||0)+Number(usage.thoughtsTokenCount||0)};
+    grounded:searches>0||Boolean(grounding?.groundingChunks?.length),searches:searches||Number(Boolean(grounding?.groundingChunks?.length)),
+    inputTokens:(previous?.inputTokens||0)+Number(usage.promptTokenCount||0),
+    outputTokens:(previous?.outputTokens||0)+Number(usage.candidatesTokenCount||0)+Number(usage.thoughtsTokenCount||0)};
 }
 
 export async function recordGroundedUsage(db,run,result){
