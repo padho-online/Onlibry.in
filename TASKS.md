@@ -1,12 +1,32 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — Books in Home Continue Learning
+
+Home Continue Learning now shows account-owned unfinished Books with reading percentages and saved-topic links. Released from main `1a2edca`. The signed-in Home showed Total Quality Management at 11%. Existing PDF cards were still present.
+
+## 14 December 2026 — Combined publishing and Books fixes
+
+Production rollout completed from main `a93e285`. Migration `0030_book_benefits.sql` is applied and preserved both existing SubscriptionX benefits. The two production Workers are active. Signed-in Continue Reading and an existing December 13 Combined part were verified after deployment. A newly published Combined part remains unverified. Automation settings showed zero eligible articles and a 23:25 IST slot, so no duplicate or extra batch was triggered.
+
+Local changes based on commit `836d3e2`. InstaPublishX shows planned and queued Combined Current Affairs parts in Posts and finished parts in Published history. Existing Facebook publishing settings also apply to those jobs. Permanent deletion is available in every Posts stage, with active or uncertain publication guarded. Published Onlibry Books participate in AlgorithmX home discovery. SubscriptionX lists live book prices, supports separately scoped book benefits, and shows book capabilities on plans with book packages. Reader and Continue Reading progress include how far each topic has been read.
+
+Pending production acceptance. Apply SubscriptionX migration `0030_book_benefits.sql` before deploying the SubscriptionX Worker and the web build. Check a disposable planned part and scheduled part, confirm the configured Facebook Page, and verify a paid book plan or benefit only in the approved checkout environment. See the module progress entries for file groups and local verification.
+
+## InstaPublishX, AutoBlogX and Current Affairs automation recovery
+
+Release `57ce139` starts from production `16e3e7e`. Live SchedulerX reported Cloudflare subrequest-limit errors inside the shared compose response even though its HTTP status was 200. The fix splits composition, approval, transfer, Combined batch building and reconciliation into signed requests. Combined mode keeps source members for deduplication and removes them from the individual Posts view. AutoBlogX accepts provider search results and citations without requiring billing telemetry and uses a grounded GenerateContent fallback for rejected Interactions requests. CurrentAffairsX expires only unprocessed discoveries outside a rolling 72-hour window, with active generation and existing article rows excluded.
+
+Verified the SchedulerX, InstaPublishX transfer and mode fixtures, CurrentAffairsX retention and generation fixtures, AutoBlogX research and draft fixtures, ExamEngineX and AdsManagerX regressions, production build, and the generated handbook PDF. Production acceptance is in progress. Follow the existing cron for Combined rendering and publication, and inspect the next scheduled AutoBlogX research cycle in Automation logs.
+
 ## Books V2 theme, homepage search and import follow-up
 
 The PDF and Books libraries use the site's light palette even when the device requests dark mode. File card actions and tags have stronger contrast. The cart menu owns header commerce links, and Home opens grouped public search results in a dialog. Books source editing and import accept ordinary HTML, code fences, and Books JSON with omitted default schema fields. The reader continues to use its own theme preferences.
 
 The verified baseline is `33c8851`. This patch touches the Header, Home, search, Library styles, PDF file cards, Books source editors and parsers, the Chromium fixture and admin manual. The Chromium fixture, Books API and parser tests, ExamEngineX and AdsManagerX regressions, `npm run build`, and handbook PDF verification passed locally.
 
-After the frontend deploy from `main`, open Home to check the search dialog, review `/files?tab=all` and `/books` with a dark system preference, and validate paste import in BookAdminX with a disposable draft. The local browser fixture uses test data. No new migration is needed.
+Production serves the `main` fix at `16e3e7e`. Cloudflare reported `onlibry-web` version `8525b7d1-597a-4936-aeec-1f1abf92bba9` at 100% traffic, with `c068a2ce-1f73-4b77-af39-6084683b4d16` as the preceding version. The live browser verified Home search, the cart menu and contrast on `/files?tab=all` and `/books` with dark system preferences. The BookAdminX create route and deployed import bundle responded. The signed-in draft import passed in the local browser fixture. No production draft was created and no migration was needed.
+
+If further import acceptance is needed, use a disposable draft in signed-in BookAdminX and validate both an HTML fragment and JSON with a `units` array before applying either to an existing book.
 
 ## Books V2 rollout (13 December 2026)
 

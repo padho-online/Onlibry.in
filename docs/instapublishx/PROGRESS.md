@@ -2,6 +2,8 @@
 
 ## 14 December 2026 — Combined parts in Posts
 
+Production web Worker `819ad9e9-a1db-49f4-91fe-7f0a94f25f3c` runs main `a93e285`. Published history showed the December 13 Combined part 2 of 2 and its [Instagram](https://www.instagram.com/p/Dg5p-1pGyt4/) and [Facebook](https://www.facebook.com/571470342726775_122203252052841076) links. Both destination pages rendered. That part published before rollout. At verification there were zero eligible articles and the next saved daily slot was 23:25 IST. For post-rollout publication acceptance, use the next eligible batch and cross-check both permalinks.
+
 Baseline `836d3e2`. The dashboard projects planned and queued Combined parts into the existing Posts filters and Published history. SchedulerX uses the saved Facebook setting for Combined jobs and supports an Instagram-only record's Facebook follow-up when slides remain. Permanent deletion removes internal records and unused media and suppresses regeneration. Active publication or uncertain remote state must settle before deletion.
 
 Changed the Current Affairs mode/planner/combined modules, the dashboard projection and index, scheduler, post deletion, autorender API and Posts UI. Combined planning and Firestore deletion fixtures passed locally. After deploying, verify the Posts filters with a disposable batch and confirm both platform results in an authorized publishing run.

@@ -2,6 +2,8 @@
 
 ## 14 December 2026 — Books in SubscriptionX
 
+Migration `0030_book_benefits.sql` applied to production and the verification query confirmed both existing benefits and the new Books benefit schema. The production Worker is `15bcdfc8-ed80-4f88-a534-188950b25259` from main `a93e285`. The SubscriptionX storefront returned HTTP 200. Live paid entitlement settlement remains outside this rollout check.
+
 Baseline `836d3e2`. Individual Pricing now reads live published Books and links to BookAdminX Access & pricing. Plans display Book capabilities from selected packages. Independent benefits grant reading, PDF or offline capability for all Books or a selected ID. The purchase uses the existing checkout gate and entitlement-rule grant path. A disposable SQLite test verified book-scoped benefit fulfillment and checkout gating.
 
 Apply `0030_book_benefits.sql` before deploying `subscriptionx/worker.js`. Then verify the edited SubscriptionX admin and storefront pages and run checkout acceptance with the existing feature gates in an approved environment.

@@ -1,12 +1,24 @@
 # BooksEngineX progress
 
+## 14 December 2026 — Books in Home Continue Learning
+
+The shared account progress query powers signed-in Home Continue Learning as of `1a2edca`. Production Home displayed Total Quality Management at 11% and linked to the saved topic.
+
+## 14 December 2026 — Reading progress
+
+Verified live on release `a93e285`. In a signed-in Edge session, the Total Quality Management reader advanced from 9% to 11% on scroll. Continue Reading showed 11% on direct navigation with zero manually completed topics. The live catalog and Books API returned HTTP 200.
+
+Baseline `836d3e2`. The reader measures visible topic progress while scrolling, stores it through IndexedDB and syncs it through the existing signed-in progress API. Continue Reading combines synced partial percentages with manually completed topics. Changes cover `PublicBooks.jsx`, `progress.js`, the account progress route and its tests. The targeted Chromium reader test advanced from 22% to 33% and retained progress across reload. API fixtures checked partial Continue Reading progress and monotonic sync. Verify the signed-in shelf after deployment.
+
 ## Books V2 theme, homepage search and import follow-up
 
 The PDF and Books libraries use the site's light palette even when the device requests dark mode. File card actions and tags have stronger contrast. The cart menu owns header commerce links, and Home opens grouped public search results in a dialog. Books source editing and import accept ordinary HTML, code fences, and Books JSON with omitted default schema fields. The reader continues to use its own theme preferences.
 
 The verified baseline is `33c8851`. This patch touches the Header, Home, search, Library styles, PDF file cards, Books source editors and parsers, the Chromium fixture and admin manual. The Chromium fixture, Books API and parser tests, ExamEngineX and AdsManagerX regressions, `npm run build`, and handbook PDF verification passed locally.
 
-After the frontend deploy from `main`, open Home to check the search dialog, review `/files?tab=all` and `/books` with a dark system preference, and validate paste import in BookAdminX with a disposable draft. The local browser fixture uses test data. No new migration is needed.
+Production serves the `main` fix at `16e3e7e`. Cloudflare reported `onlibry-web` version `8525b7d1-597a-4936-aeec-1f1abf92bba9` at 100% traffic, with `c068a2ce-1f73-4b77-af39-6084683b4d16` as the preceding version. The live browser verified Home search, the cart menu and contrast on `/files?tab=all` and `/books` with dark system preferences. The BookAdminX create route and deployed import bundle responded. The signed-in draft import passed in the local browser fixture. No production draft was created and no migration was needed.
+
+If further import acceptance is needed, use a disposable draft in signed-in BookAdminX and validate both an HTML fragment and JSON with a `units` array before applying either to an existing book.
 
 ## Books V2 rollout (13 December 2026)
 

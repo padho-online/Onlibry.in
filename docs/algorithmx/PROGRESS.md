@@ -1,6 +1,12 @@
 # AlgorithmX
 
+## 14 December 2026 — Books in Home Continue Learning
+
+Home Continue Learning reads account-owned unfinished Books independently of the public recommendation pool. The existing Home and Continue reading controls gate the shelf. Released as `1a2edca`. The fixture verified PDF coexistence, account isolation, renamed chapters, and fallback when an old topic is missing.
+
 ## 14 December 2026 — Onlibry Books discovery
+
+The SubscriptionX Worker and frontend carrying Books recommendations were deployed from main `a93e285`. The production Books catalog responded and the AlgorithmX fixture verified published book eligibility and detail URLs.
 
 Baseline `836d3e2`. AlgorithmX home discovery ranks published Books from the existing Books catalog. Cards use the public book route and price or access labels. Existing meaningful book reads participate in personalization and trend aggregation. Changes are in the AlgorithmX Worker/ranker, browser discovery cards and guest signal allowlist. Verify the Home shelves with AlgorithmX and Books enabled after deploying the SubscriptionX Worker and frontend.
 
