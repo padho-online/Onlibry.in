@@ -278,3 +278,103 @@ test('20. flags malicious HTML and SVG as non-auto-fixable security errors', () 
   assert.ok(svgSec);
   assert.equal(svgSec.autoFixable, false);
 });
+
+test('21. HTML: detects and extracts unexpected <ul>, <table> and <svg> inside non-matching blocks', () => {
+  const html = `<article data-schema-version="1" data-book-type="textbook">
+  <section data-unit="u1"><h2>Unit 1</h2><section data-topic="t1"><h3>Topic 1</h3>
+    <div data-block="p1" data-type="paragraph">
+      <p>Intro text</p>
+      <ul><li>Alpha</li><li>Beta</li></ul>
+      <table><tr><th>Key</th><th>Val</th></tr><tr><td>A</td><td>1</td></tr></table>
+    </div>
+    <div data-block="n1" data-type="note">
+      <p>See diagram</p>
+      <svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>
+    </div>
+  </section></section>
+</article>`;
+  const result = inspectAndNormalizeHtmlSource(html);
+  const markupIssues = result.issues.filter(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK');
+  assert.equal(markupIssues.length, 3);
+  assert.ok(markupIssues.every(i => i.autoFixable && i.line > 1));
+  assert.ok(result.source.includes('data-block="p1"'));
+  assert.ok(result.source.includes('data-block="n1"'));
+  assert.ok(result.source.includes('data-type="unordered-list"'));
+  assert.ok(result.source.includes('<li>Alpha</li>'));
+  assert.ok(result.source.includes('<li>Beta</li>'));
+  assert.ok(result.source.includes('data-type="table"'));
+  assert.ok(result.source.includes('<td>Key</td><td>Val</td>'));
+  assert.ok(result.source.includes('data-type="svg"'));
+  assert.ok(result.source.includes('&lt;svg viewBox=&quot;0 0 10 10&quot;&gt;'));
+  // Second pass should have zero unsupported-markup issues
+  const recheck = inspectAndNormalizeHtmlSource(result.source);
+  assert.equal(recheck.issues.filter(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK').length, 0);
+});
+
+test('22. HTML: moves unexpected child elements inside a question block into data-answer-blocks', () => {
+  const html = `<article data-schema-version="1" data-book-type="textbook">
+  <section data-unit="u1"><h2>Unit 1</h2><section data-topic="t1"><h3>Topic 1</h3>
+    <div data-block="q1" data-type="question">
+      <p>List two principles.</p>
+      <p data-answer="">Summary answer.</p>
+      <ul><li>Clarity</li><li>Consistency</li></ul>
+    </div>
+  </section></section>
+</article>`;
+  const result = inspectAndNormalizeHtmlSource(html);
+  const issue = result.issues.find(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK' && i.blockId === 'q1');
+  assert.ok(issue);
+  assert.equal(issue.autoFixable, true);
+  assert.ok(result.source.includes('<div data-answer-blocks="">'));
+  assert.ok(result.source.includes('data-type="unordered-list"'));
+  assert.ok(result.source.includes('<li>Clarity</li>'));
+  assert.ok(result.source.includes('data-block="q1"'));
+  const recheck = inspectAndNormalizeHtmlSource(result.source);
+  assert.equal(recheck.issues.filter(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK').length, 0);
+});
+
+test('23. HTML: never auto-deletes unsafe child markup or misplaced question-only elements', () => {
+  const html = `<article data-schema-version="1" data-book-type="textbook">
+  <section data-unit="u1"><h2>Unit 1</h2><section data-topic="t1"><h3>Topic 1</h3>
+    <div data-block="b1" data-type="paragraph">
+      <p>Text</p>
+      <p data-answer="">Should not be silently deleted</p>
+    </div>
+  </section></section>
+</article>`;
+  const result = inspectAndNormalizeHtmlSource(html);
+  const issue = result.issues.find(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK' && i.blockId === 'b1');
+  assert.ok(issue);
+  assert.equal(issue.autoFixable, false);
+  assert.ok(result.source.includes('Should not be silently deleted'));
+});
+
+test('24. JSON: detects and repairs unexpected children, markup, misplaced items and rows', () => {
+  const book = baseBook([{
+    id: 'u1', title: 'Unit I', topics: [{
+      id: 't1', title: 'Topic 1', blocks: [
+        { id: 'p1', type: 'paragraph', text: 'Key features', items: ['Fast', 'Safe'] },
+        { id: 'p2', type: 'paragraph', text: 'Note:', markup: '<strong>Important</strong>' },
+        { id: 'q1', type: 'question', text: 'Explain?', answer: 'See below.',
+          rows: [['Col A', 'Col B'], ['1', '2']],
+          children: [{ id: 'c1', type: 'paragraph', text: 'Extra explanation.' }],
+        },
+      ],
+    }],
+  }]);
+  const diag = validateContentDiagnostics(book);
+  const issues = diag.issues.filter(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK');
+  assert.equal(issues.length, 4);
+  assert.ok(issues.every(i => i.autoFixable));
+  const fixed = applyAllSafeFixes(book);
+  const blocks = fixed.value.content.units[0].topics[0].blocks;
+  assert.equal(blocks[0].type, 'unordered-list');
+  assert.deepEqual(blocks[0].items, ['Fast', 'Safe']);
+  assert.equal(blocks[1].type, 'rich-text');
+  assert.ok(blocks[1].text.includes('<strong>Important</strong>'));
+  assert.equal(blocks[2].id, 'q1');
+  assert.equal(blocks[2].answerBlocks.length, 2);
+  assert.equal(blocks[2].answerBlocks[0].id, 'c1');
+  assert.equal(blocks[2].answerBlocks[1].type, 'table');
+  assert.doesNotThrow(() => validateBook(fixed.value));
+});

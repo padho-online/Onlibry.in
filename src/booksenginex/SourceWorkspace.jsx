@@ -241,24 +241,29 @@ export default function SourceWorkspace({
         parsedContent = htmlToContent(inspected.source);
       } catch (err) {
         const msg = String(err?.message || 'Invalid HTML structure.');
-        inspected.issues.push({
-          id: 'html-strict-parse',
-          code: 'HTML_STRUCTURE_ERROR',
-          name: msg,
-          severity: 'error',
-          category: 'structure',
-          line: 1,
-          column: 1,
-          start: 0,
-          end: 0,
-          path: 'html',
-          location: 'HTML structure',
-          current: 'Non-canonical HTML',
-          expected: 'Canonical BooksEngineX HTML structure',
-          explanation: msg,
-          suggestion: 'Fix the reported element structure or switch to Smart/Auto-Fix mode to normalize recoverable elements.',
-          autoFixable: false,
-        });
+        const blockMatch = msg.match(/Unsupported markup in block ([a-zA-Z0-9_-]+)\./);
+        const alreadyReported = blockMatch && inspected.issues.some(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK' && i.blockId === blockMatch[1]);
+        if (!alreadyReported) {
+          inspected.issues.push({
+            id: 'html-strict-parse',
+            code: blockMatch ? 'UNSUPPORTED_MARKUP_IN_BLOCK' : 'HTML_STRUCTURE_ERROR',
+            name: msg,
+            severity: 'error',
+            category: 'structure',
+            line: 1,
+            column: 1,
+            start: 0,
+            end: 0,
+            path: blockMatch ? `div[data-block="${blockMatch[1]}"]` : 'html',
+            location: blockMatch ? `Block ${blockMatch[1]}` : 'HTML structure',
+            blockId: blockMatch ? blockMatch[1] : '',
+            current: 'Non-canonical HTML',
+            expected: 'Canonical BooksEngineX HTML structure',
+            explanation: msg,
+            suggestion: 'Fix the reported element structure or switch to Smart/Auto-Fix mode to convert recoverable child elements safely.',
+            autoFixable: false,
+          });
+        }
       }
       if (parsedContent) {
         const diagReport = validateContentDiagnostics(parsedContent, {
@@ -381,7 +386,7 @@ export default function SourceWorkspace({
       const inspected = inspectAndNormalizeHtmlSource(before, { expectedId, scope });
       allChanges.push(...inspected.changes);
       after = inspected.source;
-      if (inspected.hasStructuredMarkup && (!onlyIssue || !['strip-fence', 'strip-html-comments', 'escape-ampersands', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type', 'restore-expected-id'].includes(onlyIssue.fixKind))) {
+      if (inspected.hasStructuredMarkup && (!onlyIssue || !['strip-fence', 'strip-html-comments', 'escape-ampersands', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type', 'restore-expected-id', 'repair-unsupported-markup'].includes(onlyIssue.fixKind))) {
         try {
           const parsedContent = htmlToContent(after);
           const fixed = applyAllSafeFixes(parsedContent, {

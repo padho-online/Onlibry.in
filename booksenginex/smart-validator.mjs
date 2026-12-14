@@ -15,6 +15,11 @@ import {
   validateBook,
 } from './content.mjs';
 import { validPdfTemplateText } from './pdf-templates.mjs';
+import {
+  inspectAndRepairHtmlBlockMarkup,
+  JSON_CHILD_CONTAINER_KEYS,
+  JSON_RAW_MARKUP_KEYS,
+} from './block-markup-repair.mjs';
 
 export const BOOK_LIMITS = {
   maxContentBytes: 384 * 1024,
@@ -984,7 +989,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     });
 
     // Check <div data-block="..."> missing mandatory <p>
-    const divMissingPRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["']([^"']+)["'][^>]*>\s*)(?!<p(?:\s|>))/gi;
+    const divMissingPRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["']([^"']+)["'][^>]*>)(?=\s*(?!<p(?:\s|>))<\S)/gi;
     source = source.replace(divMissingPRe, (full, divOpen, blockId, rawType, offset) => {
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
@@ -1048,6 +1053,14 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         changes.push({ kind: 'id-preserve', path: attrName, from: idMatch[2], to: expectedId,
           description: `Restored existing ${scope} ID "${expectedId}" (was "${idMatch[2]}").` });
       }
+    }
+
+    // Check and safely convert any remaining unexpected child elements inside <div data-block="...">
+    const markupCheck = inspectAndRepairHtmlBlockMarkup(source);
+    if (markupCheck.issues.length) {
+      issues.push(...markupCheck.issues);
+      changes.push(...markupCheck.changes);
+      source = markupCheck.source;
     }
   }
 
@@ -1541,23 +1554,64 @@ export function validateContentDiagnostics(input, options = {}) {
     ]);
     for (const key of Object.keys(block)) {
       if (!allowedBlockKeys.has(key)) {
-        addIssue({
-          code: 'EXTRA_PROPERTY',
-          name: 'Unsupported block property',
-          severity: hasMeaningfulValue(block[key]) ? 'error' : 'warning',
-          category: 'schema',
-          path: `${bp}.${key}`,
-          location: `${baseLocation} → ${key}`,
-          ...ctx,
-          current: key,
-          expected: 'Supported block property',
-          explanation: `"${key}" is not allowed on a BooksEngineX block.`,
-          suggestion: hasMeaningfulValue(block[key])
-            ? `Review and move "${key}" to a supported property (e.g. text, answer, caption or questionMeta).`
-            : `Remove empty unsupported property "${key}".`,
-          autoFixable: !hasMeaningfulValue(block[key]),
-          fixKind: !hasMeaningfulValue(block[key]) ? 'remove-empty-prop' : null,
-        });
+        const isChildContainer = JSON_CHILD_CONTAINER_KEYS.includes(key) && Array.isArray(block[key]) && block[key].length > 0;
+        const isRawMarkup = JSON_RAW_MARKUP_KEYS.includes(key) && typeof block[key] === 'string' && block[key].trim().length > 0;
+        const isUnsafeRaw = isRawMarkup && UNSAFE_HTML_RE.test(block[key]);
+        if (isChildContainer && questionTypes.includes(block.type) && !nested) {
+          addIssue({
+            code: 'UNSUPPORTED_MARKUP_IN_BLOCK',
+            name: `Unsupported markup in block ${blockId || '?'}.`,
+            severity: 'error',
+            category: 'structure',
+            path: `${bp}.${key}`,
+            location: `${baseLocation} → ${key}`,
+            ...ctx,
+            current: `${key} (${block[key].length} nested item(s))`,
+            expected: 'answerBlocks (or promptBlocks) on question/mcq blocks',
+            explanation: `Unsupported child container "${key}" on ${block.type} block "${blockId || '?'}".`,
+            suggestion: `Move "${key}" entries into answerBlocks while preserving all content and IDs.`,
+            autoFixable: true,
+            fixKind: 'repair-json-block-markup',
+          });
+        } else if (isRawMarkup && !isUnsafeRaw) {
+          addIssue({
+            code: 'UNSUPPORTED_MARKUP_IN_BLOCK',
+            name: `Unsupported markup in block ${blockId || '?'}.`,
+            severity: 'error',
+            category: 'structure',
+            path: `${bp}.${key}`,
+            location: `${baseLocation} → ${key}`,
+            ...ctx,
+            current: `${key}: ${block[key].slice(0, 60)}`,
+            expected: 'text property on a rich-text or html block',
+            explanation: `Unsupported markup property "${key}" on ${block.type} block "${blockId || '?'}".`,
+            suggestion: `Move safe "${key}" content into "text" and convert block type to "rich-text" or "html" without losing content.`,
+            autoFixable: true,
+            fixKind: 'repair-json-block-markup',
+          });
+        } else {
+          addIssue({
+            code: isUnsafeRaw ? 'UNSAFE_HTML' : 'EXTRA_PROPERTY',
+            name: isUnsafeRaw ? 'Unsafe HTML detected' : 'Unsupported block property',
+            severity: hasMeaningfulValue(block[key]) ? 'error' : 'warning',
+            category: isUnsafeRaw ? 'security' : 'schema',
+            path: `${bp}.${key}`,
+            location: `${baseLocation} → ${key}`,
+            ...ctx,
+            current: key,
+            expected: 'Supported block property',
+            explanation: isUnsafeRaw
+              ? `Unsafe markup in "${key}" is blocked for security.`
+              : `"${key}" is not allowed on a BooksEngineX block.`,
+            suggestion: isUnsafeRaw
+              ? `Manually remove unsafe markup from "${key}".`
+              : hasMeaningfulValue(block[key])
+                ? `Review and move "${key}" to a supported property (e.g. text, answer, answerBlocks, or questionMeta).`
+                : `Remove empty unsupported property "${key}".`,
+            autoFixable: !hasMeaningfulValue(block[key]) && !isUnsafeRaw,
+            fixKind: !hasMeaningfulValue(block[key]) && !isUnsafeRaw ? 'remove-empty-prop' : null,
+          });
+        }
       }
     }
 
@@ -1866,22 +1920,28 @@ export function validateContentDiagnostics(input, options = {}) {
         });
       }
     } else if ('items' in block) {
+      const recoverableItems = Array.isArray(block.items) && block.items.length > 0 &&
+        ((questionTypes.includes(effectiveType) && !nested) || FORMATTABLE_PLAIN_TYPES.has(effectiveType));
       addIssue({
-        code: 'EXTRA_PROPERTY',
-        name: '"items" requires a list block',
+        code: recoverableItems ? 'UNSUPPORTED_MARKUP_IN_BLOCK' : 'EXTRA_PROPERTY',
+        name: recoverableItems ? `Unsupported markup in block ${blockId || '?'}.` : '"items" requires a list block',
         severity: hasMeaningfulValue(block.items) ? 'error' : 'warning',
-        category: 'schema',
+        category: recoverableItems ? 'structure' : 'schema',
         path: `${bp}.items`,
         location: `${baseLocation} → Block ${blockId || '?'}`,
         ...ctx,
         current: `items on type "${effectiveType}"`,
         expected: 'Block type ordered-list, unordered-list, or checklist',
         explanation: 'Only list blocks may carry an "items" property.',
-        suggestion: hasMeaningfulValue(block.items)
-          ? 'Change block type to unordered-list or move items manually.'
-          : 'Remove empty "items" property.',
-        autoFixable: !hasMeaningfulValue(block.items),
-        fixKind: !hasMeaningfulValue(block.items) ? 'remove-empty-prop' : null,
+        suggestion: recoverableItems
+          ? (questionTypes.includes(effectiveType)
+            ? 'Move "items" into an unordered-list inside answerBlocks.'
+            : 'Convert this block to "unordered-list" preserving its text as the list heading.')
+          : hasMeaningfulValue(block.items)
+            ? 'Change block type to unordered-list or move items manually.'
+            : 'Remove empty "items" property.',
+        autoFixable: !hasMeaningfulValue(block.items) || recoverableItems,
+        fixKind: recoverableItems ? 'repair-json-block-markup' : (!hasMeaningfulValue(block.items) ? 'remove-empty-prop' : null),
       });
     }
 
@@ -1988,20 +2048,28 @@ export function validateContentDiagnostics(input, options = {}) {
         });
       }
     } else if ('rows' in block) {
+      const recoverableRows = Array.isArray(block.rows) && block.rows.length > 0 &&
+        ((questionTypes.includes(effectiveType) && !nested) || FORMATTABLE_PLAIN_TYPES.has(effectiveType));
       addIssue({
-        code: 'EXTRA_PROPERTY',
-        name: '"rows" requires a table block',
+        code: recoverableRows ? 'UNSUPPORTED_MARKUP_IN_BLOCK' : 'EXTRA_PROPERTY',
+        name: recoverableRows ? `Unsupported markup in block ${blockId || '?'}.` : '"rows" requires a table block',
         severity: hasMeaningfulValue(block.rows) ? 'error' : 'warning',
-        category: 'schema',
+        category: recoverableRows ? 'structure' : 'schema',
         path: `${bp}.rows`,
         location: `${baseLocation} → Block ${blockId || '?'}`,
         ...ctx,
         current: `rows on type "${effectiveType}"`,
         expected: 'Block type "table"',
         explanation: 'Only table blocks may carry a "rows" property.',
-        suggestion: hasMeaningfulValue(block.rows) ? 'Change block type to "table".' : 'Remove empty "rows" property.',
-        autoFixable: !hasMeaningfulValue(block.rows),
-        fixKind: !hasMeaningfulValue(block.rows) ? 'remove-empty-prop' : null,
+        suggestion: recoverableRows
+          ? (questionTypes.includes(effectiveType)
+            ? 'Move "rows" into a table block inside answerBlocks.'
+            : 'Convert this block to "table" preserving its text as the table caption.')
+          : hasMeaningfulValue(block.rows)
+            ? 'Change block type to "table".'
+            : 'Remove empty "rows" property.',
+        autoFixable: !hasMeaningfulValue(block.rows) || recoverableRows,
+        fixKind: recoverableRows ? 'repair-json-block-markup' : (!hasMeaningfulValue(block.rows) ? 'remove-empty-prop' : null),
       });
     }
 
@@ -2773,6 +2841,67 @@ export function applyAllSafeFixes(input, options = {}) {
     if (shouldApply('add-empty-url') && linkTypes.includes(block.type) && (block.url === undefined || block.url === null)) {
       block.url = '';
       changes.push({ kind: 'add-url', path: `${bp}.url`, description: `Added empty "url" property at ${bp}.` });
+    }
+
+    // Repair unexpected JSON child containers / raw markup properties safely
+    if (shouldApply('repair-json-block-markup')) {
+      for (const key of JSON_CHILD_CONTAINER_KEYS) {
+        if (key in block && Array.isArray(block[key]) && block[key].length > 0 && questionTypes.includes(block.type) && !nested) {
+          const moved = block[key];
+          block.answerBlocks = [...(Array.isArray(block.answerBlocks) ? block.answerBlocks : []), ...moved];
+          delete block[key];
+          changes.push({
+            kind: 'unsupported-markup',
+            path: `${bp}.${key}`,
+            from: key,
+            to: 'answerBlocks',
+            description: `Moved ${moved.length} nested item(s) from "${key}" into answerBlocks on block "${block.id}".`,
+          });
+        }
+      }
+      for (const key of JSON_RAW_MARKUP_KEYS) {
+        if (key in block && typeof block[key] === 'string' && block[key].trim().length > 0 && !UNSAFE_HTML_RE.test(block[key])) {
+          const rawVal = block[key].trim();
+          const isBlockHtml = /<\s*(?:ul|ol|li|table|tr|td|th|dl|dt|dd|blockquote|pre|h[1-5]|hr|p|div)\b/i.test(rawVal);
+          const nextType = isBlockHtml ? 'html' : 'rich-text';
+          const prevType = block.type;
+          if (!['rich-text', 'html'].includes(block.type)) block.type = nextType;
+          block.text = block.text ? `${block.text}${isBlockHtml ? '\n' : ' '}${rawVal}` : rawVal;
+          delete block[key];
+          changes.push({
+            kind: 'unsupported-markup',
+            path: `${bp}.${key}`,
+            from: `${prevType}.${key}`,
+            to: `${block.type}.text`,
+            description: `Moved safe markup from "${key}" into "${block.type}.text" on block "${block.id}".`,
+          });
+        }
+      }
+      // Recover misplaced non-empty items/rows on mismatched block types
+      if (!listTypes.includes(block.type) && Array.isArray(block.items) && block.items.length > 0) {
+        if (questionTypes.includes(block.type) && !nested) {
+          block.answerBlocks = [...(Array.isArray(block.answerBlocks) ? block.answerBlocks : []),
+            { id: newId(), type: 'unordered-list', text: '', items: block.items }];
+          delete block.items;
+          changes.push({ kind: 'unsupported-markup', path: `${bp}.items`, to: 'answerBlocks', description: `Moved misplaced "items" into an unordered-list inside answerBlocks on "${block.id}".` });
+        } else if (FORMATTABLE_PLAIN_TYPES.has(block.type)) {
+          const prevType = block.type;
+          block.type = 'unordered-list';
+          changes.push({ kind: 'unsupported-markup', path: `${bp}.items`, from: prevType, to: 'unordered-list', description: `Converted "${prevType}" block "${block.id}" to "unordered-list" to preserve its items.` });
+        }
+      }
+      if (block.type !== 'table' && Array.isArray(block.rows) && block.rows.length > 0) {
+        if (questionTypes.includes(block.type) && !nested) {
+          block.answerBlocks = [...(Array.isArray(block.answerBlocks) ? block.answerBlocks : []),
+            { id: newId(), type: 'table', text: '', rows: block.rows }];
+          delete block.rows;
+          changes.push({ kind: 'unsupported-markup', path: `${bp}.rows`, to: 'answerBlocks', description: `Moved misplaced "rows" into a table inside answerBlocks on "${block.id}".` });
+        } else if (FORMATTABLE_PLAIN_TYPES.has(block.type)) {
+          const prevType = block.type;
+          block.type = 'table';
+          changes.push({ kind: 'unsupported-markup', path: `${bp}.rows`, from: prevType, to: 'table', description: `Converted "${prevType}" block "${block.id}" to "table" to preserve its rows.` });
+        }
+      }
     }
 
     // Remove empty extra properties that don't belong on this block type
