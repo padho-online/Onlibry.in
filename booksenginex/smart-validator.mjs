@@ -22,8 +22,8 @@ import {
 } from './block-markup-repair.mjs';
 
 export const BOOK_LIMITS = {
-  maxContentBytes: 384 * 1024,
-  maxDraftSaveBytes: 510 * 1024,
+  maxContentBytes: 1000 * 1024,
+  maxDraftSaveBytes: 1150 * 1024,
   maxHtmlBytes: 3 * 1024 * 1024,
   maxImportFileBytes: 2 * 1024 * 1024,
   maxUnits: 100,
@@ -3110,14 +3110,14 @@ export function validateContentDiagnostics(input, options = {}) {
     if (usage.contentBytes > BOOK_LIMITS.maxContentBytes) {
       addIssue({
         code: 'CONTENT_SIZE_LIMIT',
-        name: 'Book content exceeds 384 KiB limit',
+        name: 'Book content exceeds 1000 KiB limit',
         severity: 'error',
         category: 'limit',
         path: contentPrefix ? 'content' : 'units',
         location: 'Whole book',
         current: `${(usage.contentBytes / 1024).toFixed(1)} KiB`,
-        expected: 'At most 384.0 KiB',
-        explanation: `Encoded book content is ${(usage.contentBytes / 1024).toFixed(1)} KiB, exceeding the 384 KiB storage limit. Content is never truncated automatically.`,
+        expected: 'At most 1000.0 KiB',
+        explanation: `Encoded book content is ${(usage.contentBytes / 1024).toFixed(1)} KiB, exceeding the 1000 KiB storage limit. Content is never truncated automatically.`,
         suggestion: 'Split this book into Part 1 / Part 2 volumes, or move large inline SVGs/images into the Media Library as managed-image blocks.',
         autoFixable: false,
       });

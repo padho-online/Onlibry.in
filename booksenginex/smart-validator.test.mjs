@@ -218,8 +218,8 @@ test('16. compacts oversized answerBlocks (>20) preserving all text', () => {
   assert.doesNotThrow(() => validateBook(fixed.value));
 });
 
-test('17. reports book content exceeding 384 KiB without truncating content', () => {
-  const blocks = Array.from({ length: 40 }, (_, i) => ({ id: `b-${i}`, type: 'paragraph', text: 'A'.repeat(10500) }));
+test('17. reports book content exceeding 1000 KiB without truncating content', () => {
+  const blocks = Array.from({ length: 100 }, (_, i) => ({ id: `b-${i}`, type: 'paragraph', text: 'A'.repeat(10500) }));
   const book = baseBook([{ id: 'u1', title: 'U', topics: [{ id: 't1', title: 'T', blocks }] }]);
   const diag = validateContentDiagnostics(book);
   const sizeIssue = diag.issues.find(i => i.code === 'CONTENT_SIZE_LIMIT');

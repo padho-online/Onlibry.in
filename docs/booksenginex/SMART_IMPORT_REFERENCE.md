@@ -44,7 +44,7 @@ All automatic fixes preserve educational content, wording, answers, options, lis
 - Missing book/unit/topic titles or missing published answers.
 - Invalid or missing MCQ options (<2 or >8 choices).
 - Malicious HTML or SVG (`<script>`, `<iframe>`, `on*` event handlers, `javascript:` URLs, `<foreignObject>`).
-- Book content exceeding 384 KiB (never truncated automatically; split into volumes or move large SVGs to Media Library).
+- Book content exceeding 1000 KiB (never truncated automatically; split into volumes or move large SVGs to Media Library).
 - SVG blocks exceeding 30,000 characters.
 - List items or table cells exceeding 2,000 characters.
 - Tables exceeding 20 columns.
@@ -54,8 +54,8 @@ All automatic fixes preserve educational content, wording, answers, options, lis
 
 | Parameter | Limit |
 |---|---:|
-| Book content JSON | 384 KiB |
-| Draft save envelope | 510 KiB (512 KiB API cap) |
+| Book content JSON | 1000 KiB |
+| Draft save envelope | 1150 KiB (1280 KiB API cap) |
 | HTML source | 3 MiB |
 | Import file upload | 2 MiB |
 | Units per book | 100 |

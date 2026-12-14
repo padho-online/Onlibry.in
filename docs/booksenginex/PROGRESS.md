@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 14 December 2026 — 1000 KiB Book Content Limit
+
+Increased per-book content limit from 384 KiB to 1000 KiB (`1,024,000` bytes) across `booksenginex/content.mjs`, `booksenginex/api.mjs`, `booksenginex/smart-validator.mjs`, `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, and docs. Verified 990,797-byte create/save/publish/manifest/topic lifecycle in `api.test.mjs`, `smart-validator.test.mjs`, and `npm run build:cloudflare:production`.
+
 ## 14 December 2026 — KaTeX/SVG Rendering & Smart Auto-Fix V2
 
 Added `src/booksenginex/mathSvg.js` and `booksenginex/math-svg.test.mjs`, upgraded `BookBlock.jsx` (`BookSvgDiagram`, `MathText`, `Equation`, `Markup`, `formula`), `html.js`, `authoring.js`, `SourceWorkspace.jsx` (scoped HTML/JSON validation & Auto-Fix-on-Apply), and `booksenginex/smart-validator.mjs` (LaTeX backslash JSON repair, HTML named entities, `<thead>`/`<th>` normalization, attribute stripping, delimiter/SVG/MCQ/table auto-fixes). Passed 25/25 `smart-validator.test.mjs`, 5/5 `math-svg.test.mjs`, `content.test.mjs`, `import.test.mjs`, ExamEngineX/AdsManagerX regressions, and `npm run build`.

@@ -327,21 +327,28 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('create', { body: { title: 'Retired', slug: 'retired', content: retired } }))[0], 422);
 
   const largeContent = { schemaVersion: 1, bookType: 'textbook', units: [{
-    id: 'unit-large', title: 'Large unit', topics: Array.from({ length: 30 }, (_, index) => ({
+    id: 'unit-large', title: 'Large unit', topics: Array.from({ length: 82 }, (_, index) => ({
       id: 'topic-' + index, title: 'Topic ' + index,
       blocks: [{ id: 'block-' + index, type: 'paragraph', text: 'A worked example. '.repeat(666).trimEnd() }],
     })),
   }] };
   const size = data => Buffer.byteLength(JSON.stringify(data));
-  assert.ok(size(largeContent) > 350 * 1024);
+  assert.ok(size(largeContent) > 950 * 1024 && size(largeContent) <= 1000 * 1024);
   const [largeStatus, large] = await call('create', { body: { title: 'Large book', slug: 'large-book', content: largeContent } });
   assert.equal(largeStatus, 201);
-  assert.equal((await call('publish', { body: { id: large.id, revision: 1 } }))[0], 200);
+  // Verify editing & saving the ~960 KiB draft works without truncation or 413
+  const [saveLargeStatus] = await call('save', { body: {
+    id: large.id,
+    revision: 1,
+    book: { title: 'Large book updated', slug: 'large-book', description: 'Near 1000 KiB test', category: 'Physics', content: largeContent },
+  } });
+  assert.equal(saveLargeStatus, 200);
+  assert.equal((await call('publish', { body: { id: large.id, revision: 2 } }))[0], 200);
   const [, largeManifest] = await call('manifest', { params: { slug: 'large-book' } });
-  assert.equal(largeManifest.book.content.units[0].topics.length, 30);
-  assert.ok(size(largeManifest) < 8 * 1024);
-  const [, largeTopic] = await call('topic', { params: { slug: 'large-book', version: 1, unit: 'unit-large', topic: 'topic-29' } });
-  assert.equal(largeTopic.topic.blocks[0].id, 'block-29');
+  assert.equal(largeManifest.book.content.units[0].topics.length, 82);
+  assert.ok(size(largeManifest) < 16 * 1024);
+  const [, largeTopic] = await call('topic', { params: { slug: 'large-book', version: 1, unit: 'unit-large', topic: 'topic-81' } });
+  assert.equal(largeTopic.topic.blocks[0].id, 'block-81');
   assert.ok(size(largeTopic) < 13 * 1024);
   t.diagnostic(`Large fixture JSON bytes: ${size(largeContent)} stored, ${size(largeManifest)} manifest, ${size(largeTopic)} topic`);
 

@@ -361,7 +361,7 @@ export default function SourceWorkspace({
           summary: { errors: 0, warnings: 0, formatting: 0, autoFixable: 0, manualReview: 0 },
           usage: {
             contentBytes: new TextEncoder().encode(raw).byteLength,
-            maxContentBytes: 384 * 1024,
+            maxContentBytes: 1000 * 1024,
             sourceBytes: new TextEncoder().encode(raw).byteLength,
             maxSourceBytes: 3 * 1024 * 1024,
             units: 0, maxUnits: 100,

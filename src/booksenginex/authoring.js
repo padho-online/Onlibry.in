@@ -171,7 +171,7 @@ export function checkedDraft(candidate, slug) {
   if (slug && candidate.slug !== slug) throw Error('The slug is fixed after the draft is created.');
   const { counts, ...book } = validateBook(candidate);
   const bytes = new TextEncoder().encode(JSON.stringify({ book })).byteLength;
-  if (bytes > 510 * 1024) throw Error('This draft exceeds the 512 KiB save limit.');
+  if (bytes > 1150 * 1024) throw Error('This draft exceeds the 1150 KiB save limit.');
   return book;
 }
 

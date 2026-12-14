@@ -50,9 +50,9 @@ async function readBody(request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 512 * 1024) {
+      if (size > 1280 * 1024) {
         await reader.cancel();
-        reject(413, 'Book request exceeds 512 KiB');
+        reject(413, 'Book request exceeds 1280 KiB');
       }
       body += decoder.decode(value, { stream: true });
     }
@@ -400,14 +400,20 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       validated({ title, description, category, slug, content, metadata }, true);
       if (row.reading_access === 'restricted' && hasExternalImages(content)) reject(422, 'Use uploaded media for images in restricted books');
       const reader = createReaderIndex(content);
+      const manifestJson = JSON.stringify(reader.manifest);
       const searchJson = JSON.stringify(reader.search);
-      const searchIndex = new TextEncoder().encode(searchJson).byteLength <= 512 * 1024 ? searchJson : null;
+      const encoder = new TextEncoder();
+      const contentBytes = encoder.encode(row.draft ?? '').byteLength;
+      const manifestBytes = encoder.encode(manifestJson).byteLength;
+      // Keep the combined books_versions row comfortably below Cloudflare D1's 2,000,000-byte row limit.
+      const searchBudget = Math.max(0, Math.min(512 * 1024, 1800 * 1024 - contentBytes - manifestBytes));
+      const searchIndex = encoder.encode(searchJson).byteLength <= searchBudget ? searchJson : null;
       const version = (row.published_version ?? 0) + 1;
       const { settings } = await loadModuleSettings(query);
       const statements = [
         query(`INSERT INTO books_versions (book_id, version, title, description, category, content, published_by, sample_text, reader_manifest, search_index, metadata, public_preview)
           SELECT id, ?, title, description, category, draft, ?, sample_text, ?, ?, metadata, ? FROM books_catalog WHERE id=? AND revision=?`,
-          version, admin.uid, JSON.stringify(reader.manifest), searchIndex, Number(content.settings?.publicPreview !== false), id, body.revision),
+          version, admin.uid, manifestJson, searchIndex, Number(content.settings?.publicPreview !== false), id, body.revision),
         query("UPDATE books_catalog SET status='published', published_version=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?",
           version, admin.uid, id, body.revision),
       ];

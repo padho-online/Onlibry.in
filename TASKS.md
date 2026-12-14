@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — BooksEngineX 1000 KiB Book Content Limit
+
+Increased the BooksEngineX maximum per-book content size limit from 384 KiB to 1000 KiB (`1,024,000` bytes) across `booksenginex/content.mjs`, `booksenginex/api.mjs` (`readBody` raised to `1280 KiB`, `publish` search-index budget bounded to keep `books_versions` rows below Cloudflare D1's 2,000,000-byte row limit), `booksenginex/smart-validator.mjs` (`maxContentBytes: 1000 * 1024`, `maxDraftSaveBytes: 1150 * 1024`), `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, and `docs/booksenginex/{CONTENT_SCHEMA,SMART_IMPORT_REFERENCE}.md`. Verified with 990,797-byte create/save/publish/manifest/topic D1 lifecycle tests, all BooksEngineX/ExamEngineX/AdsManagerX suites, and `npm run build:cloudflare:production`.
+
 ## 14 December 2026 — BooksEngineX KaTeX/SVG Rendering & Smart Auto-Fix V2
 
 Upgraded KaTeX and SVG rendering in `src/booksenginex/mathSvg.js` and `BookBlock.jsx` (delimiter stripping, entity decoding, `align`/`gather` normalization, inline/display KaTeX across paragraphs, rich-text, HTML, tables, lists, formulas, and questions, plus resilient SVG rendering with `<defs>`/`<marker>`/`linearGradient` support and `viewBox` fallback). Powered up `booksenginex/smart-validator.mjs` (`repairJsonText` for LaTeX backslashes, literal newlines, prose wrappers, JS/Python syntax, and truncated brackets; `inspectAndNormalizeHtmlSource` for HTML named entities, `<thead>`/`<th>` tables, extra attributes, unclosed void tags, and direct `<svg>`; `applyAllSafeFixes` for equation delimiters, escaped SVG, object tables, and MCQ option matching) and fixed scoped HTML/JSON validation/auto-fix in `SourceWorkspace.jsx`. Verified with BooksEngineX, ExamEngineX, and AdsManagerX tests plus `npm run build`.

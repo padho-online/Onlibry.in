@@ -16,7 +16,7 @@
 | options | Two to eight choices for an MCQ |
 | correct | Zero-based index of the correct MCQ choice |
 
-The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 384 KiB per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
+The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 1000 KiB (1,024,000 bytes) per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
 
 ## Full book JSON
 

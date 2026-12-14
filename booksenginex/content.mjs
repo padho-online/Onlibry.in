@@ -229,7 +229,7 @@ export function validateBook(input, { publishing = false } = {}) {
         validateBlock(block, tp + '.blocks[' + b + ']'));
     });
   });
-  if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 384 * 1024) invalid('content', 'exceeds the current 384 KiB limit');
+  if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 1000 * 1024) invalid('content', 'exceeds the current 1000 KiB limit');
   return { title, slug, description, category, content, counts,
     ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}),
     ...(input.metadata !== undefined ? { metadata } : {}) };
