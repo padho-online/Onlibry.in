@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — English public User Manual
+
+Translated the public guide at `/user-manual` into English, including its search controls and empty state. The footer still links to the same page. Release verification is recorded in `HANDOVER.md`.
+
 ## 14 December 2026 — Public User Manual and BookAdminX handbook
 
 Completed the public Hinglish guide at `/user-manual` and connected it to **Footer → Read → User Manual**. It covers PDFs, collections, Books, practice, updates, access and support, with searchable contents and a full-guide print layout. Updated the BookAdminX chapter in `/admin/user-manual`, its control inventory and the downloadable PDF. Release `07e5eb1` is on GitHub `main` and Cloudflare `onlibry-web` version `a2068203-5927-41e1-b2c1-d31186d5cf53`. The live browser verified the guide, Read link and search. The updated admin bundle and exact PDF bytes were verified on the production domain. See `HANDOVER.md` for the remaining signed-in admin smoke check.

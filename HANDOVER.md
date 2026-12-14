@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 14 December 2026 — English public User Manual
+
+Updated `src/pages/UserManualPage.jsx` from baseline `83c1892`. All seven sections and interface messages are in English and the page declares `lang="en"`. The admin handbook source and PDF are unchanged. Smoke check `/user-manual` through the footer, search for “highlight”, and verify the admin PDF still matches the previous release. No database work is needed.
+
 ## 14 December 2026 — Public User Manual and BookAdminX handbook
 
 Continued the existing `src/pages/UserManualPage.jsx`, `src/components/Footer.jsx` and `cloudflare/routes.js` changes on baseline `6c5f4db`. Connected the React route and page title in `src/App.jsx` and `src/seo/MetaX.jsx`, added print and search styling in `src/pages/UserManualPage.css`, and covered direct navigation in `cloudflare/routes.test.mjs`.
