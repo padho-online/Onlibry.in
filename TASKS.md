@@ -2,7 +2,7 @@
 
 ## 14 December 2026 — English public User Manual
 
-Translated the public guide at `/user-manual` into English, including its search controls and empty state. The footer still links to the same page. Release verification is recorded in `HANDOVER.md`.
+Translated the public guide at `/user-manual` into English, including its search controls and empty state. Released `69e35cf` to GitHub main and Cloudflare `onlibry-web` version `5cbd3011-99dd-4906-88bf-1ea9f02728b2`. The live browser passed the manual, footer, search and print checks. The admin handbook PDF matches the prior release.
 
 ## 14 December 2026 — Public User Manual and BookAdminX handbook
 

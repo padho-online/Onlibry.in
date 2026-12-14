@@ -2,7 +2,7 @@
 
 ## 14 December 2026 — English public User Manual
 
-Updated `src/pages/UserManualPage.jsx` from baseline `83c1892`. All seven sections and interface messages are in English and the page declares `lang="en"`. The admin handbook source and PDF are unchanged. Smoke check `/user-manual` through the footer, search for “highlight”, and verify the admin PDF still matches the previous release. No database work is needed.
+Updated `src/pages/UserManualPage.jsx` from baseline `83c1892`. All seven sections and interface messages are in English and the page declares `lang="en"`. The admin handbook source and PDF are unchanged. The 33 regression checks and both the standard and Cloudflare production builds passed. Published `69e35cf` on `main` and deployed Cloudflare `onlibry-web` version `5cbd3011-99dd-4906-88bf-1ea9f02728b2`. The previous Worker version was `a2068203-5927-41e1-b2c1-d31186d5cf53`. Production Chromium verified the seven headings, Read footer link, search, English empty state and full print layout with API requests blocked. The live PDF matched the local admin handbook byte for byte. No D1 scan or migration was performed.
 
 ## 14 December 2026 — Public User Manual and BookAdminX handbook
 
