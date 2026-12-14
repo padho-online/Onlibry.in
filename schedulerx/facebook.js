@@ -22,9 +22,9 @@ export async function facebookRequest(request,env,send=(url,options)=>globalThis
   const id=env.FACEBOOK_PAGE_ID,token=env.FACEBOOK_PAGE_ACCESS_TOKEN;
   if(!pageId.test(id||'')||!token)return json({error:'Facebook credentials are unavailable',blocked:true},503);
   let verificationStep='';
-  async function graph(path,body) {
+  async function graph(path,body,{safeRetry=false}={}) {
     const controller=new AbortController();
-    const timeout=setTimeout(()=>controller.abort(),12000);
+    const timeout=setTimeout(()=>controller.abort(),25000);
     let response;
     try {
       response=await send(new URL(path,'https://graph.facebook.com/v27.0/').href,{
@@ -33,11 +33,15 @@ export async function facebookRequest(request,env,send=(url,options)=>globalThis
       });
     } catch(error) {
       const message=String(error?.message||'');
+      const timedOut=controller.signal.aborted||/abort|timeout/i.test(message);
       const cause=message.includes('Illegal invocation')?'invalid fetch binding':
         /network|internal|connect|DNS/i.test(message)?'upstream network failure':
-        controller.signal.aborted?'upstream timeout':'request initialization failed';
+        timedOut?'upstream timeout':'request initialization failed';
       console.warn('Facebook Graph transport error',verificationStep||'publishing',cause);
-      throw error;
+      const wrapped=Error(timedOut?'Facebook Graph request timed out':'Facebook network error');
+      wrapped.graphError=true;
+      wrapped.uncertain=!safeRetry;
+      throw wrapped;
     } finally {
       clearTimeout(timeout);
     }
@@ -72,7 +76,7 @@ export async function facebookRequest(request,env,send=(url,options)=>globalThis
       return json({verified:true});
     }
     if(input?.action==='upload'&&cloudImage(input.url)){
-      const photo=await graph(id+'/photos',{url:input.url,published:'false'});
+      const photo=await graph(id+'/photos',{url:input.url,published:'false'},{safeRetry:true});
       if(!pageId.test(photo.id||''))throw Error('Facebook did not return a photo ID');
       return json({id:photo.id});
     }
