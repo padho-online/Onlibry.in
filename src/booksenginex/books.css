@@ -1646,3 +1646,43 @@
   font-weight: 700;
   margin: 0.6rem 0 0.3rem;
 }
+
+/* ---------- Advanced Polish: Elevation & Micro-Animations ---------- */
+
+.books-stat,
+.books-tpl-card,
+.books-panel,
+.books-table-wrap,
+.books-card {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.24s cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 0.2s ease;
+}
+.books-stat:hover,
+.books-tpl-card:hover,
+.books-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(11, 122, 85, 0.1), 0 2px 8px rgba(20, 38, 31, 0.05);
+  border-color: var(--bx-line-strong);
+}
+.books-shell button:not(:disabled):active,
+.books-public button:not(:disabled):active {
+  transform: scale(0.985);
+}
+.books-card img {
+  transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.books-card:hover img {
+  transform: scale(1.035);
+}
+@media (prefers-reduced-motion: reduce) {
+  .books-stat,
+  .books-tpl-card,
+  .books-panel,
+  .books-table-wrap,
+  .books-card,
+  .books-card img {
+    transition: none !important;
+    transform: none !important;
+  }
+}
