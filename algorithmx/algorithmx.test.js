@@ -102,26 +102,47 @@ test('private checkpoints, admin authorization, disable fallback, and public eli
   assert.equal((await invoke('algorithm_discover',{userId:'u1'})).body.recommended.length,2);
 });
 
-test('home discovery includes only published books with safe public destinations',async()=>{
+test('home discovery includes published books and account-owned unfinished book checkpoints',async()=>{
   const {db,invoke}=fixture(true);
   db.exec(`INSERT INTO books_catalog (id,slug,title,draft,updated_by,status,published_version,reading_access,sale_price_paise)
       VALUES ('published','physics-book','Physics','{}','fixture','published',1,'restricted',4200),
-      ('draft','hidden-book','Hidden','{}','fixture','draft',NULL,'free',0);
+      ('draft','hidden-book','Hidden','{}','fixture','draft',NULL,'free',0),
+      ('finished','finished-book','Finished','{}','fixture','published',1,'free',0);
     INSERT INTO books_versions (book_id,version,title,description,category,content,published_by)
-      VALUES ('published',1,'Physics notes','','Science','{}','fixture');`);
+      VALUES ('published',1,'Physics notes','','Science','{"units":[{"id":"motion","topics":[{"id":"speed"},{"id":"laws"}]}]}','fixture'),
+      ('finished',1,'Finished notes','','Science','{"units":[{"id":"chapter","topics":[{"id":"end"}]}]}','fixture');
+    INSERT INTO books_account_progress (uid,book_id,state) VALUES
+      ('reader','published','{"last":{"unitId":"old-chapter","topicId":"speed"},"reading":{"speed":70}}'),
+      ('reader','finished','{"last":{"unitId":"chapter","topicId":"end"},"completed":{"end":true}}'),
+      ('reader','draft','{"last":{"unitId":"chapter","topicId":"draft"}}'),
+      ('different-reader','published','{"last":{"unitId":"chapter","topicId":"removed"},"reading":{"laws":50}}');
+    INSERT INTO ax_reading (uid,content_id,page,total,updated_at) VALUES ('reader','a',2,10,100);`);
   await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true}});
   const originalFetch=globalThis.fetch;
   const emptyCatalog=async()=>Response.json({files:[]});
   globalThis.fetch=emptyCatalog;
   try {
-    const {body,status}=await invoke('algorithm_discover',{
-      env:{BOOKS_ENGINE_ENABLED:'true',SUBSCRIPTION_GATEWAY_SECRET:'fixture',CATALOG_SERVICE:{fetch:emptyCatalog}},
-      examCatalogItems:async()=>[],query:new URLSearchParams('scope=home')
+    const discover=(uid,scope='home')=>invoke('algorithm_discover',{
+      env:{BOOKS_ENGINE_ENABLED:'true',SUBSCRIPTION_GATEWAY_SECRET:'fixture',CATALOG_API_URL:'https://book-fixture.invalid',
+        CATALOG_SERVICE:{fetch:async()=>Response.json({files:[{id:'a',name:'Visible PDF',show_on_website:1,is_premium:0}]})}},
+      userId:uid,examCatalogItems:async()=>[],query:new URLSearchParams({scope})
     });
+    const {body,status}=await discover('reader');
     assert.equal(status,200);
-    const books=body.recommended.filter(item=>item.type==='book');
-    assert.deepEqual(books.map(({id,path,pricePaise})=>({id,path,pricePaise})),
-      [{id:'physics-book',path:'/books/physics-book',pricePaise:4200}]);
+    const book=body.recommended.find(item=>item.id==='physics-book');
+    assert.equal(book.path,'/books/physics-book');
+    assert.equal(book.pricePaise,4200);
+    assert.equal(body.recommended.some(item=>item.id==='hidden-book'),false);
+    assert.deepEqual(body.reading[0],{
+      type:'book',id:'physics-book',name:'Physics notes',path:'/books/physics-book/read/motion/speed',progressPercent:35
+    });
+    assert.equal(body.reading[1].id,'a');
+    assert.deepEqual((await discover()).body.reading,[]);
+    assert.deepEqual((await discover('other-account')).body.reading,[]);
+    assert.equal((await discover('different-reader')).body.reading[0].path,'/books/physics-book/read');
+    assert.deepEqual((await discover('reader','files')).body.reading.map(item=>item.id),['a']);
+    await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true,reading:false}});
+    assert.deepEqual((await discover('reader')).body.reading,[]);
   } finally {
     globalThis.fetch=originalFetch;
   }

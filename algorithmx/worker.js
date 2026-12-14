@@ -1,3 +1,4 @@
+import { accountBookRows } from '../booksenginex/account-progress.mjs';
 import { bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { DAY, defaults, settings, rank, keyOf } from './rank.js';
 
@@ -213,7 +214,9 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
   }
   if (!preview && (!['home','files','viewer'].includes(scope) || !config[scope] || (scope==='home'&&config.mode==='manual')))
     return json({success:true,enabled:false});
-  const [catalog,prefs,history,feedback,trendRows,views]=await Promise.all([
+  const includeBooks=scope==='home'&&!preview&&userId&&config.reading&&config.homeSections.includes('learning')&&
+    !config.hiddenSections.includes('learning')&&env.BOOKS_ENGINE_ENABLED==='true';
+  const [catalog,prefs,history,feedback,trendRows,views,bookHistory]=await Promise.all([
     getCandidates(db,env,scope,config.cacheSeconds,examCatalogItems),
     userId ? first(db,'SELECT * FROM ax_preferences WHERE uid=?',userId) : null,
     userId ? all(db,'SELECT * FROM ax_reading WHERE uid=? ORDER BY updated_at DESC LIMIT 24',userId) : [],
@@ -221,7 +224,12 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
     config.trending ? all(db,'SELECT * FROM ax_trending WHERE window_days=? ORDER BY score DESC LIMIT 200',
       [1,7,30].includes(Number(query.get('window'))) ? Number(query.get('window')) : 7) : [],
     userId && config.recent ? all(db,`SELECT resource_id FROM sub_activity_events
-      WHERE user_id=? AND timestamp>=? AND event_type='file_view' ORDER BY timestamp DESC LIMIT 80`,userId,now-30*DAY) : []
+      WHERE user_id=? AND timestamp>=? AND event_type='file_view' ORDER BY timestamp DESC LIMIT 80`,userId,now-30*DAY) : [],
+    includeBooks ? accountBookRows((sql,...values)=>statement(db,sql,...values),userId,
+      {view:'continue',unfinished:true,limit:6}).catch(error=>{
+      console.warn('AlgorithmX book resume unavailable',error.name);
+      return [];
+    }) : []
   ]);
   const guestSignals=guest&&Array.isArray(body.signals)?body.signals.slice(-40)
     .filter(x=>x&&guestKinds.has(x.type)&&guestEvents.has(x.event)&&idValid(x.id)&&Number.isFinite(x.at)&&x.at>=now-DAY&&x.at<=now)
@@ -255,6 +263,12 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
     const item=visible.get('file:'+row.content_id);
     return item ? [{...item,page:row.page,total:row.total}] : [];
   });
+  const booksToResume=bookHistory.map(book=>{
+    const path='/books/'+encodeURIComponent(book.slug)+'/read';
+    return {type:'book',id:book.slug,name:book.title,
+      path:book.resumeUnit&&book.resumeTopic?path+'/'+encodeURIComponent(book.resumeUnit)+'/'+encodeURIComponent(book.resumeTopic):path,
+      progressPercent:Math.round(book.readingPoints/book.topics)};
+  });
   const recentViews=[...new Set(views.map(row=>row.resource_id))].flatMap(id=>{
     const item=visible.get('file:'+id);
     return item ? [item] : [];
@@ -267,6 +281,6 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
     hiddenCollections:scope==='files' ? [...hidden].filter(key=>key.startsWith('collection:')).map(key=>key.slice(11)) : [],
     sections:config.homeSections.filter(section=>!config.hiddenSections.includes(section)),
     categories:[...new Set(pool.map(item=>item.category).filter(Boolean))].sort().slice(0,80),
-    reading:config.reading?recent.filter(item=>item.page<item.total).slice(0,6):[],
+    reading:config.reading?[...booksToResume,...recent.filter(item=>item.page<item.total).slice(0,6)]:[],
     recent:recentViews, exams:scope==='home'?catalog.filter(item=>['mock','quiz'].includes(item.type)):[]});
 }

@@ -82,9 +82,10 @@ function HomeShelf({ title, items, learning = false }) {
           const type = TYPE_CONFIG[item.type] || TYPE_CONFIG.file;
           const Icon = type.icon;
           const action = learning
-            ? ({ mock: 'Resume test', quiz: 'Resume quiz', file: 'Continue reading' }[item.type] || 'Continue')
+            ? ({ mock: 'Resume test', quiz: 'Resume quiz', file: 'Continue reading', book: 'Continue reading' }[item.type] || 'Continue')
             : ({ mock: 'Start test', quiz: 'Start quiz' }[item.type] || 'Explore');
-          const detail = learning ? (item.page > 0 ? `Page ${item.page}${item.total ? ` of ${item.total}` : ''}` : '') : filePriceLabel(item);
+          const detail = !learning ? filePriceLabel(item) : item.type === 'book' ? `${item.progressPercent}% read` :
+            item.page > 0 ? `Page ${item.page}${item.total ? ` of ${item.total}` : ''}` : '';
           return (
             <li key={itemKey(item)}>
               <Link to={item.path} title={item.name}

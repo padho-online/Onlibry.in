@@ -62,6 +62,36 @@ export function progressPatch(input, book, reject) {
   return patch;
 }
 
+export async function accountBookRows(query, uid, { view, after = '', before = '9999-12-31 23:59:59', limit = 25, unfinished = false }) {
+  const topics = "json_each(COALESCE(v.reader_manifest,v.content),'$.units') u, json_each(u.value,'$.topics') t";
+  const topicId = "json_extract(t.value,'$.id')";
+  const completed = `json_extract(p.state,'$.completed."'||${topicId}||'"')=1`;
+  const readingPoints = `CASE WHEN ${completed} THEN 100 ELSE COALESCE(json_extract(p.state,'$.reading."'||${topicId}||'"'),0) END`;
+  const filter = view === 'continue' ? "json_type(p.state,'$.last')='object'" : view === 'completed' ?
+    `EXISTS (SELECT 1 FROM ${topics}) AND NOT EXISTS (SELECT 1 FROM ${topics} WHERE COALESCE(${completed},0)<>1)` :
+    "json_extract(p.state,'$.saved')=1";
+  const remaining = unfinished ? `AND EXISTS (SELECT 1 FROM ${topics} WHERE (${readingPoints})<100)` : '';
+  const resumeTopic = "json_extract(p.state,'$.last.topicId')";
+  const resumeUnit = unfinished ? `(SELECT json_extract(u.value,'$.id') FROM ${topics} WHERE ${topicId}=${resumeTopic} LIMIT 1)` :
+    "json_extract(p.state,'$.last.unitId')";
+  const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,b.reading_access,v.category,v.version,
+    c.asset_id AS coverAssetId,json_extract(v.metadata,'$.author') AS author,
+    (SELECT count(*) FROM ${topics}) AS topics,
+    (SELECT count(*) FROM ${topics} WHERE ${completed}) AS completedTopics,
+    (SELECT COALESCE(SUM(${readingPoints}),0) FROM ${topics}) AS readingPoints,
+    (SELECT count(*) FROM json_each(p.state,'$.notes')) AS notes,
+    (SELECT count(*) FROM json_each(p.state,'$.bookmarks') WHERE value=1) AS bookmarks,
+    (SELECT count(*) FROM json_each(p.state,'$.highlights') h, json_each(h.value)) AS highlights,
+    ${resumeUnit} AS resumeUnit,${resumeTopic} AS resumeTopic
+    FROM books_account_progress p
+    JOIN books_catalog b ON b.id=p.book_id JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+    LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=v.version
+    WHERE p.uid=? AND ${filter} ${remaining} AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
+    AND b.status='published' ORDER BY p.updated_at DESC,p.book_id LIMIT ?`,
+    uid, before, before, after, limit).all();
+  return results;
+}
+
 export async function accountProgressRoute({ action, url, query, body, identity, reject, reply, authorizedBook }) {
   if (action === 'my-books') {
     const view = url.searchParams.get('view') || 'saved';
@@ -71,28 +101,7 @@ export async function accountProgressRoute({ action, url, query, body, identity,
     if ((after && !validBookId.test(after)) || (before && !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(before)) || Boolean(after) !== Boolean(before)) {
       reject(400, 'Invalid saved books cursor');
     }
-    const topics = "json_each(COALESCE(v.reader_manifest,v.content),'$.units') u, json_each(u.value,'$.topics') t";
-    const filter = view === 'continue' ? "json_type(p.state,'$.last')='object'" : view === 'completed' ?
-      `EXISTS (SELECT 1 FROM ${topics}) AND NOT EXISTS (SELECT 1 FROM ${topics}
-        WHERE coalesce(json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"'),0)<>1)` :
-      "json_extract(p.state,'$.saved')=1";
-    const topicId = "json_extract(t.value,'$.id')";
-    const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,b.reading_access,v.category,v.version,
-      c.asset_id AS coverAssetId,json_extract(v.metadata,'$.author') AS author,
-      (SELECT count(*) FROM ${topics}) AS topics,
-      (SELECT count(*) FROM ${topics} WHERE json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"')=1) AS completedTopics,
-      (SELECT COALESCE(SUM(CASE WHEN json_extract(p.state,'$.completed."'||${topicId}||'"')=1 THEN 100
-        ELSE COALESCE(json_extract(p.state,'$.reading."'||${topicId}||'"'),0) END),0) FROM ${topics}) AS readingPoints,
-      (SELECT count(*) FROM json_each(p.state,'$.notes')) AS notes,
-      (SELECT count(*) FROM json_each(p.state,'$.bookmarks') WHERE value=1) AS bookmarks,
-      (SELECT count(*) FROM json_each(p.state,'$.highlights') h, json_each(h.value)) AS highlights,
-      json_extract(p.state,'$.last.unitId') AS resumeUnit,json_extract(p.state,'$.last.topicId') AS resumeTopic
-      FROM books_account_progress p
-      JOIN books_catalog b ON b.id=p.book_id JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
-      LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=v.version
-      WHERE p.uid=? AND ${filter} AND (p.updated_at < ? OR (p.updated_at=? AND p.book_id>?))
-      AND b.status='published' ORDER BY p.updated_at DESC,p.book_id LIMIT 25`,
-      identity.uid, before || '9999-12-31 23:59:59', before || '9999-12-31 23:59:59', after).all();
+    const results = await accountBookRows(query, identity.uid, { view, after, before: before || undefined });
     const books = results.slice(0, 24);
     const last = books.at(-1);
     return reply({ books, next: results.length > 24 ? { after: last.id, before: last.updated_at } : null });
