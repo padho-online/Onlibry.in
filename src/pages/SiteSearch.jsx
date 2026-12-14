@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Search, X } from 'lucide-react';
 import { booksEnabled, requestBooks } from '../booksenginex/client';
+import BookCard from '../booksenginex/BookCard';
 import { getFilesFromD1, getLatestNotificationsFromD1 } from '../services/d1Service';
 import { getCatalog } from '../services/examEngineService';
 import { getExamUpdates, confirmedPublished, examDetailUrl } from '../services/examFetchService';
@@ -63,7 +64,7 @@ function SearchResults({ query, scope, onNavigate }) {
       },
       async books() {
         const data = await requestBooks('discover', { params: { q: query }, signal: controller.signal });
-        return data.books.map(book => ({ key: book.id, title: book.title, path: '/books/' + book.slug, detail: book.category }));
+        return data.books;
       },
       async files() {
         const result = await getFilesFromD1(1, 12, query);
@@ -108,10 +109,12 @@ function SearchResults({ query, scope, onNavigate }) {
     {!loading && !matches.length && unavailable.length < selected.length && <p role="status">No matching results.</p>}
     {matches.map(group => <section key={group.key} aria-label={groups[group.key]}>
       <h2>{groups[group.key]}</h2>
-      <ul>{group.rows.map(row => <li key={row.key} className="border-b border-slate-100 py-2">
+      {group.key === 'books' ? <div className="onlibry-book-card-grid">
+        {group.rows.map(book => <BookCard key={book.id} book={book} onNavigate={onNavigate} />)}
+      </div> : <ul>{group.rows.map(row => <li key={row.key} className="border-b border-slate-100 py-2">
         <Link to={row.path} onClick={onNavigate}>{row.title}</Link>
         {row.detail && <span className="ml-2 text-sm text-slate-600">{row.detail}</span>}
-      </li>)}</ul>
+      </li>)}</ul>}
     </section>)}
     {unavailable.length > 0 && <p role="status">Currently unavailable · {unavailable.join(', ')}</p>}
   </div>;

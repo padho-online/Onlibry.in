@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Ellipsis, LibraryBig, Search } from 'lucide-react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import BookBlock from './BookBlock';
+import BookCard from './BookCard';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
 import ReadingTopic, { TopicStudyTools } from './ReadingTopic';
@@ -54,30 +55,6 @@ function BookCover({ book, asset }) {
     </div>;
 }
 
-function LibraryCard({ item }) {
-  return <article className="books-card">
-    <Link className="books-card-cover-link" to={basePath(item.slug)} tabIndex={-1} aria-hidden="true">
-      <BookCover book={item} asset={item.coverAssetId} />
-    </Link>
-    <div className="books-card-info">
-      <small>{item.subject || item.category || 'Book'}</small>
-      <h2><Link to={basePath(item.slug)}>{item.title}</Link></h2>
-      {(item.author || item.publisher) && <p>{item.author || item.publisher}</p>}
-      {item.reading_access && <span className="books-access">{item.reading_access === 'free' ? 'Free reading' : 'Premium'}</span>}
-      {item.topics > 0 && <div className="books-card-progress">
-        <progress value={item.readingPoints ?? item.completedTopics * 100} max={item.topics * 100} aria-label={item.title + ' reading progress'} />
-        <small>{Math.round((item.readingPoints ?? item.completedTopics * 100) / item.topics)}% read · {item.completedTopics} / {item.topics} topics completed</small>
-      </div>}
-      {Boolean(item.notes || item.bookmarks || item.highlights) && <small>
-        {[[item.bookmarks, 'bookmarks'], [item.notes, 'notes'], [item.highlights, 'highlights']]
-          .filter(([count]) => count).map(([count, label]) => count + ' ' + label).join(' · ')}
-      </small>}
-      {item.resumeUnit && item.resumeTopic && <Link className="books-resume-link"
-        to={topicPath(item.slug, { id: item.resumeUnit }, { id: item.resumeTopic })}>Continue reading →</Link>}
-    </div>
-  </article>;
-}
-
 function BookShelf({ title, items, link }) {
   const row = useRef(null);
   if (!items.length) return null;
@@ -88,7 +65,7 @@ function BookShelf({ title, items, link }) {
       <button type="button" aria-label={'Scroll ' + title + ' left'} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
       <button type="button" aria-label={'Scroll ' + title + ' right'} onClick={() => shift(1)}><ChevronRight size={15} /></button>
     </div></header>
-    <div className="books-shelf-row" ref={row}>{items.map(item => <LibraryCard key={item.id} item={item} />)}</div>
+    <div className="books-shelf-row" ref={row}>{items.map(item => <BookCard key={item.id} book={item} />)}</div>
   </section>;
 }
 
@@ -709,7 +686,7 @@ export default function PublicBooks({ reading = false }) {
       {!result.books.length && <div className="books-panel"><p>{libraryView === 'continue' ? 'No books in progress.' :
         libraryView === 'completed' ? 'No completed books yet.' : savedView ? 'You have no saved books.' :
         filtered ? 'No books match these filters.' : 'No books have been published yet.'}</p></div>}
-      <div className="books-grid">{result.books.map(item => <LibraryCard key={item.id} item={item} />)}</div>
+      <div className="books-grid onlibry-book-card-grid">{result.books.map(item => <BookCard key={item.id} book={item} />)}</div>
       {result.next && <div className="books-actions"><button type="button" disabled={more} onClick={loadMore}>Load more books</button></div>}
     </>}
   </>;

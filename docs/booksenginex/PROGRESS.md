@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 14 December 2026 — Compact cards and reader defaults
+
+The public catalog, reader shelves, Home, search and linked collections use the shared 184 px book card with access, progress and resume navigation. Removed per-card topic completion counts. SmartReaderX uses Comic Sans MS by default, with Smaller text on mobile and Device default on desktop. Existing overrides remain available and cover rendering stays on book details. Baseline `50b4751`. See `HANDOVER.md` for release verification.
+
 ## 14 December 2026 — English public SmartReaderX guide
 
 Translated the public Books and SmartReaderX instructions in `src/pages/UserManualPage.jsx` into English. This is a copy update to the public guide. BookAdminX handbook source and PDF retain their existing wording.

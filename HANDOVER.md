@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## 14 December 2026 — Compact Books cards and mobile typography
+
+Started from `50b4751`. `src/booksenginex/BookCard.jsx` and its scoped stylesheet drive Books catalog and shelf cards, Home cards in `src/algorithmx/Discovery.jsx`, and book entries in Site Search and File Collections. Home obtains missing access and category metadata through the existing, account-scoped `my-books` endpoint. Topic URLs and progress values still come from the existing sources. The details page still uses managed covers.
+
+`src/booksenginex/ReaderSettings.jsx` selects Comic Sans MS and the device-specific default text size while preserving saved reader preferences. The main app scales rem typography to 75% up to 767 px. Public Books, Blog and Current Affairs fixed typography now uses relative units where applicable. On platforms without Comic Sans MS, the reader uses the configured casual or cursive fallback. No backend or database changes are required.
+
+The focused Chromium fixture checked desktop and mobile card layout, dark colors, all card placements, exact resume progress and topic links, premium access, managed covers, and reader defaults and overrides. The core regression suites and standard and production builds passed. After deployment, verify `/books?tab=all` and `/books?view=continue` in the public browser, including the access badge and saved reading location on a signed-in account.
+
 ## 14 December 2026 — English public User Manual
 
 Updated `src/pages/UserManualPage.jsx` from baseline `83c1892`. All seven sections and interface messages are in English and the page declares `lang="en"`. The admin handbook source and PDF are unchanged. The 33 regression checks and both the standard and Cloudflare production builds passed. Published `69e35cf` on `main` and deployed Cloudflare `onlibry-web` version `5cbd3011-99dd-4906-88bf-1ea9f02728b2`. The previous Worker version was `a2068203-5927-41e1-b2c1-d31186d5cf53`. Production Chromium verified the seven headings, Read footer link, search, English empty state and full print layout with API requests blocked. The live PDF matched the local admin handbook byte for byte. No D1 scan or migration was performed.

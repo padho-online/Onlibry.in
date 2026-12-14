@@ -44,7 +44,7 @@ try {
   page.on('pageerror', error => scriptErrors.push(error.message));
   const book = {
     id: 'test-book', slug: 'physics', title: 'Physics fundamentals', description: 'A sample reader book.',
-    category: 'Science', version: 1, coverAssetId: 'a'.repeat(64),
+    category: 'Science', version: 1, reading_access: 'free', coverAssetId: 'a'.repeat(64),
     metadata: { author: 'Fixture Author', subtitle: 'An introduction to motion', coverAssetId: 'a'.repeat(64) },
     content: { schemaVersion: 1, bookType: 'textbook', settings: { contentsLabel: 'Navigate', theme: 'light',
       relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }] }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
@@ -193,11 +193,11 @@ try {
 
   await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
   await page.goto(origin + '/files', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.library-header h1');
-  assert.equal(await page.$eval('.library-header', element => getComputedStyle(element).backgroundColor), 'rgb(243, 248, 244)');
+  await page.waitForSelector('nav[aria-label="Library"]');
+  assert.equal(await page.$eval('nav[aria-label="Library"]', element => getComputedStyle(element).colorScheme), 'light');
   await page.goto(origin + '/books', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('.books-library-header');
-  assert.equal(await page.$eval('.books-library-header', element => getComputedStyle(element).backgroundColor), 'rgb(243, 248, 244)');
+  await page.waitForSelector('.books-shelf-row .books-card');
+  assert.equal(await page.$eval('.books-card', element => getComputedStyle(element).backgroundColor), 'rgb(18, 26, 22)');
   await page.emulateMediaFeatures([]);
   await page.waitForSelector('.books-shelf-row .books-card');
   await capture('books-library');
@@ -208,12 +208,13 @@ try {
   await page.waitForSelector('.books-card .books-resume-link');
   await capture('my-books');
   await page.goto(origin + '/books?subject=Physics&sort=recent', { waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('h2 a[href="/books/physics"]');
+  await page.waitForSelector('.books-card h3 a[href="/books/physics"]');
   assert.equal(catalogParams.get('subject'), 'Physics');
   assert.equal(catalogParams.get('sort'), 'recent');
-  await page.waitForFunction(() => document.querySelector('.books-grid img.books-cover')?.naturalWidth > 0);
+  assert.equal(await page.$('.books-grid img.books-cover'), null);
   await capture('all-books');
-  await page.click('h2 a[href="/books/physics"]');
+  await page.click('.books-card h3 a[href="/books/physics"]');
+  await page.waitForFunction(() => document.querySelector('.books-detail-cover img.books-cover')?.naturalWidth > 0);
   await page.waitForSelector('a[href="/books/physics/read"]');
   await page.waitForSelector('p::-p-text(An introduction to motion)');
   await page.waitForSelector('a[href="/mock-test/motion-mock"]');
@@ -223,7 +224,7 @@ try {
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('.books-shell [data-ad-state]');
   await page.waitForSelector('#matrix th');
-  await page.waitForSelector('.books-preferences[data-theme=light]');
+  await page.waitForSelector('.books-preferences[data-theme=sepia][data-font=auto][data-family=comic]');
   await page.waitForSelector('#managed .books-image-button');
   await page.click('#managed .books-image-button');
   await page.waitForSelector('#managed dialog[open]');
@@ -237,10 +238,10 @@ try {
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
   assert.equal(await page.$('.onlibry-reading-layout .books-document-frame') !== null, true);
   assert.equal(await page.$('.onlibry-reading-layout header:not(.books-canvas-toolbar)'), null);
-  const zoomBefore = await page.$eval('.books-canvas-scroll .books-reading', node => getComputedStyle(node).zoom);
+  const zoomBefore = await page.$eval('.books-canvas-scroll .books-reading', node => parseFloat(getComputedStyle(node).fontSize));
   await page.click('button[aria-label="Zoom in"]');
-  const zoomAfter = await page.$eval('.books-canvas-scroll .books-reading', node => getComputedStyle(node).zoom);
-  assert.ok(Number(zoomAfter) > Number(zoomBefore));
+  const zoomAfter = await page.$eval('.books-canvas-scroll .books-reading', node => parseFloat(getComputedStyle(node).fontSize));
+  assert.ok(zoomAfter > zoomBefore);
   await page.click('button[aria-label="Fit width"]');
   assert.equal(await page.$eval('.books-canvas-scroll', node => node.dataset.fit), 'true');
   await page.click('button[aria-label="Fit width"]');
@@ -258,8 +259,8 @@ try {
   await page.waitForSelector('button::-p-text(Remove difficult mark)');
   await page.click('button::-p-text(Close study tools)');
   await page.click('.books-settings summary');
-  await page.select('.books-settings select', 'sepia');
-  await page.waitForSelector('.books-preferences[data-theme=sepia]');
+  await page.select('.books-settings select:has(option[value="sepia"])', 'light');
+  await page.waitForSelector('.books-preferences[data-theme=light]');
   await capture('reader-appearance');
   await page.click('.books-settings summary');
   await page.click('button[aria-label="Search this book"]');
@@ -271,7 +272,7 @@ try {
   await page.setViewport({ width: 390, height: 844 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#velocity');
-  await page.waitForSelector('.books-preferences[data-theme=sepia]');
+  await page.waitForSelector('.books-preferences[data-theme=light][data-font=smaller][data-family=comic]');
   await page.waitForSelector('button::-p-text(Remove difficult mark)');
   const layout = await page.$eval('.books-shell', node => {
     const overflows = Math.max(0, node.scrollWidth - node.clientWidth);
@@ -285,7 +286,7 @@ try {
   assert.equal(await page.$eval('#velocity details', node => node.open), false);
   await capture('self-study');
   await page.click('summary[aria-label="More reader options"]');
-  await page.select('select:has(option[value="continuous"])', 'continuous');
+  await page.select('.books-reader-more select', 'continuous');
   if (!await page.$('#force')) await page.locator('button::-p-text(Continue with Forces)').click().catch(async error => {
     if (!await page.$('#force')) throw error;
   });
@@ -293,9 +294,9 @@ try {
   assert.ok(await page.$('#velocity'));
   assert.ok(await page.$('[data-reader-topic="forces"] h2'));
   await page.click('summary[aria-label="More reader options"]');
-  await page.select('select:has(option[value="continuous"])', 'read');
+  await page.select('.books-reader-more select', 'read');
   await page.waitForSelector('#force', { hidden: true });
-  await page.locator('.books-reading a[href="/books/physics/read/mechanics/forces"]').click();
+  await page.click('.books-reader-bottom a[aria-label="Next topic"]');
   try {
     await page.waitForSelector('#force', { timeout: 8000 });
   } catch (error) {

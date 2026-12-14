@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — Compact Books cards and mobile typography
+
+Reused one compact card across the public Books catalog, shelves, My Books, Home, search and linked file collections. The cards show the access label and reading percentage while keeping the saved topic link. SmartReaderX defaults to Comic Sans MS, Smaller on mobile and Device default on desktop. User preferences still override the defaults. Mobile site typography scales at widths up to 767 px. See `HANDOVER.md` for verification and release status.
+
 ## 14 December 2026 — English public User Manual
 
 Translated the public guide at `/user-manual` into English, including its search controls and empty state. Released `69e35cf` to GitHub main and Cloudflare `onlibry-web` version `5cbd3011-99dd-4906-88bf-1ea9f02728b2`. The live browser passed the manual, footer, search and print checks. The admin handbook PDF matches the prior release.

@@ -2,13 +2,14 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { filePurchasePrice } from '../../lib/content-price.js';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import '../pages/Library.css';
-import { BookOpen, HelpCircle, Newspaper, BellRing, Globe, FileText, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
+import { HelpCircle, Newspaper, BellRing, Globe, FileText, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { sendToLoggerX } from '../services/loggerService';
 import { useDiscovery } from './service';
+import BookCard from '../booksenginex/BookCard';
+import { requestBooks } from '../booksenginex/client';
 
 const TYPE_CONFIG = {
-  book: { label: 'Book', icon: BookOpen, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   collection: { label: 'Collection', icon: Layers, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   file: { label: 'File', icon: FileText, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   mock: { label: 'Mock Test', icon: HelpCircle, color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
@@ -25,7 +26,6 @@ const itemKey = item => (item.type || 'file') + ':' + item.id;
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
 
 function filePriceLabel(item) {
-  if (item.type === 'book') return item.readingAccess === 'free' ? 'Free' : item.pricePaise ? inr.format(item.pricePaise / 100) : 'Subscription';
   if (item.type !== 'file') return null;
   const price = filePurchasePrice(item);
   return price === null ? 'Price unavailable' : price === 0 ? 'Free' : inr.format(price);
@@ -79,18 +79,25 @@ function HomeShelf({ title, items, learning = false }) {
       </div>
       <ul ref={track} className="library-rail list-none">
         {items.map(item => {
+          const logClick = () => sendToLoggerX('recommendation_click', 'algorithmx', { resource_type: item.type, resource_id: item.id, recommendation_source: 'home' });
+          if (item.type === 'book') {
+            const book = { slug: item.id, title: item.name, category: item.category, reading_access: item.readingAccess, progressPercent: item.progressPercent };
+            return <li key={itemKey(item)} className="onlibry-book-card-slot">
+              <BookCard book={book} resumeTo={learning ? item.path : undefined} onNavigate={logClick} />
+            </li>;
+          }
           const type = TYPE_CONFIG[item.type] || TYPE_CONFIG.file;
           const Icon = type.icon;
           const action = learning
-            ? ({ mock: 'Resume test', quiz: 'Resume quiz', file: 'Continue reading', book: 'Continue reading' }[item.type] || 'Continue')
+            ? ({ mock: 'Resume test', quiz: 'Resume quiz', file: 'Continue reading' }[item.type] || 'Continue')
             : ({ mock: 'Start test', quiz: 'Start quiz' }[item.type] || 'Explore');
-          const detail = !learning ? filePriceLabel(item) : item.type === 'book' ? `${item.progressPercent}% read` :
+          const detail = !learning ? filePriceLabel(item) :
             item.page > 0 ? `Page ${item.page}${item.total ? ` of ${item.total}` : ''}` : '';
           return (
             <li key={itemKey(item)}>
               <Link to={item.path} title={item.name}
                 className="flex h-full min-h-32 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-400"
-                onClick={() => sendToLoggerX('recommendation_click', 'algorithmx', { resource_type: item.type, resource_id: item.id, recommendation_source: 'home' })}>
+                onClick={logClick}>
                 <span className="flex items-center gap-1 text-xs text-slate-600"><Icon size={14} /> {type.label}{detail && ` · ${detail}`}</span>
                 <span className="line-clamp-2 text-sm font-semibold text-slate-900">{item.name}</span>
                 <span className="mt-auto pt-1 text-xs font-semibold text-emerald-700">{action} →</span>
@@ -106,12 +113,25 @@ function HomeShelf({ title, items, learning = false }) {
 export function HomeDiscovery() {
   const { user } = useAuth();
   const data = useDiscovery('home');
+  const [bookMetadata, setBookMetadata] = useState(null);
+  useEffect(() => {
+    if (!user || !data?.sections.includes('learning') || !data.reading.some(item => item.type === 'book' && !item.readingAccess)) return;
+    const controller = new AbortController();
+    requestBooks('my-books', { params: { view: 'continue' }, user, signal: controller.signal }).then(({ books }) => {
+      if (!controller.signal.aborted) setBookMetadata({ user, books: new Map(books.map(book => [book.slug, book])) });
+    }).catch(() => {});
+    return () => controller.abort();
+  }, [data, user]);
   if (!data?.enabled) return null;
 
   const exams = data.exams.filter(item => hasActiveAttempt(item, user?.uid)).slice(0, 4);
+  const reading = data.reading.map(item => {
+    const book = item.type === 'book' && bookMetadata && bookMetadata.user === user && bookMetadata.books.get(item.id);
+    return book ? { ...item, category: book.category, readingAccess: book.reading_access } : item;
+  });
   return (
     <>
-      {data.sections.includes('learning') && <HomeShelf title="Continue Learning" items={[...data.reading, ...exams]} learning />}
+      {data.sections.includes('learning') && <HomeShelf title="Continue Learning" items={[...reading, ...exams]} learning />}
       {data.sections.includes('recommended') && <HomeShelf title="Recommended for You" items={data.recommended} />}
     </>
   );

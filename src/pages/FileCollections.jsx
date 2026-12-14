@@ -13,6 +13,7 @@ import { loadRazorpayScript } from '../services/razorpay';
 import { guestState, updateGuestPreferences } from '../algorithmx/guest';
 import { clearDiscovery, requestAlgorithm } from '../algorithmx/service';
 import { booksEnabled, requestBooks } from '../booksenginex/client';
+import BookCard from '../booksenginex/BookCard';
 
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
 const input = 'rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900';
@@ -33,7 +34,7 @@ function RelatedBooks({ slug }) {
   if (!items.length) return null;
   return <section className="space-y-2" aria-label="Books linked to this collection">
     <h2 className="library-section-heading">Books linked to this collection</h2>
-    <ul>{items.map(book => <li key={book.id}><Link className="text-emerald-700 underline" to={'/books/' + book.slug}>{book.title}</Link></li>)}</ul>
+    <div className="onlibry-book-card-grid">{items.map(book => <BookCard key={book.id} book={book} />)}</div>
   </section>;
 }
 
