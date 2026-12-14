@@ -245,8 +245,8 @@ input[placeholder^="Search"]:focus {
 
 @media screen and (max-width: 767px) {
   html {
-    --onlibry-type-scale: .75;
-    font-size: 75%;
+    --onlibry-type-scale: 1;
+    font-size: 100%;
   }
 
   main h1:not(.jodit-wysiwyg h1) {
