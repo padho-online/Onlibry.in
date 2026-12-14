@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — Public User Manual and BookAdminX handbook
+
+Completed the public Hinglish guide at `/user-manual` and connected it to **Footer → Read → User Manual**. It covers PDFs, collections, Books, practice, updates, access and support, with searchable contents and a full-guide print layout. Updated the BookAdminX chapter in `/admin/user-manual`, its control inventory and the downloadable PDF. Local verification includes 33 regression checks, `npm run build` and PDF validation. Baseline `6c5f4db`. Release is pending. See `HANDOVER.md` for the release smoke check.
+
 ## 14 December 2026 — BooksEngineX Smart Import Validator & Auto-Fix V1.0
 
 Implemented `booksenginex/smart-validator.mjs` and `src/booksenginex/ValidationPanel.jsx` inside `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, and `BookAdmin.jsx` (with scoped styles in `books.css`). Covers single-pass multi-error diagnostics, Strict/Smart/Auto-Fix modes, JSON/HTML syntax repair, Markdown-to-rich-text normalization, block type alias conversion, ID preservation/deduplication, structural limit usage and safe splitting, **Go to Error** line highlighting, correction preview diff, and undo/restore. Verified with 24/24 BooksEngineX unit tests, ExamEngineX/AdsManagerX regressions, and `npm run build`. Docs added at `docs/booksenginex/SMART_IMPORT_REFERENCE.md`.

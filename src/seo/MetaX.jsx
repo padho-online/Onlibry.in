@@ -71,6 +71,12 @@ const PAGE_META = {
     title: "Help & Information Center | Onlibry",
     description:
       "Find information about Onlibry, its services, policies and support."
+  },
+
+  "/user-manual": {
+    title: "User Manual | Onlibry",
+    description:
+      "Learn how to use Onlibry's PDF library, SmartReaderX, mock tests, quizzes and subscriptions."
   }
 };
 

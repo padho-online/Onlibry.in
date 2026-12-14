@@ -40,6 +40,7 @@ const PublicBooks = lazy(() => import('./booksenginex/PublicBooks'));
 const BookAdmin = lazy(() => import('./booksenginex/BookAdmin'));
 const SiteSearch = lazy(() => import('./pages/SiteSearch'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const UserManualPage = lazy(() => import('./pages/UserManualPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
 const SubscriptionXPage = lazy(() => import('./pages/SubscriptionXPage'));
 const MySubscriptionsPage = lazy(() => import('./pages/MySubscriptionsPage'));
@@ -158,6 +159,7 @@ function App() {
                 ========================= */}
 
                 <Route path="/" element={<HomePage />} />
+                <Route path="/user-manual" element={<UserManualPage />} />
                 <Route path="/current-affairs/*" element={<CurrentAffairsPage />} />
 
                 <Route

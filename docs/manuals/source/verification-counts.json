@@ -2,10 +2,10 @@
   "modules": 16,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 121,
+  "subsections": 127,
   "tabs": 65,
-  "controls": 1113,
-  "settings": 615,
+  "controls": 1173,
+  "settings": 635,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "836d3e2741a15ea5a1d96ea30c1d02442baae3d6",
+  "revision": "6c5f4dbd788670be9c3b436ba047cea149a68dd4",
   "chapterList": [
     {
       "n": 1,
@@ -61,18 +61,22 @@
         "ChapterWorkspace",
         "SourceWorkspace",
         "ImportWorkspace",
+        "ValidationPanel",
+        "BookRichEditor",
+        "ModuleSettings",
         "BookDialogs",
         "BookLinksEditor",
+        "BookAnalytics",
         "MediaLibrary",
         "BulkImport"
       ],
       "routes": [
         "/admin/books"
       ],
-      "subsections": 19,
+      "subsections": 25,
       "tabs": 0,
-      "controls": 145,
-      "settings": 65
+      "controls": 204,
+      "settings": 84
     },
     {
       "n": 4,
@@ -101,8 +105,8 @@
       ],
       "subsections": 5,
       "tabs": 0,
-      "controls": 42,
-      "settings": 37
+      "controls": 43,
+      "settings": 38
     },
     {
       "n": 6,

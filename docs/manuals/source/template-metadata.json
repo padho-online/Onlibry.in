@@ -443,6 +443,7 @@
       "category_search": 3,
       "recommendation_click": 2,
       "not_interested": -10,
+      "book_read": 5,
       "collection_open": 2,
       "collection_revisit": 4,
       "collection_read": 5,

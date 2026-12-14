@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## 14 December 2026 — Public User Manual and BookAdminX handbook
+
+Continued the existing `src/pages/UserManualPage.jsx`, `src/components/Footer.jsx` and `cloudflare/routes.js` changes on baseline `6c5f4db`. Connected the React route and page title in `src/App.jsx` and `src/seo/MetaX.jsx`, added print and search styling in `src/pages/UserManualPage.css`, and covered direct navigation in `cloudflare/routes.test.mjs`.
+
+Updated `docs/manuals/source/handbook.md` and `docs/booksenginex/ADMIN_MANUAL.md` for BookAdminX, including actual visual formatting, paste conversion, source and tabular import, publication, version recovery, PDF, offline and commerce controls. Extended `docs/manuals/source/inventory.mjs` and regenerated the control inventory, coverage, print HTML and 212-page PDF under `docs/manuals/`. The PDF verifier validated all 23 embedded JSON examples and found zero blank pages or out-of-margin text. Books, Cloudflare route, ExamEngineX and AdsManagerX regression checks passed (33 total), along with `npm run build`. Local Chromium checks covered the footer link, direct mobile navigation, search, section links and printing. The admin fixture verified the desktop and mobile handbook and PDF download.
+
+These changes are verified in the local worktree. No deployment or D1 scan was performed. For release, use the normal web deployment, then open `/user-manual` from the footer and via a direct URL. Verify `/admin/user-manual` opens the BookAdminX chapter and serves the updated PDF using an existing admin session. No data migration is needed.
+
 ## 14 December 2026 — BooksEngineX Smart Import Validator & Auto-Fix V1.0
 
 Added `booksenginex/smart-validator.mjs`, `booksenginex/smart-validator.test.mjs`, `src/booksenginex/ValidationPanel.jsx`, and `docs/booksenginex/SMART_IMPORT_REFERENCE.md`, integrated into `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, `BookAdmin.jsx`, and `books.css`. Preserves strict canonical `validateBook` / `htmlToContent` enforcement while adding single-pass diagnostics, safe auto-fixes, formatting normalization, ID preservation, diff preview, and undo/restore. Passed 24/24 BooksEngineX tests, ExamEngineX/AdsManagerX regressions, and `npm run build`.

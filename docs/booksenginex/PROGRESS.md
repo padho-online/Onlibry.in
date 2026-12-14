@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 14 December 2026 — BookAdminX and SmartReaderX guides
+
+On baseline `6c5f4db`, expanded `docs/manuals/source/handbook.md` and refreshed `ADMIN_MANUAL.md` for BookAdminX authoring and publishing. Documented the visual editor and supported paste shortcuts, source validation and import review, commercial benefits, PDF, offline copies, templates, media and support tools. The public `/user-manual` now covers catalog search, SmartReaderX, progress, PDF preparation and offline reading. Regenerated the admin control inventory and verified the 212-page handbook PDF. Books regression checks and the web build passed locally. The release smoke check is recorded in `HANDOVER.md`.
+
 ## 14 December 2026 — Smart Import Validator & Auto-Fix System V1.0
 
 Added the deterministic single-pass validation, diagnostic, formatting normalization, ID preservation, and one-click auto-fix engine in `booksenginex/smart-validator.mjs` with the compact `src/booksenginex/ValidationPanel.jsx` integrated into `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, and `BookAdmin.jsx`. Supports Strict, Smart, and Auto-Fix modes, exact line/column **Go to Error** navigation, before/after diff preview, undo/restore, structural limit usage indicators, and safe splitting for oversized topics (>150 blocks), paragraphs (>12,000 chars), lists (>100 items), tables (>100 rows), and `answerBlocks` (>20). Added 20 regression test groups in `booksenginex/smart-validator.test.mjs` and reference docs in `docs/booksenginex/SMART_IMPORT_REFERENCE.md`.

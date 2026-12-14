@@ -1,6 +1,6 @@
 # Onlibry documentation coverage
 
-Revision 836d3e2741a15ea5a1d96ea30c1d02442baae3d6
+Revision 6c5f4dbd788670be9c3b436ba047cea149a68dd4
 
 Counts reflect unique labelled or source-mapped controls, where independently identifiable. Parent routes and aliases are counted once by URL. A field may influence the feature or be a search/filter; the complete appendix distinguishes them. A live walkthrough of every conditional control was not performed.
 
@@ -8,9 +8,9 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 |---|---|---:|---:|---:|---:|---:|
 | 1 | Admin Panel aur access | 1 | 2 | 16 | 17 | 0 |
 | 2 | Files, Upload aur library | 2 | 5 | 0 | 37 | 18 |
-| 3 | BookAdminX | 1 | 19 | 0 | 145 | 65 |
+| 3 | BookAdminX | 1 | 25 | 0 | 204 | 84 |
 | 4 | FileCollectionsX | 1 | 6 | 0 | 25 | 9 |
-| 5 | AlgorithmX | 1 | 5 | 0 | 42 | 37 |
+| 5 | AlgorithmX | 1 | 5 | 0 | 43 | 38 |
 | 6 | PDF Branding Template Studio | 1 | 8 | 0 | 98 | 90 |
 | 7 | ExamEngineX | 1 | 7 | 5 | 114 | 43 |
 | 8 | SubscriptionX | 1 | 23 | 24 | 241 | 163 |
@@ -28,10 +28,10 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 - modules: 16
 - pages: 21
 - admin Pages: 18
-- subsections: 121
+- subsections: 127
 - tabs: 65
-- controls: 1113
-- settings: 615
+- controls: 1173
+- settings: 635
 - templates: 3
 - properties: 114
 - variables: 25

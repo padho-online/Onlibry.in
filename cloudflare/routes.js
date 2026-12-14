@@ -1,5 +1,5 @@
 const spaRoutes = [
-  '/login', '/subscriptionx', '/my-subscriptions', '/saved-files', '/saved-collections',
+  '/login', '/user-manual', '/subscriptionx', '/my-subscriptions', '/saved-files', '/saved-collections',
   '/mock-test-results', '/quiz-results', '/viewer', '/admin',
   '/admin/pdf-branding', '/admin/filecollectionsx', '/admin/upload', '/admin/files',
   '/admin/home', '/admin/users', '/admin/algorithmx', '/admin/user-activity', '/admin/seo',

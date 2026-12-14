@@ -1,0 +1,29 @@
+.user-manual { max-width: 64rem; margin-inline: auto; }
+.user-manual-search { margin-top: 1rem; }
+.user-manual-search label { display: block; margin-bottom: .35rem; font-weight: 650; }
+.user-manual-search div { display: flex; align-items: center; position: relative; max-width: 28rem; }
+.user-manual-search svg { position: absolute; inset-inline-start: .75rem; color: #4b627a; pointer-events: none; }
+.user-manual-search input {
+  width: 100%;
+  padding: .6rem .75rem .6rem 2.4rem;
+  border: 1px solid #8fa6bb;
+  border-radius: .5rem;
+  background: white;
+}
+.user-manual-section { padding: .35rem 0 1rem; border-bottom: 1px solid var(--manual-line); }
+.user-manual .user-manual-links { display: flex; flex-wrap: wrap; gap: .4rem 1rem; list-style: none; padding: 0; }
+.user-manual-links li + li { margin-top: 0; }
+
+@media screen {
+  .user-manual-section[data-filtered] { display: none; }
+}
+
+@media print {
+  body:has(.user-manual) main:has(.user-manual) { max-width: none; padding: 0; }
+  body:has(.user-manual) div:has(> main .user-manual) > :not(main),
+  .user-manual :is(.admin-manual-download, .user-manual-search, .admin-manual-index, [role="status"]) {
+    display: none !important;
+  }
+  .user-manual h2 { break-after: avoid; }
+  .user-manual li { break-inside: avoid; }
+}

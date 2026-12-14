@@ -5,7 +5,15 @@ import path from 'node:path';
 const require = createRequire(import.meta.url);
 const scripts = [
   'src/booksenginex/BookAdmin.jsx',
+  'src/booksenginex/ChapterWorkspace.jsx',
+  'src/booksenginex/SourceWorkspace.jsx',
+  'src/booksenginex/ImportWorkspace.jsx',
+  'src/booksenginex/ValidationPanel.jsx',
+  'src/booksenginex/BookRichEditor.jsx',
+  'src/booksenginex/ModuleSettings.jsx',
+  'src/booksenginex/BookDialogs.jsx',
   'src/booksenginex/BookLinksEditor.jsx',
+  'src/booksenginex/BookAnalytics.jsx',
   'src/booksenginex/MediaLibrary.jsx',
   'src/booksenginex/BulkImport.jsx',
   ...fs.readdirSync('src/pages/admin').filter(file=>file.endsWith('.jsx')).map(file=>'src/pages/admin/'+file),

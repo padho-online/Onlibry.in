@@ -46,6 +46,7 @@ function Footer() {
             <ul className="space-y-1.5 text-xs text-gray-500">
               <li><Link to="/current-affairs" className="hover:text-green-600">Current Affairs</Link></li>
               <li><Link to="/blog" className="hover:text-green-600">Articles</Link></li>
+              <li><Link to="/user-manual" className="hover:text-green-600">User Manual</Link></li>
             </ul>
           </div>
 
