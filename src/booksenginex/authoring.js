@@ -41,10 +41,36 @@ function blocksFromHtml(source) {
   const { title, html } = plainHtmlArticle(source);
   const template = document.createElement('template');
   template.innerHTML = html;
-  const blocks = [...template.content.childNodes].filter(node => node.nodeType === 1 || node.textContent.trim())
-    .map(node => node.nodeType === 1
-      ? { id: newId(), type: 'html', text: node.outerHTML }
-      : { id: newId(), type: 'paragraph', text: node.textContent.trim() });
+  const blocks = [...template.content.childNodes]
+    .filter(node => node.nodeType === 1 || node.textContent.trim())
+    .map(node => {
+      if (node.nodeType !== 1) return { id: newId(), type: 'paragraph', text: node.textContent.trim() };
+      const tag = node.tagName.toLowerCase();
+      if (tag === 'ul' || tag === 'ol') {
+        const items = [...node.querySelectorAll(':scope > li')].map(li => li.textContent.trim()).filter(Boolean);
+        if (items.length) return { id: newId(), type: tag === 'ol' ? 'ordered-list' : 'unordered-list', text: '', items };
+      }
+      if (tag === 'table') {
+        const rows = [...node.querySelectorAll('tr')]
+          .map(tr => [...tr.querySelectorAll('th, td')].map(cell => cell.textContent.trim()))
+          .filter(row => row.length > 0);
+        if (rows.length) {
+          const width = rows.reduce((m, r) => Math.max(m, r.length), 0);
+          return { id: newId(), type: 'table', text: '', rows: rows.map(r => [...r, ...Array(width - r.length).fill('')]) };
+        }
+      }
+      if (tag === 'hr') return { id: newId(), type: 'separator', text: '' };
+      if (tag === 'blockquote') return { id: newId(), type: 'quote', text: node.textContent.trim() };
+      if (tag === 'pre') return { id: newId(), type: 'code', text: node.textContent.trim() };
+      if (tag === 'h4' || tag === 'h5') return { id: newId(), type: 'subheading', text: node.textContent.trim() };
+      if (tag === 'p') {
+        const hasInlineTags = /<[a-z]+>/i.test(node.innerHTML);
+        return hasInlineTags
+          ? { id: newId(), type: 'rich-text', text: node.innerHTML.trim() }
+          : { id: newId(), type: 'paragraph', text: node.textContent.trim() };
+      }
+      return { id: newId(), type: 'html', text: node.outerHTML };
+    });
   return { title, blocks };
 }
 

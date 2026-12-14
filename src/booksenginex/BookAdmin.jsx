@@ -20,9 +20,34 @@ import ImportWorkspace, { SourceSummary } from './ImportWorkspace';
 import SourceWorkspace from './SourceWorkspace';
 import BookBlock from './BookBlock';
 import BookRichEditor from './BookRichEditor';
+import {
+  detectStructuredBlockFromText,
+  hasMarkdownFormatting,
+  normalizeMarkdownToRichHtml,
+} from '../../booksenginex/smart-validator.mjs';
 
 const formattablePlainTypes = new Set(['paragraph', 'note', 'tip', 'warning', 'summary', 'definition',
   'example', 'key-concept', 'explanation', 'answer', 'instruction', 'reference']);
+
+function parseSmartListItems(raw) {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) return [];
+  if (trimmed.startsWith('[')) {
+    try {
+      const arr = JSON.parse(trimmed);
+      if (Array.isArray(arr)) return arr.map(v => typeof v === 'string' ? v.trim() : String(v?.text ?? '')).filter(Boolean).slice(0, 100);
+    } catch { /* fallback to text/html */ }
+  }
+  if (/<\s*li\b/i.test(trimmed)) {
+    const doc = new DOMParser().parseFromString(trimmed, 'text/html');
+    const lis = [...doc.querySelectorAll('li')].map(li => li.textContent.trim()).filter(Boolean);
+    if (lis.length) return lis.slice(0, 100);
+  }
+  return trimmed.split(/\r?\n/)
+    .map(line => line.replace(/^\s*(?:[-*•–]|\d+[.)])\s+/, '').trim())
+    .filter(Boolean)
+    .slice(0, 100);
+}
 
 const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
@@ -252,20 +277,64 @@ function BlockEditor({ block, update, user, answerPart = false, questionOnly = f
           value={block.text}
           mode={block.type}
           onChange={value => changed('text', value)}
-          onUpgradeToHtml={block.type === 'rich-text' ? () => update({ ...block, type: 'html' }) : undefined}
+          onUpgradeToHtml={block.type === 'rich-text' ? nextHtml => update({ ...block, type: 'html', text: typeof nextHtml === 'string' ? nextHtml : block.text }) : undefined}
         />
       </div>
-    ) : block.type !== 'separator' && <>
-      {!questionOnly && formattablePlainTypes.has(block.type) && (
-        <div className="books-actions">
-          <button type="button" onClick={() => update({ ...block, type: 'rich-text' })}>
-            Open Visual Formatting Editor
-          </button>
-        </div>
-      )}
-      <label>{fields[block.type] || (questionOnly ? 'Question prompt' : block.items ? 'List heading' : 'Text')}
-        <textarea ref={textInput} value={block.text} onChange={event => changed('text', event.target.value)} /></label>
-    </>}
+    ) : block.type !== 'separator' && (() => {
+      const smartMatch = !questionOnly && formattablePlainTypes.has(block.type) ? detectStructuredBlockFromText(block.text) : null;
+      const mdMatch = !questionOnly && formattablePlainTypes.has(block.type) && !smartMatch && hasMarkdownFormatting(block.text);
+      return <>
+        {!questionOnly && formattablePlainTypes.has(block.type) && (
+          <div className="books-actions">
+            <button type="button" onClick={() => update({ ...block, type: 'html' })}>
+              Open Visual Formatting Editor
+            </button>
+            {smartMatch && (
+              <button type="button" className="books-fix-btn" onClick={() => update({
+                id: block.id,
+                type: smartMatch.type,
+                text: smartMatch.text,
+                ...(smartMatch.items ? { items: smartMatch.items } : {}),
+                ...(smartMatch.rows ? { rows: smartMatch.rows } : {}),
+              })}>
+                Smart Convert → {labels(smartMatch.type)}
+              </button>
+            )}
+            {mdMatch && (
+              <button type="button" className="books-fix-btn" onClick={() => update({
+                ...block,
+                type: 'rich-text',
+                text: normalizeMarkdownToRichHtml(block.text),
+              })}>
+                Convert Markdown to Rich Formatting
+              </button>
+            )}
+          </div>
+        )}
+        <label>{fields[block.type] || (questionOnly ? 'Question prompt' : block.items ? 'List heading' : 'Text')}
+          <textarea
+            ref={textInput}
+            value={block.text}
+            onPaste={event => {
+              if (questionOnly || !formattablePlainTypes.has(block.type) || block.text.trim()) return;
+              const pasted = event.clipboardData.getData('text/plain');
+              const detected = detectStructuredBlockFromText(pasted);
+              if (detected) {
+                event.preventDefault();
+                update({
+                  id: block.id,
+                  type: detected.type,
+                  text: detected.text,
+                  ...(detected.items ? { items: detected.items } : {}),
+                  ...(detected.rows ? { rows: detected.rows } : {}),
+                });
+              }
+            }}
+            onChange={event => changed('text', event.target.value)}
+          />
+        </label>
+      </>;
+    })()}
     {block.type === 'managed-image' && <>
       <label>Caption<input value={block.caption || ''} onChange={event => changed('caption', event.target.value)} /></label>
       <label>Image alignment<select value={block.alignment || 'center'} onChange={event => changed('alignment', event.target.value)}>
@@ -277,11 +346,36 @@ function BlockEditor({ block, update, user, answerPart = false, questionOnly = f
       <input value={block.url} onChange={event => changed('url', event.target.value)} /></label>}
     {block.items && <>
       {block.items.map((item, index) => <div className="books-actions" key={index}>
-        <label>List item {index + 1}<input value={item} onChange={event =>
-          changed('items', block.items.map((value, i) => i === index ? event.target.value : value))} /></label>
+        <label>List item {index + 1}<input value={item}
+          onPaste={event => {
+            const pasted = event.clipboardData.getData('text/plain');
+            if (!pasted.includes('\n') && !/<\s*li\b/i.test(pasted) && !pasted.trim().startsWith('[')) return;
+            const parsed = parseSmartListItems(pasted);
+            if (parsed.length > 1) {
+              event.preventDefault();
+              const next = [...block.items];
+              next.splice(index, 1, ...parsed);
+              changed('items', next.slice(0, 100));
+            }
+          }}
+          onChange={event => changed('items', block.items.map((value, i) => i === index ? event.target.value : value))} /></label>
         <button type="button" onClick={() => changed('items', block.items.filter((_, i) => i !== index))}>Remove item {index + 1}</button>
       </div>)}
-      <button type="button" disabled={block.items.length >= 100} onClick={() => changed('items', [...block.items, ''])}>Add list item</button>
+      <div className="books-actions">
+        <button type="button" disabled={block.items.length >= 100} onClick={() => changed('items', [...block.items, ''])}>Add list item</button>
+      </div>
+      <details><summary>Smart paste points (bullets, numbered, HTML or JSON)</summary><div className="books-form">
+        <textarea rows={3} placeholder="Paste multiple lines (- point, 1. step, <ul><li>...</li></ul>, or JSON array)..."
+          onPaste={event => {
+            const parsed = parseSmartListItems(event.clipboardData.getData('text/plain'));
+            if (parsed.length) {
+              event.preventDefault();
+              const existing = block.items.filter(v => v.trim());
+              changed('items', [...existing, ...parsed].slice(0, 100));
+              event.currentTarget.value = '';
+            }
+          }} />
+      </div></details>
     </>}
     {block.rows && <>
       <div className="books-table">
@@ -852,7 +946,7 @@ export function DraftEditor({ initial, user }) {
             </select></label>
             <div className="books-actions">
               <button type="button" onClick={addQuestion}>Add question</button>
-              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block']].map(([type, label]) =>
+              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block'], ['unordered-list', 'Add bullet list'], ['ordered-list', 'Add numbered list']].map(([type, label]) =>
                 <button type="button" key={type} disabled={topic.blocks.length >= 150} onClick={() => {
                   const value = { id: newId(), type, text: '' };
                   updateTopic({ ...topic, blocks: [...topic.blocks, value] });
@@ -879,7 +973,7 @@ export function DraftEditor({ initial, user }) {
                 setSelection({ unitId: unit.id, topicId: topic.id });
               }}>Add topic</button>
               <button type="button" onClick={addQuestion}>Add question</button>
-              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block']].map(([type, label]) =>
+              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block'], ['unordered-list', 'Add bullet list'], ['ordered-list', 'Add numbered list']].map(([type, label]) =>
                 <button type="button" key={type} onClick={() => {
                   const value = { id: newId(), type, text: '' };
                   try {

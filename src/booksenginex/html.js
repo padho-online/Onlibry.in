@@ -9,7 +9,7 @@ export function plainHtmlArticle(source) {
   template.content.querySelectorAll('title, script, style').forEach(node => node.remove());
   const clean = DOMPurify.sanitize(template.innerHTML, {
     ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
-      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'hr'],
+      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
     ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   }).trim();
   if (!clean.replace(/<[^>]*>/g, '').trim()) throw Error('HTML has no readable content. Paste headings, paragraphs or lists.');

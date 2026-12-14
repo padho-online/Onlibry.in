@@ -1816,6 +1816,25 @@ export function validateContentDiagnostics(input, options = {}) {
             autoFixable: true,
             fixKind: 'upgrade-to-richtext',
           });
+        } else {
+          const detected = detectStructuredBlockFromText(block.text);
+          if (detected) {
+            addIssue({
+              code: 'SMART_STRUCTURED_TEXT',
+              name: `Detected ${detected.label} inside plain "${effectiveType}" block`,
+              severity: 'warning',
+              category: 'formatting',
+              path: `${bp}.text`,
+              location: `${baseLocation} → Block ${blockId || '?'}`,
+              ...ctx,
+              current: block.text.slice(0, 80),
+              expected: `Canonical "${detected.type}" block`,
+              explanation: `This "${effectiveType}" block contains ${detected.label} syntax that renders much better as a native "${detected.type}" block.`,
+              suggestion: `Auto-convert to "${detected.type}" while preserving all items, rows and heading text.`,
+              autoFixable: true,
+              fixKind: 'smart-structure-text',
+            });
+          }
         }
       }
       if (publishing && !isList && !['separator', 'table'].includes(effectiveType) && !block.text.trim()) {
@@ -2999,6 +3018,22 @@ export function applyAllSafeFixes(input, options = {}) {
           to: block.type,
           description: `Converted "${prevType}" to "${block.type}" so embedded HTML formatting renders in SmartReaderX.`,
         });
+      } else if (shouldApply('smart-structure-text') && FORMATTABLE_PLAIN_TYPES.has(block.type)) {
+        const detected = detectStructuredBlockFromText(block.text);
+        if (detected) {
+          const prevType = block.type;
+          block.type = detected.type;
+          block.text = detected.text;
+          if (detected.items) block.items = detected.items;
+          if (detected.rows) block.rows = detected.rows;
+          changes.push({
+            kind: 'formatting',
+            path: bp,
+            from: prevType,
+            to: detected.type,
+            description: `Smart-converted "${prevType}" into "${detected.type}" (${detected.label}).`,
+          });
+        }
       }
     }
 
@@ -3143,6 +3178,59 @@ export function summarizeChanges(changes = []) {
   const formattingChanges = changes.filter(c => ['formatting', 'answer-format', 'nested-p', 'svg-escape'].includes(c.kind));
   const structuralChanges = changes.filter(c => c.kind.startsWith('split') || ['compact-answer-blocks', 'missing-p', 'table-pad', 'list-items'].includes(c.kind));
   return { total: changes.length, idChanges, typeChanges, formattingChanges, structuralChanges };
+}
+
+/**
+ * Detect bullet lists, numbered lists, Markdown pipe tables, or SVG inside plain text.
+ * Returns null if plain prose, or { type, label, text, items?, rows? }.
+ */
+export function detectStructuredBlockFromText(raw) {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+
+  // 1. Standalone SVG
+  if (/^<svg\b[\s\S]*<\/svg>$/i.test(trimmed)) {
+    return { type: 'svg', label: 'SVG diagram', text: trimmed };
+  }
+
+  const lines = trimmed.split(/\r?\n/).map(l => l.trimEnd());
+  if (lines.length < 2) return null;
+
+  // 2. Markdown pipe table (header | separator | 1+ rows)
+  const nonEmpty = lines.filter(l => l.trim());
+  if (nonEmpty.length >= 3 && nonEmpty[0].includes('|') && /^\s*\|?\s*[:\-| ]+\|\s*[:\-| ]*$/.test(nonEmpty[1])) {
+    const parseRow = line => line.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map(c => c.trim());
+    const header = parseRow(nonEmpty[0]);
+    const body = nonEmpty.slice(2).filter(l => l.includes('|')).map(parseRow);
+    if (header.length >= 2 && body.length >= 1) {
+      const width = Math.max(header.length, ...body.map(r => r.length));
+      const rows = [header, ...body].map(r => [...r, ...Array(Math.max(0, width - r.length)).fill('')]);
+      return { type: 'table', label: 'Markdown table', text: '', rows };
+    }
+  }
+
+  // 3. Bullet or numbered list (with optional single intro heading line)
+  const bulletRe = /^\s*(?:[-*•–])\s+(.+)$/;
+  const numberRe = /^\s*(?:\d+[.)])\s+(.+)$/;
+  let heading = '';
+  let bodyLines = nonEmpty;
+  if (!bulletRe.test(nonEmpty[0]) && !numberRe.test(nonEmpty[0])) {
+    heading = nonEmpty[0].trim();
+    bodyLines = nonEmpty.slice(1);
+  }
+  if (bodyLines.length >= 2) {
+    if (bodyLines.every(l => bulletRe.test(l))) {
+      const items = bodyLines.map(l => l.match(bulletRe)[1].trim());
+      return { type: 'unordered-list', label: 'bullet points', text: heading, items };
+    }
+    if (bodyLines.every(l => numberRe.test(l))) {
+      const items = bodyLines.map(l => l.match(numberRe)[1].trim());
+      return { type: 'ordered-list', label: 'numbered points', text: heading, items };
+    }
+  }
+
+  return null;
 }
 
 export { ALLOWED_RICH_TAGS, ALLOWED_HTML_TAGS, escapeHtml, unescapeHtmlEntities };

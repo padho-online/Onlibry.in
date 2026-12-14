@@ -378,3 +378,27 @@ test('24. JSON: detects and repairs unexpected children, markup, misplaced items
   assert.equal(blocks[2].answerBlocks[1].type, 'table');
   assert.doesNotThrow(() => validateBook(fixed.value));
 });
+
+test('25. smart-detects and converts bullet points, numbered lists and Markdown tables in plain text', () => {
+  const book = baseBook([{
+    id: 'u1', title: 'Unit I', topics: [{
+      id: 't1', title: 'Topic 1', blocks: [
+        { id: 'b1', type: 'paragraph', text: 'Key features:\n- Fast\n- Reliable\n- Secure' },
+        { id: 'b2', type: 'paragraph', text: '1. First step\n2. Second step' },
+        { id: 'b3', type: 'paragraph', text: '| Name | Role |\n| --- | --- |\n| Admin | Edit |' },
+      ],
+    }],
+  }]);
+  const diag = validateContentDiagnostics(book);
+  assert.equal(diag.issues.filter(i => i.code === 'SMART_STRUCTURED_TEXT').length, 3);
+  const fixed = applyAllSafeFixes(book);
+  const blocks = fixed.value.content.units[0].topics[0].blocks;
+  assert.equal(blocks[0].type, 'unordered-list');
+  assert.equal(blocks[0].text, 'Key features:');
+  assert.deepEqual(blocks[0].items, ['Fast', 'Reliable', 'Secure']);
+  assert.equal(blocks[1].type, 'ordered-list');
+  assert.deepEqual(blocks[1].items, ['First step', 'Second step']);
+  assert.equal(blocks[2].type, 'table');
+  assert.deepEqual(blocks[2].rows, [['Name', 'Role'], ['Admin', 'Edit']]);
+  assert.doesNotThrow(() => validateBook(fixed.value));
+});

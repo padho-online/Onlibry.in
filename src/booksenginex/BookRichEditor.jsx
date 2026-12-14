@@ -9,6 +9,7 @@ const HTML_TAGS = [
   ...RICH_TAGS,
   'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h4', 'h5', 'hr',
 ];
+const HTML_ONLY_RE = /<\s*(?:ul|ol|li|dl|dt|dd|blockquote|pre|h4|h5|hr)\b/i;
 
 function sanitizeBookHtml(raw, mode = 'html') {
   const normalized = String(raw ?? '')
@@ -45,6 +46,21 @@ export default function BookRichEditor({
   const sourceRef = useRef(false);
   const sourceValue = useRef(value);
 
+  const emitCleaned = rawHtml => {
+    const hasHtmlOnly = HTML_ONLY_RE.test(rawHtml);
+    if (mode === 'rich-text' && hasHtmlOnly && callbacks.current.onUpgradeToHtml) {
+      const upgraded = sanitizeBookHtml(rawHtml, 'html');
+      latest.current = upgraded;
+      emitted.current = upgraded;
+      callbacks.current.onUpgradeToHtml(upgraded);
+      return;
+    }
+    const clean = sanitizeBookHtml(rawHtml, mode);
+    latest.current = clean;
+    emitted.current = clean;
+    callbacks.current.onChange?.(clean);
+  };
+
   useEffect(() => {
     if (!host.current) return;
     const editor = Jodit.make(host.current, {
@@ -55,9 +71,7 @@ export default function BookRichEditor({
       placeholder,
       toolbarAdaptive: false,
       toolbarButtonSize: 'small',
-      buttons: mode === 'rich-text'
-        ? ['undo', 'redo', 'bold', 'italic', 'underline', 'strikethrough', 'superscript', 'subscript', 'eraser', 'fullsize']
-        : ['undo', 'redo', 'bold', 'italic', 'underline', 'strikethrough', 'superscript', 'subscript', 'paragraph', 'ul', 'ol', 'outdent', 'indent', 'hr', 'eraser', 'fullsize'],
+      buttons: ['undo', 'redo', 'bold', 'italic', 'underline', 'strikethrough', 'superscript', 'subscript', 'paragraph', 'ul', 'ol', 'outdent', 'indent', 'hr', 'eraser', 'fullsize'],
       toolbarSticky: false,
       spellcheck: true,
       showCharsCounter: true,
@@ -80,10 +94,7 @@ export default function BookRichEditor({
 
     const handleChange = () => {
       if (applying.current) return;
-      const clean = sanitizeBookHtml(editor.value, mode);
-      latest.current = clean;
-      emitted.current = clean;
-      callbacks.current.onChange?.(clean);
+      emitCleaned(editor.value);
     };
     editor.events.on('change', handleChange);
 
@@ -110,12 +121,15 @@ export default function BookRichEditor({
     const ed = instance.current;
     if (!ed) return;
     ed.editor.focus();
-    ed.editor.ownerDocument.execCommand(cmd, false, arg);
+    if (cmd === 'insertUnorderedList' || cmd === 'insertOrderedList') {
+      ed.execCommand(cmd);
+    } else if (cmd === 'formatBlock') {
+      ed.execCommand('formatBlock', false, arg);
+    } else {
+      ed.editor.ownerDocument.execCommand(cmd, false, arg);
+    }
     ed.synchronizeValues();
-    const clean = sanitizeBookHtml(ed.value, mode);
-    latest.current = clean;
-    emitted.current = clean;
-    callbacks.current.onChange?.(clean);
+    emitCleaned(ed.value);
   };
 
   const wrapSelection = (tag) => {
@@ -136,10 +150,7 @@ export default function BookRichEditor({
     sel.removeAllRanges();
     sel.addRange(range);
     ed.synchronizeValues();
-    const clean = sanitizeBookHtml(ed.value, mode);
-    latest.current = clean;
-    emitted.current = clean;
-    callbacks.current.onChange?.(clean);
+    emitCleaned(ed.value);
   };
 
   const toggleSource = () => {
@@ -152,15 +163,14 @@ export default function BookRichEditor({
       sourceRef.current = true;
       setSourceMode(true);
     } else {
-      const clean = sanitizeBookHtml(sourceValue.current, mode);
+      const targetMode = HTML_ONLY_RE.test(sourceValue.current) ? 'html' : mode;
+      const clean = sanitizeBookHtml(sourceValue.current, targetMode);
       sourceRef.current = false;
       setSourceMode(false);
       applying.current = true;
       ed.value = clean;
       applying.current = false;
-      latest.current = clean;
-      emitted.current = clean;
-      callbacks.current.onChange?.(clean);
+      emitCleaned(clean);
     }
   };
 
@@ -169,7 +179,11 @@ export default function BookRichEditor({
     setSourceHtml(next);
     latest.current = next;
     emitted.current = next;
-    callbacks.current.onChange?.(next);
+    if (mode === 'rich-text' && HTML_ONLY_RE.test(next) && callbacks.current.onUpgradeToHtml) {
+      callbacks.current.onUpgradeToHtml(sanitizeBookHtml(next, 'html'));
+    } else {
+      callbacks.current.onChange?.(next);
+    }
   };
 
   return (
@@ -193,28 +207,18 @@ export default function BookRichEditor({
             <button type="button" title="Inline code (<code>)" onMouseDown={e => e.preventDefault()} onClick={() => wrapSelection('code')}>
               <Code size={15} /><span>Code</span>
             </button>
-            {mode === 'html' ? (
-              <>
-                <button type="button" title="Bullet list" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('insertUnorderedList')}>
-                  <List size={15} /><span>Bullets</span>
-                </button>
-                <button type="button" title="Numbered list" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('insertOrderedList')}>
-                  <ListOrdered size={15} /><span>Numbering</span>
-                </button>
-                <button type="button" title="Blockquote" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('formatBlock', 'blockquote')}>
-                  <Quote size={15} /><span>Quote</span>
-                </button>
-                <button type="button" title="Subheading (H4)" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('formatBlock', 'h4')}>
-                  <strong>H4</strong>
-                </button>
-              </>
-            ) : (
-              callbacks.current.onUpgradeToHtml && (
-                <button type="button" title="Enable lists, headings, quotes and rules" onClick={callbacks.current.onUpgradeToHtml}>
-                  <List size={15} /><span>Enable Lists &amp; Headings</span>
-                </button>
-              )
-            )}
+            <button type="button" title="Bullet list" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('insertUnorderedList')}>
+              <List size={15} /><span>Bullets</span>
+            </button>
+            <button type="button" title="Numbered list" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('insertOrderedList')}>
+              <ListOrdered size={15} /><span>Numbering</span>
+            </button>
+            <button type="button" title="Blockquote" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('formatBlock', 'blockquote')}>
+              <Quote size={15} /><span>Quote</span>
+            </button>
+            <button type="button" title="Subheading (H4)" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('formatBlock', 'h4')}>
+              <strong>H4</strong>
+            </button>
             <button type="button" title="Clear formatting" onMouseDown={e => e.preventDefault()} onClick={() => runCommand('removeFormat')}>
               <Eraser size={15} />
             </button>
