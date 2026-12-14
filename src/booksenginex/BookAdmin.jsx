@@ -800,6 +800,7 @@ export function DraftEditor({ initial, user }) {
           <h2>{answerMode ? 'Answer source' : block ? 'Content block' : topic?.title || unit?.title || 'Whole book'}</h2>
           <SourceWorkspace key={sourceName + ':' + mode} format={mode} value={source} change={setSource} parse={parse}
             serialize={serialize} apply={apply} name={sourceName}
+            existingBook={book} scope={scope} operation="replace" expectedId={answerMode ? null : scoped?.id || null}
             preview={candidate => <BookContents book={candidate} reading preview previewUser={user} />} />
         </> : mode === 'preview' ? <BookContents book={book} reading preview previewUser={user} /> :
           block ? <>

@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 14 December 2026 — BooksEngineX Smart Import Validator & Auto-Fix V1.0
+
+Added `booksenginex/smart-validator.mjs`, `booksenginex/smart-validator.test.mjs`, `src/booksenginex/ValidationPanel.jsx`, and `docs/booksenginex/SMART_IMPORT_REFERENCE.md`, integrated into `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, `BookAdmin.jsx`, and `books.css`. Preserves strict canonical `validateBook` / `htmlToContent` enforcement while adding single-pass diagnostics, safe auto-fixes, formatting normalization, ID preservation, diff preview, and undo/restore. Passed 24/24 BooksEngineX tests, ExamEngineX/AdsManagerX regressions, and `npm run build`.
+
 ## 14 December 2026 — Books in Home Continue Learning
 
 Main `1a2edca` adds Books to the Home Continue Learning shelf via the shared account progress query in `booksenginex/account-progress.mjs`, `algorithmx/worker.js` and the real Home cards in `src/algorithmx/Discovery.jsx`. Production web is `028413ba-c2d8-4ba0-8c17-ef8bdab00503`, SubscriptionX is `a14a34cc-2b3a-4d20-8be9-f30aba463011`. The signed-in Home showed Total Quality Management at 11% with its saved topic URL. Build and 15 regression tests passed. No migration is needed.

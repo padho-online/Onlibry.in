@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — BooksEngineX Smart Import Validator & Auto-Fix V1.0
+
+Implemented `booksenginex/smart-validator.mjs` and `src/booksenginex/ValidationPanel.jsx` inside `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, and `BookAdmin.jsx` (with scoped styles in `books.css`). Covers single-pass multi-error diagnostics, Strict/Smart/Auto-Fix modes, JSON/HTML syntax repair, Markdown-to-rich-text normalization, block type alias conversion, ID preservation/deduplication, structural limit usage and safe splitting, **Go to Error** line highlighting, correction preview diff, and undo/restore. Verified with 24/24 BooksEngineX unit tests, ExamEngineX/AdsManagerX regressions, and `npm run build`. Docs added at `docs/booksenginex/SMART_IMPORT_REFERENCE.md`.
+
 ## 14 December 2026 — Books in Home Continue Learning
 
 Home Continue Learning now shows account-owned unfinished Books with reading percentages and saved-topic links. Released from main `1a2edca`. The signed-in Home showed Total Quality Management at 11%. Existing PDF cards were still present.

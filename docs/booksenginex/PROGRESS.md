@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 14 December 2026 — Smart Import Validator & Auto-Fix System V1.0
+
+Added the deterministic single-pass validation, diagnostic, formatting normalization, ID preservation, and one-click auto-fix engine in `booksenginex/smart-validator.mjs` with the compact `src/booksenginex/ValidationPanel.jsx` integrated into `SourceWorkspace.jsx`, `ImportWorkspace.jsx`, and `BookAdmin.jsx`. Supports Strict, Smart, and Auto-Fix modes, exact line/column **Go to Error** navigation, before/after diff preview, undo/restore, structural limit usage indicators, and safe splitting for oversized topics (>150 blocks), paragraphs (>12,000 chars), lists (>100 items), tables (>100 rows), and `answerBlocks` (>20). Added 20 regression test groups in `booksenginex/smart-validator.test.mjs` and reference docs in `docs/booksenginex/SMART_IMPORT_REFERENCE.md`.
+
 ## 14 December 2026 — Books in Home Continue Learning
 
 The shared account progress query powers signed-in Home Continue Learning as of `1a2edca`. Production Home displayed Total Quality Management at 11% and linked to the saved topic.

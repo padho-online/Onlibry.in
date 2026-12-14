@@ -106,6 +106,8 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
           }} /></label>
         {fileError && <p role="alert">{fileError}</p>}
         <SourceWorkspace key={[mode, scope, unitId, topicId, operation].join(':')} format={mode} name={book.slug || 'book'} value={source}
+          existingBook={book} scope={scope} operation={creating ? 'new' : operation}
+          expectedId={operation === 'replace' ? (scope === 'topic' ? topic?.id : scope === 'chapter' ? unit?.id : null) : null}
           onPaste={event => {
             const input = event.currentTarget;
             if (source.trim() && (input.selectionStart !== 0 || input.selectionEnd !== source.length)) return;
