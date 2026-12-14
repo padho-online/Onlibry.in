@@ -366,7 +366,7 @@ function IndividualPricingTab() {
   return (
     <Panel
       title="Individual pricing"
-      description="Server-verified prices for buying one file, mock test or quiz. The browser never supplies the amount."
+      description="Server-verified prices for buying one file, mock test, quiz or book. The browser never supplies the amount."
       actions={<Button icon={Download} onClick={sync}>Sync live catalog</Button>}
     >
       <ErrorBox message={error || formError} />
@@ -378,7 +378,7 @@ function IndividualPricingTab() {
       </div>
       <div className="mb-3 flex flex-wrap gap-2">
         <select className={inputClass} value={filters.type} onChange={(e) => setFilters({ ...filters, type: e.target.value })}>
-          <option value="">All content types</option><option value="file">Files</option><option value="mock">Mock tests</option><option value="quiz">Quizzes</option>
+          <option value="">All content types</option><option value="file">Files</option><option value="mock">Mock tests</option><option value="quiz">Quizzes</option><option value="book">Onlibry Books</option>
         </select>
         <select className={inputClass} value={filters.review} onChange={(e) => setFilters({ ...filters, review: e.target.value })}>
           <option value="">All price states</option><option value="invalid_price">Invalid price</option><option value="missing_price">Missing price</option><option value="missing_mark">Missing marking</option><option value="ok">Valid</option>
@@ -397,7 +397,7 @@ function IndividualPricingTab() {
             { key: 'source', label: 'Catalog price', render: (row) => row.source_price === null ? '-' : money(row.source_price) },
             { key: 'review', label: 'Review', render: (row) => <Badge tone={row.review === 'ok' ? 'green' : 'amber'}>{row.review.replace(/_/g, ' ')}</Badge> },
             { key: 'sell', label: 'Individual', render: (row) => row.sellable ? <Badge tone="green">{money(row.individual_price ?? row.source_price)}</Badge> : <span className="text-xs text-gray-400">Not sold</span> },
-            { key: 'actions', label: '', render: (row) => row.content_type === 'file' ? <Link className="underline" to="/admin/files">Edit in Files</Link> : <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, individual_price: row.individual_price ?? '' }); }}>Edit</Button> }
+            { key: 'actions', label: '', render: (row) => row.content_type === 'file' ? <Link className="underline" to="/admin/files">Edit in Files</Link> : row.content_type === 'book' ? <Link className="underline" to={'/admin/books/' + row.content_id + '/edit?open=pricing'}>Edit in Books</Link> : <Button variant="ghost" icon={Pencil} onClick={() => { setFormError(''); setEditing({ ...row, individual_price: row.individual_price ?? '' }); }}>Edit</Button> }
           ]}
         />
       )}
@@ -432,7 +432,7 @@ function IndividualPricingTab() {
 const emptyBenefit = {
   name: '', description: '', benefit_type: 'download', price: 0, original_price: 0,
   validity_duration: 30, validity_unit: 'days', is_lifetime: false, scopeMode: 'all',
-  category: '', free_allowance: 0, reset_policy: 'lifetime', status: 'active',
+  category: '', bookId: '', free_allowance: 0, reset_policy: 'lifetime', status: 'active',
   visibility: 'public', display_order: 0
 };
 
@@ -442,6 +442,9 @@ function benefitScope(benefit) {
   if (scope.length === 1 && scope[0].type === 'file' && scope[0].id === '*') return { scopeMode: 'files', category: '' };
   if (scope.length === 1 && scope[0].type === 'mock' && scope[0].id === '*') return { scopeMode: 'mocks', category: '' };
   if (scope.length === 1 && scope[0].type === 'quiz' && scope[0].id === '*') return { scopeMode: 'quizzes', category: '' };
+  if (scope.length === 1 && scope[0].type === 'book') return {
+    scopeMode: scope[0].id === '*' ? 'books' : 'book', bookId: scope[0].id === '*' ? '' : scope[0].id, category: ''
+  };
   if (scope.length === 1 && scope[0].type === 'category') return { scopeMode: 'category', category: scope[0].id };
   return { scopeMode: 'existing', category: '' };
 }
@@ -452,6 +455,8 @@ function scopeFromForm(form) {
   if (form.scopeMode === 'files') return [{ type: 'file', id: '*' }];
   if (form.scopeMode === 'mocks') return [{ type: 'mock', id: '*' }];
   if (form.scopeMode === 'quizzes') return [{ type: 'quiz', id: '*' }];
+  if (form.scopeMode === 'books') return [{ type: 'book', id: '*' }];
+  if (form.scopeMode === 'book' && form.bookId?.trim()) return [{ type: 'book', id: form.bookId.trim() }];
   if (form.scopeMode === 'category' && form.category.trim()) return [{ type: 'category', id: form.category.trim() }];
   return [];
 }
@@ -461,6 +466,7 @@ function BenefitEditor({ benefit, onClose, onSaved }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const update = (key, value) => setForm((current) => ({ ...current, [key]: value }));
+  const bookBenefit = form.benefit_type.startsWith('book_');
 
   const save = async () => {
     setSaving(true);
@@ -489,10 +495,18 @@ function BenefitEditor({ benefit, onClose, onSaved }) {
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Benefit name"><input className={inputClass} value={form.name} onChange={(e) => update('name', e.target.value)} /></Field>
         <Field label="Benefit type">
-          <select className={inputClass} value={form.benefit_type} onChange={(e) => update('benefit_type', e.target.value)}>
+          <select className={inputClass} value={form.benefit_type} onChange={(e) => {
+            const type=e.target.value;
+            setForm(current => ({ ...current, benefit_type: type,
+              scopeMode: type.startsWith('book_') && !['books','book','existing'].includes(current.scopeMode) ? 'books' :
+                ['download','explanation'].includes(type) && ['books','book'].includes(current.scopeMode) ? 'all' : current.scopeMode }));
+          }}>
             <option value="download">Download access</option>
             <option value="ad_free">Go ad-free</option>
             <option value="explanation">Explanation access</option>
+            <option value="book_read">Book reading</option>
+            <option value="book_pdf">Book PDF download</option>
+            <option value="book_offline">Offline books</option>
           </select>
         </Field>
         <Field label="Selling price (₹)"><input type="number" min="0" className={inputClass} value={form.price} onChange={(e) => update('price', e.target.value)} /></Field>
@@ -517,14 +531,18 @@ function BenefitEditor({ benefit, onClose, onSaved }) {
         </Field>
         <Field label="Applicable content">
           <select className={inputClass} value={form.scopeMode} onChange={(e) => update('scopeMode', e.target.value)}>
-            <option value="all">All applicable content</option>
+            {!bookBenefit && <><option value="all">All applicable content</option>
+              <option value="files">All free files</option><option value="mocks">All mock tests</option>
+              <option value="quizzes">All quizzes</option><option value="category">One category</option></>}
             {form.scopeMode === 'existing' && <option value="existing">Keep existing scope</option>}
-            <option value="files">All free files</option>
-            <option value="mocks">All mock tests</option>
-            <option value="quizzes">All quizzes</option>
-            <option value="category">One category</option>
+            {(bookBenefit || form.benefit_type === 'ad_free') && <>
+              <option value="books">All Onlibry Books</option><option value="book">One book</option>
+            </>}
           </select>
         </Field>
+        {form.scopeMode === 'book' && <Field label="Book ID">
+          <input className={inputClass} value={form.bookId || ''} onChange={(e) => update('bookId', e.target.value)} />
+        </Field>}
         {form.scopeMode === 'category' && (
           <Field label="Category name"><input className={inputClass} value={form.category} onChange={(e) => update('category', e.target.value)} /></Field>
         )}
@@ -782,7 +800,7 @@ function PlanEditor({ plan, packages, onClose, onSaved }) {
               {packages.map((pkg) => (
                 <label key={pkg.id} className="flex items-center gap-2 rounded px-1 py-0.5 text-xs text-gray-700 hover:bg-gray-50">
                   <input type="checkbox" checked={form.packageIds.includes(pkg.id)} onChange={() => togglePackage(pkg.id)} />
-                  <span className="font-medium">{pkg.name}</span>
+                  <span className="font-medium">{pkg.name}{pkg.book_permissions ? ' · Includes books' : ''}</span>
                   <span className="text-gray-400">{pkg.status}</span>
                 </label>
               ))}
@@ -1013,10 +1031,10 @@ function PackageEditor({ pkg, onClose, onSaved }) {
 
   const allItems = useMemo(() => [
     ...(catalog?.categories || []).map(category=>({type:'category',id:category,name:category})),
+    ...(catalog?.books || []),
     ...(catalog?.files || []),
     ...(catalog?.mocktests || []),
-    ...(catalog?.quizzes || []),
-    ...(catalog?.books || [])
+    ...(catalog?.quizzes || [])
   ], [catalog]);
   const catalogScopes = [
     { type: 'file', id: '*', name: 'All PDFs' },

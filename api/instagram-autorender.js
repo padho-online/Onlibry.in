@@ -1,4 +1,4 @@
-import {cleanupDeletedAssets,deletePendingPost} from '../lib/instagram-post-deletion.js';
+import {cleanupDeletedAssets,deleteCombinedPost,deletePendingPost} from '../lib/instagram-post-deletion.js';
 import {dashboardAttentionCount,dashboardPage,dashboardSettings,invalidateDashboard} from '../lib/instagram-dashboard.js';
 import {autoApprovalSettings,configureAutoApproval,autoApproveTick} from '../lib/autoapproval-core.js';
 import {publishAction,publishOverview} from "../lib/autopublish-core.js";
@@ -48,7 +48,8 @@ if(['delete-post','delete-published-record','reconcile-post'].includes(req.query
   const removePublished=req.query.action==='delete-published-record';
   if(reconcile&&req.body?.confirmedUnpublished!==true)return res.status(400).json({error:'Confirm that you checked Instagram and Facebook history'});
   if(removePublished&&req.body?.confirmedInternalDeletion!==true)return res.status(400).json({error:'Confirm permanent deletion of the Onlibry record'});
-  const data=await deletePendingPost(req.body?.id,{reconcile,removePublished,internalAny:removePublished&&req.body?.allStatuses===true,uid:admin.uid});
+  const data=removePublished&&req.body?.combined===true ? await deleteCombinedPost(req.body.id,admin.uid,req.body.confirmedUncertain===true) :
+    await deletePendingPost(req.body?.id,{reconcile,removePublished,internalAny:removePublished&&req.body?.allStatuses===true,uid:admin.uid});
   invalidateDashboard();
   return res.json({data});
 }

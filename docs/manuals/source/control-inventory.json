@@ -8206,7 +8206,7 @@
       {
         "type": "h1",
         "label": "InstaPublishX V6.1",
-        "line": 125,
+        "line": 143,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8214,7 +8214,7 @@
       {
         "type": "button",
         "label": "Refresh",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>work('Dashboard refreshed',async()=>{})"
@@ -8225,7 +8225,7 @@
       {
         "type": "button",
         "label": "[setTab, setFilter, setPage]",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>{setTab(t);setFilter(t==='Published history'?'published':'active');setPage(0);setSelected(null)}"
         },
@@ -8235,7 +8235,7 @@
       {
         "type": "button",
         "label": "Total posts / Review / Need Attention",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>{setFilter(s);setPage(0);setSelected(null)}"
         },
@@ -8245,7 +8245,7 @@
       {
         "type": "button",
         "label": "[setFilter, setPage, setSelected]",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>{setFilter(s);setPage(0);setSelected(null)}"
         },
@@ -8255,7 +8255,7 @@
       {
         "type": "input",
         "label": "Search posts…",
-        "line": 125,
+        "line": 143,
         "fields": {
           "value": "search",
           "placeholder": "Search posts…",
@@ -8267,7 +8267,7 @@
       {
         "type": "button",
         "label": "Reset",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>{setSearch('');setFilter('all');setPage(0);setSelected(null)}"
         },
@@ -8277,7 +8277,7 @@
       {
         "type": "button",
         "label": "← Back to posts",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>setSelected(null)"
         },
@@ -8286,20 +8286,8 @@
       },
       {
         "type": "button",
-        "label": "Delete Onlibry record permanently",
-        "line": 125,
-        "fields": {
-          "type": "button",
-          "disabled": "!!busy",
-          "onClick": "()=>removePublished(r)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
         "label": "Part ·",
-        "line": 125,
+        "line": 143,
         "fields": {
           "onClick": "()=>{setPart(i);setSlide(0)}"
         },
@@ -8309,7 +8297,7 @@
       {
         "type": "button",
         "label": "Previous",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!slide",
           "onClick": "()=>setSlide(slide-1)"
@@ -8320,7 +8308,7 @@
       {
         "type": "button",
         "label": "Next",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "slide>=urls.length-1",
           "onClick": "()=>setSlide(slide+1)"
@@ -8331,7 +8319,7 @@
       {
         "type": "button",
         "label": "Delete Image",
-        "line": 125,
+        "line": 143,
         "fields": {
           "type": "button",
           "disabled": "!!busy||urls.length<=1||['blocked','published'].includes(p?.status)||!!r.jobs.length",
@@ -8343,7 +8331,7 @@
       {
         "type": "button",
         "label": "Render / retry",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy||r.renderStatus==='rendered'",
           "onClick": "()=>run('render',{action:'render',id:r.id},'Render request completed')"
@@ -8354,7 +8342,7 @@
       {
         "type": "button",
         "label": "Generate captions",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Generate or replace captions?'))run('compose',{action:'compose-generate',id:r.id,version:r.c.version,revision:r.c.revision},'Captions generated')}"
@@ -8365,7 +8353,7 @@
       {
         "type": "button",
         "label": "Reset media",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Reset rendered slides?'))run('render',{action:'reset',id:r.id},'Rendering reset')}"
@@ -8376,7 +8364,7 @@
       {
         "type": "button",
         "label": "Transfer approved",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Transfer approved part to queue?'))run('autopublish',{action:'transfer',id:r.id,part:t.part,stamp:t.stamp},'Transferred to queue')}"
@@ -8387,7 +8375,7 @@
       {
         "type": "button",
         "label": "Restore / Archive",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Change archive status?'))run('render',{action:r.status==='archived'?'restore':'archive',id:r.id},'Archive status updated')}"
@@ -8398,7 +8386,7 @@
       {
         "type": "button",
         "label": "Reconcile unpublished",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>reconcilePost(r)"
@@ -8408,8 +8396,19 @@
       },
       {
         "type": "button",
+        "label": "Publish to Facebook",
+        "line": 143,
+        "fields": {
+          "disabled": "!!busy",
+          "onClick": "()=>{if(confirm('Publish this part to Facebook?'))run('queue',{action:'retry-facebook',id:j.id},'Facebook follow-up queued');}"
+        },
+        "options": [],
+        "confirm": "Publish this part to Facebook?"
+      },
+      {
+        "type": "button",
         "label": "Check Facebook history / Retry Facebook",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>run('queue',{action:'retry-facebook',id:j.id},'Facebook follow-up queued')"
@@ -8420,7 +8419,7 @@
       {
         "type": "button",
         "label": "Cancel job",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Cancel queue job?'))run('queue',{action:'cancel',id:j.id},'Job cancelled')}"
@@ -8431,7 +8430,7 @@
       {
         "type": "h2",
         "label": "Automation control center",
-        "line": 125,
+        "line": 143,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8439,7 +8438,7 @@
       {
         "type": "toggle",
         "label": "!!cfg[k]",
-        "line": 125,
+        "line": 143,
         "fields": {
           "type": "checkbox",
           "checked": "!!cfg[k]",
@@ -8452,7 +8451,7 @@
       {
         "type": "select",
         "label": "Detection interval",
-        "line": 125,
+        "line": 143,
         "fields": {
           "value": "cfg.interval",
           "onChange": "e=>change('interval',Number(e.target.value))"
@@ -8463,7 +8462,7 @@
       {
         "type": "option",
         "label": "minutes",
-        "line": 125,
+        "line": 143,
         "fields": {
           "value": "n"
         },
@@ -8473,7 +8472,7 @@
       {
         "type": "select",
         "label": "Automatic publishing gap",
-        "line": 125,
+        "line": 143,
         "fields": {
           "value": "cfg.gap",
           "onChange": "e=>change('gap',Number(e.target.value))"
@@ -8484,7 +8483,7 @@
       {
         "type": "input",
         "label": "Daily automatic publishing limit (parts)",
-        "line": 125,
+        "line": 143,
         "fields": {
           "type": "number",
           "min": "1",
@@ -8498,7 +8497,7 @@
       {
         "type": "button",
         "label": "Save settings",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(cfg.auto&&!confirm('Enable system approval of eligible posts, including existing untouched posts? Production may publish publicly.'))return;work('Settings saved',async"
@@ -8509,7 +8508,7 @@
       {
         "type": "button",
         "label": "Verify Facebook connection",
-        "line": 125,
+        "line": 143,
         "fields": {
           "type": "button",
           "disabled": "!!busy",
@@ -8521,7 +8520,7 @@
       {
         "type": "button",
         "label": "Scan current affairs now",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>work('Scan completed',async()=>{const result=await detectRequest({action:'scan',kind});if(result?.queued)return 'Combined batch queued for '+result.day+' (IST)';if(result?"
@@ -8532,7 +8531,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 125,
+        "line": 143,
         "fields": {
           "disabled": "!!busy",
           "onClick": "()=>{if(confirm('Cancel job?'))run('queue',{action:'cancel',id:j.id},'Job cancelled')}"
@@ -8997,7 +8996,8 @@
           "All content types",
           "Files",
           "Mock tests",
-          "Quizzes"
+          "Quizzes",
+          "Onlibry Books"
         ],
         "confirm": ""
       },
@@ -9035,6 +9035,16 @@
         "line": 381,
         "fields": {
           "value": "quiz"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Onlibry Books",
+        "line": 381,
+        "fields": {
+          "value": "book"
         },
         "options": [],
         "confirm": ""
@@ -9205,7 +9215,7 @@
       {
         "type": "Field",
         "label": "Benefit name",
-        "line": 490,
+        "line": 496,
         "fields": {
           "label": "Benefit name"
         },
@@ -9215,7 +9225,7 @@
       {
         "type": "input",
         "label": "form.name",
-        "line": 490,
+        "line": 496,
         "fields": {
           "value": "form.name",
           "onChange": "(e) => update('name', e.target.value)"
@@ -9226,7 +9236,7 @@
       {
         "type": "Field",
         "label": "Benefit type",
-        "line": 491,
+        "line": 497,
         "fields": {
           "label": "Benefit type"
         },
@@ -9236,22 +9246,25 @@
       {
         "type": "select",
         "label": "form.benefit_type",
-        "line": 492,
+        "line": 498,
         "fields": {
           "value": "form.benefit_type",
-          "onChange": "(e) => update('benefit_type', e.target.value)"
+          "onChange": "(e) => { const type=e.target.value; setForm(current => ({ ...current, benefit_type: type, scopeMode: type.startsWith('book_') && !['books','book','existing'].includes(current."
         },
         "options": [
           "Download access",
           "Go ad-free",
-          "Explanation access"
+          "Explanation access",
+          "Book reading",
+          "Book PDF download",
+          "Offline books"
         ],
         "confirm": ""
       },
       {
         "type": "option",
         "label": "Download access",
-        "line": 493,
+        "line": 504,
         "fields": {
           "value": "download"
         },
@@ -9261,7 +9274,7 @@
       {
         "type": "option",
         "label": "Go ad-free",
-        "line": 494,
+        "line": 505,
         "fields": {
           "value": "ad_free"
         },
@@ -9271,7 +9284,7 @@
       {
         "type": "option",
         "label": "Explanation access",
-        "line": 495,
+        "line": 506,
         "fields": {
           "value": "explanation"
         },
@@ -9279,9 +9292,39 @@
         "confirm": ""
       },
       {
+        "type": "option",
+        "label": "Book reading",
+        "line": 507,
+        "fields": {
+          "value": "book_read"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Book PDF download",
+        "line": 508,
+        "fields": {
+          "value": "book_pdf"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Offline books",
+        "line": 509,
+        "fields": {
+          "value": "book_offline"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "Field",
         "label": "Selling price (₹)",
-        "line": 498,
+        "line": 512,
         "fields": {
           "label": "Selling price (₹)"
         },
@@ -9291,7 +9334,7 @@
       {
         "type": "input",
         "label": "form.price",
-        "line": 498,
+        "line": 512,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9304,7 +9347,7 @@
       {
         "type": "Field",
         "label": "Original price (₹)",
-        "line": 499,
+        "line": 513,
         "fields": {
           "label": "Original price (₹)"
         },
@@ -9314,7 +9357,7 @@
       {
         "type": "input",
         "label": "form.original_price",
-        "line": 499,
+        "line": 513,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9327,7 +9370,7 @@
       {
         "type": "Field",
         "label": "Validity",
-        "line": 500,
+        "line": 514,
         "fields": {
           "label": "Validity"
         },
@@ -9337,7 +9380,7 @@
       {
         "type": "input",
         "label": "form.validity_duration",
-        "line": 502,
+        "line": 516,
         "fields": {
           "type": "number",
           "min": "1",
@@ -9350,7 +9393,7 @@
       {
         "type": "select",
         "label": "form.validity_unit",
-        "line": 503,
+        "line": 517,
         "fields": {
           "value": "form.validity_unit",
           "onChange": "(e) => update('validity_unit', e.target.value)"
@@ -9367,7 +9410,7 @@
       {
         "type": "option",
         "label": "Days",
-        "line": 504,
+        "line": 518,
         "fields": {
           "value": "days"
         },
@@ -9377,7 +9420,7 @@
       {
         "type": "option",
         "label": "Weeks",
-        "line": 504,
+        "line": 518,
         "fields": {
           "value": "weeks"
         },
@@ -9387,7 +9430,7 @@
       {
         "type": "option",
         "label": "Months",
-        "line": 504,
+        "line": 518,
         "fields": {
           "value": "months"
         },
@@ -9397,7 +9440,7 @@
       {
         "type": "option",
         "label": "Years",
-        "line": 504,
+        "line": 518,
         "fields": {
           "value": "years"
         },
@@ -9407,7 +9450,7 @@
       {
         "type": "option",
         "label": "Lifetime",
-        "line": 504,
+        "line": 518,
         "fields": {
           "value": "lifetime"
         },
@@ -9417,7 +9460,7 @@
       {
         "type": "Field",
         "label": "Status",
-        "line": 508,
+        "line": 522,
         "fields": {
           "label": "Status"
         },
@@ -9427,7 +9470,7 @@
       {
         "type": "select",
         "label": "form.status",
-        "line": 509,
+        "line": 523,
         "fields": {
           "value": "form.status",
           "onChange": "(e) => update('status', e.target.value)"
@@ -9442,7 +9485,7 @@
       {
         "type": "option",
         "label": "Active",
-        "line": 510,
+        "line": 524,
         "fields": {
           "value": "active"
         },
@@ -9452,7 +9495,7 @@
       {
         "type": "option",
         "label": "Inactive",
-        "line": 510,
+        "line": 524,
         "fields": {
           "value": "inactive"
         },
@@ -9462,7 +9505,7 @@
       {
         "type": "option",
         "label": "Archived",
-        "line": 510,
+        "line": 524,
         "fields": {
           "value": "archived"
         },
@@ -9472,7 +9515,7 @@
       {
         "type": "Field",
         "label": "Visibility",
-        "line": 513,
+        "line": 527,
         "fields": {
           "label": "Visibility"
         },
@@ -9482,7 +9525,7 @@
       {
         "type": "select",
         "label": "form.visibility",
-        "line": 514,
+        "line": 528,
         "fields": {
           "value": "form.visibility",
           "onChange": "(e) => update('visibility', e.target.value)"
@@ -9496,7 +9539,7 @@
       {
         "type": "option",
         "label": "Public",
-        "line": 515,
+        "line": 529,
         "fields": {
           "value": "public"
         },
@@ -9506,7 +9549,7 @@
       {
         "type": "option",
         "label": "Hidden",
-        "line": 515,
+        "line": 529,
         "fields": {
           "value": "hidden"
         },
@@ -9516,7 +9559,7 @@
       {
         "type": "Field",
         "label": "Applicable content",
-        "line": 518,
+        "line": 532,
         "fields": {
           "label": "Applicable content"
         },
@@ -9526,24 +9569,18 @@
       {
         "type": "select",
         "label": "form.scopeMode",
-        "line": 519,
+        "line": 533,
         "fields": {
           "value": "form.scopeMode",
           "onChange": "(e) => update('scopeMode', e.target.value)"
         },
-        "options": [
-          "All applicable content",
-          "All free files",
-          "All mock tests",
-          "All quizzes",
-          "One category"
-        ],
+        "options": [],
         "confirm": ""
       },
       {
         "type": "option",
         "label": "All applicable content",
-        "line": 520,
+        "line": 534,
         "fields": {
           "value": "all"
         },
@@ -9552,18 +9589,8 @@
       },
       {
         "type": "option",
-        "label": "Keep existing scope",
-        "line": 521,
-        "fields": {
-          "value": "existing"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
         "label": "All free files",
-        "line": 522,
+        "line": 535,
         "fields": {
           "value": "files"
         },
@@ -9573,7 +9600,7 @@
       {
         "type": "option",
         "label": "All mock tests",
-        "line": 523,
+        "line": 535,
         "fields": {
           "value": "mocks"
         },
@@ -9583,7 +9610,7 @@
       {
         "type": "option",
         "label": "All quizzes",
-        "line": 524,
+        "line": 536,
         "fields": {
           "value": "quizzes"
         },
@@ -9593,7 +9620,7 @@
       {
         "type": "option",
         "label": "One category",
-        "line": 525,
+        "line": 536,
         "fields": {
           "value": "category"
         },
@@ -9601,9 +9628,60 @@
         "confirm": ""
       },
       {
+        "type": "option",
+        "label": "Keep existing scope",
+        "line": 537,
+        "fields": {
+          "value": "existing"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "All Onlibry Books",
+        "line": 539,
+        "fields": {
+          "value": "books"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "One book",
+        "line": 539,
+        "fields": {
+          "value": "book"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Book ID",
+        "line": 543,
+        "fields": {
+          "label": "Book ID"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "form.bookId || ''",
+        "line": 544,
+        "fields": {
+          "value": "form.bookId || ''",
+          "onChange": "(e) => update('bookId', e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "Field",
         "label": "Category name",
-        "line": 529,
+        "line": 547,
         "fields": {
           "label": "Category name"
         },
@@ -9613,7 +9691,7 @@
       {
         "type": "input",
         "label": "form.category",
-        "line": 529,
+        "line": 547,
         "fields": {
           "value": "form.category",
           "onChange": "(e) => update('category', e.target.value)"
@@ -9624,7 +9702,7 @@
       {
         "type": "Field",
         "label": "Display order",
-        "line": 531,
+        "line": 549,
         "fields": {
           "label": "Display order"
         },
@@ -9634,7 +9712,7 @@
       {
         "type": "input",
         "label": "form.display_order",
-        "line": 531,
+        "line": 549,
         "fields": {
           "type": "number",
           "value": "form.display_order",
@@ -9646,7 +9724,7 @@
       {
         "type": "Field",
         "label": "Reference free allowance",
-        "line": 533,
+        "line": 551,
         "fields": {
           "label": "Reference free allowance"
         },
@@ -9656,7 +9734,7 @@
       {
         "type": "input",
         "label": "form.free_allowance",
-        "line": 534,
+        "line": 552,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9669,7 +9747,7 @@
       {
         "type": "toggle",
         "label": "Lifetime access",
-        "line": 538,
+        "line": 556,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.is_lifetime)",
@@ -9681,7 +9759,7 @@
       {
         "type": "Field",
         "label": "Description",
-        "line": 540,
+        "line": 558,
         "fields": {
           "label": "Description"
         },
@@ -9691,7 +9769,7 @@
       {
         "type": "textarea",
         "label": "form.description",
-        "line": 540,
+        "line": 558,
         "fields": {
           "value": "form.description",
           "onChange": "(e) => update('description', e.target.value)"
@@ -9702,7 +9780,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save benefit",
-        "line": 544,
+        "line": 562,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -9713,7 +9791,7 @@
       {
         "type": "Panel",
         "label": "Independent benefits",
-        "line": 561,
+        "line": 579,
         "fields": {
           "title": "Independent benefits"
         },
@@ -9723,7 +9801,7 @@
       {
         "type": "Button",
         "label": "New benefit",
-        "line": 561,
+        "line": 579,
         "fields": {
           "onClick": "() => setEditing({})"
         },
@@ -9733,7 +9811,7 @@
       {
         "type": "Button",
         "label": "Archive",
-        "line": 577,
+        "line": 595,
         "fields": {
           "onClick": "() => archive(row)"
         },
@@ -9743,7 +9821,7 @@
       {
         "type": "summary",
         "label": "Describe a with Gemini",
-        "line": 658,
+        "line": 676,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9751,7 +9829,7 @@
       {
         "type": "textarea",
         "label": "Write in English, Hindi or Hinglish. The instruction is resolved against the live categories, packages and content catalog.",
-        "line": 661,
+        "line": 679,
         "fields": {
           "maxLength": "1800",
           "value": "prompt",
@@ -9764,7 +9842,7 @@
       {
         "type": "Button",
         "label": "Generating… / Generate draft",
-        "line": 664,
+        "line": 682,
         "fields": {
           "disabled": "busy || !prompt.trim()",
           "onClick": "generate"
@@ -9775,7 +9853,7 @@
       {
         "type": "Button",
         "label": "Apply draft to form",
-        "line": 665,
+        "line": 683,
         "fields": {
           "onClick": "()=>{onApply(proposal);setProposal(null);setMeta(null);setMessage('Draft applied. Review the form before saving.');}"
         },
@@ -9785,7 +9863,7 @@
       {
         "type": "select",
         "label": "proposal[key]??''",
-        "line": 677,
+        "line": 695,
         "fields": {
           "value": "proposal[key]??''",
           "onChange": "event=>updateProposal(key,type,event.target.value)"
@@ -9796,7 +9874,7 @@
       {
         "type": "option",
         "label": "option",
-        "line": 677,
+        "line": 695,
         "fields": {
           "value": "option"
         },
@@ -9806,7 +9884,7 @@
       {
         "type": "toggle",
         "label": "Yes / No",
-        "line": 678,
+        "line": 696,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(proposal[key])",
@@ -9818,7 +9896,7 @@
       {
         "type": "textarea",
         "label": "proposal[key]??''",
-        "line": 679,
+        "line": 697,
         "fields": {
           "maxLength": "800",
           "value": "proposal[key]??''",
@@ -9830,7 +9908,7 @@
       {
         "type": "input",
         "label": "proposal[key]??''",
-        "line": 680,
+        "line": 698,
         "fields": {
           "type": "type==='number'?'number':'text'",
           "min": "type==='number'?0:undefined",
@@ -9843,7 +9921,7 @@
       {
         "type": "Field",
         "label": "Plan name",
-        "line": 736,
+        "line": 754,
         "fields": {
           "label": "Plan name"
         },
@@ -9853,7 +9931,7 @@
       {
         "type": "Field",
         "label": "Category",
-        "line": 737,
+        "line": 755,
         "fields": {
           "label": "Category"
         },
@@ -9863,7 +9941,7 @@
       {
         "type": "input",
         "label": "CPGET, NEET, website…",
-        "line": 737,
+        "line": 755,
         "fields": {
           "value": "form.category",
           "placeholder": "CPGET, NEET, website…",
@@ -9875,7 +9953,7 @@
       {
         "type": "Field",
         "label": "Plan type",
-        "line": 738,
+        "line": 756,
         "fields": {
           "label": "Plan type"
         },
@@ -9885,7 +9963,7 @@
       {
         "type": "select",
         "label": "form.plan_type",
-        "line": 739,
+        "line": 757,
         "fields": {
           "value": "form.plan_type",
           "onChange": "(e) => update('plan_type', e.target.value)"
@@ -9901,7 +9979,7 @@
       {
         "type": "option",
         "label": "Custom (selected packages)",
-        "line": 740,
+        "line": 758,
         "fields": {
           "value": "custom"
         },
@@ -9911,7 +9989,7 @@
       {
         "type": "option",
         "label": "Category access",
-        "line": 741,
+        "line": 759,
         "fields": {
           "value": "category"
         },
@@ -9921,7 +9999,7 @@
       {
         "type": "option",
         "label": "Complete website",
-        "line": 742,
+        "line": 760,
         "fields": {
           "value": "complete"
         },
@@ -9931,7 +10009,7 @@
       {
         "type": "option",
         "label": "All website",
-        "line": 743,
+        "line": 761,
         "fields": {
           "value": "all_website"
         },
@@ -9941,7 +10019,7 @@
       {
         "type": "input",
         "label": "form.selling_price",
-        "line": 751,
+        "line": 769,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9954,7 +10032,7 @@
       {
         "type": "Field",
         "label": "Popular label",
-        "line": 766,
+        "line": 784,
         "fields": {
           "label": "Popular label"
         },
@@ -9964,7 +10042,7 @@
       {
         "type": "input",
         "label": "Most popular",
-        "line": 766,
+        "line": 784,
         "fields": {
           "value": "form.popular_label",
           "placeholder": "Most popular",
@@ -9976,7 +10054,7 @@
       {
         "type": "toggle",
         "label": "Featured",
-        "line": 769,
+        "line": 787,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.is_featured)",
@@ -9988,7 +10066,7 @@
       {
         "type": "toggle",
         "label": "Lifetime",
-        "line": 770,
+        "line": 788,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.is_lifetime)",
@@ -10000,7 +10078,7 @@
       {
         "type": "toggle",
         "label": "Renewable",
-        "line": 771,
+        "line": 789,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.is_renewable)",
@@ -10012,7 +10090,7 @@
       {
         "type": "Field",
         "label": "Included benefits (one per line)",
-        "line": 776,
+        "line": 794,
         "fields": {
           "label": "Included benefits (one per line)"
         },
@@ -10022,7 +10100,7 @@
       {
         "type": "textarea",
         "label": "benefits",
-        "line": 776,
+        "line": 794,
         "fields": {
           "value": "benefits",
           "onChange": "(e) => setBenefits(e.target.value)"
@@ -10033,7 +10111,7 @@
       {
         "type": "Field",
         "label": "Excluded benefits (one per line)",
-        "line": 777,
+        "line": 795,
         "fields": {
           "label": "Excluded benefits (one per line)"
         },
@@ -10043,7 +10121,7 @@
       {
         "type": "textarea",
         "label": "excluded",
-        "line": 777,
+        "line": 795,
         "fields": {
           "value": "excluded",
           "onChange": "(e) => setExcluded(e.target.value)"
@@ -10054,7 +10132,7 @@
       {
         "type": "Field",
         "label": "Content packages",
-        "line": 779,
+        "line": 797,
         "fields": {
           "label": "Content packages"
         },
@@ -10063,8 +10141,8 @@
       },
       {
         "type": "toggle",
-        "label": "form.packageIds.includes(pkg.id)",
-        "line": 784,
+        "label": "· Includes books",
+        "line": 802,
         "fields": {
           "type": "checkbox",
           "checked": "form.packageIds.includes(pkg.id)",
@@ -10076,7 +10154,7 @@
       {
         "type": "Field",
         "label": "Terms & conditions",
-        "line": 793,
+        "line": 811,
         "fields": {
           "label": "Terms & conditions"
         },
@@ -10086,7 +10164,7 @@
       {
         "type": "textarea",
         "label": "form.terms_conditions || ''",
-        "line": 793,
+        "line": 811,
         "fields": {
           "value": "form.terms_conditions || ''",
           "onChange": "(e) => update('terms_conditions', e.target.value)"
@@ -10097,7 +10175,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save plan",
-        "line": 798,
+        "line": 816,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -10108,7 +10186,7 @@
       {
         "type": "Button",
         "label": "Close",
-        "line": 839,
+        "line": 857,
         "fields": {
           "onClick": "onClose"
         },
@@ -10118,7 +10196,7 @@
       {
         "type": "summary",
         "label": "View",
-        "line": 853,
+        "line": 871,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -10126,7 +10204,7 @@
       {
         "type": "Panel",
         "label": "Plan manager",
-        "line": 880,
+        "line": 898,
         "fields": {
           "title": "Plan manager"
         },
@@ -10136,7 +10214,7 @@
       {
         "type": "Button",
         "label": "New plan",
-        "line": 883,
+        "line": 901,
         "fields": {
           "onClick": "() => setEditing({})"
         },
@@ -10146,7 +10224,7 @@
       {
         "type": "Button",
         "label": "Preview",
-        "line": 899,
+        "line": 917,
         "fields": {
           "onClick": "() => setPreview(row)"
         },
@@ -10156,7 +10234,7 @@
       {
         "type": "Button",
         "label": "Copy",
-        "line": 901,
+        "line": 919,
         "fields": {
           "onClick": "() => setEditing({ ...row, id: undefined, name: `${row.name} (copy)`, status: 'inactive' })"
         },
@@ -10166,7 +10244,7 @@
       {
         "type": "Button",
         "label": "History",
-        "line": 902,
+        "line": 920,
         "fields": {
           "onClick": "() => setVersions(row)"
         },
@@ -10176,7 +10254,7 @@
       {
         "type": "select",
         "label": "condition.field",
-        "line": 957,
+        "line": 975,
         "fields": {
           "value": "condition.field",
           "onChange": "(e) => onChange({ ...condition, field: e.target.value })"
@@ -10187,7 +10265,7 @@
       {
         "type": "option",
         "label": "option.value",
-        "line": 958,
+        "line": 976,
         "fields": {
           "value": "option.value"
         },
@@ -10197,7 +10275,7 @@
       {
         "type": "select",
         "label": "condition.operator",
-        "line": 960,
+        "line": 978,
         "fields": {
           "value": "condition.operator",
           "onChange": "(e) => onChange({ ...condition, operator: e.target.value })"
@@ -10213,7 +10291,7 @@
       {
         "type": "option",
         "label": "is any of",
-        "line": 961,
+        "line": 979,
         "fields": {
           "value": "in"
         },
@@ -10223,7 +10301,7 @@
       {
         "type": "option",
         "label": "is none of",
-        "line": 962,
+        "line": 980,
         "fields": {
           "value": "not_in"
         },
@@ -10233,7 +10311,7 @@
       {
         "type": "option",
         "label": "equals",
-        "line": 963,
+        "line": 981,
         "fields": {
           "value": "equals"
         },
@@ -10243,7 +10321,7 @@
       {
         "type": "option",
         "label": "contains",
-        "line": 964,
+        "line": 982,
         "fields": {
           "value": "contains"
         },
@@ -10253,7 +10331,7 @@
       {
         "type": "input",
         "label": "Comma separated values",
-        "line": 966,
+        "line": 984,
         "fields": {
           "value": "values",
           "placeholder": "Comma separated values",
@@ -10265,7 +10343,7 @@
       {
         "type": "Button",
         "label": "Remove condition",
-        "line": 972,
+        "line": 990,
         "fields": {
           "aria-label": "Remove condition",
           "onClick": "onRemove"
@@ -10276,7 +10354,7 @@
       {
         "type": "Field",
         "label": "Package name",
-        "line": 1059,
+        "line": 1077,
         "fields": {
           "label": "Package name"
         },
@@ -10286,7 +10364,7 @@
       {
         "type": "Field",
         "label": "Inclusion mode",
-        "line": 1075,
+        "line": 1093,
         "fields": {
           "label": "Inclusion mode"
         },
@@ -10296,7 +10374,7 @@
       {
         "type": "select",
         "label": "form.inclusion_mode",
-        "line": 1076,
+        "line": 1094,
         "fields": {
           "value": "form.inclusion_mode",
           "onChange": "(e) => update('inclusion_mode', e.target.value)"
@@ -10310,7 +10388,7 @@
       {
         "type": "option",
         "label": "Static (selected content)",
-        "line": 1077,
+        "line": 1095,
         "fields": {
           "value": "static"
         },
@@ -10320,7 +10398,7 @@
       {
         "type": "option",
         "label": "Dynamic (future content)",
-        "line": 1077,
+        "line": 1095,
         "fields": {
           "value": "dynamic"
         },
@@ -10330,7 +10408,7 @@
       {
         "type": "toggle",
         "label": "Ad-free",
-        "line": 1089,
+        "line": 1107,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.ad_free_benefits)",
@@ -10342,7 +10420,7 @@
       {
         "type": "toggle",
         "label": "Downloads",
-        "line": 1090,
+        "line": 1108,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.download_permissions)",
@@ -10354,7 +10432,7 @@
       {
         "type": "toggle",
         "label": "Explanations",
-        "line": 1091,
+        "line": 1109,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.explanation_benefits)",
@@ -10366,7 +10444,7 @@
       {
         "type": "legend",
         "label": "Onlibry Books benefits",
-        "line": 1094,
+        "line": 1112,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -10374,7 +10452,7 @@
       {
         "type": "toggle",
         "label": "Include book benefits",
-        "line": 1095,
+        "line": 1113,
         "fields": {
           "type": "checkbox",
           "checked": "form.book_permissions != null",
@@ -10386,7 +10464,7 @@
       {
         "type": "toggle",
         "label": "Boolean(form.book_permissions & bookPermissions[key])",
-        "line": 1099,
+        "line": 1117,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(form.book_permissions & bookPermissions[key])",
@@ -10398,7 +10476,7 @@
       {
         "type": "Field",
         "label": "`Dynamic conditions (${conditions.length})`",
-        "line": 1107,
+        "line": 1125,
         "fields": {
           "label": "`Dynamic conditions (${conditions.length})`"
         },
@@ -10408,7 +10486,7 @@
       {
         "type": "Button",
         "label": "Add condition",
-        "line": 1124,
+        "line": 1142,
         "fields": {
           "onClick": "() => setConditions((current) => [...current, { field: 'category', operator: 'in', values: [] }])"
         },
@@ -10418,7 +10496,7 @@
       {
         "type": "select",
         "label": "form.condition_operator",
-        "line": 1125,
+        "line": 1143,
         "fields": {
           "value": "form.condition_operator",
           "onChange": "(e) => update('condition_operator', e.target.value)"
@@ -10432,7 +10510,7 @@
       {
         "type": "option",
         "label": "Match all conditions",
-        "line": 1126,
+        "line": 1144,
         "fields": {
           "value": "AND"
         },
@@ -10442,7 +10520,7 @@
       {
         "type": "option",
         "label": "Match any condition",
-        "line": 1127,
+        "line": 1145,
         "fields": {
           "value": "OR"
         },
@@ -10452,7 +10530,7 @@
       {
         "type": "Field",
         "label": "`Included content (${content.length})`",
-        "line": 1134,
+        "line": 1152,
         "fields": {
           "label": "`Included content (${content.length})`"
         },
@@ -10462,7 +10540,7 @@
       {
         "type": "button",
         "label": "'Remove '+labelFor(item)",
-        "line": 1140,
+        "line": 1158,
         "fields": {
           "aria-label": "'Remove '+labelFor(item)",
           "onClick": "() => toggleContent(item)"
@@ -10473,7 +10551,7 @@
       {
         "type": "toggle",
         "label": "content.some(entry => entry.type === item.type && entry.id === '*')",
-        "line": 1148,
+        "line": 1166,
         "fields": {
           "type": "checkbox",
           "checked": "content.some(entry => entry.type === item.type && entry.id === '*')",
@@ -10485,7 +10563,7 @@
       {
         "type": "Button",
         "label": "Loading… / Load live catalog",
-        "line": 1154,
+        "line": 1172,
         "fields": {
           "disabled": "catalogBusy",
           "onClick": "loadCatalog"
@@ -10496,7 +10574,7 @@
       {
         "type": "input",
         "label": "Search catalog…",
-        "line": 1155,
+        "line": 1173,
         "fields": {
           "value": "search",
           "placeholder": "Search catalog…",
@@ -10508,7 +10586,7 @@
       {
         "type": "input",
         "label": "Book ID",
-        "line": 1158,
+        "line": 1176,
         "fields": {
           "value": "bookId",
           "placeholder": "Book ID",
@@ -10521,7 +10599,7 @@
       {
         "type": "Button",
         "label": "Add book by ID",
-        "line": 1160,
+        "line": 1178,
         "fields": {
           "disabled": "!bookIdPattern.test(bookId) || content.some(item => item.type === 'book' && item.id === bookId)",
           "onClick": "() => { toggleContent({ type: 'book', id: bookId }); setBookId(''); }"
@@ -10532,7 +10610,7 @@
       {
         "type": "Button",
         "label": "Exclude book by ID",
-        "line": 1162,
+        "line": 1180,
         "fields": {
           "disabled": "!bookIdPattern.test(bookId) || form.excluded_content.some(item => item.type === 'book' && item.id === bookId)",
           "onClick": "() => { update('excluded_content', [...form.excluded_content, { type: 'book', id: bookId }]); setBookId(''); }"
@@ -10543,7 +10621,7 @@
       {
         "type": "button",
         "label": "Remove book exclusion",
-        "line": 1164,
+        "line": 1182,
         "fields": {
           "type": "button",
           "onClick": "() => update('excluded_content', form.excluded_content.filter(entry => entry !== item))"
@@ -10554,7 +10632,7 @@
       {
         "type": "toggle",
         "label": "( )",
-        "line": 1173,
+        "line": 1191,
         "fields": {
           "type": "checkbox",
           "checked": "content.some(entry=>entry.type===item.type && entry.id===item.id)",
@@ -10566,7 +10644,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save package",
-        "line": 1184,
+        "line": 1202,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -10577,7 +10655,7 @@
       {
         "type": "Panel",
         "label": "Package manager",
-        "line": 1233,
+        "line": 1251,
         "fields": {
           "title": "Package manager"
         },
@@ -10587,7 +10665,7 @@
       {
         "type": "Button",
         "label": "New package",
-        "line": 1233,
+        "line": 1251,
         "fields": {
           "onClick": "() => setEditing({})"
         },
@@ -10597,7 +10675,7 @@
       {
         "type": "Panel",
         "label": "Apply filters",
-        "line": 1302,
+        "line": 1320,
         "fields": {
           "title": "Subscriptions"
         },
@@ -10607,7 +10685,7 @@
       {
         "type": "select",
         "label": "status",
-        "line": 1309,
+        "line": 1327,
         "fields": {
           "value": "status",
           "onChange": "(e) => setStatus(e.target.value)"
@@ -10620,7 +10698,7 @@
       {
         "type": "option",
         "label": "All statuses",
-        "line": 1310,
+        "line": 1328,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -10628,7 +10706,7 @@
       {
         "type": "option",
         "label": "value",
-        "line": 1311,
+        "line": 1329,
         "fields": {
           "value": "value"
         },
@@ -10638,7 +10716,7 @@
       {
         "type": "input",
         "label": "Search user or plan…",
-        "line": 1313,
+        "line": 1331,
         "fields": {
           "value": "search",
           "placeholder": "Search user or plan…",
@@ -10650,7 +10728,7 @@
       {
         "type": "Button",
         "label": "Apply filters",
-        "line": 1314,
+        "line": 1332,
         "fields": {
           "onClick": "() => setQuery({ status, search })"
         },
@@ -10660,7 +10738,7 @@
       {
         "type": "Button",
         "label": "Extend",
-        "line": 1327,
+        "line": 1345,
         "fields": {
           "disabled": "busy === row.id",
           "onClick": "() => act(row, 'extend')"
@@ -10671,7 +10749,7 @@
       {
         "type": "Button",
         "label": "Revoke",
-        "line": 1329,
+        "line": 1347,
         "fields": {
           "disabled": "busy === row.id",
           "onClick": "() => act(row, 'revoke')"
@@ -10682,7 +10760,7 @@
       {
         "type": "Panel",
         "label": "Customers (CRMX)",
-        "line": 1370,
+        "line": 1388,
         "fields": {
           "title": "Customers (CRMX)"
         },
@@ -10692,7 +10770,7 @@
       {
         "type": "input",
         "label": "Search by uid, name, email or phone…",
-        "line": 1376,
+        "line": 1394,
         "fields": {
           "value": "search",
           "placeholder": "Search by uid, name, email or phone…",
@@ -10704,7 +10782,7 @@
       {
         "type": "Button",
         "label": "Notes",
-        "line": 1389,
+        "line": 1407,
         "fields": {
           "onClick": "(event) => { event.stopPropagation(); setFormError(''); setEditing({ ...row, segmentsText: (row.segments || []).join(', ') }); }"
         },
@@ -10714,7 +10792,7 @@
       {
         "type": "Field",
         "label": "Name",
-        "line": 1400,
+        "line": 1418,
         "fields": {
           "label": "Name"
         },
@@ -10724,7 +10802,7 @@
       {
         "type": "input",
         "label": "editing.name || ''",
-        "line": 1400,
+        "line": 1418,
         "fields": {
           "value": "editing.name || ''",
           "onChange": "(e) => setEditing({ ...editing, name: e.target.value })"
@@ -10735,7 +10813,7 @@
       {
         "type": "Field",
         "label": "Email",
-        "line": 1401,
+        "line": 1419,
         "fields": {
           "label": "Email"
         },
@@ -10745,7 +10823,7 @@
       {
         "type": "input",
         "label": "editing.email || ''",
-        "line": 1401,
+        "line": 1419,
         "fields": {
           "value": "editing.email || ''",
           "onChange": "(e) => setEditing({ ...editing, email: e.target.value })"
@@ -10756,7 +10834,7 @@
       {
         "type": "Field",
         "label": "Phone",
-        "line": 1402,
+        "line": 1420,
         "fields": {
           "label": "Phone"
         },
@@ -10766,7 +10844,7 @@
       {
         "type": "input",
         "label": "editing.phone || ''",
-        "line": 1402,
+        "line": 1420,
         "fields": {
           "value": "editing.phone || ''",
           "onChange": "(e) => setEditing({ ...editing, phone: e.target.value })"
@@ -10777,7 +10855,7 @@
       {
         "type": "Field",
         "label": "Manual segments (comma separated)",
-        "line": 1403,
+        "line": 1421,
         "fields": {
           "label": "Manual segments (comma separated)"
         },
@@ -10787,7 +10865,7 @@
       {
         "type": "input",
         "label": "editing.segmentsText || ''",
-        "line": 1403,
+        "line": 1421,
         "fields": {
           "value": "editing.segmentsText || ''",
           "onChange": "(e) => setEditing({ ...editing, segmentsText: e.target.value })"
@@ -10798,7 +10876,7 @@
       {
         "type": "Field",
         "label": "Private notes",
-        "line": 1404,
+        "line": 1422,
         "fields": {
           "label": "Private notes"
         },
@@ -10808,7 +10886,7 @@
       {
         "type": "textarea",
         "label": "editing.notes || ''",
-        "line": 1404,
+        "line": 1422,
         "fields": {
           "value": "editing.notes || ''",
           "onChange": "(e) => setEditing({ ...editing, notes: e.target.value })"
@@ -10819,7 +10897,7 @@
       {
         "type": "Button",
         "label": "Save notes",
-        "line": 1408,
+        "line": 1426,
         "fields": {
           "disabled": "saving",
           "onClick": "() => saveCustomer()"
@@ -10830,7 +10908,7 @@
       {
         "type": "Panel",
         "label": "Payments",
-        "line": 1424,
+        "line": 1442,
         "fields": {
           "title": "Payments"
         },
@@ -10840,7 +10918,7 @@
       {
         "type": "Panel",
         "label": "Orders",
-        "line": 1441,
+        "line": 1459,
         "fields": {
           "title": "Orders"
         },
@@ -10850,7 +10928,7 @@
       {
         "type": "Panel",
         "label": "Processing… / Create refund",
-        "line": 1484,
+        "line": 1502,
         "fields": {
           "title": "Create refund"
         },
@@ -10860,7 +10938,7 @@
       {
         "type": "Field",
         "label": "Order id",
-        "line": 1487,
+        "line": 1505,
         "fields": {
           "label": "Order id"
         },
@@ -10870,7 +10948,7 @@
       {
         "type": "input",
         "label": "subord_…",
-        "line": 1487,
+        "line": 1505,
         "fields": {
           "value": "form.orderId",
           "placeholder": "subord_…",
@@ -10882,7 +10960,7 @@
       {
         "type": "Field",
         "label": "Amount (₹)",
-        "line": 1488,
+        "line": 1506,
         "fields": {
           "label": "Amount (₹)"
         },
@@ -10892,7 +10970,7 @@
       {
         "type": "input",
         "label": "form.amount",
-        "line": 1488,
+        "line": 1506,
         "fields": {
           "type": "number",
           "min": "0",
@@ -10905,7 +10983,7 @@
       {
         "type": "Field",
         "label": "Reason",
-        "line": 1489,
+        "line": 1507,
         "fields": {
           "label": "Reason"
         },
@@ -10915,7 +10993,7 @@
       {
         "type": "input",
         "label": "form.reason",
-        "line": 1489,
+        "line": 1507,
         "fields": {
           "value": "form.reason",
           "onChange": "(e) => setForm({ ...form, reason: e.target.value })"
@@ -10926,7 +11004,7 @@
       {
         "type": "Button",
         "label": "Processing… / Create refund",
-        "line": 1491,
+        "line": 1509,
         "fields": {
           "disabled": "busy || !form.orderId",
           "onClick": "submit"
@@ -10937,7 +11015,7 @@
       {
         "type": "Panel",
         "label": "Refund history",
-        "line": 1493,
+        "line": 1511,
         "fields": {
           "title": "Refund history"
         },
@@ -10947,7 +11025,7 @@
       {
         "type": "Panel",
         "label": "Coupons",
-        "line": 1554,
+        "line": 1572,
         "fields": {
           "title": "Coupons"
         },
@@ -10957,7 +11035,7 @@
       {
         "type": "Button",
         "label": "New coupon",
-        "line": 1554,
+        "line": 1572,
         "fields": {
           "onClick": "() => { setFormError(''); setEditing({ ...emptyCoupon }); }"
         },
@@ -10967,7 +11045,7 @@
       {
         "type": "Button",
         "label": "Disable / Enable",
-        "line": 1570,
+        "line": 1588,
         "fields": {
           "onClick": "async () => { await adminToggleCoupon(row.id, row.status === 'active' ? 'inactive' : 'active'); await reload(true); }"
         },
@@ -10977,7 +11055,7 @@
       {
         "type": "Field",
         "label": "Code",
-        "line": 1581,
+        "line": 1599,
         "fields": {
           "label": "Code"
         },
@@ -10987,7 +11065,7 @@
       {
         "type": "input",
         "label": "editing.code",
-        "line": 1581,
+        "line": 1599,
         "fields": {
           "value": "editing.code",
           "onChange": "(e) => setEditing({ ...editing, code: e.target.value.toUpperCase() })"
@@ -10998,7 +11076,7 @@
       {
         "type": "select",
         "label": "editing.status",
-        "line": 1582,
+        "line": 1600,
         "fields": {
           "value": "editing.status",
           "onChange": "(e) => setEditing({ ...editing, status: e.target.value })"
@@ -11012,7 +11090,7 @@
       {
         "type": "Field",
         "label": "Type",
-        "line": 1583,
+        "line": 1601,
         "fields": {
           "label": "Type"
         },
@@ -11022,7 +11100,7 @@
       {
         "type": "select",
         "label": "editing.discount_type",
-        "line": 1583,
+        "line": 1601,
         "fields": {
           "value": "editing.discount_type",
           "onChange": "(e) => setEditing({ ...editing, discount_type: e.target.value })"
@@ -11036,7 +11114,7 @@
       {
         "type": "option",
         "label": "Percentage",
-        "line": 1583,
+        "line": 1601,
         "fields": {
           "value": "percentage"
         },
@@ -11046,7 +11124,7 @@
       {
         "type": "option",
         "label": "Fixed amount",
-        "line": 1583,
+        "line": 1601,
         "fields": {
           "value": "fixed"
         },
@@ -11056,7 +11134,7 @@
       {
         "type": "Field",
         "label": "Discount value",
-        "line": 1584,
+        "line": 1602,
         "fields": {
           "label": "Discount value"
         },
@@ -11066,7 +11144,7 @@
       {
         "type": "input",
         "label": "editing.discount_value",
-        "line": 1584,
+        "line": 1602,
         "fields": {
           "type": "number",
           "value": "editing.discount_value",
@@ -11078,7 +11156,7 @@
       {
         "type": "Field",
         "label": "Minimum order (₹)",
-        "line": 1585,
+        "line": 1603,
         "fields": {
           "label": "Minimum order (₹)"
         },
@@ -11088,7 +11166,7 @@
       {
         "type": "input",
         "label": "editing.min_order_amount",
-        "line": 1585,
+        "line": 1603,
         "fields": {
           "type": "number",
           "value": "editing.min_order_amount",
@@ -11100,7 +11178,7 @@
       {
         "type": "Field",
         "label": "Maximum discount (₹)",
-        "line": 1586,
+        "line": 1604,
         "fields": {
           "label": "Maximum discount (₹)"
         },
@@ -11110,7 +11188,7 @@
       {
         "type": "input",
         "label": "editing.max_discount || ''",
-        "line": 1586,
+        "line": 1604,
         "fields": {
           "type": "number",
           "value": "editing.max_discount || ''",
@@ -11122,7 +11200,7 @@
       {
         "type": "Field",
         "label": "Total usage limit",
-        "line": 1587,
+        "line": 1605,
         "fields": {
           "label": "Total usage limit"
         },
@@ -11132,7 +11210,7 @@
       {
         "type": "input",
         "label": "editing.total_limit || ''",
-        "line": 1587,
+        "line": 1605,
         "fields": {
           "type": "number",
           "value": "editing.total_limit || ''",
@@ -11144,7 +11222,7 @@
       {
         "type": "Field",
         "label": "Per-user limit",
-        "line": 1588,
+        "line": 1606,
         "fields": {
           "label": "Per-user limit"
         },
@@ -11154,7 +11232,7 @@
       {
         "type": "input",
         "label": "editing.user_limit",
-        "line": 1588,
+        "line": 1606,
         "fields": {
           "type": "number",
           "value": "editing.user_limit",
@@ -11166,7 +11244,7 @@
       {
         "type": "Field",
         "label": "Valid from",
-        "line": 1589,
+        "line": 1607,
         "fields": {
           "label": "Valid from"
         },
@@ -11176,7 +11254,7 @@
       {
         "type": "input",
         "label": "editing.valid_from || ''",
-        "line": 1589,
+        "line": 1607,
         "fields": {
           "type": "date",
           "value": "editing.valid_from || ''",
@@ -11188,7 +11266,7 @@
       {
         "type": "Field",
         "label": "Valid until",
-        "line": 1590,
+        "line": 1608,
         "fields": {
           "label": "Valid until"
         },
@@ -11198,7 +11276,7 @@
       {
         "type": "input",
         "label": "editing.valid_until || ''",
-        "line": 1590,
+        "line": 1608,
         "fields": {
           "type": "date",
           "value": "editing.valid_until || ''",
@@ -11210,7 +11288,7 @@
       {
         "type": "Field",
         "label": "Applicable plans",
-        "line": 1591,
+        "line": 1609,
         "fields": {
           "label": "Applicable plans"
         },
@@ -11220,7 +11298,7 @@
       {
         "type": "input",
         "label": "editing.applicable_plans",
-        "line": 1591,
+        "line": 1609,
         "fields": {
           "value": "editing.applicable_plans",
           "onChange": "(e) => setEditing({ ...editing, applicable_plans: e.target.value })"
@@ -11231,7 +11309,7 @@
       {
         "type": "Field",
         "label": "Applicable packages",
-        "line": 1592,
+        "line": 1610,
         "fields": {
           "label": "Applicable packages"
         },
@@ -11241,7 +11319,7 @@
       {
         "type": "input",
         "label": "editing.applicable_packages",
-        "line": 1592,
+        "line": 1610,
         "fields": {
           "value": "editing.applicable_packages",
           "onChange": "(e) => setEditing({ ...editing, applicable_packages: e.target.value })"
@@ -11252,7 +11330,7 @@
       {
         "type": "input",
         "label": "editing.description || ''",
-        "line": 1593,
+        "line": 1611,
         "fields": {
           "value": "editing.description || ''",
           "onChange": "(e) => setEditing({ ...editing, description: e.target.value })"
@@ -11263,7 +11341,7 @@
       {
         "type": "Button",
         "label": "Save coupon",
-        "line": 1597,
+        "line": 1615,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -11274,7 +11352,7 @@
       {
         "type": "Panel",
         "label": "Apply",
-        "line": 1641,
+        "line": 1659,
         "fields": {
           "title": "Access control"
         },
@@ -11284,7 +11362,7 @@
       {
         "type": "Button",
         "label": "Grant access",
-        "line": 1641,
+        "line": 1659,
         "fields": {
           "onClick": "() => { setFormError(''); setGrant({ userId: '', resourceType: 'file', resourceId: '', days: 30, adFree: false, downloadAllowed: true }); }"
         },
@@ -11294,7 +11372,7 @@
       {
         "type": "input",
         "label": "Filter by user id",
-        "line": 1644,
+        "line": 1662,
         "fields": {
           "value": "filters.userId",
           "placeholder": "Filter by user id",
@@ -11306,7 +11384,7 @@
       {
         "type": "select",
         "label": "filters.status",
-        "line": 1645,
+        "line": 1663,
         "fields": {
           "value": "filters.status",
           "onChange": "(e) => setFilters({ ...filters, status: e.target.value })"
@@ -11317,7 +11395,7 @@
       {
         "type": "Button",
         "label": "Apply",
-        "line": 1648,
+        "line": 1666,
         "fields": {
           "onClick": "() => setQuery(filters)"
         },
@@ -11327,7 +11405,7 @@
       {
         "type": "Field",
         "label": "User id",
-        "line": 1669,
+        "line": 1687,
         "fields": {
           "label": "User id"
         },
@@ -11337,7 +11415,7 @@
       {
         "type": "input",
         "label": "grant.userId",
-        "line": 1669,
+        "line": 1687,
         "fields": {
           "value": "grant.userId",
           "onChange": "(e) => setGrant({ ...grant, userId: e.target.value })"
@@ -11348,7 +11426,7 @@
       {
         "type": "Field",
         "label": "Resource type",
-        "line": 1670,
+        "line": 1688,
         "fields": {
           "label": "Resource type"
         },
@@ -11358,7 +11436,7 @@
       {
         "type": "select",
         "label": "grant.resourceType",
-        "line": 1671,
+        "line": 1689,
         "fields": {
           "value": "grant.resourceType",
           "onChange": "(e) => setGrant({ ...grant, resourceType: e.target.value })"
@@ -11369,7 +11447,7 @@
       {
         "type": "Field",
         "label": "Resource id",
-        "line": 1675,
+        "line": 1693,
         "fields": {
           "label": "Resource id"
         },
@@ -11379,7 +11457,7 @@
       {
         "type": "input",
         "label": "grant.resourceId",
-        "line": 1675,
+        "line": 1693,
         "fields": {
           "value": "grant.resourceId",
           "onChange": "(e) => setGrant({ ...grant, resourceId: e.target.value })"
@@ -11390,7 +11468,7 @@
       {
         "type": "Field",
         "label": "Duration (days)",
-        "line": 1676,
+        "line": 1694,
         "fields": {
           "label": "Duration (days)"
         },
@@ -11400,7 +11478,7 @@
       {
         "type": "input",
         "label": "grant.days",
-        "line": 1676,
+        "line": 1694,
         "fields": {
           "type": "number",
           "value": "grant.days",
@@ -11412,7 +11490,7 @@
       {
         "type": "Button",
         "label": "Granting… / Grant access",
-        "line": 1684,
+        "line": 1702,
         "fields": {
           "disabled": "busy || !grant.userId",
           "onClick": "submitGrant"
@@ -11423,7 +11501,7 @@
       {
         "type": "Panel",
         "label": "From To Apply Reset",
-        "line": 1752,
+        "line": 1770,
         "fields": {
           "title": "LoggerX events"
         },
@@ -11433,7 +11511,7 @@
       {
         "type": "Button",
         "label": "Exporting… / Export CSV",
-        "line": 1757,
+        "line": 1775,
         "fields": {
           "disabled": "exporting",
           "onClick": "exportCsv"
@@ -11444,7 +11522,7 @@
       {
         "type": "input",
         "label": "Search name, UID, email, resource…",
-        "line": 1767,
+        "line": 1785,
         "fields": {
           "value": "filters.q",
           "placeholder": "Search name, UID, email, resource…",
@@ -11456,7 +11534,7 @@
       {
         "type": "input",
         "label": "Event type (e.g. file_saved)",
-        "line": 1775,
+        "line": 1793,
         "fields": {
           "value": "filters.event_type",
           "placeholder": "Event type (e.g. file_saved)",
@@ -11468,7 +11546,7 @@
       {
         "type": "input",
         "label": "Module",
-        "line": 1776,
+        "line": 1794,
         "fields": {
           "value": "filters.module",
           "placeholder": "Module",
@@ -11480,7 +11558,7 @@
       {
         "type": "input",
         "label": "Category",
-        "line": 1777,
+        "line": 1795,
         "fields": {
           "value": "filters.category",
           "placeholder": "Category",
@@ -11492,7 +11570,7 @@
       {
         "type": "input",
         "label": "Resource type",
-        "line": 1778,
+        "line": 1796,
         "fields": {
           "value": "filters.resource_type",
           "placeholder": "Resource type",
@@ -11504,7 +11582,7 @@
       {
         "type": "option",
         "label": "Any status",
-        "line": 1780,
+        "line": 1798,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -11512,7 +11590,7 @@
       {
         "type": "select",
         "label": "filters.auth",
-        "line": 1783,
+        "line": 1801,
         "fields": {
           "value": "filters.auth",
           "onChange": "(e) => setFilters({ ...filters, auth: e.target.value })"
@@ -11527,7 +11605,7 @@
       {
         "type": "option",
         "label": "Everyone",
-        "line": 1784,
+        "line": 1802,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -11535,7 +11613,7 @@
       {
         "type": "option",
         "label": "Signed-in only",
-        "line": 1785,
+        "line": 1803,
         "fields": {
           "value": "authenticated"
         },
@@ -11545,7 +11623,7 @@
       {
         "type": "option",
         "label": "Guests only",
-        "line": 1786,
+        "line": 1804,
         "fields": {
           "value": "guest"
         },
@@ -11555,7 +11633,7 @@
       {
         "type": "input",
         "label": "From",
-        "line": 1790,
+        "line": 1808,
         "fields": {
           "type": "date",
           "value": "filters.from",
@@ -11567,7 +11645,7 @@
       {
         "type": "input",
         "label": "To",
-        "line": 1794,
+        "line": 1812,
         "fields": {
           "type": "date",
           "value": "filters.to",
@@ -11579,7 +11657,7 @@
       {
         "type": "select",
         "label": "filters.limit",
-        "line": 1796,
+        "line": 1814,
         "fields": {
           "value": "filters.limit",
           "onChange": "(e) => setFilters({ ...filters, limit: Number(e.target.value) })"
@@ -11590,7 +11668,7 @@
       {
         "type": "option",
         "label": "rows",
-        "line": 1797,
+        "line": 1815,
         "fields": {
           "value": "value"
         },
@@ -11600,7 +11678,7 @@
       {
         "type": "Button",
         "label": "Reset",
-        "line": 1801,
+        "line": 1819,
         "fields": {
           "onClick": "resetFilters"
         },
@@ -11610,7 +11688,7 @@
       {
         "type": "Button",
         "label": "Previous",
-        "line": 1810,
+        "line": 1828,
         "fields": {
           "disabled": "offset <= 0 || loading",
           "onClick": "() => changePage(-1)"
@@ -11621,7 +11699,7 @@
       {
         "type": "Button",
         "label": "Next",
-        "line": 1811,
+        "line": 1829,
         "fields": {
           "disabled": "offset + limit >= total || loading",
           "onClick": "() => changePage(1)"
@@ -11632,7 +11710,7 @@
       {
         "type": "Button",
         "label": "Open customer profile",
-        "line": 1834,
+        "line": 1852,
         "fields": {
           "onClick": "(event) => { event.stopPropagation(); setProfileId(row.user_id); }"
         },
@@ -11642,7 +11720,7 @@
       {
         "type": "Button",
         "label": "Export daily",
-        "line": 2057,
+        "line": 2075,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-revenue.csv', content.daily || [], [{ label: 'Day', value: (row) => row.day }, { label: 'Orders', value: (row) => row.orders }, { label: 'Reve"
         },
@@ -11652,7 +11730,7 @@
       {
         "type": "Button",
         "label": "Export demand",
-        "line": 2094,
+        "line": 2112,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-search.csv', content.topSearches || [], [{ label: 'Query', value: (row) => row.query }, { label: 'Count', value: (row) => row.count }])"
         },
@@ -11662,7 +11740,7 @@
       {
         "type": "Button",
         "label": "Export content",
-        "line": 2118,
+        "line": 2136,
         "fields": {
           "onClick": "() => downloadCsv('subscriptionx-content.csv', content.topFiles || [], [{ label: 'Resource', value: (row) => row.resource_id }, { label: 'Name', value: (row) => row.resource_n"
         },
@@ -11672,7 +11750,7 @@
       {
         "type": "Panel",
         "label": "title",
-        "line": 2235,
+        "line": 2253,
         "fields": {
           "title": "title"
         },
@@ -11682,7 +11760,7 @@
       {
         "type": "Panel",
         "label": "In-app notifications",
-        "line": 2267,
+        "line": 2285,
         "fields": {
           "title": "In-app notifications"
         },
@@ -11692,7 +11770,7 @@
       {
         "type": "Button",
         "label": "Send notification",
-        "line": 2267,
+        "line": 2285,
         "fields": {
           "onClick": "() => { setFormError(''); setForm({ userId: 'all', title: '', message: '', type: 'system', link: '' }); }"
         },
@@ -11702,7 +11780,7 @@
       {
         "type": "Field",
         "label": "Recipient",
-        "line": 2286,
+        "line": 2304,
         "fields": {
           "label": "Recipient"
         },
@@ -11712,7 +11790,7 @@
       {
         "type": "input",
         "label": "form.userId",
-        "line": 2286,
+        "line": 2304,
         "fields": {
           "value": "form.userId",
           "onChange": "(e) => setForm({ ...form, userId: e.target.value })"
@@ -11723,7 +11801,7 @@
       {
         "type": "Field",
         "label": "Title",
-        "line": 2287,
+        "line": 2305,
         "fields": {
           "label": "Title"
         },
@@ -11733,7 +11811,7 @@
       {
         "type": "input",
         "label": "form.title",
-        "line": 2287,
+        "line": 2305,
         "fields": {
           "value": "form.title",
           "onChange": "(e) => setForm({ ...form, title: e.target.value })"
@@ -11744,7 +11822,7 @@
       {
         "type": "Field",
         "label": "Message",
-        "line": 2288,
+        "line": 2306,
         "fields": {
           "label": "Message"
         },
@@ -11754,7 +11832,7 @@
       {
         "type": "textarea",
         "label": "form.message",
-        "line": 2288,
+        "line": 2306,
         "fields": {
           "value": "form.message",
           "onChange": "(e) => setForm({ ...form, message: e.target.value })"
@@ -11765,7 +11843,7 @@
       {
         "type": "input",
         "label": "form.type",
-        "line": 2289,
+        "line": 2307,
         "fields": {
           "value": "form.type",
           "onChange": "(e) => setForm({ ...form, type: e.target.value })"
@@ -11776,7 +11854,7 @@
       {
         "type": "Field",
         "label": "Link (optional)",
-        "line": 2290,
+        "line": 2308,
         "fields": {
           "label": "Link (optional)"
         },
@@ -11786,7 +11864,7 @@
       {
         "type": "input",
         "label": "form.link",
-        "line": 2290,
+        "line": 2308,
         "fields": {
           "value": "form.link",
           "onChange": "(e) => setForm({ ...form, link: e.target.value })"
@@ -11797,7 +11875,7 @@
       {
         "type": "Button",
         "label": "Send",
-        "line": 2294,
+        "line": 2312,
         "fields": {
           "disabled": "busy || !form.title || !form.message",
           "onClick": "send"
@@ -11808,7 +11886,7 @@
       {
         "type": "Panel",
         "label": "Admin audit logs",
-        "line": 2309,
+        "line": 2327,
         "fields": {
           "title": "Admin audit logs"
         },
@@ -11818,7 +11896,7 @@
       {
         "type": "Panel",
         "label": "SubscriptionX settings",
-        "line": 2363,
+        "line": 2381,
         "fields": {
           "title": "SubscriptionX settings"
         },
@@ -11828,7 +11906,7 @@
       {
         "type": "Button",
         "label": "Reload",
-        "line": 2363,
+        "line": 2381,
         "fields": {
           "onClick": "() => reload()"
         },
@@ -11838,7 +11916,7 @@
       {
         "type": "toggle",
         "label": "Storefront enabled When off, /subscriptionx shows a maintenance message.",
-        "line": 2372,
+        "line": 2390,
         "fields": {
           "type": "checkbox",
           "checked": "form.storefront_enabled === 'true' || form.storefront_enabled === true",
@@ -11850,7 +11928,7 @@
       {
         "type": "Field",
         "label": "Support email",
-        "line": 2379,
+        "line": 2397,
         "fields": {
           "label": "Support email"
         },
@@ -11860,7 +11938,7 @@
       {
         "type": "input",
         "label": "form.support_email || ''",
-        "line": 2379,
+        "line": 2397,
         "fields": {
           "value": "form.support_email || ''",
           "onChange": "(e) => setForm({ ...form, support_email: e.target.value })"
@@ -11871,7 +11949,7 @@
       {
         "type": "Field",
         "label": "Currency",
-        "line": 2380,
+        "line": 2398,
         "fields": {
           "label": "Currency"
         },
@@ -11881,7 +11959,7 @@
       {
         "type": "input",
         "label": "form.currency || 'INR'",
-        "line": 2380,
+        "line": 2398,
         "fields": {
           "value": "form.currency || 'INR'",
           "onChange": "(e) => setForm({ ...form, currency: e.target.value })"
@@ -11892,7 +11970,7 @@
       {
         "type": "Field",
         "label": "Expiring soon window (days)",
-        "line": 2381,
+        "line": 2399,
         "fields": {
           "label": "Expiring soon window (days)"
         },
@@ -11902,7 +11980,7 @@
       {
         "type": "input",
         "label": "form.expiring_soon_days || 7",
-        "line": 2381,
+        "line": 2399,
         "fields": {
           "type": "number",
           "value": "form.expiring_soon_days || 7",
@@ -11914,7 +11992,7 @@
       {
         "type": "Field",
         "label": "Refund window (days)",
-        "line": 2382,
+        "line": 2400,
         "fields": {
           "label": "Refund window (days)"
         },
@@ -11924,7 +12002,7 @@
       {
         "type": "input",
         "label": "form.refund_window_days || 7",
-        "line": 2382,
+        "line": 2400,
         "fields": {
           "type": "number",
           "value": "form.refund_window_days || 7",
@@ -11936,7 +12014,7 @@
       {
         "type": "Field",
         "label": "Free explanation allowance",
-        "line": 2383,
+        "line": 2401,
         "fields": {
           "label": "Free explanation allowance"
         },
@@ -11946,7 +12024,7 @@
       {
         "type": "input",
         "label": "form.explanation_free_allowance ?? 5",
-        "line": 2384,
+        "line": 2402,
         "fields": {
           "type": "number",
           "min": "0",
@@ -11959,7 +12037,7 @@
       {
         "type": "Field",
         "label": "Allowance reset policy",
-        "line": 2386,
+        "line": 2404,
         "fields": {
           "label": "Allowance reset policy"
         },
@@ -11969,7 +12047,7 @@
       {
         "type": "select",
         "label": "form.explanation_reset_policy || 'lifetime'",
-        "line": 2387,
+        "line": 2405,
         "fields": {
           "value": "form.explanation_reset_policy || 'lifetime'",
           "onChange": "(e) => setForm({ ...form, explanation_reset_policy: e.target.value })"
@@ -11985,7 +12063,7 @@
       {
         "type": "option",
         "label": "Daily",
-        "line": 2389,
+        "line": 2407,
         "fields": {
           "value": "daily"
         },
@@ -11995,7 +12073,7 @@
       {
         "type": "option",
         "label": "Weekly",
-        "line": 2390,
+        "line": 2408,
         "fields": {
           "value": "weekly"
         },
@@ -12005,7 +12083,7 @@
       {
         "type": "option",
         "label": "Monthly",
-        "line": 2391,
+        "line": 2409,
         "fields": {
           "value": "monthly"
         },
@@ -12015,7 +12093,7 @@
       {
         "type": "toggle",
         "label": "String(form[key] ?? 'true') !== 'false'",
-        "line": 2398,
+        "line": 2416,
         "fields": {
           "type": "checkbox",
           "checked": "String(form[key] ?? 'true') !== 'false'",
@@ -12027,7 +12105,7 @@
       {
         "type": "Field",
         "label": "Recommendation weights",
-        "line": 2407,
+        "line": 2425,
         "fields": {
           "label": "Recommendation weights"
         },
@@ -12037,7 +12115,7 @@
       {
         "type": "input",
         "label": "typeof form.recommendation_weights === 'string' ? form.recommendation_weights : JSON.stringify(form.recommendation_weights || {})",
-        "line": 2408,
+        "line": 2426,
         "fields": {
           "value": "typeof form.recommendation_weights === 'string' ? form.recommendation_weights : JSON.stringify(form.recommendation_weights || {})",
           "onChange": "(e) => setForm({ ...form, recommendation_weights: e.target.value })"
@@ -12048,7 +12126,7 @@
       {
         "type": "Button",
         "label": "Saving… / Save settings",
-        "line": 2414,
+        "line": 2432,
         "fields": {
           "disabled": "saving",
           "onClick": "save"
@@ -12059,7 +12137,7 @@
       {
         "type": "Panel",
         "label": "File Requests",
-        "line": 2431,
+        "line": 2449,
         "fields": {
           "title": "File Requests"
         },
@@ -12069,7 +12147,7 @@
       {
         "type": "Button",
         "label": "Newest requests",
-        "line": 2454,
+        "line": 2472,
         "fields": {
           "onClick": "() => setBefore(null)"
         },
@@ -12079,7 +12157,7 @@
       {
         "type": "Button",
         "label": "Older requests",
-        "line": 2455,
+        "line": 2473,
         "fields": {
           "onClick": "() => setBefore(data.nextCursor)"
         },
@@ -12089,7 +12167,7 @@
       {
         "type": "h1",
         "label": "SubscriptionX",
-        "line": 2501,
+        "line": 2519,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -12097,7 +12175,7 @@
       {
         "type": "button",
         "label": "[setTab]",
-        "line": 2513,
+        "line": 2531,
         "fields": {
           "onClick": "() => setTab(entry.id)"
         },

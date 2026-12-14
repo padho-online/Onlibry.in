@@ -65,8 +65,8 @@ function LibraryCard({ item }) {
       {(item.author || item.publisher) && <p>{item.author || item.publisher}</p>}
       {item.reading_access && <span className="books-access">{item.reading_access === 'free' ? 'Free reading' : 'Premium'}</span>}
       {item.topics > 0 && <div className="books-card-progress">
-        <progress value={item.completedTopics} max={item.topics} aria-label={item.title + ' reading progress'} />
-        <small>{item.completedTopics} / {item.topics} topics completed</small>
+        <progress value={item.readingPoints ?? item.completedTopics * 100} max={item.topics * 100} aria-label={item.title + ' reading progress'} />
+        <small>{Math.round((item.readingPoints ?? item.completedTopics * 100) / item.topics)}% read · {item.completedTopics} / {item.topics} topics completed</small>
       </div>}
       {Boolean(item.notes || item.bookmarks || item.highlights) && <small>
         {[[item.bookmarks, 'bookmarks'], [item.notes, 'notes'], [item.highlights, 'highlights']]
@@ -167,6 +167,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const [activeTopic, setActiveTopic] = useState(null);
   const [toolbarHidden, setToolbarHidden] = useState(false);
   const lastScroll = useRef(0);
+  const readingMarks = useRef(new Map());
   const prependPosition = useRef(null);
   const [earlier, setEarlier] = useState(null);
   const pendingTopic = useRef(null);
@@ -243,6 +244,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     setEarlier(null);
     prependPosition.current = null;
     lastScroll.current = 0;
+    readingMarks.current.clear();
     setToolbarHidden(false);
     setActiveTopic(null);
     return () => {
@@ -357,6 +359,35 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     if (!dedicated || readingMode !== 'continuous' || !currentTopic || !before || earlier?.error) return;
     if (canvas.current?.scrollTop < 180) loadEarlier();
   }, [anchor, currentTopic, readingMode, dedicated]);
+  function measureReading(top,bottom) {
+    if (!reading || preview || !progressReady || ['study','revision'].includes(readingMode)) return;
+    for (const node of article.current?.querySelectorAll('[data-reader-topic]') ?? []) {
+      const rect=node.getBoundingClientRect();
+      if (rect.height<=0 || rect.top>=bottom || rect.bottom<=top) continue;
+      const id=node.dataset.readerTopic;
+      const percent=Math.min(100,Math.floor((bottom-rect.top)/rect.height*20)*5);
+      if (percent>Math.max(readingMarks.current.get(id)??0,progress.reading?.[id]??0)) {
+        readingMarks.current.set(id,percent);
+        study.readTopic(id,percent);
+      }
+    }
+  }
+  useEffect(() => {
+    if (!reading || !progressReady || !currentTopic) return;
+    const measure=()=>{
+      const bounds=dedicated?canvas.current?.getBoundingClientRect():null;
+      measureReading(bounds?.top??0,bounds?.bottom??window.innerHeight);
+    };
+    const handle=requestAnimationFrame(measure);
+    window.addEventListener('resize',measure);
+    if (!dedicated) window.addEventListener('scroll',measure,{passive:true});
+    return () => {
+      cancelAnimationFrame(handle);
+      window.removeEventListener('resize',measure);
+      window.removeEventListener('scroll',measure);
+    };
+  }, [reading, progressReady, currentTopic, dedicated, readingMode, book.id, owner, zoom]);
+
   function observeReading(event) {
     if (!dedicated) return;
     const scroll = event.currentTarget;
@@ -366,6 +397,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       else if (delta > 3 && scroll.scrollTop > 24) setToolbarHidden(true);
     }
     lastScroll.current = scroll.scrollTop;
+    const bounds=scroll.getBoundingClientRect();
+    measureReading(bounds.top,bounds.bottom);
     if (readingMode !== 'continuous') return;
     if (scroll.scrollTop < 180 && delta < 0 && !earlier?.error) loadEarlier();
     const top = scroll.getBoundingClientRect().top + scroll.clientHeight * 0.28;
@@ -382,8 +415,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     return <p role="alert">This reading location could not be found.</p>;
   }
   const activeIndex = activeTopic ? topics.findIndex(({ item }) => item.id === activeTopic) : current;
-  const complete = topics.filter(({ item }) => progress.completed[item.id]).length;
-  const progressPercent = topics.length ? Math.round(complete / topics.length * 100) : 0;
+  const readingPoints = topics.reduce((sum, { item }) => sum + (progress.completed[item.id] ? 100 : progress.reading?.[item.id] ?? 0), 0);
+  const progressPercent = topics.length ? Math.round(readingPoints / topics.length) : 0;
   const readerNav = 'books-reader' + (navOpen ? '' : ' books-nav-collapsed') + (reading && toolsOpen ? ' books-reader-with-tools' : '');
   return <div ref={frame} className={dedicated ? 'books-document-frame' : undefined} data-toolbar-hidden={toolbarHidden && !navOpen && !toolsOpen || undefined}>
     {dedicated && <>
@@ -398,7 +431,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         onBookmark={currentTopic && progressReady ? () => toggle('bookmarks', currentTopic.id) : undefined}
         bookmarked={progress.bookmarks?.[currentTopic?.id] === true} />
       {progressReady && topics.length > 0 && <div className="books-canvas-progress" role="progressbar" aria-valuemin={0}
-        aria-valuemax={topics.length} aria-valuenow={complete} aria-label="Book progress"><span style={{ width: progressPercent + '%' }} /></div>}
+        aria-valuemax={100} aria-valuenow={progressPercent} aria-label="Book progress"><span style={{ width: progressPercent + '%' }} /></div>}
     </>}
     <div className={readerNav}>
     {dedicated && (navOpen || toolsOpen) && <button className="books-reader-scrim" aria-label="Close reader panel" onClick={dismissMobilePanels} />}
@@ -479,9 +512,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         {next && <Link className="books-pager-link" to={locationFor(next.group, next.item)}>Next →</Link>}
       </div>}
       {!preview && !dedicated && progressReady && <div className="books-progress books-progress-inline" role="progressbar"
-        aria-valuemin={0} aria-valuemax={topics.length} aria-label="Book progress"
-        aria-valuenow={topics.filter(({ item }) => progress.completed[item.id]).length}>
-        <span style={{ width: (topics.length ? Math.round(topics.filter(({ item }) => progress.completed[item.id]).length / topics.length * 100) : 0) + '%' }} />
+        aria-valuemin={0} aria-valuemax={100} aria-label="Book progress"
+        aria-valuenow={progressPercent}>
+        <span style={{ width: progressPercent + '%' }} />
       </div>}
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
         <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
@@ -522,9 +555,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       {progressReady && <>
         <h2>Progress</h2>
         <p>{topics.filter(({ item }) => progress.completed[item.id]).length} of {topics.length} topics completed</p>
-        <div className="books-progress" role="progressbar" aria-valuemin={0} aria-valuemax={topics.length}
-          aria-valuenow={topics.filter(({ item }) => progress.completed[item.id]).length}>
-          <span style={{ width: (topics.length ? Math.round(topics.filter(({ item }) => progress.completed[item.id]).length / topics.length * 100) : 0) + '%' }} />
+        <div className="books-progress" role="progressbar" aria-valuemin={0} aria-valuemax={100}
+          aria-label="Book progress" aria-valuenow={progressPercent}>
+          <span style={{ width: progressPercent + '%' }} />
         </div>
         <h2>Bookmarks</h2>
         <ul>{!topics.filter(({ item }) => progress.bookmarks?.[item.id]).length && <li>No bookmarked topics.</li>}

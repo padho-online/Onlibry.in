@@ -1,5 +1,9 @@
 # AlgorithmX
 
+## 14 December 2026 — Onlibry Books discovery
+
+Baseline `836d3e2`. AlgorithmX home discovery ranks published Books from the existing Books catalog. Cards use the public book route and price or access labels. Existing meaningful book reads participate in personalization and trend aggregation. Changes are in the AlgorithmX Worker/ranker, browser discovery cards and guest signal allowlist. Verify the Home shelves with AlgorithmX and Books enabled after deploying the SubscriptionX Worker and frontend.
+
 The infrastructure release prepares bounded expiry for existing checkpoints, feedback and interest signals and an atomic trend refresh claim. Deployment is pending the D1 quota reset.
 
 AlgorithmX uses the existing SubscriptionX gateway, Worker, and D1 database. LoggerX remains the activity source. Discovery consumes only public catalog metadata. All file and exam links still enter the normal viewer and attempt routes. Recommendation responses carry private no-store headers.

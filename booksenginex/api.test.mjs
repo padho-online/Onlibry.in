@@ -149,7 +149,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   for (let retry=0; retry<2; retry++) assert.equal((await call('report', { body: report, account: 'reader1' }))[0], 201);
   assert.equal(sql.prepare("SELECT COUNT(*) AS count FROM sub_admin_inbox WHERE feedback_type='book_issue'").get().count, 1);
   assert.deepEqual((await call('progress-get', { params: progressParams, account: 'reader1' }))[1], { progress: {}, revision: 0 });
-  const progressBody = { id, revision: 0, patch: { saved: true, last: { unitId: 'unit', topicId: 'topic' },
+  const progressBody = { id, revision: 0, patch: { saved: true, reading: { topic: 35 }, last: { unitId: 'unit', topicId: 'topic' },
     notes: { topic: 'Personal note' }, questions: { q1: true },
     highlights: { passage: [{ start: 0, end: 13, quote: 'Linear motion' }] } } };
   assert.equal((await call('progress-save', { account: 'reader1', body: { id, revision: 0,
@@ -161,12 +161,15 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   assert.equal((await call('my-books', { account: 'reader1' }))[1].books[0].id, id);
   const [, resumeList] = await call('my-books', { account: 'reader1', params: { view: 'continue' } });
   assert.deepEqual(resumeList.books.map(book => [book.id, book.resumeUnit, book.resumeTopic]), [[id, 'unit', 'topic']]);
+  assert.equal(resumeList.books[0].readingPoints, 35);
+  assert.equal(resumeList.books[0].completedTopics, 0);
   assert.deepEqual((await call('my-books', { account: 'reader2', params: { view: 'continue' } }))[1].books, []);
   assert.deepEqual((await call('my-books', { account: 'reader2' }))[1].books, []);
   assert.equal((await call('progress-save', { body: { id, revision: 1, patch: { completed: { bogus: true } } }, account: 'reader1' }))[0], 422);
-  const [, merged] = await call('progress-save', { body: { id, revision: 1, patch: { completed: { topic: true }, notes: { topic: null } } }, account: 'reader1' });
+  const [, merged] = await call('progress-save', { body: { id, revision: 1, patch: { completed: { topic: true }, reading: { topic: 10 }, notes: { topic: null } } }, account: 'reader1' });
   assert.equal(merged.revision, 2);
   assert.deepEqual(merged.progress.notes, {});
+  assert.equal(merged.progress.reading.topic, 35);
   assert.deepEqual(merged.progress.questions, { q1: true });
   assert.equal((await call('analytics', { params: { id }, admin: false }))[0], 401);
   const { days, totals } = (await call('analytics', { params: { id } }))[1];

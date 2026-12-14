@@ -1900,6 +1900,18 @@ async function runTests() {
     { resourceType: 'book', resourceId, category: 'UNTRUSTED', isFreeResource: true }, uid)).data.decision;
   const capabilities = decision => [decision.read.allowed, decision.pdf.allowed, decision.offline.allowed, decision.ads.allowed];
   assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,false,false]);
+  const bookBenefit = await bookCall('admin_save_benefit', {
+    name: 'Read fixture physics', benefit_type: 'book_read', price: 0, status: 'active',
+    visibility: 'public', validity_duration: 1, validity_unit: 'days', scope: [{ type: 'book', id: bookId }],
+  });
+  assert.equal(bookBenefit.status, 200, JSON.stringify(bookBenefit.data));
+  const bookBenefitOrder = { itemType: 'benefit', itemId: bookBenefit.data.benefitId };
+  assert.equal((await bookCall('create_order', bookBenefitOrder, 'benefit-reader', { ...bookEnv, BOOKS_CHECKOUT_ENABLED: 'false' })).status, 404);
+  const benefitPurchase = await bookCall('create_order', bookBenefitOrder, 'benefit-reader');
+  assert.equal(benefitPurchase.status, 200, JSON.stringify(benefitPurchase.data));
+  assert.deepEqual(capabilities(await bookDecision('benefit-reader')), [true,false,false,false]);
+  assert.deepEqual(capabilities(await bookDecision('benefit-reader', anotherBook)), [false,false,false,false]);
+
   const staticPackage = await bookCall('admin_save_package', {
     name: 'Book PDF and ad-free', selling_price: 0, validity_duration: 1, validity_unit: 'days', status: 'active',
     inclusion_mode: 'static', included_content: [{ type: 'book', id: bookId }],

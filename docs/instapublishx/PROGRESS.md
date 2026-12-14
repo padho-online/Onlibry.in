@@ -1,4 +1,11 @@
 
+
+## 14 December 2026 — Combined parts in Posts
+
+Baseline `836d3e2`. The dashboard projects planned and queued Combined parts into the existing Posts filters and Published history. SchedulerX uses the saved Facebook setting for Combined jobs and supports an Instagram-only record's Facebook follow-up when slides remain. Permanent deletion removes internal records and unused media and suppresses regeneration. Active publication or uncertain remote state must settle before deletion.
+
+Changed the Current Affairs mode/planner/combined modules, the dashboard projection and index, scheduler, post deletion, autorender API and Posts UI. Combined planning and Firestore deletion fixtures passed locally. After deploying, verify the Posts filters with a disposable batch and confirm both platform results in an authorized publishing run.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 Fixed Firestore REST serialization for numeric approval and transfer keys. A local transport fixture confirms the approval status write, transfer removal, and timestamp transform use correctly quoted field paths. Existing approval documents require no migration.

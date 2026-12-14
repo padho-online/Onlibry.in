@@ -1,5 +1,11 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## 14 December 2026 — Books in SubscriptionX
+
+Baseline `836d3e2`. Individual Pricing now reads live published Books and links to BookAdminX Access & pricing. Plans display Book capabilities from selected packages. Independent benefits grant reading, PDF or offline capability for all Books or a selected ID. The purchase uses the existing checkout gate and entitlement-rule grant path. A disposable SQLite test verified book-scoped benefit fulfillment and checkout gating.
+
+Apply `0030_book_benefits.sql` before deploying `subscriptionx/worker.js`. Then verify the edited SubscriptionX admin and storefront pages and run checkout acceptance with the existing feature gates in an approved environment.
+
 ## Admin recovery and checkout activation (12 December 2026)
 
 The owner authorized changing `COMMERCIAL_CHECKOUT_PAUSED` to false. The gateway emergency pause is a separate production binding. Continue to use local settlement fixtures for testing and verify a real purchase before deploying the pending Firestore rules.

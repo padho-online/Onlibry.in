@@ -1,10 +1,11 @@
+import { bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { DAY, defaults, settings, rank, keyOf } from './rank.js';
 
 const events = {...defaults.activity, mock_complete:10, quiz_complete:6, file_purchase:12};
 const inputEvents = Object.keys(events).filter(name=>name!=='not_interested');
 const eventSql = inputEvents.map(name=>"'"+name+"'").join(',');
 const catalogCache = new Map();
-const guestKinds=new Set(['file','mock','quiz','blog','notice','current_affairs','category','collection']);
+const guestKinds=new Set(['file','mock','quiz','blog','notice','current_affairs','category','collection','book']);
 const guestEvents=new Set(inputEvents.filter(event=>!['file_purchased','file_purchase','mock_complete','quiz_complete'].includes(event)));
 const all = async (db,sql,...args) => (await db.prepare(sql).bind(...args).all()).results;
 const first = (db,sql,...args) => db.prepare(sql).bind(...args).first();
@@ -43,7 +44,7 @@ function project(row,type,route) {
     price: type==='file' ? row.price : undefined, is_premium: type==='file' ? row.is_premium : undefined,
     created:date(row.published_at || row.created_at || row.published || row.date), duration:row.durationSeconds, thumbnail:trim(row.thumbnail || row.thumbnail_url,500)};
 }
-async function getCandidates(env, scope, ttl, examCatalogItems) {
+async function getCandidates(db, env, scope, ttl, examCatalogItems) {
   const lookupsForScope=scope==='home' ? lookups : lookups.filter(([type])=>type==='file'||scope==='files'&&type==='collection');
   const result=await Promise.all(lookupsForScope.map(async ([type,path,field,route])=>{
     const examUpdates=path==='/api/exam-updates';
@@ -76,7 +77,16 @@ async function getCandidates(env, scope, ttl, examCatalogItems) {
     catalogCache.set(cacheKey,{until:Date.now()+ttl*1000,promise});
     return promise;
   }));
-  return result.flat();
+  const books=scope==='home'&&env.BOOKS_ENGINE_ENABLED==='true'?await all(db,`SELECT b.slug,b.reading_access,
+    b.sale_price_paise,v.title,v.category,v.published_at,
+    json_extract(v.metadata,'$.subject') AS subject,
+    CASE WHEN json_type(v.metadata,'$.tags')='array' THEN json_extract(v.metadata,'$.tags') ELSE '[]' END AS book_tags
+    FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+    WHERE b.status='published' ORDER BY v.published_at DESC,b.slug LIMIT 100`).catch(()=>[]):[];
+  return [...result.flat(),...books.flatMap(row=>{
+    const item=project({...row,id:row.slug,tags:JSON.parse(row.book_tags||'[]').join(',')},'book','/books/');
+    return item?[{...item,readingAccess:row.reading_access,pricePaise:bookPurchasePrice(row)}]:[];
+  })];
 }
 
 export async function rebuildTrends(db, now=Date.now()) {
@@ -86,14 +96,14 @@ export async function rebuildTrends(db, now=Date.now()) {
     commands.push(statement(db,`INSERT INTO ax_trending
       SELECT ?, resource_type, resource_id, SUM(score), COUNT(*) FROM (
         SELECT resource_type,resource_id,user_id,MAX(
-          (CASE event_type WHEN 'file_saved' THEN 4 WHEN 'collection_saved' THEN 4 WHEN 'file_read' THEN 3 WHEN 'collection_read' THEN 3 ELSE 1 END) *
+          (CASE event_type WHEN 'file_saved' THEN 4 WHEN 'collection_saved' THEN 4 WHEN 'file_read' THEN 3 WHEN 'collection_read' THEN 3 WHEN 'book_read' THEN 3 ELSE 1 END) *
           (1.0 - 0.75 * MIN(1.0, MAX(0.0,(?-timestamp)*1.0/?)))
         ) AS score
         FROM sub_activity_events
         WHERE event_type IN ('file_read','file_saved','article_read','mock_result_verified','quiz_result_verified',
-          'collection_read','collection_revisit','collection_saved')
+          'collection_read','collection_revisit','collection_saved','book_read')
         AND timestamp BETWEEN ? AND ? AND user_id IS NOT NULL AND resource_id IS NOT NULL
-        AND (event_type NOT IN ('file_read','article_read','collection_read') OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent') BETWEEN 30 AND 7200 ELSE 0 END)
+        AND (event_type NOT IN ('file_read','article_read','collection_read','book_read') OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent') BETWEEN 30 AND 7200 ELSE 0 END)
         AND (event_type<>'collection_saved' OR source='server')
         AND (event_type NOT IN ('mock_result_verified','quiz_result_verified') OR source='server')
         GROUP BY resource_type,resource_id,user_id
@@ -204,7 +214,7 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
   if (!preview && (!['home','files','viewer'].includes(scope) || !config[scope] || (scope==='home'&&config.mode==='manual')))
     return json({success:true,enabled:false});
   const [catalog,prefs,history,feedback,trendRows,views]=await Promise.all([
-    getCandidates(env,scope,config.cacheSeconds,examCatalogItems),
+    getCandidates(db,env,scope,config.cacheSeconds,examCatalogItems),
     userId ? first(db,'SELECT * FROM ax_preferences WHERE uid=?',userId) : null,
     userId ? all(db,'SELECT * FROM ax_reading WHERE uid=? ORDER BY updated_at DESC LIMIT 24',userId) : [],
     userId ? all(db,'SELECT content_key FROM ax_feedback WHERE uid=? ORDER BY updated_at DESC LIMIT 200',userId) : [],
@@ -222,7 +232,7 @@ export async function algorithmAction({db,env,action,method,userId,adminId,query
     userId,Math.max(prefs?.reset_at||0,now-90*DAY)):[];
   const signals=profile.length ? profile : userId&&personalized ? await all(db,`SELECT resource_type AS type,resource_id AS id,event_type AS event,timestamp AS at
     FROM sub_activity_events WHERE user_id=? AND timestamp>=? AND timestamp<=? AND event_type IN (${eventSql})
-    AND (event_type!='file_read' OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent')>=30 ELSE 0 END)
+    AND (event_type NOT IN ('file_read','book_read') OR CASE WHEN json_valid(metadata) THEN json_extract(metadata,'$.time_spent')>=30 ELSE 0 END)
     ORDER BY timestamp DESC LIMIT 240`,userId,Math.max(prefs?.reset_at||0,now-90*DAY),now) : guestSignals;
   const aliases={mock_complete:'mock_test_completed',mock_result_verified:'mock_test_completed',quiz_complete:'quiz_completed',quiz_result_verified:'quiz_completed',file_purchase:'file_purchased'};
   signals.forEach(row=>{row.event=aliases[row.event]||row.event;});

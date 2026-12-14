@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { requestBooks } from './client';
 import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
 
-const maps = ['viewed','completed','bookmarks','difficult','notes','questions','highlights'];
-const initial = Object.freeze({ viewed: {}, completed: {}, bookmarks: {}, difficult: {}, notes: {}, questions: {}, highlights: {}, last: null, saved: false });
+const maps = ['viewed','completed','reading','bookmarks','difficult','notes','questions','highlights'];
+const initial = Object.freeze({ viewed: {}, completed: {}, reading: {}, bookmarks: {}, difficult: {}, notes: {}, questions: {}, highlights: {}, last: null, saved: false });
 let database;
 function open() {
   database ??= new Promise((resolve, reject) => {
@@ -55,7 +55,7 @@ function pendingPatch(book, pending, bounded = true) {
   const passages = new Map();
   for (const unit of book.content.units) for (const topic of unit.topics) {
     topics.set(topic.id, unit.id);
-    for (const question of topic.questions ?? topic.blocks.filter(block => ['question','mcq'].includes(block.type))) questions.add(question.id);
+    for (const question of topic.questions ?? topic.blocks?.filter(block => ['question','mcq'].includes(block.type)) ?? []) questions.add(question.id);
     if (topic.blocks) {
       for (const block of topic.blocks) if (canHighlight(block)) passages.set(block.id, block.text);
     } else {
@@ -74,6 +74,7 @@ function pendingPatch(book, pending, bounded = true) {
     const selected = Object.entries(pending[field]).filter(([id, value]) => {
       if (value === null) return true;
       if (!ids.has(id)) return false;
+      if (field === 'reading') return Number.isInteger(value) && value > 0 && value <= 100;
       const text = field === 'highlights' ? passages.get(id) : null;
       return typeof text !== 'string' || matchingHighlights(text, value).length === value.length;
     });
@@ -193,7 +194,7 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
       if (!patch) return current;
       return { ...applyPatch(current, patch), ...(user ? { pending: mergePatch(current.pending ?? {}, patch) } : {}) };
     }).then(value => {
-      setRecord(current => current?.key === key ? { key, value } : current);
+      setRecord(current => current?.key === key && current.value !== value ? { key, value } : current);
       if (user) refresh(n => n + 1);
     }).catch(() => setError('The change could not be saved on this device.'));
   }
@@ -211,6 +212,10 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
     write(current => current.last?.unitId === unit && current.last?.topicId === topic && current.viewed[topic] === true ? null :
       { last: { unitId: unit, topicId: topic }, viewed: { [topic]: true } });
   }
-  return { saveNote, saveHighlights, visit, progress: record?.key === key && record.value ? record.value : initial, toggle,
+  function readTopic(topic, percent) {
+    write(current => percent > (current.reading?.[topic] ?? 0) ?
+      { reading: { [topic]: percent } } : null);
+  }
+  return { saveNote, saveHighlights, visit, readTopic, progress: record?.key === key && record.value ? record.value : initial, toggle,
     progressReady: record?.key === key, progressError: error || syncIssue, retrySync: syncIssue ? () => refresh(n => n + 1) : null };
 }

@@ -3,7 +3,7 @@ import { progressActivity, recordBookActivity } from './activity.mjs';
 
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 const validBookId = /^[a-f0-9-]{36}$/i;
-const maps = ['viewed','completed','bookmarks','difficult','notes','questions','highlights'];
+const maps = ['viewed','completed','reading','bookmarks','difficult','notes','questions','highlights'];
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function progressPatch(input, book, reject) {
@@ -49,6 +49,10 @@ export function progressPatch(input, book, reject) {
             matchingHighlights(passages.get(id), value).length !== value.length) reject(422, 'Highlights do not match the current passage');
         return [id, value.map(({ start, end, quote }) => ({ start, end, quote }))];
       }
+      if (field === 'reading') {
+        if (!Number.isInteger(value) || value < 1 || value > 100) reject(422, 'Invalid topic reading progress');
+        return [id, value];
+      }
       if (value !== null && (field === 'notes' ? typeof value !== 'string' || value.length > 4000 : value !== true)) {
         reject(422, 'Invalid value for ' + field);
       }
@@ -72,10 +76,13 @@ export async function accountProgressRoute({ action, url, query, body, identity,
       `EXISTS (SELECT 1 FROM ${topics}) AND NOT EXISTS (SELECT 1 FROM ${topics}
         WHERE coalesce(json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"'),0)<>1)` :
       "json_extract(p.state,'$.saved')=1";
+    const topicId = "json_extract(t.value,'$.id')";
     const { results } = await query(`SELECT b.id,b.slug,v.title,p.updated_at,b.reading_access,v.category,v.version,
       c.asset_id AS coverAssetId,json_extract(v.metadata,'$.author') AS author,
       (SELECT count(*) FROM ${topics}) AS topics,
       (SELECT count(*) FROM ${topics} WHERE json_extract(p.state,'$.completed."'||json_extract(t.value,'$.id')||'"')=1) AS completedTopics,
+      (SELECT COALESCE(SUM(CASE WHEN json_extract(p.state,'$.completed."'||${topicId}||'"')=1 THEN 100
+        ELSE COALESCE(json_extract(p.state,'$.reading."'||${topicId}||'"'),0) END),0) FROM ${topics}) AS readingPoints,
       (SELECT count(*) FROM json_each(p.state,'$.notes')) AS notes,
       (SELECT count(*) FROM json_each(p.state,'$.bookmarks') WHERE value=1) AS bookmarks,
       (SELECT count(*) FROM json_each(p.state,'$.highlights') h, json_each(h.value)) AS highlights,
@@ -100,6 +107,14 @@ export async function accountProgressRoute({ action, url, query, body, identity,
   }
   if (!Number.isSafeInteger(body.revision) || body.revision < 0) reject(422, 'Invalid progress revision');
   const validated = progressPatch(body.patch, book, reject);
+  if (validated.reading && body.revision > 0) {
+    const previous = await lookup();
+    if (previous?.revision !== body.revision) reject(409, 'Progress changed on another device');
+    const reading = JSON.parse(previous.state).reading ?? {};
+    for (const [id, percent] of Object.entries(validated.reading)) {
+      validated.reading[id] = Math.max(percent, reading[id] ?? 0);
+    }
+  }
   const patch = JSON.stringify(validated);
   if (new TextEncoder().encode(patch).byteLength > 64 * 1024) reject(413, 'Progress update exceeds 64 KiB');
   let row;

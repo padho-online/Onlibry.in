@@ -4,8 +4,8 @@
   "adminPages": 18,
   "subsections": 121,
   "tabs": 65,
-  "controls": 1111,
-  "settings": 613,
+  "controls": 1113,
+  "settings": 615,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "16e3e7e52e5099121ff932ba8c7ced2eca42f278",
+  "revision": "836d3e2741a15ea5a1d96ea30c1d02442baae3d6",
   "chapterList": [
     {
       "n": 1,
@@ -147,8 +147,8 @@
       ],
       "subsections": 23,
       "tabs": 24,
-      "controls": 239,
-      "settings": 161
+      "controls": 241,
+      "settings": 163
     },
     {
       "n": 9,

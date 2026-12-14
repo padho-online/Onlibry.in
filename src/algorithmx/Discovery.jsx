@@ -2,12 +2,13 @@ import React, { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { filePurchasePrice } from '../../lib/content-price.js';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
 import '../pages/Library.css';
-import { HelpCircle, Newspaper, BellRing, Globe, FileText, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
+import { BookOpen, HelpCircle, Newspaper, BellRing, Globe, FileText, Layers, ChevronLeft, ChevronRight } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { sendToLoggerX } from '../services/loggerService';
 import { useDiscovery } from './service';
 
 const TYPE_CONFIG = {
+  book: { label: 'Book', icon: BookOpen, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   collection: { label: 'Collection', icon: Layers, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   file: { label: 'File', icon: FileText, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
   mock: { label: 'Mock Test', icon: HelpCircle, color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
@@ -24,6 +25,7 @@ const itemKey = item => (item.type || 'file') + ':' + item.id;
 const inr = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 0 });
 
 function filePriceLabel(item) {
+  if (item.type === 'book') return item.readingAccess === 'free' ? 'Free' : item.pricePaise ? inr.format(item.pricePaise / 100) : 'Subscription';
   if (item.type !== 'file') return null;
   const price = filePurchasePrice(item);
   return price === null ? 'Price unavailable' : price === 0 ? 'Free' : inr.format(price);

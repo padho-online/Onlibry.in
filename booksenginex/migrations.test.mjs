@@ -16,6 +16,8 @@ test('Books migrations preserve existing SubscriptionX records and published Boo
   try {
     apply(1, 15);
     database.exec(`
+      INSERT INTO sub_benefits (id,name,benefit_type,created_at,updated_at)
+        VALUES ('original-benefit','Original download benefit','download',10,10);
       INSERT INTO sub_customer_profiles (user_id,name,updated_at) VALUES ('customer','Test user',10);
       INSERT INTO sub_plans (id,name,category,plan_type,original_price,selling_price,validity_duration,validity_unit,created_at,updated_at)
         VALUES ('plan','Test plan','test','test',10,10,1,'days',10,10);
@@ -35,7 +37,7 @@ test('Books migrations preserve existing SubscriptionX records and published Boo
                ('quiz','customer','subscription','subscription','quiz','fixture-quiz',10,10,10);
     `);
     const legacy = ['sub_customer_profiles','sub_plans','sub_packages','sub_orders','sub_payments',
-      'sub_subscriptions','sub_entitlements','sub_entitlement_rules'];
+      'sub_subscriptions','sub_entitlements','sub_entitlement_rules','sub_benefits'];
     const snapshot = () => Object.fromEntries(legacy.map(table => [table, database.prepare(`SELECT * FROM ${table}`).all().map(row => {
       const { book_permissions: bookPermissions = null, ...prior } = row;
       assert.equal(bookPermissions, null);
@@ -57,7 +59,7 @@ test('Books migrations preserve existing SubscriptionX records and published Boo
     database.exec(`UPDATE books_versions SET metadata='{"author":"A. Example","subject":"Physics","tags":["motion","vectors"]}' WHERE book_id='book'`);
     apply(25, 28);
     assert.equal(database.prepare("SELECT COUNT(*) AS n FROM books_discovery_facets WHERE book_id='book'").get().n, 3);
-    apply(29, 29);
+    apply(29, 30);
     const author = "json_extract(metadata,'$.author') COLLATE NOCASE";
     assert.equal(database.prepare(`SELECT book_id FROM books_versions WHERE ${author}>=? AND ${author}<?`).get('A.', 'A.\uffff').book_id, 'book');
     assert.match(database.prepare(`EXPLAIN QUERY PLAN SELECT book_id FROM books_versions WHERE ${author}>=? AND ${author}<?`)

@@ -1,6 +1,6 @@
 import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
 import { activityPage, deleteActivity } from './user-activity.js';
-import { bookIdPattern, bookPurchasePrice } from '../booksenginex/permissions.mjs';
+import { bookIdPattern, bookPermissions, bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { evaluateBookAccess, publishedBook } from './book-access.js';
 // subscriptionx/worker.js
 // Cloudflare Worker for SubscriptionX: plans, packages, entitlement engine,
@@ -29,6 +29,7 @@ const newId = (prefix, length = 18) => prefix + crypto.randomUUID().replace(/-/g
 const round2 = (value) => Math.round(Number(value || 0) * 100) / 100;
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 const fromPaise = (value) => Math.round(Number(value || 0)) / 100;
+const bookBenefitPermissions = { book_read: bookPermissions.read, book_pdf: bookPermissions.pdf, book_offline: bookPermissions.offline };
 const booksCheckoutReady = env => env.BOOKS_ENGINE_ENABLED === 'true' && env.BOOKS_CHECKOUT_ENABLED === 'true' &&
   Boolean(env.SUBSCRIPTION_GATEWAY_SECRET);
 
@@ -2240,7 +2241,11 @@ async function grantForOrder(db, order, now, settings) {
     if (snapshot.productType === 'benefit') {
       const benefit = product;
       if (!benefit?.id) throw new RequestError('Benefit no longer exists', 409);
-      const previous = benefit.benefit_type === 'download'
+      const bookPermission = bookBenefitPermissions[benefit.benefit_type];
+      const previous = bookPermission
+        ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_entitlement_rules
+            WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active' AND generation=?`, userId, benefit.id, generation)
+        : benefit.benefit_type === 'download'
         ? await first(db, `SELECT MAX(expires_at) AS expires_at FROM sub_download_permissions
              WHERE user_id=? AND source_type='benefit' AND source_id=? AND status='active' AND generation=?`, userId, benefit.id, generation)
         : benefit.benefit_type === 'explanation'
@@ -2251,7 +2256,16 @@ async function grantForOrder(db, order, now, settings) {
       const base = Math.max(now, Number(previous?.expires_at || 0));
       const expiresAt = bool(benefit.is_lifetime) ? null : expiryFrom(benefit.validity_duration, benefit.validity_unit, base);
       const granted = [];
-      if (benefit.benefit_type === 'download') {
+      if (bookPermission) {
+        const scope = arrayFrom(benefit.scope);
+        if (!scope.length || scope.some(item => item.type !== 'book' || (item.id !== '*' && !bookIdPattern.test(item.id)))) {
+          throw new RequestError('Invalid book benefit scope', 409);
+        }
+        granted.push(...await grantEntitlements(db, {
+          userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id, content: scope,
+          startsAt: now, expiresAt, bookPermissions: bookPermission, generation
+        }));
+      } else if (benefit.benefit_type === 'download') {
         granted.push(await grantDownloadPermission(db, {
           userId, sourceType: 'benefit', sourceId: benefit.id, orderId: order.id,
           scope: parseJson(benefit.scope, []), startsAt: now, expiresAt, generation
@@ -3438,7 +3452,7 @@ async function saveBenefit(db, adminId, body) {
   const id = body.id || newId('bnf_', 12);
   const name = String(body.name || '').trim();
   if (!name) throw new RequestError('Benefit name is required');
-  const benefitType = ['download', 'ad_free', 'explanation'].includes(body.benefit_type)
+  const benefitType = ['download', 'ad_free', 'explanation', ...Object.keys(bookBenefitPermissions)].includes(body.benefit_type)
     ? body.benefit_type : '';
   if (!benefitType) throw new RequestError('Select a supported benefit type');
   const existing = await first(db, 'SELECT * FROM sub_benefits WHERE id=?', id);
@@ -3446,6 +3460,10 @@ async function saveBenefit(db, adminId, body) {
   const validityUnit = body.validity_unit === 'weeks' ? 'days' : body.validity_unit;
   const duration = validityUnit === 'lifetime' ? 1 : Number(body.validity_duration) * (body.validity_unit === 'weeks' ? 7 : 1);
   const scope = normalizeContentItems(body.scope || []);
+  if (bookBenefitPermissions[benefitType] && (!scope.length ||
+    scope.some(item => item.type !== 'book' || (item.id !== '*' && !bookIdPattern.test(item.id))))) {
+    throw new RequestError('Select all books or a valid book ID for this benefit');
+  }
   const now = nowMs();
   await run(
     db,
@@ -3842,7 +3860,7 @@ async function handleRequest(request, env) {
         WHERE status='active' AND visibility='public' ORDER BY display_order ASC, price ASC`);
       return json({
         success: true,
-        benefits: benefits.map((benefit) => ({
+        benefits: benefits.filter(benefit => !bookBenefitPermissions[benefit.benefit_type] || booksCheckoutReady(env)).map((benefit) => ({
           ...benefit,
           scope: arrayFrom(benefit.scope),
           is_lifetime: bool(benefit.is_lifetime)
@@ -4246,7 +4264,9 @@ async function handleRequest(request, env) {
           throw new RequestError('Benefit purchases are currently unavailable', 404);
         }
         item = await first(db, `SELECT * FROM sub_benefits WHERE id=? AND status='active'`, itemId);
-        if (!item || item.visibility !== 'public') throw new RequestError('Item is not available', 404);
+        if (!item || item.visibility !== 'public' || (bookBenefitPermissions[item.benefit_type] && !booksCheckoutReady(env))) {
+          throw new RequestError('Item is not available', 404);
+        }
       } else if (productType === 'individual') {
         item = await resolveIndividualProduct(db, env, String(body.resourceType || ''), String(body.itemId || ''));
         if (item.resourceType === 'book') {
@@ -4963,7 +4983,7 @@ async function handleRequest(request, env) {
       }
 
       if (action === 'admin_content_prices' && method === 'GET') {
-        const type = ['file', 'mock', 'quiz'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : '';
+        const type = ['file', 'mock', 'quiz', 'book'].includes(url.searchParams.get('type')) ? url.searchParams.get('type') : '';
         const review = ['ok', 'missing_mark', 'missing_price', 'invalid_price'].includes(url.searchParams.get('review')) ? url.searchParams.get('review') : '';
         const search = String(url.searchParams.get('search') || '').trim().toLowerCase();
         const where = [];
@@ -4971,11 +4991,21 @@ async function handleRequest(request, env) {
         if (type) { where.push('content_type=?'); params.push(type); }
         if (review) { where.push('review=?'); params.push(review); }
         if (search) { where.push('(lower(name) LIKE ? OR lower(content_id) LIKE ? OR lower(category) LIKE ?)'); params.push(`%${search}%`, `%${search}%`, `%${search}%`); }
-        const rows = await all(db, `SELECT * FROM sub_content_prices ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
+        const bookPrices = env.BOOKS_ENGINE_ENABLED === 'true' ? `UNION ALL
+          SELECT 'book',b.id,v.title,v.category,CASE WHEN b.reading_access='free' THEN 1 ELSE 0 END,
+            b.sale_price_paise/100.0,NULL,
+            CASE WHEN b.reading_access='restricted' AND b.sale_price_paise>0 THEN 1 ELSE 0 END,'ok'
+          FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+          WHERE b.status='published'` : '';
+        const prices = `WITH prices AS (
+          SELECT content_type,content_id,name,category,free_mark,source_price,individual_price,sellable,review
+          FROM sub_content_prices ${bookPrices}
+        )`;
+        const rows = await all(db, `${prices} SELECT * FROM prices ${where.length ? 'WHERE ' + where.join(' AND ') : ''}
           ORDER BY content_type DESC,
                    CASE review WHEN 'invalid_price' THEN 0 WHEN 'missing_price' THEN 1 WHEN 'missing_mark' THEN 2 ELSE 3 END,
                    name ASC LIMIT 1000`, ...params);
-        const totals = await all(db, `SELECT content_type, review, COUNT(*) AS count FROM sub_content_prices GROUP BY content_type, review`);
+        const totals = await all(db, `${prices} SELECT content_type, review, COUNT(*) AS count FROM prices GROUP BY content_type, review`);
         const last = await first(db, 'SELECT MAX(synced_at) AS synced_at FROM sub_content_prices');
         return json({
           success: true,
@@ -5043,7 +5073,7 @@ async function handleRequest(request, env) {
           FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
           WHERE b.status='published' ORDER BY b.slug LIMIT 80`) : [];
         const categories = new Set();
-        for (const item of [...fileItems, ...testItems, ...quizItems]) {
+        for (const item of [...fileItems, ...testItems, ...quizItems, ...books]) {
           if (item.category) categories.add(item.category);
         }
         return json({

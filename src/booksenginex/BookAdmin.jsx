@@ -587,7 +587,7 @@ export function DraftEditor({ initial, user }) {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [history, setHistory] = useState(null);
-  const [settings, setSettings] = useState(quick === 'versions' ? 'Versions' : quick === 'pdf' ? 'PDF' : '');
+  const [settings, setSettings] = useState(quick === 'versions' ? 'Versions' : quick === 'pdf' ? 'PDF' : quick === 'pricing' ? 'Access & pricing' : '');
   const [modal, setModal] = useState(quick === 'question' ? initial.content.units.length ? 'question' : 'chapter-for-question' : '');
   const [autosave, setAutosave] = useState(false);
   const [edits, setEdits] = useState({ past: [], future: [] });

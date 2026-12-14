@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { settings, rank, DAY, deduplicateRecommendations } from './rank.js';
 import { algorithmAction, rebuildTrends } from './worker.js';
@@ -48,13 +48,19 @@ test('deduplicateRecommendations filters duplicate canonical IDs, sources, and s
   assert.ok(ids.includes('q1'), 'q1 must be preserved because it is a different resource type (quiz vs file)');
 });
 
-function fixture() {
+function fixture(books=false) {
   const db=new DatabaseSync(':memory:');
-  db.exec(readFileSync('subscriptionx/migrations/0001_subscriptionx_init.sql','utf8'));
-  db.exec(readFileSync('subscriptionx/migrations/0002_subscriptionx_hardening.sql','utf8'));
-  db.exec(readFileSync('subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql','utf8'));
-  db.exec(readFileSync('subscriptionx/migrations/0011_algorithmx.sql','utf8'));
-  db.exec(readFileSync('subscriptionx/migrations/0012_algorithmx_interest.sql','utf8'));
+  if (books) {
+    for (const file of readdirSync('subscriptionx/migrations').filter(name=>/^\d{4}_.+\.sql$/.test(name)).sort()) {
+      db.exec(readFileSync('subscriptionx/migrations/'+file,'utf8'));
+    }
+  } else {
+    db.exec(readFileSync('subscriptionx/migrations/0001_subscriptionx_init.sql','utf8'));
+    db.exec(readFileSync('subscriptionx/migrations/0002_subscriptionx_hardening.sql','utf8'));
+    db.exec(readFileSync('subscriptionx/migrations/0003_loggerx_identity_savedfiles.sql','utf8'));
+    db.exec(readFileSync('subscriptionx/migrations/0011_algorithmx.sql','utf8'));
+    db.exec(readFileSync('subscriptionx/migrations/0012_algorithmx_interest.sql','utf8'));
+  }
   const adapter={
     prepare(sql){return {bind(...args){return {
       run:()=>db.prepare(sql).run(...args),first:()=>db.prepare(sql).get(...args),
@@ -94,6 +100,31 @@ test('private checkpoints, admin authorization, disable fallback, and public eli
   assert.deepEqual((await invoke('algorithm_discover',{userId:'u1'})).body.recommended.map(x=>x.id),['b']);
   await invoke('algorithm_preferences',{userId:'u1',method:'POST',body:{reset:true}});
   assert.equal((await invoke('algorithm_discover',{userId:'u1'})).body.recommended.length,2);
+});
+
+test('home discovery includes only published books with safe public destinations',async()=>{
+  const {db,invoke}=fixture(true);
+  db.exec(`INSERT INTO books_catalog (id,slug,title,draft,updated_by,status,published_version,reading_access,sale_price_paise)
+      VALUES ('published','physics-book','Physics','{}','fixture','published',1,'restricted',4200),
+      ('draft','hidden-book','Hidden','{}','fixture','draft',NULL,'free',0);
+    INSERT INTO books_versions (book_id,version,title,description,category,content,published_by)
+      VALUES ('published',1,'Physics notes','','Science','{}','fixture');`);
+  await invoke('admin_algorithm_settings',{adminId:'owner',method:'POST',body:{enabled:true}});
+  const originalFetch=globalThis.fetch;
+  const emptyCatalog=async()=>Response.json({files:[]});
+  globalThis.fetch=emptyCatalog;
+  try {
+    const {body,status}=await invoke('algorithm_discover',{
+      env:{BOOKS_ENGINE_ENABLED:'true',SUBSCRIPTION_GATEWAY_SECRET:'fixture',CATALOG_SERVICE:{fetch:emptyCatalog}},
+      examCatalogItems:async()=>[],query:new URLSearchParams('scope=home')
+    });
+    assert.equal(status,200);
+    const books=body.recommended.filter(item=>item.type==='book');
+    assert.deepEqual(books.map(({id,path,pricePaise})=>({id,path,pricePaise})),
+      [{id:'physics-book',path:'/books/physics-book',pricePaise:4200}]);
+  } finally {
+    globalThis.fetch=originalFetch;
+  }
 });
 
 test('trend aggregation caps repeated events per account and excludes guests and short reads',async()=>{

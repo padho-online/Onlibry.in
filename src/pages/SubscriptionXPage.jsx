@@ -36,6 +36,7 @@ function validityLabel(duration, unit, isLifetime) {
 
 function PlanCard({ plan, onBuy, busy }) {
   const featured = Boolean(plan.is_featured);
+  const books = (plan.packages || []).reduce((mask, pkg) => mask | (pkg.book_permissions || 0), 0);
   return (
     <div className={`relative flex flex-col rounded-2xl border bg-white p-5 shadow-sm transition hover:shadow-lg ${
       featured ? 'border-green-500 ring-2 ring-green-100' : 'border-gray-200'
@@ -72,6 +73,10 @@ function PlanCard({ plan, onBuy, busy }) {
             <span>{benefit}</span>
           </li>
         ))}
+        {[[1, 'Book reading'], [2, 'Book PDF downloads'], [4, 'Offline books']].map(([mask, label]) =>
+          Boolean(books & mask) && <li key={label} className="flex items-start gap-2">
+            <Check size={15} className="mt-0.5 shrink-0 text-green-600" /><span>{label}</span>
+          </li>)}
         {(plan.excluded_benefits || []).map((benefit, index) => (
           <li key={'excluded-' + index} className="flex items-start gap-2 text-gray-600">
             <X size={15} aria-hidden="true" className="mt-0.5 shrink-0" />
@@ -144,7 +149,8 @@ function BenefitCard({ benefit, onBuy, busy, accessLabel }) {
   const icons = { download: ShieldCheck, ad_free: Gift, explanation: Sparkles };
   const Icon = icons[benefit.benefit_type] || Gift;
   const scope = Array.isArray(benefit.scope) ? benefit.scope : [];
-  const scopeLabel = scope.length
+  const bookBenefit = { book_read: 'Book reading', book_pdf: 'Book PDF download', book_offline: 'Offline book access' }[benefit.benefit_type];
+  const scopeLabel = bookBenefit ? (scope.some(item => item.id === '*') ? 'All Onlibry Books' : 'Selected Onlibry Books') : scope.length
     ? scope.map((item) => `${item.type}:${item.id === '*' ? 'all' : item.id}`).join(', ')
     : 'All applicable content';
   return (
@@ -152,7 +158,7 @@ function BenefitCard({ benefit, onBuy, busy, accessLabel }) {
       <div className="mb-3 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-base font-bold text-gray-900">{benefit.name}</h3>
-          <p className="mt-1 text-xs text-gray-500">{benefit.description || 'Independent benefit'}</p>
+          <p className="mt-1 text-xs text-gray-500">{benefit.description || bookBenefit || 'Independent benefit'}</p>
         </div>
         <span className="rounded-lg bg-amber-50 p-2 text-amber-700"><Icon size={18} /></span>
       </div>
@@ -165,6 +171,7 @@ function BenefitCard({ benefit, onBuy, busy, accessLabel }) {
       </div>
       <div className="mb-4 space-y-1.5 text-xs text-gray-600">
         <p className="flex items-center gap-2"><BadgeCheck size={14} className="text-green-600" /> {scopeLabel}</p>
+        {bookBenefit && benefit.description && <p>{bookBenefit}</p>}
         {benefit.benefit_type === 'explanation' && <p className="flex items-center gap-2"><Sparkles size={14} className="text-green-600" /> Unlimited explanation unlocks while active</p>}
       </div>
       <button
@@ -441,7 +448,7 @@ export default function SubscriptionXPage() {
           <h1 className="mt-3 text-2xl font-extrabold sm:text-3xl">One membership. Every resource you need.</h1>
           <p className="mt-2 max-w-2xl text-sm text-green-50">
             Dynamic plans and content packages, verified server-side payments and instant access across files,
-            mock tests and quizzes.
+            mock tests, quizzes and Onlibry Books.
           </p>
           {!user && (
             <button
