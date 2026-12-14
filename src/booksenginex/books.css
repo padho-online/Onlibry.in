@@ -1564,3 +1564,41 @@
   font-weight: 700;
   border-radius: 2px;
 }
+
+/* ---------- BookRichEditor (Jodit WYSIWYG) ---------- */
+
+.books-field-label {
+  font-size: .82rem;
+  font-weight: 600;
+  color: var(--bx-muted);
+}
+.books-rich-editor {
+  border: 1px solid var(--bx-line-strong);
+  border-radius: var(--bx-radius-sm);
+  background: #ffffff;
+  color: #14261f;
+  overflow: hidden;
+  min-width: 0;
+}
+.books-rich-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--bx-surface-2);
+  border-bottom: 1px solid var(--bx-line);
+}
+.books-shell .books-rich-tools button {
+  min-height: 28px;
+  padding: 3px 8px;
+  font-size: .76rem;
+  gap: 4px;
+}
+.books-rich-editor .jodit-container {
+  border: 0 !important;
+  border-radius: 0 !important;
+}
+.books-rich-editor .jodit-wysiwyg {
+  min-height: 180px;
+}

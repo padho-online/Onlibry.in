@@ -19,6 +19,10 @@ import { BookDialog, DeleteBookDialog } from './BookDialogs';
 import ImportWorkspace, { SourceSummary } from './ImportWorkspace';
 import SourceWorkspace from './SourceWorkspace';
 import BookBlock from './BookBlock';
+import BookRichEditor from './BookRichEditor';
+
+const formattablePlainTypes = new Set(['paragraph', 'note', 'tip', 'warning', 'summary', 'definition',
+  'example', 'key-concept', 'explanation', 'answer', 'instruction', 'reference']);
 
 const root = '/admin/books';
 const labels = value => value.replaceAll('-', ' ');
@@ -216,14 +220,6 @@ function BlockEditor({ block, update, user, answerPart = false, questionOnly = f
     if (value === '') delete next[field];
     changed('questionMeta', next);
   };
-  function format(tag) {
-    const input = textInput.current;
-    const { value, selectionStart: start, selectionEnd: end } = input;
-    const selected = value.slice(start, end).replace(/[<>&]/g, character =>
-      ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' })[character]);
-    changed('text', value.slice(0, start) + '<' + tag + '>' + selected + '</' + tag + '>' + value.slice(end));
-    input.focus();
-  }
   return <>
     {questionOnly ? <div className="books-field-grid">
       <label>Question type<select value={meta.kind || (block.type === 'mcq' ? 'mcq' : 'short')} onChange={event => {
@@ -248,14 +244,28 @@ function BlockEditor({ block, update, user, answerPart = false, questionOnly = f
       });
     }}>{(answerPart ? answerBlockTypes : blockTypes).filter(type => type !== 'managed-image' || block.type === type)
       .map(type => <option key={type} value={type}>{labels(type)}</option>)}</select></label>}
-    {block.type === 'rich-text' && <div className="books-actions">
-      <button type="button" onClick={() => format('strong')}>Bold selection</button>
-      <button type="button" onClick={() => format('em')}>Italicize selection</button>
-      <button type="button" onClick={() => format('sup')}>Superscript selection</button>
-      <button type="button" onClick={() => format('sub')}>Subscript selection</button>
-    </div>}
-    {block.type !== 'separator' && <label>{fields[block.type] || (questionOnly ? 'Question prompt' : block.items ? 'List heading' : 'Text')}
-      <textarea ref={textInput} value={block.text} onChange={event => changed('text', event.target.value)} /></label>}
+    {(block.type === 'rich-text' || block.type === 'html') ? (
+      <div className="books-form">
+        <span className="books-field-label">{fields[block.type]}</span>
+        <BookRichEditor
+          key={block.id + ':' + block.type}
+          value={block.text}
+          mode={block.type}
+          onChange={value => changed('text', value)}
+          onUpgradeToHtml={block.type === 'rich-text' ? () => update({ ...block, type: 'html' }) : undefined}
+        />
+      </div>
+    ) : block.type !== 'separator' && <>
+      {!questionOnly && formattablePlainTypes.has(block.type) && (
+        <div className="books-actions">
+          <button type="button" onClick={() => update({ ...block, type: 'rich-text' })}>
+            Open Visual Formatting Editor
+          </button>
+        </div>
+      )}
+      <label>{fields[block.type] || (questionOnly ? 'Question prompt' : block.items ? 'List heading' : 'Text')}
+        <textarea ref={textInput} value={block.text} onChange={event => changed('text', event.target.value)} /></label>
+    </>}
     {block.type === 'managed-image' && <>
       <label>Caption<input value={block.caption || ''} onChange={event => changed('caption', event.target.value)} /></label>
       <label>Image alignment<select value={block.alignment || 'center'} onChange={event => changed('alignment', event.target.value)}>
@@ -842,7 +852,7 @@ export function DraftEditor({ initial, user }) {
             </select></label>
             <div className="books-actions">
               <button type="button" onClick={addQuestion}>Add question</button>
-              {[['heading', 'Add section'], ['paragraph', 'Add theory']].map(([type, label]) =>
+              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block']].map(([type, label]) =>
                 <button type="button" key={type} disabled={topic.blocks.length >= 150} onClick={() => {
                   const value = { id: newId(), type, text: '' };
                   updateTopic({ ...topic, blocks: [...topic.blocks, value] });
@@ -869,7 +879,7 @@ export function DraftEditor({ initial, user }) {
                 setSelection({ unitId: unit.id, topicId: topic.id });
               }}>Add topic</button>
               <button type="button" onClick={addQuestion}>Add question</button>
-              {[['heading', 'Add section'], ['paragraph', 'Add theory']].map(([type, label]) =>
+              {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block']].map(([type, label]) =>
                 <button type="button" key={type} onClick={() => {
                   const value = { id: newId(), type, text: '' };
                   try {
