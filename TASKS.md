@@ -2,7 +2,7 @@
 
 ## 14 December 2026 — Public User Manual and BookAdminX handbook
 
-Completed the public Hinglish guide at `/user-manual` and connected it to **Footer → Read → User Manual**. It covers PDFs, collections, Books, practice, updates, access and support, with searchable contents and a full-guide print layout. Updated the BookAdminX chapter in `/admin/user-manual`, its control inventory and the downloadable PDF. Local verification includes 33 regression checks, `npm run build` and PDF validation. Baseline `6c5f4db`. Release is pending. See `HANDOVER.md` for the release smoke check.
+Completed the public Hinglish guide at `/user-manual` and connected it to **Footer → Read → User Manual**. It covers PDFs, collections, Books, practice, updates, access and support, with searchable contents and a full-guide print layout. Updated the BookAdminX chapter in `/admin/user-manual`, its control inventory and the downloadable PDF. Release `07e5eb1` is on GitHub `main` and Cloudflare `onlibry-web` version `a2068203-5927-41e1-b2c1-d31186d5cf53`. The live browser verified the guide, Read link and search. The updated admin bundle and exact PDF bytes were verified on the production domain. See `HANDOVER.md` for the remaining signed-in admin smoke check.
 
 ## 14 December 2026 — BooksEngineX Smart Import Validator & Auto-Fix V1.0
 

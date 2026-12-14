@@ -2,7 +2,7 @@
 
 ## 14 December 2026 — BookAdminX and SmartReaderX guides
 
-On baseline `6c5f4db`, expanded `docs/manuals/source/handbook.md` and refreshed `ADMIN_MANUAL.md` for BookAdminX authoring and publishing. Documented the visual editor and supported paste shortcuts, source validation and import review, commercial benefits, PDF, offline copies, templates, media and support tools. The public `/user-manual` now covers catalog search, SmartReaderX, progress, PDF preparation and offline reading. Regenerated the admin control inventory and verified the 212-page handbook PDF. Books regression checks and the web build passed locally. The release smoke check is recorded in `HANDOVER.md`.
+On baseline `6c5f4db`, expanded `docs/manuals/source/handbook.md` and refreshed `ADMIN_MANUAL.md` for BookAdminX authoring and publishing. Documented the visual editor and supported paste shortcuts, source validation and import review, commercial benefits, PDF, offline copies, templates, media and support tools. The public `/user-manual` now covers catalog search, SmartReaderX, progress, PDF preparation and offline reading. Regenerated the admin control inventory and verified the 212-page handbook PDF. Release `07e5eb1` is deployed to Cloudflare `onlibry-web` version `a2068203-5927-41e1-b2c1-d31186d5cf53`. The production bundle and PDF were checked against the release and the public guide was verified in Chromium. See `HANDOVER.md` for the signed-in check.
 
 ## 14 December 2026 — Smart Import Validator & Auto-Fix System V1.0
 
