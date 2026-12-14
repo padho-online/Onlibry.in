@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 14 December 2026 — KaTeX/SVG Rendering & Smart Auto-Fix V2
+
+Added `src/booksenginex/mathSvg.js` and `booksenginex/math-svg.test.mjs`, upgraded `BookBlock.jsx` (`BookSvgDiagram`, `MathText`, `Equation`, `Markup`, `formula`), `html.js`, `authoring.js`, `SourceWorkspace.jsx` (scoped HTML/JSON validation & Auto-Fix-on-Apply), and `booksenginex/smart-validator.mjs` (LaTeX backslash JSON repair, HTML named entities, `<thead>`/`<th>` normalization, attribute stripping, delimiter/SVG/MCQ/table auto-fixes). Passed 25/25 `smart-validator.test.mjs`, 5/5 `math-svg.test.mjs`, `content.test.mjs`, `import.test.mjs`, ExamEngineX/AdsManagerX regressions, and `npm run build`.
+
 ## 14 December 2026 — Compact cards and reader defaults
 
 The public catalog, reader shelves, Home, search and linked collections use the shared 184 px book card with access, progress and resume navigation. Removed per-card topic completion counts. SmartReaderX uses Comic Sans MS by default, with Smaller text on mobile and Device default on desktop. Existing overrides remain available and cover rendering stays on book details. Baseline `50b4751`. See `HANDOVER.md` for release verification.

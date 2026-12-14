@@ -59,6 +59,7 @@ function blocksFromHtml(source) {
           return { id: newId(), type: 'table', text: '', rows: rows.map(r => [...r, ...Array(width - r.length).fill('')]) };
         }
       }
+      if (tag === 'svg') return { id: newId(), type: 'svg', text: node.outerHTML };
       if (tag === 'hr') return { id: newId(), type: 'separator', text: '' };
       if (tag === 'blockquote') return { id: newId(), type: 'quote', text: node.textContent.trim() };
       if (tag === 'pre') return { id: newId(), type: 'code', text: node.textContent.trim() };

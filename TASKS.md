@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 14 December 2026 — BooksEngineX KaTeX/SVG Rendering & Smart Auto-Fix V2
+
+Upgraded KaTeX and SVG rendering in `src/booksenginex/mathSvg.js` and `BookBlock.jsx` (delimiter stripping, entity decoding, `align`/`gather` normalization, inline/display KaTeX across paragraphs, rich-text, HTML, tables, lists, formulas, and questions, plus resilient SVG rendering with `<defs>`/`<marker>`/`linearGradient` support and `viewBox` fallback). Powered up `booksenginex/smart-validator.mjs` (`repairJsonText` for LaTeX backslashes, literal newlines, prose wrappers, JS/Python syntax, and truncated brackets; `inspectAndNormalizeHtmlSource` for HTML named entities, `<thead>`/`<th>` tables, extra attributes, unclosed void tags, and direct `<svg>`; `applyAllSafeFixes` for equation delimiters, escaped SVG, object tables, and MCQ option matching) and fixed scoped HTML/JSON validation/auto-fix in `SourceWorkspace.jsx`. Verified with BooksEngineX, ExamEngineX, and AdsManagerX tests plus `npm run build`.
+
 ## 14 December 2026 — Compact Books cards and mobile typography
 
 Reused one compact card across the public Books catalog, shelves, My Books, Home, search and linked file collections. The cards show the access label and reading percentage while keeping the saved topic link. SmartReaderX defaults to Comic Sans MS, Smaller on mobile and Device default on desktop. User preferences still override the defaults. Mobile site typography scales at widths up to 767 px. See `HANDOVER.md` for verification and release status.

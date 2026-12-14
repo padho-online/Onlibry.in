@@ -9,10 +9,15 @@ export function plainHtmlArticle(source) {
   template.content.querySelectorAll('title, script, style').forEach(node => node.remove());
   const clean = DOMPurify.sanitize(template.innerHTML, {
     ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
-      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-    ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+      'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'hr', 'table', 'thead', 'tbody', 'tr', 'th', 'td',
+      'svg', 'g', 'defs', 'marker', 'linearGradient', 'radialGradient', 'stop', 'clipPath', 'path', 'line', 'polyline', 'polygon', 'rect', 'circle', 'ellipse', 'text', 'tspan'],
+    ALLOWED_ATTR: ['id', 'xmlns', 'viewBox', 'width', 'height', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'cx', 'cy', 'r', 'rx', 'ry', 'd', 'points',
+      'fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'opacity', 'transform', 'font-size', 'font-weight',
+      'text-anchor', 'dominant-baseline', 'preserveAspectRatio', 'markerWidth', 'markerHeight', 'refX', 'refY', 'orient', 'marker-end', 'marker-start',
+      'offset', 'stop-color', 'stop-opacity'],
+    ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
   }).trim();
-  if (!clean.replace(/<[^>]*>/g, '').trim()) throw Error('HTML has no readable content. Paste headings, paragraphs or lists.');
+  if (!clean.replace(/<[^>]*>/g, '').trim() && !/<svg\b/i.test(clean)) throw Error('HTML has no readable content. Paste headings, paragraphs or lists.');
   return { title, html: clean.replace(/<h[1-3]>/g, '<h4>').replace(/<\/h[1-3]>/g, '</h4>') };
 }
 

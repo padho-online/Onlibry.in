@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 14 December 2026 — BooksEngineX KaTeX/SVG Rendering & Smart Auto-Fix V2
+
+Added `src/booksenginex/mathSvg.js` and `booksenginex/math-svg.test.mjs`, and updated `src/booksenginex/BookBlock.jsx`, `src/booksenginex/html.js`, `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, `booksenginex/smart-validator.mjs`, and `booksenginex/smart-validator.test.mjs`. KaTeX now renders inline and display math across text, rich-text, HTML, formulas, tables, lists, and questions while normalizing delimiters and `align`/`gather` environments. Book SVGs support markers/gradients/local `url(#id)`, decode escaped `<svg>`, and fall back to a default `viewBox`. `repairJsonText`, `inspectAndNormalizeHtmlSource`, `applyAllSafeFixes`, and scoped validation in `SourceWorkspace.jsx` now repair LaTeX backslashes in JSON, literal newlines, JS/Python syntax, HTML named entities, `<thead>`/`<th>` tables, extra presentation attributes, and scoped chapter/topic/question/blocks edits. All BooksEngineX, ExamEngineX, and AdsManagerX unit tests and `npm run build` passed locally. Not yet committed or deployed.
+
 ## 14 December 2026 — Compact Books cards and mobile typography
 
 Started from `50b4751`. `src/booksenginex/BookCard.jsx` and its scoped stylesheet drive Books catalog and shelf cards, Home cards in `src/algorithmx/Discovery.jsx`, and book entries in Site Search and File Collections. Home obtains missing access and category metadata through the existing, account-scoped `my-books` endpoint. Topic URLs and progress values still come from the existing sources. The details page still uses managed covers.

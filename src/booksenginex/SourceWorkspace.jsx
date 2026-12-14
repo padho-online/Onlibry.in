@@ -1,8 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { downloadSource, sourceFormat } from './authoring';
+import { answerFromSource, answerToSource, bookToSource, downloadSource, nodeFromSource, nodeToSource, sourceFormat } from './authoring';
 import schema from '../../booksenginex/content.schema.json';
 import sample from '../../docs/booksenginex/sample-content.json';
-import { answerToSource, bookToSource, nodeToSource } from './authoring';
 import { columns } from '../../booksenginex/import.mjs';
 import {
   applyAllSafeFixes,
@@ -43,6 +42,74 @@ export function SourceExamples({ format }) {
     </div>
     <textarea aria-label="Copyable source example" readOnly value={output} rows={6} />
   </details>;
+}
+
+function wrapScopedObject(obj, scope) {
+  if (!obj || typeof obj !== 'object') return { wrapped: obj, unwrap: v => v, scopedKind: null };
+  if (scope === 'book' || (!Array.isArray(obj) && (obj.content !== undefined || Array.isArray(obj.units)))) {
+    return { wrapped: obj, unwrap: v => v, scopedKind: null };
+  }
+  if (scope === 'chapter' && !Array.isArray(obj)) {
+    return {
+      wrapped: { schemaVersion: 1, bookType: 'textbook', units: [obj] },
+      unwrap: v => v.units?.[0] ?? obj,
+      scopedKind: 'chapter',
+    };
+  }
+  if (scope === 'topic' && !Array.isArray(obj)) {
+    return {
+      wrapped: { schemaVersion: 1, bookType: 'textbook', units: [{ id: 'scope-unit', title: 'Chapter', topics: [obj] }] },
+      unwrap: v => v.units?.[0]?.topics?.[0] ?? obj,
+      scopedKind: 'topic',
+    };
+  }
+  if (scope === 'question' && !Array.isArray(obj)) {
+    if (!('type' in obj) && ('answer' in obj || 'answerBlocks' in obj)) {
+      return {
+        wrapped: {
+          schemaVersion: 1,
+          bookType: 'textbook',
+          units: [{ id: 'scope-unit', title: 'Chapter', topics: [{ id: 'scope-topic', title: 'Topic', blocks: [{ id: 'scope-q', type: 'question', text: 'Question', ...obj }] }] }],
+        },
+        unwrap: v => {
+          const b = v.units?.[0]?.topics?.[0]?.blocks?.[0] ?? obj;
+          return { ...('answer' in b ? { answer: b.answer } : {}), ...('answerBlocks' in b ? { answerBlocks: b.answerBlocks } : {}) };
+        },
+        scopedKind: 'answer',
+      };
+    }
+    return {
+      wrapped: { schemaVersion: 1, bookType: 'textbook', units: [{ id: 'scope-unit', title: 'Chapter', topics: [{ id: 'scope-topic', title: 'Topic', blocks: [obj] }] }] },
+      unwrap: v => v.units?.[0]?.topics?.[0]?.blocks?.[0] ?? obj,
+      scopedKind: 'question',
+    };
+  }
+  if (scope === 'blocks' && Array.isArray(obj)) {
+    return {
+      wrapped: { schemaVersion: 1, bookType: 'textbook', units: [{ id: 'scope-unit', title: 'Chapter', topics: [{ id: 'scope-topic', title: 'Topic', blocks: obj }] }] },
+      unwrap: v => v.units?.[0]?.topics?.[0]?.blocks ?? obj,
+      scopedKind: 'blocks',
+    };
+  }
+  return { wrapped: obj, unwrap: v => v, scopedKind: null };
+}
+
+function parseScopedStructuredHtml(htmlSource, scope) {
+  const trimmed = htmlSource.trim();
+  if (/^<article\b/i.test(trimmed)) {
+    return { parsed: htmlToContent(htmlSource), unwrap: v => v, scopedKind: null, isAnswerScope: false };
+  }
+  if (/^<div\b[^>]*\bdata-answer-scope\b/i.test(trimmed)) {
+    const ans = answerFromSource(htmlSource, 'html');
+    const wrapped = wrapScopedObject(ans, 'question');
+    return { parsed: wrapped.wrapped, unwrap: wrapped.unwrap, scopedKind: 'answer', isAnswerScope: true };
+  }
+  const effectiveScope = /^<section\b[^>]*\bdata-unit\b/i.test(trimmed) ? 'chapter'
+    : /^<section\b[^>]*\bdata-topic\b/i.test(trimmed) ? 'topic'
+      : scope === 'book' ? 'blocks' : scope;
+  const node = nodeFromSource(htmlSource, effectiveScope, 'html');
+  const wrapped = wrapScopedObject(node, effectiveScope);
+  return { parsed: wrapped.wrapped, unwrap: wrapped.unwrap, scopedKind: effectiveScope, isAnswerScope: false };
 }
 
 export default function SourceWorkspace({
@@ -219,7 +286,8 @@ export default function SourceWorkspace({
         }
       }
 
-      const diagReport = validateContentDiagnostics(parsedObj, {
+      const { wrapped } = wrapScopedObject(parsedObj, scope);
+      const diagReport = validateContentDiagnostics(wrapped, {
         mode: modeOverride,
         existingBook,
         expectedId,
@@ -236,9 +304,10 @@ export default function SourceWorkspace({
     // HTML validation
     const inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
     if (inspected.hasStructuredMarkup) {
-      let parsedContent = null;
+      let parsedScoped = null;
+      const htmlToParse = modeOverride === 'strict' ? raw : inspected.source;
       try {
-        parsedContent = htmlToContent(inspected.source);
+        parsedScoped = parseScopedStructuredHtml(htmlToParse, scope);
       } catch (err) {
         const msg = String(err?.message || 'Invalid HTML structure.');
         const blockMatch = msg.match(/Unsupported markup in block ([a-zA-Z0-9_-]+)\./);
@@ -260,18 +329,19 @@ export default function SourceWorkspace({
             current: 'Non-canonical HTML',
             expected: 'Canonical BooksEngineX HTML structure',
             explanation: msg,
-            suggestion: 'Fix the reported element structure or switch to Smart/Auto-Fix mode to convert recoverable child elements safely.',
-            autoFixable: false,
+            suggestion: 'Fix the reported element structure or click Fix All Safe Issues to normalize HTML structure.',
+            autoFixable: true,
+            fixKind: 'normalize-html-structure',
           });
         }
       }
-      if (parsedContent) {
-        const diagReport = validateContentDiagnostics(parsedContent, {
+      if (parsedScoped) {
+        const diagReport = validateContentDiagnostics(parsedScoped.parsed, {
           mode: modeOverride,
           existingBook,
           expectedId,
           scope,
-          sourceText: inspected.source,
+          sourceText: htmlToParse,
           format: 'html',
           operation,
           extraIssues: inspected.issues,
@@ -371,7 +441,8 @@ export default function SourceWorkspace({
       if (onlyIssue?.fixKind === 'repair-json') {
         after = JSON.stringify(parsedObj, null, 2);
       } else {
-        const fixed = applyAllSafeFixes(parsedObj, {
+        const { wrapped, unwrap } = wrapScopedObject(parsedObj, scope);
+        const fixed = applyAllSafeFixes(wrapped, {
           expectedId,
           scope,
           fixFormatting: true,
@@ -380,16 +451,16 @@ export default function SourceWorkspace({
           onlyIssue,
         });
         allChanges.push(...fixed.changes);
-        after = JSON.stringify(fixed.value, null, 2);
+        after = JSON.stringify(unwrap(fixed.value), null, 2);
       }
     } else {
       const inspected = inspectAndNormalizeHtmlSource(before, { expectedId, scope });
       allChanges.push(...inspected.changes);
       after = inspected.source;
-      if (inspected.hasStructuredMarkup && (!onlyIssue || !['strip-fence', 'strip-html-comments', 'escape-ampersands', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type', 'restore-expected-id', 'repair-unsupported-markup'].includes(onlyIssue.fixKind))) {
+      if (inspected.hasStructuredMarkup && (!onlyIssue || !['strip-fence', 'strip-html-comments', 'decode-named-entities', 'escape-ampersands', 'strip-extra-attrs', 'normalize-table-tags', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type', 'restore-expected-id', 'repair-unsupported-markup'].includes(onlyIssue.fixKind))) {
         try {
-          const parsedContent = htmlToContent(after);
-          const fixed = applyAllSafeFixes(parsedContent, {
+          const parsedScoped = parseScopedStructuredHtml(after, scope);
+          const fixed = applyAllSafeFixes(parsedScoped.parsed, {
             expectedId,
             scope,
             fixFormatting: true,
@@ -399,7 +470,10 @@ export default function SourceWorkspace({
           });
           if (fixed.changes.length > 0) {
             allChanges.push(...fixed.changes);
-            after = contentToHtml(fixed.value);
+            const unwrapped = parsedScoped.unwrap(fixed.value);
+            if (parsedScoped.isAnswerScope) after = answerToSource(unwrapped, 'html');
+            else if (parsedScoped.scopedKind) after = nodeToSource(unwrapped, parsedScoped.scopedKind, 'html');
+            else after = contentToHtml(unwrapped);
           }
         } catch {
           // keep inspected HTML changes
@@ -414,6 +488,7 @@ export default function SourceWorkspace({
     setMessage(allChanges.length
       ? `Applied ${allChanges.length} safe correction${allChanges.length === 1 ? '' : 's'}. ${nextReport.strictValid ? 'Source is now valid.' : 'Review remaining issues below.'}`
       : 'No automatic changes were needed.');
+    return { after, nextReport, allChanges };
   }
 
   function handleUndoFix() {
@@ -488,6 +563,23 @@ export default function SourceWorkspace({
     }
   }
 
+  function handleApply() {
+    return run(() => {
+      try {
+        apply(parse(value));
+      } catch (err) {
+        if (validationMode === 'autofix') {
+          const res = applySafeFixes(null);
+          if (res?.nextReport?.strictValid) {
+            apply(parse(res.after));
+            return;
+          }
+        }
+        throw err;
+      }
+    });
+  }
+
   return <div className="books-source-workspace books-form">
     <div className="books-actions">
       <button type="button" onClick={() => run(() => update(serialize(parse(value))))}>Format {format.toUpperCase()}</button>
@@ -498,7 +590,7 @@ export default function SourceWorkspace({
         setMessage('Copied to clipboard.');
       })}>Copy {format.toUpperCase()}</button>
       <button type="button" onClick={() => downloadSource(value, name, format)}>Download</button>
-      <button type="button" className="books-primary" onClick={() => run(() => apply(parse(value)))}>
+      <button type="button" className="books-primary" onClick={handleApply}>
         {importing ? 'Import content' : 'Apply changes'}
       </button>
     </div>
@@ -506,7 +598,7 @@ export default function SourceWorkspace({
     <ValidationPanel
       report={report}
       mode={validationMode}
-      onModeChange={nextMode => { setValidationMode(nextMode); if (report) runDiagnostics(value, nextMode); }}
+      onModeChange={nextMode => { setValidationMode(nextMode); if (value.trim()) runDiagnostics(value, nextMode); }}
       onValidate={handleValidate}
       onFixAll={() => applySafeFixes(null)}
       onFixOne={issue => applySafeFixes(issue)}
@@ -514,7 +606,7 @@ export default function SourceWorkspace({
       onPreviewDiff={() => setDiffPreview(prev => prev ? { ...prev, open: !prev.open } : null)}
       onUndo={handleUndoFix}
       onRestoreOriginal={handleRestoreOriginal}
-      onImportValidated={() => run(() => apply(parse(value)))}
+      onImportValidated={handleApply}
       canUndo={fixHistory.length > 0}
       canRestore={originalSource !== null && originalSource !== value}
       diffPreview={diffPreview}

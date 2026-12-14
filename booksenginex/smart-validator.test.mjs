@@ -402,3 +402,95 @@ test('25. smart-detects and converts bullet points, numbered lists and Markdown 
   assert.deepEqual(blocks[2].rows, [['Name', 'Role'], ['Admin', 'Edit']]);
   assert.doesNotThrow(() => validateBook(fixed.value));
 });
+
+test('26. repairs LaTeX backslashes, literal newlines, JS/Python syntax, prose wrappers, and truncated JSON', () => {
+  const broken = `Here is your book JSON:
+{
+  title: 'Physics Notes',
+  slug: 'physics-notes',
+  published: True,
+  content: {
+    schemaVersion: 1,
+    bookType: 'textbook',
+    units: [
+      {
+        id: 'u1',
+        title: 'Kinematics',
+        topics: [
+          {
+            id: 't1',
+            title: 'Formulas',
+            blocks: [
+              { id: 'b1', type: 'equation', text: '\\frac{1}{2}at^2 + \\theta + \\sqrt{x} + \\begin{aligned}a & b\\end{aligned}' }
+              { id: 'b2', type: 'paragraph', text: "Line 1
+Line 2" }
+            ],
+          }
+        ]
+      }
+    ]
+  `;
+  const repaired = repairJsonText(broken);
+  assert.equal(repaired.valid, true, repaired.error?.explanation);
+  const parsed = JSON.parse(repaired.text);
+  assert.equal(parsed.title, 'Physics Notes');
+  assert.equal(parsed.published, true);
+  assert.equal(parsed.content.units[0].topics[0].blocks[0].text, '\\frac{1}{2}at^2 + \\theta + \\sqrt{x} + \\begin{aligned}a & b\\end{aligned}');
+  assert.ok(parsed.content.units[0].topics[0].blocks[0].text.includes('\\theta'));
+  assert.equal(parsed.content.units[0].topics[0].blocks[1].text, 'Line 1\nLine 2');
+});
+
+test('27. repairs HTML named entities, thead/th tables, extra attributes, unclosed br, and direct svg', () => {
+  const dirtyHtml = `<!DOCTYPE html>
+  <article class="book-wrap">
+    <section data-unit="u1" class="chapter">
+      <h2 id="h-u1">Chapter 1 &mdash; Optics &amp; Waves</h2>
+      <section data-topic="t1" style="margin:0">
+        <h3>Snell&rsquo;s Law</h3>
+        <div data-type="paragraph" class="para"><p class="lead">Angle = 30&deg;&nbsp;&times;&nbsp;2<br>Next line</p></div>
+        <div data-block="tbl-1" data-type="table" class="tbl">
+          <p></p>
+          <table border="1">
+            <thead><tr><th>Term</th><th>Symbol</th></tr></thead>
+            <tbody><tr><td>Wavelength</td><td>&lambda;</td></tr></tbody>
+          </table>
+        </div>
+        <div data-block="svg-1" data-type="svg"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="20"/></svg></div>
+      </section>
+    </section>
+  </article>`;
+  const inspected = inspectAndNormalizeHtmlSource(dirtyHtml);
+  assert.ok(inspected.hasStructuredMarkup);
+  assert.ok(!inspected.source.includes('&mdash;'));
+  assert.ok(!inspected.source.includes('&nbsp;'));
+  assert.ok(!inspected.source.includes('class='));
+  assert.ok(!inspected.source.includes('<thead>'));
+  assert.ok(inspected.source.includes('&lt;br/&gt;'));
+  assert.ok(inspected.source.includes('data-type="rich-text"'));
+  assert.ok(inspected.source.includes('&lt;svg viewBox=&quot;0 0 100 100&quot;&gt;'));
+  assert.ok(inspected.source.includes('data-block="'));
+});
+
+test('28. strips equation delimiters, unescapes SVG in JSON, normalizes MCQ text answer & object tables', () => {
+  const book = baseBook([{
+    id: 'u1', title: 'Unit I', topics: [{
+      id: 't1', title: 'Topic 1', blocks: [
+        { id: 'eq1', type: 'equation', text: '$$E = mc^2$$' },
+        { id: 'eq2', type: 'inline-equation', text: '\\(a^2 + b^2 = c^2\\)' },
+        { id: 'svg1', type: 'svg', text: '&lt;svg viewBox="0 0 10 10"&gt;&lt;rect width="10" height="10"/&gt;&lt;/svg&gt;' },
+        { id: 'tbl1', type: 'table', text: 'Data', rows: [{ Name: 'Alpha', Value: 1 }, { Name: 'Beta', Value: 2 }] },
+        { id: 'mcq1', type: 'mcq', text: 'Capital of France?', options: ['London', 'Paris', 'Berlin'], correct: 'Paris', questionMeta: { year: '2025', marks: '2' } },
+      ],
+    }],
+  }]);
+  const fixed = applyAllSafeFixes(book);
+  const blocks = fixed.value.content.units[0].topics[0].blocks;
+  assert.equal(blocks[0].text, 'E = mc^2');
+  assert.equal(blocks[1].text, 'a^2 + b^2 = c^2');
+  assert.equal(blocks[2].text, '<svg viewBox="0 0 10 10"><rect width="10" height="10"/></svg>');
+  assert.deepEqual(blocks[3].rows, [['Name', 'Value'], ['Alpha', '1'], ['Beta', '2']]);
+  assert.equal(blocks[4].correct, 1);
+  assert.equal(blocks[4].questionMeta.year, 2025);
+  assert.equal(blocks[4].questionMeta.marks, 2);
+  assert.doesNotThrow(() => validateBook(fixed.value));
+});

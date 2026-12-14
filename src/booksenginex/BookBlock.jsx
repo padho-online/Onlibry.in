@@ -1,29 +1,57 @@
 import React, { useMemo, useRef, useState } from 'react';
 import DOMPurify from 'dompurify';
-import katex from 'katex';
 import { useMediaSource } from './MediaLibrary';
-import ExamDiagram from '../components/ExamDiagram';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
 import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
+import {
+  hasMathDelimiters,
+  looksLikeLatexFormula,
+  prepareSafeBookSvgDataUrl,
+  renderKatexString,
+  renderMathInHtml,
+  tokenizeMathText,
+} from './mathSvg';
 import 'katex/dist/katex.min.css';
 
 function Markup({ text, rich }) {
-  const html = useMemo(() => DOMPurify.sanitize(text, {
-    ALLOWED_TAGS: rich
-      ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
-      : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
-        'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h4', 'h5', 'hr'],
-    ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
-  }), [text, rich]);
+  const html = useMemo(() => {
+    const clean = DOMPurify.sanitize(text, {
+      ALLOWED_TAGS: rich
+        ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
+        : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
+          'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h4', 'h5', 'hr',
+          'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+      ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+    });
+    return renderMathInHtml(clean);
+  }, [text, rich]);
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
 function Equation({ text, display }) {
-  const html = useMemo(() => {
-    try { return katex.renderToString(text, { displayMode: display, trust: false, maxExpand: 100, maxSize: 20 }); }
-    catch { return null; }
-  }, [text, display]);
-  return html ? <span className="books-equation" dangerouslySetInnerHTML={{ __html: html }} /> : <code>{text}</code>;
+  const html = useMemo(() => renderKatexString(text, display), [text, display]);
+  return html
+    ? <span className={display ? 'books-equation books-equation-display' : 'books-equation'} dangerouslySetInnerHTML={{ __html: html }} />
+    : <code>{text}</code>;
+}
+
+function MathText({ text }) {
+  const tokens = useMemo(() => (hasMathDelimiters(text) ? tokenizeMathText(text) : null), [text]);
+  if (!tokens) return text;
+  return tokens.map((token, idx) => {
+    if (token.kind !== 'math') return <React.Fragment key={idx}>{token.value}</React.Fragment>;
+    return <Equation key={idx} text={token.value} display={token.display} />;
+  });
+}
+
+function BookSvgDiagram({ svg, alt = 'Book diagram' }) {
+  const src = useMemo(() => prepareSafeBookSvgDataUrl(svg), [svg]);
+  if (!src) return null;
+  return (
+    <span className="my-3 block max-w-full overflow-hidden">
+      <img src={src} alt={alt} className="mx-auto block h-auto max-h-[420px] max-w-full" />
+    </span>
+  );
 }
 
 function StudyChoices({ id, options, correct }) {
@@ -56,7 +84,7 @@ function ManagedImage({ block, slug, user, version, offlineAssets }) {
 }
 
 function highlightedText(block, highlights) {
-  if (!canHighlight(block) || !highlights) return block.text;
+  if (!canHighlight(block) || !highlights) return <MathText text={block.text} />;
   let start = 0;
   const parts = matchingHighlights(block.text, highlights).flatMap(range => {
     const prefix = block.text.slice(start, range.start);
@@ -74,11 +102,16 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   if (type === 'separator') return <hr id={id} />;
   if (type === 'heading') return <h3 id={id}>{passage}</h3>;
   if (type === 'subheading') return <h4 id={id}>{passage}</h4>;
-  if (type === 'code' || type === 'formula') return <pre id={id}><code>{text}</code></pre>;
+  if (type === 'code') return <pre id={id}><code>{text}</code></pre>;
+  if (type === 'formula') {
+    return looksLikeLatexFormula(text)
+      ? <div id={id} className="books-formula"><Equation text={text} display={true} /></div>
+      : <pre id={id}><code>{text}</code></pre>;
+  }
   if (type === 'quote') return <blockquote id={id}>{passage}</blockquote>;
   if (type === 'rich-text' || type === 'html') return <div id={id}><Markup text={text} rich={type === 'rich-text'} /></div>;
   if (type === 'inline-equation' || type === 'equation') return <div id={id}><Equation text={text} display={type === 'equation'} /></div>;
-  if (type === 'svg') return <figure id={id}><ExamDiagram svg={text} alt="Book diagram" /></figure>;
+  if (type === 'svg') return <figure id={id}><BookSvgDiagram svg={text} alt="Book diagram" /></figure>;
   if (linkTypes.includes(type)) {
     if (!supportedBookUrl(url, type === 'internal-link')) return <p id={id}>{text}</p>;
     if (type === 'image' && !offlineAssets) return <figure id={id}>
@@ -92,28 +125,28 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
     if (!rows.length) return null;
     const [header, ...body] = rows;
     return <div id={id} className="books-table" tabIndex={0} role="region" aria-label={text || 'Book table'}>
-      <table>{text && <caption>{text}</caption>}
-        <thead><tr>{header.map((cell, i) => <th scope="col" key={i}>{cell}</th>)}</tr></thead>
-        <tbody>{body.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}</tbody>
+      <table>{text && <caption><MathText text={text} /></caption>}
+        <thead><tr>{header.map((cell, i) => <th scope="col" key={i}><MathText text={cell} /></th>)}</tr></thead>
+        <tbody>{body.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}><MathText text={cell} /></td>)}</tr>)}</tbody>
       </table>
     </div>;
   }
   if (listTypes.includes(type)) {
     const List = type === 'ordered-list' ? 'ol' : 'ul';
-    return <div id={id}>{text && <p>{text}</p>}<List>
-      {items.map((item, i) => <li key={i}>{type === 'checklist' ? <label><input type="checkbox" /> {item}</label> : item}</li>)}
+    return <div id={id}>{text && <p><MathText text={text} /></p>}<List>
+      {items.map((item, i) => <li key={i}>{type === 'checklist' ? <label><input type="checkbox" /> <MathText text={item} /></label> : <MathText text={item} />}</li>)}
     </List></div>;
   }
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{text}</h3>
+    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}<MathText text={text} /></h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
     {promptBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
-    {options && (studyMode ? <StudyChoices id={id} options={options} correct={correct} /> :
-      <ol type="A">{options.map((option, i) => <li key={i}>{option}</li>)}</ol>)}
+    {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
+      <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
     <details key={studyMode ? 'study' : 'read'} open={inlineAnswers && !studyMode || undefined}>
       <summary>{studyMode ? 'Reveal answer when ready' : 'Answer'}</summary>
-      {options && <p>Correct answer: {options[correct]}</p>}
-      {answer && <p>{answer}</p>}
+      {options && <p>Correct answer: <MathText text={options[correct]} /></p>}
+      {answer && <p><MathText text={answer} /></p>}
       {answerBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
     </details>
     <div className="books-question-actions">

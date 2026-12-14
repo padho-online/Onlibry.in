@@ -154,7 +154,9 @@ export const BLOCK_TYPE_ALIASES = {
   'eq': 'equation',
   'math': 'equation',
   'latex': 'equation',
+  'katex': 'equation',
   'tex': 'equation',
+  'formula-block': 'equation',
   'display-equation': 'equation',
   'display_equation': 'equation',
   'display-math': 'equation',
@@ -162,7 +164,11 @@ export const BLOCK_TYPE_ALIASES = {
   'inline-math': 'inline-equation',
   'inline_math': 'inline-equation',
   'inline-tex': 'inline-equation',
+  'inline-katex': 'inline-equation',
+  'latex-inline': 'inline-equation',
   'diagram': 'svg',
+  'diagram-svg': 'svg',
+  'svg-diagram': 'svg',
   'vector': 'svg',
   'chart': 'svg',
   'figure': 'svg',
@@ -186,13 +192,17 @@ export const BLOCK_TYPE_ALIASES = {
   // Questions
   'q': 'question',
   'qa': 'question',
+  'qa-pair': 'question',
   'short-question': 'question',
   'long-question': 'question',
   'essay': 'question',
   'multiple-choice': 'mcq',
   'multiple_choice': 'mcq',
+  'mcqs': 'mcq',
   'quiz': 'mcq',
   'single-choice': 'mcq',
+  'text-block': 'paragraph',
+  'rich_text_block': 'rich-text',
 };
 
 const VALID_ID_RE = /^[a-zA-Z0-9_-]{1,80}$/;
@@ -441,7 +451,8 @@ export function normalizeMarkdownToRichHtml(text) {
 }
 
 /**
- * Strip surrounding Markdown code fences (```json, ```html, ```xhtml, ```).
+ * Strip surrounding Markdown code fences (```json, ```html, ```xhtml, ```),
+ * including when wrapped in short AI intro/outro prose.
  */
 export function stripCodeFences(raw) {
   if (typeof raw !== 'string') return { text: '', changed: false, language: '' };
@@ -451,7 +462,243 @@ export function stripCodeFences(raw) {
   if (match) {
     return { text: match[2].trim(), changed: true, language: (match[1] || '').toLowerCase() };
   }
+  const embeddedFence = trimmed.match(/```([a-z0-9_-]*)[^\S\r\n]*\r?\n([\s\S]*?)\r?\n```/i);
+  if (embeddedFence && embeddedFence[2].trim().length > 0) {
+    const before = trimmed.slice(0, embeddedFence.index).trim();
+    const after = trimmed.slice(embeddedFence.index + embeddedFence[0].length).trim();
+    if (!before.startsWith('{') && !before.startsWith('<') && before.length < 300 && after.length < 300) {
+      return { text: embeddedFence[2].trim(), changed: true, language: (embeddedFence[1] || '').toLowerCase() };
+    }
+  }
   return { text: text, changed: text !== raw, language: '' };
+}
+
+function extractBalancedJsonCandidate(text) {
+  const firstBrace = text.indexOf('{');
+  const firstBracket = text.indexOf('[');
+  const start = firstBrace === -1 ? firstBracket : firstBracket === -1 ? firstBrace : Math.min(firstBrace, firstBracket);
+  if (start <= 0) return null;
+  const open = text[start];
+  const close = open === '{' ? '}' : ']';
+  const last = text.lastIndexOf(close);
+  if (last <= start) return null;
+  const prefix = text.slice(0, start).trim();
+  const suffix = text.slice(last + 1).trim();
+  if (prefix.length > 400 || suffix.length > 400) return null;
+  return text.slice(start, last + 1);
+}
+
+const LATEX_CONTROL_ESCAPE_RE = /^(?:f(?:rac|orall|lat|box)|b(?:eta|egin|inom|ar|old|ig|ot|oxed|ullet)|t(?:heta|imes|ext|au|an|riangle|herefore|ilde|op|o\b)|r(?:ho|ight|angle|ceil|floor|m\b|e(?:al|f))|n(?:eq|e\b|u\b|abla|otin|atural|ot\b|i\b))/;
+
+/**
+ * Repair invalid JSON backslash escapes (such as LaTeX \frac, \theta, \begin, \sqrt, \[)
+ * and literal unescaped newlines/tabs inside JSON string literals.
+ */
+function repairJsonStringEscapes(text) {
+  let out = '';
+  let inStr = false;
+  let fixedEscapes = 0;
+  let fixedNewlines = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (!inStr) {
+      if (ch === '"') inStr = true;
+      out += ch;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = false;
+      out += ch;
+      continue;
+    }
+    if (ch === '\n') {
+      fixedNewlines++;
+      out += '\\n';
+      continue;
+    }
+    if (ch === '\r') {
+      fixedNewlines++;
+      if (text[i + 1] === '\n') i++;
+      out += '\\n';
+      continue;
+    }
+    if (ch === '\t') {
+      fixedNewlines++;
+      out += '\\t';
+      continue;
+    }
+    if (ch === '\\') {
+      const next = text[i + 1];
+      if (next === undefined) {
+        fixedEscapes++;
+        out += '\\\\';
+        continue;
+      }
+      if (next === 'u') {
+        const hex = text.slice(i + 2, i + 6);
+        if (/^[0-9a-fA-F]{4}$/.test(hex)) {
+          out += '\\u' + hex;
+          i += 5;
+          continue;
+        }
+        fixedEscapes++;
+        out += '\\\\u';
+        i += 1;
+        continue;
+      }
+      if ('"\\/'.includes(next)) {
+        out += '\\' + next;
+        i += 1;
+        continue;
+      }
+      if ('bfnrt'.includes(next)) {
+        const rest = text.slice(i + 1, i + 16);
+        if (LATEX_CONTROL_ESCAPE_RE.test(rest)) {
+          fixedEscapes++;
+          out += '\\\\' + next;
+          i += 1;
+          continue;
+        }
+        out += '\\' + next;
+        i += 1;
+        continue;
+      }
+      // Any other \X is invalid JSON escape (e.g. \sqrt, \alpha, \pi, \[, \()
+      fixedEscapes++;
+      out += '\\\\' + next;
+      i += 1;
+      continue;
+    }
+    out += ch;
+  }
+  return { text: out, fixedEscapes, fixedNewlines };
+}
+
+/**
+ * Convert unquoted JS object keys and single-quoted strings outside double-quoted strings,
+ * plus Python True/False/None literals.
+ */
+function repairJsObjectSyntax(text) {
+  let out = '';
+  let i = 0;
+  let changed = false;
+  const len = text.length;
+  while (i < len) {
+    const ch = text[i];
+    if (ch === '"') {
+      let j = i + 1;
+      while (j < len) {
+        if (text[j] === '\\') { j += 2; continue; }
+        if (text[j] === '"') { j++; break; }
+        j++;
+      }
+      out += text.slice(i, j);
+      i = j;
+      continue;
+    }
+    if (ch === "'") {
+      changed = true;
+      let j = i + 1;
+      let inner = '';
+      while (j < len) {
+        if (text[j] === '\\' && j + 1 < len) {
+          const escChar = text[j + 1];
+          inner += escChar === "'" ? "'" : '\\' + escChar;
+          j += 2;
+          continue;
+        }
+        if (text[j] === "'") { j++; break; }
+        if (text[j] === '"') inner += '\\"';
+        else if (text[j] === '\n') inner += '\\n';
+        else if (text[j] === '\r') { /* skip */ }
+        else inner += text[j];
+        j++;
+      }
+      out += `"${inner}"`;
+      i = j;
+      continue;
+    }
+    // Unquoted object key after { or ,
+    if ((ch === '{' || ch === ',') || (/\s/.test(ch) && /[{,]\s*$/.test(out))) {
+      out += ch;
+      i++;
+      while (i < len && /\s/.test(text[i])) { out += text[i]; i++; }
+      const keyMatch = text.slice(i).match(/^([a-zA-Z_$][a-zA-Z0-9_$-]*)(\s*:)/);
+      if (keyMatch) {
+        changed = true;
+        out += `"${keyMatch[1]}"${keyMatch[2]}`;
+        i += keyMatch[0].length;
+      }
+      continue;
+    }
+    // Python True/False/None outside strings
+    const pyMatch = text.slice(i).match(/^(True|False|None)\b/);
+    if (pyMatch && (i === 0 || !/[a-zA-Z0-9_$]/.test(text[i - 1]))) {
+      changed = true;
+      out += pyMatch[1] === 'True' ? 'true' : pyMatch[1] === 'False' ? 'false' : 'null';
+      i += pyMatch[1].length;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return { text: out, changed };
+}
+
+function insertAdjacentCommasOutsideStrings(text) {
+  let out = '';
+  let inStr = false;
+  let esc = false;
+  let inserted = 0;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      out += ch;
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+      out += ch;
+      continue;
+    }
+    out += ch;
+    if (ch === '}' || ch === ']') {
+      let j = i + 1;
+      while (j < text.length && /\s/.test(text[j])) j++;
+      if (text[j] === '{' || text[j] === '[') {
+        out += ',';
+        inserted++;
+      }
+    }
+  }
+  return { text: out, inserted };
+}
+
+function balanceTruncatedJsonBrackets(text) {
+  const stack = [];
+  let inStr = false;
+  let esc = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (esc) esc = false;
+      else if (ch === '\\') esc = true;
+      else if (ch === '"') inStr = false;
+      continue;
+    }
+    if (ch === '"') { inStr = true; continue; }
+    if (ch === '{') stack.push('}');
+    else if (ch === '[') stack.push(']');
+    else if (ch === '}' || ch === ']') {
+      if (stack.length && stack[stack.length - 1] === ch) stack.pop();
+    }
+  }
+  if (!stack.length || inStr) return { text, added: 0 };
+  const trimmed = text.trimEnd().replace(/,\s*$/, '');
+  return { text: trimmed + stack.reverse().join(''), added: stack.length };
 }
 
 /**
@@ -477,7 +724,18 @@ export function repairJsonText(raw) {
     return { text, fixes, valid: true, error: null };
   } catch { /* proceed to safe repairs */ }
 
-  // 1. Replace curly/smart quotes outside valid JSON string content only when they wrap tokens
+  // 0. Strip surrounding prose if JSON is embedded inside an AI explanation
+  const extracted = extractBalancedJsonCandidate(text);
+  if (extracted) {
+    text = extracted;
+    fixes.push({ code: 'JSON_EXTRACT', message: 'Extracted JSON payload from surrounding prose.' });
+    try {
+      JSON.parse(text);
+      return { text, fixes, valid: true, error: null };
+    } catch { /* continue */ }
+  }
+
+  // 1. Replace curly/smart quotes
   const smartFixed = text.replace(/[\u201C\u201D]/g, '"').replace(/[\u2018\u2019]/g, "'");
   if (smartFixed !== text) {
     text = smartFixed;
@@ -520,7 +778,41 @@ export function repairJsonText(raw) {
     fixes.push({ code: 'JSON_COMMENTS', message: 'Removed JavaScript-style comments from JSON source.' });
   }
 
-  // 3. Remove trailing commas before } or ] (outside strings)
+  // 3. Repair invalid LaTeX/backslash escapes and unescaped newlines/tabs inside JSON strings
+  const escRepaired = repairJsonStringEscapes(text);
+  if (escRepaired.fixedEscapes > 0) {
+    text = escRepaired.text;
+    fixes.push({
+      code: 'JSON_LATEX_ESCAPES',
+      message: `Escaped ${escRepaired.fixedEscapes} unescaped backslash${escRepaired.fixedEscapes === 1 ? '' : 'es'} (such as LaTeX commands) inside JSON strings.`,
+    });
+  }
+  if (escRepaired.fixedNewlines > 0) {
+    text = escRepaired.text;
+    fixes.push({
+      code: 'JSON_STRING_NEWLINES',
+      message: `Escaped ${escRepaired.fixedNewlines} literal newline/tab character${escRepaired.fixedNewlines === 1 ? '' : 's'} inside JSON strings.`,
+    });
+  }
+
+  // 4. Repair JS-style unquoted keys, single-quoted strings, and Python True/False/None
+  try {
+    JSON.parse(text);
+    return { text, fixes, valid: true, error: null };
+  } catch {
+    const jsFixed = repairJsObjectSyntax(text);
+    if (jsFixed.changed) {
+      text = jsFixed.text;
+      fixes.push({ code: 'JSON_JS_SYNTAX', message: 'Normalized unquoted keys, single-quoted strings, or Python literals to strict JSON.' });
+      const postJsEsc = repairJsonStringEscapes(text);
+      if (postJsEsc.fixedEscapes > 0 || postJsEsc.fixedNewlines > 0) {
+        text = postJsEsc.text;
+        fixes.push({ code: 'JSON_LATEX_ESCAPES', message: 'Escaped backslashes/newlines inside normalized strings.' });
+      }
+    }
+  }
+
+  // 5. Remove trailing commas before } or ] (outside strings)
   let noTrailing = '';
   inStr = false;
   esc = false;
@@ -550,20 +842,24 @@ export function repairJsonText(raw) {
     fixes.push({ code: 'JSON_TRAILING_COMMA', message: `Removed ${removedTrailing} trailing comma${removedTrailing === 1 ? '' : 's'}.` });
   }
 
-  // 4. Insert missing commas between adjacent JSON values on separate lines (safe pattern)
-  // e.g. `"a": "hello"\n  "b": "world"` or `}\n  {` or `]\n  "` or `123\n  "`
-  const commaPattern = /("(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|[}\]])([ \t]*\r?\n[ \t]*)(?="(?:\\.|[^"\\])*"\s*:|\{|\[|"(?:\\.|[^"\\])*"|\btrue\b|\bfalse\b|\bnull\b|-?\d)/g;
-  // Apply carefully outside strings by re-scanning
-  let withCommas = '';
-  let lastIdx = 0;
-  let insertedCommas = 0;
-  // Only run when JSON.parse currently fails
+  // 6. Insert missing commas between adjacent JSON values (inline }{, ][, and separate lines)
   try {
     JSON.parse(text);
     return { text, fixes, valid: true, error: null };
   } catch {
+    const adjacent = insertAdjacentCommasOutsideStrings(text);
+    if (adjacent.inserted > 0) {
+      text = adjacent.text;
+      fixes.push({ code: 'JSON_MISSING_COMMA', message: 'Inserted missing comma between adjacent JSON objects/arrays.' });
+    }
+    try {
+      JSON.parse(text);
+      return { text, fixes, valid: true, error: null };
+    } catch { /* try line-by-line comma insertion */ }
+
     const lines = text.split('\n');
     const repairedLines = [];
+    let insertedCommas = 0;
     for (let i = 0; i < lines.length; i++) {
       let cur = lines[i];
       const next = lines[i + 1];
@@ -573,7 +869,6 @@ export function repairJsonText(raw) {
         const endsValue = /(?:"|\btrue|\bfalse|\bnull|\d|[}\]])$/.test(curTrim) && !/[:,[{]$/.test(curTrim);
         const startsNext = /^(?:"|\{|\[|\btrue\b|\bfalse\b|\bnull\b|-?\d)/.test(nextTrim);
         if (endsValue && startsNext) {
-          // Verify inserting comma doesn't break valid string lines by checking balanced quotes on line
           const quotes = (curTrim.match(/(?<!\\)"/g) || []).length;
           if (quotes % 2 === 0) {
             cur = curTrim + ',' + cur.slice(curTrim.length);
@@ -584,21 +879,26 @@ export function repairJsonText(raw) {
       repairedLines.push(cur);
     }
     if (insertedCommas > 0) {
-      const candidate = repairedLines.join('\n');
-      try {
-        JSON.parse(candidate);
-        text = candidate;
-        fixes.push({ code: 'JSON_MISSING_COMMA', message: `Inserted ${insertedCommas} missing comma${insertedCommas === 1 ? '' : 's'} between JSON entries.` });
-        return { text, fixes, valid: true, error: null };
-      } catch {
-        // Keep candidate only if error position moved forward, otherwise revert
-        text = candidate;
-        fixes.push({ code: 'JSON_MISSING_COMMA', message: `Inserted ${insertedCommas} missing comma${insertedCommas === 1 ? '' : 's'} between JSON entries.` });
-      }
+      text = repairedLines.join('\n');
+      fixes.push({ code: 'JSON_MISSING_COMMA', message: `Inserted ${insertedCommas} missing comma${insertedCommas === 1 ? '' : 's'} between JSON entries.` });
     }
   }
 
-  void commaPattern; void withCommas; void lastIdx;
+  // 7. Balance truncated closing brackets at EOF if needed
+  try {
+    JSON.parse(text);
+    return { text, fixes, valid: true, error: null };
+  } catch {
+    const balanced = balanceTruncatedJsonBrackets(text);
+    if (balanced.added > 0) {
+      try {
+        JSON.parse(balanced.text);
+        text = balanced.text;
+        fixes.push({ code: 'JSON_UNCLOSED_BRACKETS', message: `Added ${balanced.added} missing closing bracket${balanced.added === 1 ? '' : 's'} at end of JSON.` });
+        return { text, fixes, valid: true, error: null };
+      } catch { /* keep un-balanced if it still doesn't parse */ }
+    }
+  }
 
   // Final parse check
   try {
@@ -667,18 +967,24 @@ export function diagnoseJsonSyntaxError(source, error) {
   };
 }
 
+const HTML_NAMED_ENTITIES = {
+  nbsp: '\u00A0', ndash: '\u2013', mdash: '\u2014', lsquo: '\u2018', rsquo: '\u2019',
+  ldquo: '\u201C', rdquo: '\u201D', hellip: '\u2026', bull: '\u2022', middot: '\u00B7',
+  copy: '\u00A9', reg: '\u00AE', trade: '\u2122', deg: '\u00B0', plusmn: '\u00B1',
+  times: '\u00D7', divide: '\u00F7', frac12: '\u00BD', frac14: '\u00BC', frac34: '\u00BE',
+  le: '\u2264', ge: '\u2265', ne: '\u2260', approx: '\u2248', infin: '\u221E',
+  rarr: '\u2192', larr: '\u2190', harr: '\u2194', rArr: '\u21D2', lArr: '\u21D0',
+  alpha: '\u03B1', beta: '\u03B2', gamma: '\u03B3', delta: '\u03B4', epsilon: '\u03B5',
+  theta: '\u03B8', lambda: '\u03BB', mu: '\u03BC', pi: '\u03C0', sigma: '\u03C3',
+  phi: '\u03C6', omega: '\u03C9', Sigma: '\u03A3', Omega: '\u03A9', Delta: '\u0394',
+  euro: '\u20AC', pound: '\u00A3', yen: '\u00A5', cent: '\u00A2', sect: '\u00A7',
+  para: '\u00B6', prime: '\u2032', Prime: '\u2033',
+};
+
+const CANONICAL_STRIP_ATTRS_RE = /\s+(?:class|style|id|dir|lang|title|role|tabindex|align|valign|colspan|rowspan|width|height|border|cellpadding|cellspacing|scope|aria-[a-z0-9_-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+
 /**
  * Inspect and optionally auto-fix raw BooksEngineX HTML source.
- * Handles:
- * - Code fences
- * - XML declarations / comments
- * - Unescaped bare ampersands
- * - Nested formatting tags inside <p> -> escaped rich-text/html
- * - Raw <svg> inside <p> -> escaped SVG text
- * - Missing mandatory <p> inside <div data-block="...">
- * - Recoverable section/div attributes
- * - Unsupported data-type aliases
- * - Self-closing HTML void tags (<br>, <hr>) for strict XML parser
  */
 export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 'book' } = {}) {
   const issues = [];
@@ -741,14 +1047,14 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     source = fenced.text;
   }
 
-  // Detect XML declarations / HTML comments
-  if (/<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->/.test(source)) {
-    const match = /<\?xml[\s\S]*?\?>|<!--[\s\S]*?-->/.exec(source);
+  // Detect XML declarations / DOCTYPE / HTML comments
+  if (/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/i.test(source)) {
+    const match = /<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/i.exec(source);
     const { line, column } = offsetToLineCol(source, match.index);
     issues.push({
       id: 'html-comments',
       code: 'HTML_DECLARATION_OR_COMMENT',
-      name: 'XML declaration or HTML comment',
+      name: 'XML declaration, DOCTYPE, or HTML comment',
       severity: 'warning',
       category: 'syntax',
       line,
@@ -768,8 +1074,11 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
       autoFixable: true,
       fixKind: 'strip-html-comments',
     });
-    source = source.replace(/<\?xml[\s\S]*?\?>\s*/g, '').replace(/<!--[\s\S]*?-->\s*/g, '');
-    changes.push({ kind: 'html-comment', path: 'source', description: 'Removed XML declaration/HTML comments.' });
+    source = source
+      .replace(/<\?xml[\s\S]*?\?>\s*/gi, '')
+      .replace(/<!DOCTYPE[^>]*>\s*/gi, '')
+      .replace(/<!--[\s\S]*?-->\s*/g, '');
+    changes.push({ kind: 'html-comment', path: 'source', description: 'Removed XML declaration/DOCTYPE/HTML comments.' });
   }
 
   // Detect dangerous script/event handlers
@@ -801,10 +1110,49 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     });
   }
 
-  const hasStructuredMarkup = /<(?:article|section|div)\b[^>]*\bdata-(?:schema-version|book-type|unit|topic|block|answer-scope)\s*=/i.test(source);
+  const hasStructuredMarkup = /<(?:article|section|div)\b[^>]*\bdata-(?:schema-version|book-type|unit|topic|block|type|answer-scope)\s*=/i.test(source);
 
   if (hasStructuredMarkup) {
-    // Fix bare unescaped ampersands (not valid XML entities)
+    // 0a. Convert HTML named entities (&nbsp;, &mdash;, &times;, etc.) to Unicode for strict XML parser
+    const namedEntityRe = /&([a-zA-Z][a-zA-Z0-9]+);/g;
+    let entityCount = 0;
+    const replacedEntities = source.replace(namedEntityRe, (full, name) => {
+      if (['amp', 'lt', 'gt', 'quot', 'apos'].includes(name)) return full;
+      if (Object.hasOwn(HTML_NAMED_ENTITIES, name)) {
+        entityCount++;
+        return HTML_NAMED_ENTITIES[name];
+      }
+      return full;
+    });
+    if (entityCount > 0) {
+      issues.push({
+        id: 'html-named-entities',
+        code: 'HTML_NAMED_ENTITY',
+        name: 'HTML named entities (e.g. &nbsp;, &mdash;)',
+        severity: 'error',
+        category: 'syntax',
+        line: 1,
+        column: 1,
+        start: 0,
+        end: 0,
+        path: 'source',
+        location: 'HTML entities',
+        unitName: '',
+        topicName: '',
+        questionNumber: '',
+        blockId: '',
+        current: `${entityCount} HTML named entit${entityCount === 1 ? 'y' : 'ies'}`,
+        expected: 'Unicode characters or standard XML entities',
+        explanation: 'The XML-based HTML importer only allows &amp;, &lt;, &gt;, &quot;, &apos; and rejects HTML entities like &nbsp; or &mdash;.',
+        suggestion: 'Convert HTML named entities to Unicode characters safely.',
+        autoFixable: true,
+        fixKind: 'decode-named-entities',
+      });
+      source = replacedEntities;
+      changes.push({ kind: 'html-entity', path: 'source', description: `Converted ${entityCount} HTML named entit${entityCount === 1 ? 'y' : 'ies'} to Unicode.` });
+    }
+
+    // 0b. Fix bare unescaped ampersands (not valid XML entities)
     const bareAmpRe = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g;
     if (bareAmpRe.test(source)) {
       const m = bareAmpRe.exec(source);
@@ -836,10 +1184,146 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
       changes.push({ kind: 'escape-amp', path: 'source', description: 'Escaped bare ampersands (&) as &amp;.' });
     }
 
+    // 0c. Self-close void HTML tags (<br>, <hr>) when unclosed for XML parser
+    const unclosedVoidRe = /<(br|hr)\b([^>]*?)(?<!\/)>/gi;
+    if (unclosedVoidRe.test(source)) {
+      source = source.replace(unclosedVoidRe, '<$1$2/>');
+      changes.push({ kind: 'void-tags', path: 'source', description: 'Self-closed <br>/<hr> tags for strict XML compatibility.' });
+    }
+
+    // 0d. Normalize <article> missing data-schema-version / data-book-type
+    source = source.replace(/<article\b([^>]*)>/i, (full, attrs) => {
+      let nextAttrs = attrs.replace(CANONICAL_STRIP_ATTRS_RE, '');
+      let changed = nextAttrs !== attrs;
+      if (!/\bdata-schema-version\s*=/.test(nextAttrs)) {
+        nextAttrs += ' data-schema-version="1"';
+        changed = true;
+      }
+      if (!/\bdata-book-type\s*=/.test(nextAttrs)) {
+        nextAttrs += ' data-book-type="textbook"';
+        changed = true;
+      }
+      if (changed) {
+        changes.push({ kind: 'article-attrs', path: 'article', description: 'Normalized <article> attributes.' });
+      }
+      return `<article${nextAttrs}>`;
+    });
+
+    // 0e. Strip unsupported presentation attributes (class, style, id, etc.) from canonical wrapper tags
+    let strippedAttrs = 0;
+    source = source.replace(/<(section|div|p|ul|ol|li|table|tr|td|h2|h3)\b([^>]*)>/gi, (full, tag, attrs) => {
+      const cleaned = attrs.replace(CANONICAL_STRIP_ATTRS_RE, '');
+      if (cleaned !== attrs) {
+        strippedAttrs++;
+        return `<${tag}${cleaned}>`;
+      }
+      return full;
+    });
+    if (strippedAttrs > 0) {
+      issues.push({
+        id: 'html-extra-attrs',
+        code: 'HTML_EXTRA_ATTRIBUTES',
+        name: 'Unsupported HTML presentation attributes',
+        severity: 'error',
+        category: 'structure',
+        line: 1,
+        column: 1,
+        start: 0,
+        end: 0,
+        path: 'html',
+        location: 'HTML attributes',
+        unitName: '',
+        topicName: '',
+        questionNumber: '',
+        blockId: '',
+        current: `${strippedAttrs} element(s) with class/style/id`,
+        expected: 'Canonical BooksEngineX attributes only',
+        explanation: 'The strict HTML importer rejects extra attributes such as class, style, id, or colspan on canonical elements.',
+        suggestion: 'Strip unsupported presentation attributes safely.',
+        autoFixable: true,
+        fixKind: 'strip-extra-attrs',
+      });
+      changes.push({ kind: 'strip-attrs', path: 'source', description: `Removed unsupported presentation attributes from ${strippedAttrs} element(s).` });
+    }
+
+    // 0f. Normalize <table> with <thead>, <tbody>, <tfoot>, <th> -> canonical <table><tr><td>
+    if (/<(?:thead|tbody|tfoot|th)\b/i.test(source)) {
+      const beforeTable = source;
+      source = source
+        .replace(/<\/?(?:thead|tbody|tfoot)\b[^>]*>/gi, '')
+        .replace(/<th\b[^>]*>/gi, '<td>')
+        .replace(/<\/th>/gi, '</td>');
+      if (source !== beforeTable) {
+        issues.push({
+          id: 'html-table-wrappers',
+          code: 'HTML_TABLE_STRUCTURE',
+          name: 'Table contains <thead>, <tbody>, or <th>',
+          severity: 'error',
+          category: 'structure',
+          line: 1,
+          column: 1,
+          start: 0,
+          end: 0,
+          path: 'table',
+          location: 'HTML <table>',
+          unitName: '',
+          topicName: '',
+          questionNumber: '',
+          blockId: '',
+          current: '<thead>/<tbody>/<th>',
+          expected: '<table><tr><td>...</td></tr></table>',
+          explanation: 'The canonical HTML importer requires <table> to contain only <tr> and <td> elements.',
+          suggestion: 'Unwrap <thead>/<tbody> and convert <th> cells to <td>.',
+          autoFixable: true,
+          fixKind: 'normalize-table-tags',
+        });
+        changes.push({ kind: 'table-tags', path: 'table', description: 'Normalized <thead>/<tbody>/<th> into canonical <tr><td> structure.' });
+      }
+    }
+
+    // 0g. Ensure <div data-type="..."> without data-block gets a generated data-block ID
+    source = source.replace(/<div\b([^>]*)>/gi, (full, attrs, offset) => {
+      if (/\bdata-(?:prompt-blocks|answer-blocks|answer-scope)\b/i.test(attrs)) return full;
+      if (/\bdata-type\s*=/.test(attrs) && !/\bdata-block\s*=/.test(attrs)) {
+        const idMatch = attrs.match(/\bdata-id\s*=\s*["']([^"']+)["']/i);
+        const generated = idMatch ? idMatch[1] : newId();
+        const cleanedAttrs = attrs.replace(/\s*\bdata-id\s*=\s*["'][^"']*["']/i, '');
+        const { line, column } = offsetToLineCol(source, offset);
+        issues.push({
+          id: `html-missing-block-id-${line}`,
+          code: 'MISSING_ID',
+          name: 'Block <div> missing data-block ID',
+          severity: 'error',
+          category: 'id',
+          line,
+          column,
+          start: offset,
+          end: offset + full.length,
+          path: `div (line ${line})`,
+          location: `HTML <div> → Line ${line}`,
+          unitName: '',
+          topicName: '',
+          questionNumber: '',
+          blockId: generated,
+          current: full.slice(0, 60),
+          expected: `<div data-block="${generated}" ...>`,
+          explanation: 'Every block <div> must have a data-block attribute.',
+          suggestion: 'Generate a unique data-block ID.',
+          autoFixable: true,
+          fixKind: 'generate-missing-id',
+        });
+        changes.push({ kind: 'id-generated', path: `line:${line}`, to: generated, description: `Added missing data-block="${generated}".` });
+        return `<div data-block="${generated}"${cleanedAttrs}>`;
+      }
+      return full;
+    });
+
     // Check unsupported block type aliases inside data-type="..."
-    const dataTypeRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["'])([^"']+)(["'])/gi;
-    source = source.replace(dataTypeRe, (full, prefix, blockId, rawType, suffix, offset) => {
+    const dataTypeRe = /(<div\b[^>]*\bdata-type=["'])([^"']+)(["'][^>]*>)/gi;
+    source = source.replace(dataTypeRe, (full, prefix, rawType, suffix, offset) => {
       if (blockTypes.includes(rawType)) return full;
+      const blockIdMatch = full.match(/\bdata-block=["']([^"']+)["']/i);
+      const blockId = blockIdMatch ? blockIdMatch[1] : `line-${offset}`;
       const suggested = suggestBlockType(rawType);
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
@@ -910,14 +1394,14 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
       }
     }
 
-    // Check raw <svg> directly inside <p>...</p> and escape it
-    const rawSvgInPRe = /(<div\b[^>]*\bdata-type=["']([^"']+)["'][^>]*>\s*)<p>(\s*<svg\b[\s\S]*?<\/svg>\s*)<\/p>/gi;
-    source = source.replace(rawSvgInPRe, (full, divOpen, rawType, svgBody, offset) => {
+    // Check raw <svg> directly inside <div data-block="..."> (with or without <p>) and escape it
+    const rawSvgDirectRe = /(<div\b[^>]*\bdata-type=["']([^"']+)["'][^>]*>\s*)(?:<p>\s*)?(<svg\b[\s\S]*?<\/svg>)(?:\s*<\/p>)?/gi;
+    source = source.replace(rawSvgDirectRe, (full, divOpen, rawType, svgBody, offset) => {
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
         id: `html-raw-svg-${line}`,
         code: 'INVALID_SVG_WRAP',
-        name: 'Unescaped SVG inside <p>',
+        name: 'Unescaped SVG inside block',
         severity: 'error',
         category: 'formatting',
         line,
@@ -930,7 +1414,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         topicName: '',
         questionNumber: '',
         blockId: '',
-        current: '<p><svg>...</svg></p>',
+        current: '<svg>...</svg>',
         expected: '<div data-type="svg"><p>&lt;svg ...&gt;...&lt;/svg&gt;</p></div>',
         explanation: 'The strict BooksEngineX HTML importer requires SVG markup inside <p> to be HTML-escaped text.',
         suggestion: 'Escape the SVG markup inside <p> and set data-type="svg".',
@@ -2841,10 +3325,42 @@ export function applyAllSafeFixes(input, options = {}) {
       }
     }
 
-    // Add missing text property
+    // Recover common AI text aliases when text is missing/empty
+    for (const alias of ['title', 'content', 'body', 'value']) {
+      if (alias in block && typeof block[alias] === 'string' && block[alias].trim() && (!block.text || !String(block.text).trim())) {
+        block.text = block[alias];
+        delete block[alias];
+        changes.push({ kind: 'add-text', path: `${bp}.text`, from: alias, to: 'text', description: `Moved "${alias}" into "text" at ${bp}.` });
+      }
+    }
+
+    // Add missing text property or coerce scalar text
     if (shouldApply('add-empty-text') && (block.text === undefined || block.text === null)) {
       block.text = '';
       changes.push({ kind: 'add-text', path: `${bp}.text`, from: '(missing)', to: '""', description: `Added empty "text" property at ${bp}.` });
+    } else if (typeof block.text === 'number' || typeof block.text === 'boolean') {
+      block.text = String(block.text);
+      changes.push({ kind: 'add-text', path: `${bp}.text`, description: `Converted scalar "text" to string at ${bp}.` });
+    }
+
+    // Strip outer $$/$/\[/\]/\(/\) delimiters from equation/inline-equation blocks
+    if ((block.type === 'equation' || block.type === 'inline-equation') && typeof block.text === 'string') {
+      const trimmedEq = block.text.trim();
+      let stripped = trimmedEq;
+      if (trimmedEq.startsWith('$$') && trimmedEq.endsWith('$$') && trimmedEq.length > 4) stripped = trimmedEq.slice(2, -2).trim();
+      else if (trimmedEq.startsWith('\\[') && trimmedEq.endsWith('\\]') && trimmedEq.length > 4) stripped = trimmedEq.slice(2, -2).trim();
+      else if (trimmedEq.startsWith('\\(') && trimmedEq.endsWith('\\)') && trimmedEq.length > 4) stripped = trimmedEq.slice(2, -2).trim();
+      else if (trimmedEq.startsWith('$') && trimmedEq.endsWith('$') && trimmedEq.length > 2 && !trimmedEq.slice(1, -1).includes('$')) stripped = trimmedEq.slice(1, -1).trim();
+      if (stripped !== trimmedEq) {
+        block.text = stripped;
+        changes.push({ kind: 'formatting', path: `${bp}.text`, description: `Removed outer math delimiters from ${block.type} block at ${bp}.` });
+      }
+    }
+
+    // Unescape HTML-encoded SVG inside JSON svg blocks
+    if (block.type === 'svg' && typeof block.text === 'string' && /^&lt;svg\b/i.test(block.text.trim())) {
+      block.text = unescapeHtmlEntities(block.text.trim());
+      changes.push({ kind: 'svg-unescape', path: `${bp}.text`, description: `Unescaped HTML entities in SVG block at ${bp}.` });
     }
 
     // Strip control chars
@@ -2962,33 +3478,56 @@ export function applyAllSafeFixes(input, options = {}) {
       }
     }
 
-    // Normalize uneven table row widths by padding short rows with ""
+    // Normalize table rows from array of objects or uneven rows by padding short rows with ""
+    if (block.type === 'table' && Array.isArray(block.rows) && block.rows.length > 0 && block.rows[0] && typeof block.rows[0] === 'object' && !Array.isArray(block.rows[0])) {
+      const headers = [...new Set(block.rows.flatMap(r => (r && typeof r === 'object' ? Object.keys(r) : [])))];
+      if (headers.length > 0) {
+        block.rows = [headers, ...block.rows.map(r => headers.map(h => String(r?.[h] ?? '')))];
+        changes.push({ kind: 'table-objects', path: `${bp}.rows`, description: `Converted object-based table rows into canonical 2D string array at ${bp}.` });
+      }
+    }
     if (shouldApply('pad-table-rows') && block.type === 'table' && Array.isArray(block.rows) && block.rows.length > 0) {
       const maxWidth = block.rows.reduce((m, r) => Array.isArray(r) ? Math.max(m, r.length) : m, 0);
       let padded = 0;
       block.rows = block.rows.map(row => {
         if (!Array.isArray(row)) return row;
-        if (row.length < maxWidth) {
+        const normalizedRow = row.map(cell => (typeof cell === 'string' ? cell : String(cell ?? '')));
+        if (normalizedRow.length < maxWidth) {
           padded++;
-          return [...row, ...Array(maxWidth - row.length).fill('')];
+          return [...normalizedRow, ...Array(maxWidth - normalizedRow.length).fill('')];
         }
-        return row;
+        return normalizedRow;
       });
       if (padded > 0) {
         changes.push({ kind: 'table-pad', path: `${bp}.rows`, description: `Padded ${padded} short table row(s) to ${maxWidth} columns with empty cells.` });
       }
     }
 
-    // Normalize MCQ correct index from string/letter
+    // Normalize MCQ correct index from string/letter/option text
     if (shouldApply('normalize-mcq-correct') && block.type === 'mcq' && !nested && typeof block.correct === 'string') {
       const raw = block.correct.trim();
       let idx = -1;
       if (/^\d+$/.test(raw)) idx = Number(raw);
       else if (/^[A-Ha-h]$/.test(raw)) idx = raw.toUpperCase().charCodeAt(0) - 65;
+      else if (Array.isArray(block.options)) {
+        idx = block.options.findIndex(opt => typeof opt === 'string' && opt.trim().toLowerCase() === raw.toLowerCase());
+      }
       if (idx >= 0 && Array.isArray(block.options) && idx < block.options.length) {
         changes.push({ kind: 'mcq-correct', path: `${bp}.correct`, from: JSON.stringify(block.correct), to: String(idx),
           description: `Normalized MCQ correct choice "${block.correct}" → ${idx}.` });
         block.correct = idx;
+      }
+    }
+
+    // Normalize questionMeta numeric strings
+    if (questionTypes.includes(block.type) && !nested && block.questionMeta && typeof block.questionMeta === 'object') {
+      if (typeof block.questionMeta.year === 'string' && /^\d{4}$/.test(block.questionMeta.year.trim())) {
+        block.questionMeta.year = Number(block.questionMeta.year.trim());
+        changes.push({ kind: 'meta-coerce', path: `${bp}.questionMeta.year`, description: `Converted questionMeta.year to integer at ${bp}.` });
+      }
+      if (typeof block.questionMeta.marks === 'string' && /^\d+(?:\.\d+)?$/.test(block.questionMeta.marks.trim())) {
+        block.questionMeta.marks = Number(block.questionMeta.marks.trim());
+        changes.push({ kind: 'meta-coerce', path: `${bp}.questionMeta.marks`, description: `Converted questionMeta.marks to number at ${bp}.` });
       }
     }
 
