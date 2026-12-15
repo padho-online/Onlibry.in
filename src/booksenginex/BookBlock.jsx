@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
+import { Bookmark, BookmarkCheck } from 'lucide-react';
 import DOMPurify from 'dompurify';
 import { useMediaSource } from './MediaLibrary';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
-import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
+import { canHighlight, matchingHighlights, passageText, splitPointTitle } from '../../booksenginex/highlights.mjs';
+import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
 import {
   hasMathDelimiters,
@@ -14,7 +16,8 @@ import {
 } from './mathSvg';
 import 'katex/dist/katex.min.css';
 
-function Markup({ text, rich }) {
+function Markup({ block, rich, highlights }) {
+  const { id, text } = block;
   const html = useMemo(() => {
     const clean = DOMPurify.sanitize(text, {
       ALLOWED_TAGS: rich
@@ -24,8 +27,9 @@ function Markup({ text, rich }) {
           'table', 'thead', 'tbody', 'tr', 'th', 'td'],
       ALLOWED_ATTR: ['data-type'], ADD_ATTR: ['data-type'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
     });
-    return renderMathInHtml(normalizeBookMarkup(clean));
-  }, [text, rich]);
+    const marked = id ? highlightMarkup(clean, id, highlights) : clean;
+    return renderMathInHtml(normalizeBookMarkup(marked));
+  }, [text, rich, id, highlights]);
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
 
@@ -84,15 +88,31 @@ function ManagedImage({ block, slug, user, version, offlineAssets }) {
   </figure>;
 }
 
-function highlightedText(block, highlights) {
-  if (!canHighlight(block) || !highlights) return <MathText text={block.text} />;
-  let start = 0;
-  const parts = matchingHighlights(block.text, highlights).flatMap(range => {
-    const prefix = block.text.slice(start, range.start);
-    start = range.end;
-    return [prefix, <mark key={range.start}>{range.quote}</mark>];
-  });
-  return <span data-passage={block.id}>{parts}{block.text.slice(start)}</span>;
+function highlightedText(block, highlights, offset = 0, pointTitle = false, visibleLength) {
+  if (!canHighlight(block)) return <MathText text={block.text} />;
+  const source = passageText(block);
+  const value = source.slice(offset, visibleLength == null ? undefined : offset + visibleLength);
+  const matches = matchingHighlights(source, highlights).filter(range => range.end > offset)
+    .filter(range => visibleLength == null || range.start < offset + visibleLength)
+    .map(range => ({ ...range, start: Math.max(0, range.start - offset), end: Math.min(value.length, range.end - offset) }));
+  const point = pointTitle ? splitPointTitle(value) : null;
+  if (!matches.length && !point) return <span data-passage={block.id} data-passage-offset={offset}><MathText text={value} /></span>;
+  const boundaries = new Set([0, value.length]);
+  if (point) for (const index of [point.titleStart, point.titleEnd, point.separatorEnd]) boundaries.add(index);
+  for (const range of matches) { boundaries.add(range.start); boundaries.add(range.end); }
+  const points = [...boundaries].sort((a,b) => a-b);
+  const parts = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const start = points[i], end = points[i + 1];
+    if (start === end) continue;
+    const highlighted = matches.find(range => start >= range.start && start < range.end);
+    const isTitle = point && start >= point.titleStart && end <= point.titleEnd;
+    let part = value.slice(start, end);
+    if (highlighted) part = <mark data-highlight-color={highlighted.color || 'yellow'}>{part}</mark>;
+    if (isTitle) part = <strong>{part}</strong>;
+    parts.push(<React.Fragment key={start}>{part}</React.Fragment>);
+  }
+  return <span data-passage={block.id} data-passage-offset={offset}>{parts}</span>;
 }
 
 export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
@@ -105,7 +125,7 @@ export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
         {run.items.map(({ block, marker }) => {
           const extra = blockProps?.(block) ?? {};
           return <li key={block.id} id={block.id}>
-            {highlightedText({ ...block, text: block.text.slice(marker.prefix.length) }, extra.highlights ?? props.highlights)}
+            {highlightedText(block, extra.highlights ?? props.highlights, marker.prefix.length, true)}
           </li>;
         })}
       </ol>);
@@ -119,7 +139,7 @@ export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
 }
 
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
-  toggleDifficult, questionComplete, toggleQuestion, inlineAnswers = false, number }) {
+  toggleQuestionBookmark, questionBookmarked = false, questionComplete, toggleQuestion, inlineAnswers = false, number, getHighlights }) {
   const { id, type, text, answer, answerBlocks, promptBlocks, questionMeta, options, correct, items, rows, url } = block;
   const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
@@ -133,7 +153,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       : <pre id={id}><code>{text}</code></pre>;
   }
   if (type === 'quote') return <blockquote id={id}>{passage}</blockquote>;
-  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup text={text} rich={type === 'rich-text'} /></div>;
+  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'} highlights={highlights} /></div>;
   if (type === 'inline-equation' || type === 'equation') return <div id={id}><Equation text={text} display={type === 'equation'} /></div>;
   if (type === 'svg') return <figure id={id}><BookSvgDiagram svg={text} alt="Book diagram" /></figure>;
   if (linkTypes.includes(type)) {
@@ -157,14 +177,20 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   }
   if (listTypes.includes(type)) {
     const List = type === 'ordered-list' ? 'ol' : 'ul';
-    return <div id={id}>{text && <p><MathText text={text} /></p>}<List>
-      {items.map((item, i) => <li key={i}>{type === 'checklist' ? <label><input type="checkbox" /> <MathText text={item} /></label> : <MathText text={item} />}</li>)}
+    let offset = text.length;
+    return <div id={id} className="books-list-block">{text && <p>{highlightedText(block, highlights, 0, false, text.length)}</p>}<List>
+      {items.map((item, i) => {
+        const start = offset; offset += item.length;
+        return <li key={i}>{type === 'checklist' ? <label><input type="checkbox" /> {highlightedText(block, highlights, start, true, item.length)}</label> :
+          highlightedText(block, highlights, start, true, item.length)}</li>;
+      })}
     </List></div>;
   }
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}<MathText text={text} /></h3>
+    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
-    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />
+    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets}
+      blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
     {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
     <details key={studyMode ? 'study' : 'read'} className="books-answer" open={inlineAnswers && !studyMode || undefined}>
@@ -172,15 +198,18 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       <div className="books-answer-content">
       {options && <p>Correct answer: <MathText text={options[correct]} /></p>}
       {answer && <p><MathText text={answer} /></p>}
-      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />
+      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets}
+        blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
       </div>
     </details>
     <div className="books-question-actions">
     {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
       {questionComplete ? 'Mark question incomplete' : 'Mark question complete'}
     </button>}
-    {toggleDifficult && <button type="button" aria-pressed={difficult} onClick={toggleDifficult}>
-      {difficult ? 'Remove difficult mark' : 'Mark question difficult'}
+    {toggleQuestionBookmark && <button type="button" className="books-question-bookmark" aria-pressed={questionBookmarked}
+        aria-label={questionBookmarked ? 'Remove question bookmark' : 'Bookmark question'} title={questionBookmarked ? 'Bookmarked question' : 'Bookmark question'}
+        onClick={toggleQuestionBookmark}>{questionBookmarked ? <BookmarkCheck size={16} aria-hidden="true" /> : <Bookmark size={16} aria-hidden="true" />}
+        <span>{questionBookmarked ? 'Bookmarked' : 'Bookmark question'}</span>
     </button>}
     </div>
   </section>;

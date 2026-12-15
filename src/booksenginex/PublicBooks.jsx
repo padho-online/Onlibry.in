@@ -19,7 +19,7 @@ import SurfaceAd from '../adsmanagerx/components/SurfaceAd';
 import { createReaderIndex, searchBookIndex } from '../../booksenginex/reader-index.mjs';
 import { catalogFacets, catalogSearchFields } from '../../booksenginex/discovery.mjs';
 import { offlineBookPath } from './offline-storage';
-import { matchingHighlights, maxHighlights } from '../../booksenginex/highlights.mjs';
+import { highlightColors, isQuestionBookmarked, matchingHighlights, maxHighlights, passageBlocks, passageText } from '../../booksenginex/highlights.mjs';
 import { readerSelection } from './reader-highlights';
 import { useMeaningfulActivity } from '../algorithmx/activity';
 import '../pages/Library.css';
@@ -134,7 +134,11 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     if (value === 'study' || value === 'revision') setSpecialMode(value);
     else { setSpecialMode(null); preferences?.updateFlow?.(value); }
   };
-  const [revisionFilter, setRevisionFilter] = useState('difficult');
+  const [revisionFilter, setRevisionFilter] = useState('questionBookmarks');
+  const [questionFilter, setQuestionFilter] = useState('');
+  const [questionUnitFilter, setQuestionUnitFilter] = useState('all');
+  const [highlightColor, setHighlightColor] = useState('yellow');
+  const [noteEditor, setNoteEditor] = useState(false);
   const [navOpen, setNavOpen] = useState(() => !reading || typeof window === 'undefined' || window.innerWidth > 980);
   const [toolsOpen, setToolsOpen] = useState(false);
   const [topicResult, setTopicResult] = useState(null);
@@ -212,7 +216,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const owner = preview || loading ? null : user ? 'user:' + user.uid : 'guest';
   const study = useBookProgress(owner, book, user,
     reading && currentTopic ? unit?.id : null, reading ? currentTopic?.id : null, Boolean(offlineAssets));
-  const { progress, toggle, saveHighlights, progressReady, progressError, retrySync } = study;
+  const { progress, toggle, saveHighlights, saveAnchoredNote, progressReady, progressError, retrySync } = study;
   const anchor = topic ? String(book.version) + ':' + topic.id : '';
   const appended = readingMode === 'continuous' && continuation?.anchor === anchor ? continuation.items : [];
   const lastAppended = appended.at(-1)?.item.id;
@@ -239,14 +243,55 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   useEffect(() => {
     if (!reading || preview || !progressReady) return;
     function onSelect() {
-      setSelection(readerSelection(article.current));
+      const value = readerSelection(article.current);
+      if (value) {
+        const range = window.getSelection()?.getRangeAt(0);
+        const rect = range?.getBoundingClientRect();
+        value.position = rect ? { top: Math.min(window.innerHeight - 52, Math.max(8, rect.top - 52)),
+          left: Math.min(window.innerWidth - 300, Math.max(8, rect.left)) } : null;
+      }
+      setSelection(value);
+      if (value) setNoteEditor(false);
     }
     document.addEventListener('selectionchange', onSelect);
     return () => document.removeEventListener('selectionchange', onSelect);
   }, [reading, preview, progressReady]);
   useEffect(() => {
-    const blockId = question?.id || (/^#[a-zA-Z0-9_-]{1,80}$/.test(hash ?? '') ? hash.slice(1) : null);
-    if (currentTopic && blockId) document.getElementById(blockId)?.scrollIntoView({ block: 'center' });
+    const anchor = /^#([a-zA-Z0-9_-]{1,80})(?:~(\d+))?$/.exec(hash ?? '');
+    const blockId = anchor?.[1] || question?.id;
+    if (!currentTopic || !blockId) return;
+    const target = document.getElementById(blockId);
+    const answer = target?.closest('details');
+    if (answer) answer.open = true;
+    target?.scrollIntoView({ block: 'center' });
+    if (!anchor?.[2]) return;
+    const passages = [...document.querySelectorAll(`[data-passage="${CSS.escape(blockId)}"]`)];
+    let remaining = Number(anchor[2]);
+    const passage = passages.find(item => {
+      const start = Number(item.dataset.passageOffset || 0);
+      const removed = [...item.querySelectorAll('[data-source-marker]')].reduce((sum, marker) => sum + Number(marker.dataset.sourceMarker || 0), 0);
+      return remaining >= start && remaining <= start + item.textContent.length + removed;
+    }) ?? passages[0];
+    if (passage) {
+      remaining -= Number(passage.dataset.passageOffset || 0);
+      const walker = document.createTreeWalker(passage, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.nodeType === Node.ELEMENT_NODE && node.hasAttribute('data-source-marker')) {
+          remaining -= Number(node.dataset.sourceMarker || 0);
+          continue;
+        }
+        if (node.nodeType !== Node.TEXT_NODE) continue;
+        if (remaining <= node.textContent.length) {
+          const range = document.createRange();
+          range.setStart(node, remaining); range.collapse(true);
+          const top = range.getBoundingClientRect().top;
+          canvas.current?.scrollBy({ top: top - canvas.current.getBoundingClientRect().top - 100 });
+          break;
+        }
+        remaining -= node.textContent.length;
+      }
+    }
   }, [question, hash, currentTopic]);
   useEffect(() => {
     if (!dedicated || readingMode !== 'continuous' || !currentTopic || continuation?.loading || continuation?.error) return;
@@ -269,21 +314,47 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const visibleTopics = currentTopic ? [...prepended, { group: unit, item: currentTopic }, ...appended] : [];
   const questions = topics.flatMap(({ group, item }) => (item.questions ??
     item.blocks?.filter(block => ['question', 'mcq'].includes(block.type)) ?? []).map(block => ({ group, item, block })));
+  const bookmarkedQuestions = questions.filter(({ block }) => isQuestionBookmarked(progress, block.id));
+  const visibleBookmarkedQuestions = bookmarkedQuestions.filter(({ group, block }) =>
+    (questionUnitFilter === 'all' || group.id === questionUnitFilter) &&
+    (!questionFilter.trim() || (block.text ?? '').toLocaleLowerCase().includes(questionFilter.trim().toLocaleLowerCase())));
+  const blockLocation = id => topics.find(({ item }) => item.blocks?.some(block => passageBlocks(block).some(part => part.id === id)) ||
+    item.highlightBlocks?.includes(id) || item.questions?.some(block => block.id === id) ||
+    item.blocks?.some(block => block.id === id && ['question','mcq'].includes(block.type)));
+  const savedHighlights = Object.entries(progress.highlights ?? {}).flatMap(([id, ranges]) => {
+    const location = blockLocation(id);
+    return location ? ranges.map(range => ({ id, ...location, range })) : [];
+  });
+  const savedAnchoredNotes = Object.entries(progress.anchoredNotes ?? {}).flatMap(([id, notes]) => {
+    const location = blockLocation(id);
+    return location ? notes.map(note => ({ id, ...location, note })) : [];
+  });
+  function exportStudyNotes() {
+    const lines = [`# ${book.title} — Study notes`, ''];
+    if (!savedHighlights.length && !savedAnchoredNotes.length && !Object.keys(progress.notes ?? {}).length) lines.push('No highlights or notes saved.');
+    for (const { group, item, range } of savedHighlights) lines.push(`## Highlight (${range.color || 'yellow'})`, `${group.title} · ${item.title}`, `> ${range.quote}`, '');
+    for (const { group, item, note } of savedAnchoredNotes) lines.push(`## Note`, `${group.title} · ${item.title}`, `> ${note.quote}`, '', note.note, '');
+    for (const { group, item } of topics.filter(({ item }) => Object.hasOwn(progress.notes ?? {}, item.id)))
+      lines.push(`## ${group.title} · ${item.title}`, progress.notes[item.id], '');
+    const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/markdown;charset=utf-8' }));
+    const link = document.createElement('a'); link.href = url; link.download = `${book.slug}-study-notes.md`;
+    link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   const selectedQuestion = readingMode === 'study' && currentTopic ?
     question ?? currentTopic.blocks.find(block => ['question', 'mcq'].includes(block.type)) : null;
   const questionIndex = selectedQuestion ? questions.findIndex(({ block }) => block.id === selectedQuestion.id) : -1;
   const revisionGroups = {
     all: ['All questions', () => true],
     incomplete: ['Incomplete', ({ block }) => progress.questions?.[block.id] !== true],
-    difficult: ['Difficult', ({ block }) => progress.difficult?.[block.id] === true],
+    questionBookmarks: ['Bookmarked questions', ({ block }) => isQuestionBookmarked(progress, block.id)],
     bookmarks: ['Bookmarked topics', ({ item }) => progress.bookmarks?.[item.id] === true],
     recent: ['Recently read topic', ({ item }) => progress.last?.topicId === item.id],
     chapter: ['This chapter', ({ group }) => group.id === unit?.id],
     topic: ['This topic', ({ item }) => item.id === topic?.id],
   };
   const selectedTopic = selection && visibleTopics.find(({ item }) => item.id === selection.topic)?.item;
-  const selectedBlock = selectedTopic?.blocks.find(block => block.id === selection.id);
-  const passageHighlights = selectedBlock ? matchingHighlights(selectedBlock.text, progress.highlights?.[selectedBlock.id]) : [];
+  const selectedBlock = selectedTopic?.blocks.flatMap(passageBlocks).find(block => block.id === selection.id);
+  const passageHighlights = selectedBlock ? matchingHighlights(passageText(selectedBlock), progress.highlights?.[selectedBlock.id]) : [];
   const allowHighlight = selectedBlock && passageHighlights.length < maxHighlights && passageHighlights.every(range =>
     range.end <= selection.start || range.start >= selection.end);
   const lastUnit = units.find(group => group.id === progress.last?.unitId);
@@ -438,7 +509,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         <label>Reading mode <select value={readingMode} onChange={event => setReadingMode(event.target.value)}>
           <option value="read">Read</option><option value="study">Self study</option>
           <option value="continuous">Continuous reading</option>
-          {progressReady && <option value="revision">Revise difficult questions</option>}
+          {progressReady && <option value="revision">Revise bookmarked questions</option>}
         </select></label>
       </div>}
       {readingMode === 'revision' && progressReady && <section aria-label="Revision centre" className="books-form">
@@ -496,11 +567,28 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
         <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
       </section>) : currentTopic ? <>
-        {progressReady && allowHighlight && <button className="books-highlight-control" type="button" onMouseDown={event => event.preventDefault()} onClick={() => {
-          const { start, end, quote } = selection;
-          saveHighlights(selectedBlock.id, [...passageHighlights, { start, end, quote }].sort((a,b) => a.start - b.start));
-          window.getSelection()?.removeAllRanges();
-        }}>Highlight selection</button>}
+        {progressReady && selection && selectedBlock && <div className="books-selection-tools" role="toolbar" aria-label="Selection tools"
+          style={selection.position ? { top: selection.position.top, left: selection.position.left } : undefined}
+          onPointerDown={event => event.preventDefault()}>
+          <select aria-label="Highlight colour" value={highlightColor} onChange={event => setHighlightColor(event.target.value)}>
+            {highlightColors.map(color => <option key={color} value={color}>{color[0].toUpperCase() + color.slice(1)}</option>)}
+          </select>
+          <button type="button" disabled={!allowHighlight} onClick={() => {
+            const { start, end, quote } = selection;
+            saveHighlights(selectedBlock.id, [...passageHighlights, { start, end, quote, color: highlightColor }].sort((a,b) => a.start - b.start));
+            window.getSelection()?.removeAllRanges(); setSelection(null);
+          }}>Highlight</button>
+          <button type="button" onClick={() => setNoteEditor(current => !current)}>Add note</button>
+          {noteEditor && <form onSubmit={event => {
+            event.preventDefault();
+            const note = new FormData(event.currentTarget).get('note');
+            saveAnchoredNote(selectedBlock.id, selection, String(note ?? ''));
+            setNoteEditor(false); window.getSelection()?.removeAllRanges(); setSelection(null);
+          }}><label className="books-sr-only" htmlFor="books-selection-note">Personal note</label>
+            <textarea id="books-selection-note" name="note" maxLength={4000} required placeholder="Write a note…" />
+            <button type="submit">Save note</button>
+          </form>}
+        </div>}
         {dedicated && readingMode === 'study' && <nav className="books-practice-navigation" aria-label="Question practice">
           {questionIndex >= 0 ? <><span>Question {questionIndex + 1} of {questions.length}</span>
             {[['Previous question', questions[questionIndex - 1]], ['Next question', questions[questionIndex + 1]]].map(([label, target]) =>
@@ -510,7 +598,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         {readingMode === 'continuous' && before && <div className="books-earlier"><button type="button" disabled={earlier?.loading} onClick={loadEarlier}>{earlier?.loading ? 'Loading previous topic…' : 'Load previous topic'}</button>{earlier?.error && <p role="alert">{earlier.error}</p>}</div>}
         {visibleTopics.map(({ group, item }) => <ReadingTopic key={item.id} book={book} group={group} topic={item}
           study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
-          selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined} />)}
+          selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined}
+          forceAnswerQuestion={dedicated ? question?.id : undefined} />)}
         <div className="books-actions">
           {readingMode === 'continuous' ? <>
             {more && <button type="button" onClick={() => continueHere()} disabled={continuation?.anchor === anchor && continuation.loading}>
@@ -536,17 +625,72 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
           aria-label="Book progress" aria-valuenow={progressPercent}>
           <span style={{ width: progressPercent + '%' }} />
         </div>
-        <h2>Bookmarks</h2>
-        <ul>{!topics.filter(({ item }) => progress.bookmarks?.[item.id]).length && <li>No bookmarked topics.</li>}
-          {topics.filter(({ item }) => progress.bookmarks?.[item.id]).map(({ group, item }) =>
-            <li key={item.id}><Link to={locationFor(group, item)}>{item.title}</Link></li>)}</ul>
-        <h2>Notes</h2>
-        <ul>{!Object.keys(progress.notes ?? {}).length && <li>No personal notes.</li>}
-          {topics.filter(({ item }) => Object.hasOwn(progress.notes ?? {}, item.id)).map(({ group, item }) =>
-            <li key={item.id}><Link to={locationFor(group, item)}>{item.title}</Link>
-              <span> · {progress.notes[item.id]}</span></li>)}</ul>
-        <h2>Highlights</h2>
-        <p>{Object.values(progress.highlights ?? {}).reduce((sum, ranges) => sum + ranges.length, 0)} saved highlights</p>
+        <button type="button" onClick={exportStudyNotes}>Export highlights and notes</button>
+        <section aria-label="Bookmarks">
+          <h2>Bookmarks</h2>
+          <ul>{!topics.filter(({ item }) => progress.bookmarks?.[item.id]).length && <li>No bookmarked reading positions.</li>}
+            {topics.filter(({ item }) => progress.bookmarks?.[item.id]).map(({ group, item }) =>
+              <li key={item.id}><Link to={locationFor(group, item)}>{group.title} · {item.title}</Link></li>)}</ul>
+        </section>
+        <section aria-label="Bookmarked Questions" className="books-question-bookmarks">
+          <h2>Bookmarked Questions <span>({bookmarkedQuestions.length})</span></h2>
+          <label>Search questions<input type="search" value={questionFilter} onChange={event => setQuestionFilter(event.target.value)} /></label>
+          <label>Unit or chapter<select value={questionUnitFilter} onChange={event => setQuestionUnitFilter(event.target.value)}>
+            <option value="all">All units</option>{units.map(group => <option key={group.id} value={group.id}>{group.title}</option>)}
+          </select></label>
+          {!bookmarkedQuestions.length ? <p>No bookmarked questions yet. Bookmark a question while reading to find it here.</p> :
+            !visibleBookmarkedQuestions.length ? <p>No bookmarked questions match these filters.</p> :
+              <ul>{visibleBookmarkedQuestions.map(({ group, item, block }) => {
+                const siblings = item.questions ?? item.blocks?.filter(part => ['question','mcq'].includes(part.type)) ?? [];
+                const number = siblings.findIndex(part => part.id === block.id) + 1;
+                return <li key={block.id}>
+                  <Link onClick={dedicated ? dismissMobilePanels : undefined} to={locationFor(group, item, block.id)}>
+                    {item.title} · Q{block.questionMeta?.number || number}: {block.text}
+                  </Link>
+                  <small>{book.title} · {group.title} · {item.title}</small>
+                  <button type="button" aria-label="Remove question bookmark" onClick={() => study.setQuestionBookmark(block.id, false)}>Remove bookmark</button>
+                </li>;
+              })}</ul>}
+        </section>
+        <section aria-label="Highlights"><h2>Highlights <span>({savedHighlights.length})</span></h2>
+          {!savedHighlights.length ? <p>No saved highlights.</p> : <ul>{savedHighlights.map(({ id, group, item, range }) => {
+            const isQuestion = questions.some(question => question.block.id === id);
+            const destination = locationFor(group, item, isQuestion ? id : undefined) + `#${id}~${range.start}`;
+            return <li key={id + ':' + range.start}>
+              <Link onClick={dedicated ? dismissMobilePanels : undefined} to={destination}>{range.quote}</Link>
+              <small>{book.title} · {group.title} · {item.title}</small>
+              <label>Colour<select aria-label="Highlight colour" value={range.color || 'yellow'} onChange={event =>
+                study.saveHighlights(id, progress.highlights[id].map(mark => mark.start === range.start ? { ...mark, color: event.target.value } : mark))}>
+                {highlightColors.map(color => <option key={color} value={color}>{color[0].toUpperCase() + color.slice(1)}</option>)}
+              </select></label>
+              <button type="button" onClick={() => study.saveHighlights(id, progress.highlights[id].filter(mark => mark.start !== range.start))}>Delete highlight</button>
+            </li>;
+          })}</ul>}
+        </section>
+        <section aria-label="Notes"><h2>Notes <span>({savedAnchoredNotes.length + Object.keys(progress.notes ?? {}).length})</span></h2>
+          {!savedAnchoredNotes.length && !Object.keys(progress.notes ?? {}).length ? <p>No personal notes.</p> : <ul>
+            {topics.filter(({ item }) => Object.hasOwn(progress.notes ?? {}, item.id)).map(({ group, item }) => <li key={'topic-note-' + item.id}>
+              <Link onClick={dedicated ? dismissMobilePanels : undefined} to={locationFor(group, item)}>{group.title} · {item.title}</Link>
+              <form onSubmit={event => { event.preventDefault(); study.saveNote(item.id, new FormData(event.currentTarget).get('note')); }}>
+                <textarea aria-label={'Note for ' + item.title} name="note" maxLength={4000} defaultValue={progress.notes[item.id]} />
+                <button type="submit">Save note</button><button type="button" onClick={() => study.saveNote(item.id, '')}>Delete note</button>
+              </form>
+            </li>)}
+            {savedAnchoredNotes.map(({ id, group, item, note }) => {
+              const isQuestion = questions.some(question => question.block.id === id);
+              const destination = locationFor(group, item, isQuestion ? id : undefined) + `#${id}~${note.start}`;
+              const anchor = { start: note.start, end: note.end, quote: note.quote };
+              return <li key={`${id}:${note.start}:${note.end}`}>
+                <Link onClick={dedicated ? dismissMobilePanels : undefined} to={destination}>{note.quote}</Link>
+                <small>{book.title} · {group.title} · {item.title}</small>
+                <form onSubmit={event => { event.preventDefault(); study.saveAnchoredNote(id, anchor, String(new FormData(event.currentTarget).get('note') ?? '')); }}>
+                  <textarea aria-label={'Edit note on ' + note.quote} name="note" maxLength={4000} defaultValue={note.note} />
+                  <button type="submit">Save note</button><button type="button" onClick={() => study.saveAnchoredNote(id, anchor, '')}>Delete note</button>
+                </form>
+              </li>;
+            })}
+          </ul>}
+        </section>
       </>}
       <h2>This topic</h2>
       {dedicated && currentTopic && <TopicStudyTools book={book} group={unit} topic={currentTopic} user={user} study={study} />}

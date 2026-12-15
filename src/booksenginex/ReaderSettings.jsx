@@ -9,10 +9,11 @@ const controls = {
   family: { label: 'Typography', options: { comic: 'Comic Sans MS', serif: 'Book serif', sans: 'Sans serif' } },
   width: { label: 'Reading width', options: { standard: 'Standard', narrow: 'Narrow', wide: 'Wide', full: 'Full width' } },
   spacing: { label: 'Line spacing', options: { standard: 'Standard', compact: 'Compact', loose: 'Loose' } },
+  alignment: { label: 'Text alignment', options: { left: 'Left align', justify: 'Justify' } },
   paragraphs: { label: 'Paragraph space', options: { standard: 'Standard', loose: 'Extra space' } },
   answers: { label: 'Answers in Read mode', options: { show: 'Visible', hide: 'Collapsed' } },
 };
-const defaults = { flow: 'continuous', theme: 'sepia', family: 'sans', width: 'standard', spacing: 'compact', paragraphs: 'standard', answers: 'show' };
+const defaults = { flow: 'continuous', theme: 'sepia', family: 'sans', width: 'standard', spacing: 'compact', alignment: 'left', paragraphs: 'standard', answers: 'show' };
 const preferences = createContext(null);
 export const useReaderPreferences = () => useContext(preferences)?.value;
 function read() {
@@ -62,7 +63,7 @@ export default function ReaderSettings({ children, defaultsForBook, dedicated })
   return <preferences.Provider value={{ value, update: (field, option) => setOverrides(current => ({ ...current, [field]: option })),
     reset: () => setOverrides({}) }}>
     <div className="books-preferences" data-theme={value.theme} data-font={value.font} data-width={value.width}
-      data-spacing={value.spacing} data-family={value.family} data-paragraphs={value.paragraphs}>
+      data-spacing={value.spacing} data-family={value.family} data-paragraphs={value.paragraphs} data-alignment={value.alignment}>
     {!dedicated && <ReaderAppearance />}
     {children}
     </div>

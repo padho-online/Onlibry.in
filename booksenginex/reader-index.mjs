@@ -1,4 +1,4 @@
-import { canHighlight } from './highlights.mjs';
+import { canHighlight, passageBlocks } from './highlights.mjs';
 
 const questionTypes = new Set(['question', 'mcq']);
 const labelFromTopic = new Set(['html', 'rich-text', 'svg']);
@@ -22,7 +22,7 @@ export function createReaderIndex(content) {
       for (const block of topic.blocks) {
         const question = questionTypes.has(block.type);
         if (question) questions.push({ id: block.id, text: block.text.slice(0, 180) });
-        if (canHighlight(block)) highlightBlocks.push(block.id);
+        for (const passage of passageBlocks(block)) if (canHighlight(passage)) highlightBlocks.push(passage.id);
         const prompt = question ? [block.text, ...(block.promptBlocks ?? []).map(blockText)].map(plain).join(' ') : '';
         const answer = question ? [block.answer, ...(block.options ?? []), ...(block.answerBlocks ?? []).map(blockText)].filter(Boolean).map(plain).join(' ') : blockText(block);
         if (prompt || answer) search.push({ unitId: unit.id, topicId: topic.id, blockId: block.id, question,

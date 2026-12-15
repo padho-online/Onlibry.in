@@ -1,9 +1,9 @@
-import { canHighlight, matchingHighlights, maxHighlights } from './highlights.mjs';
+import { canHighlight, matchingHighlights, maxHighlights, passageBlocks, passageText, validAnchoredNotes } from './highlights.mjs';
 import { progressActivity, recordBookActivity } from './activity.mjs';
 
 const validId = /^[a-zA-Z0-9_-]{1,80}$/;
 const validBookId = /^[a-f0-9-]{36}$/i;
-const maps = ['viewed','completed','reading','bookmarks','difficult','notes','questions','highlights'];
+const maps = ['viewed','completed','reading','bookmarks','difficult','questionBookmarks','notes','anchoredNotes','questions','highlights'];
 const isObject = value => value && typeof value === 'object' && !Array.isArray(value);
 
 export function progressPatch(input, book, reject) {
@@ -23,7 +23,9 @@ export function progressPatch(input, book, reject) {
       topics.set(topic.id, unit.id);
       for (const block of topic.blocks) {
         if (['question', 'mcq'].includes(block.type)) questions.add(block.id);
-        if ('highlights' in input && canHighlight(block)) passages.set(block.id, block.text);
+        if ('highlights' in input || 'anchoredNotes' in input) for (const passage of passageBlocks(block)) {
+          if (canHighlight(passage)) passages.set(passage.id, passageText(passage));
+        }
       }
     }
   }
@@ -38,7 +40,7 @@ export function progressPatch(input, book, reject) {
   for (const field of maps) {
     if (!(field in input)) continue;
     if (!isObject(input[field])) reject(422, 'Invalid ' + field);
-    const allowed = ['difficult','questions'].includes(field) ? questions : field === 'highlights' ? passages : topics;
+    const allowed = ['difficult','questionBookmarks','questions'].includes(field) ? questions : ['highlights','anchoredNotes'].includes(field) ? passages : topics;
     const entries = Object.entries(input[field]);
     count += entries.length;
     if (count > 150) reject(422, 'Too many progress updates');
@@ -47,16 +49,20 @@ export function progressPatch(input, book, reject) {
       if (value !== null && field === 'highlights') {
         if (!Array.isArray(value) || !value.length || value.length > maxHighlights ||
             matchingHighlights(passages.get(id), value).length !== value.length) reject(422, 'Highlights do not match the current passage');
-        return [id, value.map(({ start, end, quote }) => ({ start, end, quote }))];
+        return [id, value.map(({ start, end, quote, color }) => ({ start, end, quote, ...(color ? { color } : {}) }))];
       }
+      if (value !== null && field === 'anchoredNotes' &&
+          (!Array.isArray(value) || !value.length || !validAnchoredNotes(passages.get(id), value))) reject(422, 'Notes do not match the current passage');
       if (field === 'reading') {
         if (!Number.isInteger(value) || value < 1 || value > 100) reject(422, 'Invalid topic reading progress');
         return [id, value];
       }
-      if (value !== null && (field === 'notes' ? typeof value !== 'string' || value.length > 4000 : value !== true)) {
+      if (value !== null && (field === 'notes' ? typeof value !== 'string' || value.length > 4000 :
+          field === 'questionBookmarks' ? typeof value !== 'boolean' : field === 'anchoredNotes' ? false : value !== true)) {
         reject(422, 'Invalid value for ' + field);
       }
-      return [id, value];
+      return [id, field === 'anchoredNotes' && value !== null
+        ? value.map(({ start, end, quote, note }) => ({ start, end, quote, note })) : value];
     }));
   }
   return patch;

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 
 import { requestBooks } from './client';
-import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
+import { canHighlight, matchingHighlights, passageBlocks, passageText } from '../../booksenginex/highlights.mjs';
 
-const maps = ['viewed','completed','reading','bookmarks','difficult','notes','questions','highlights'];
-const initial = Object.freeze({ viewed: {}, completed: {}, reading: {}, bookmarks: {}, difficult: {}, notes: {}, questions: {}, highlights: {}, last: null, saved: false });
+const maps = ['viewed','completed','reading','bookmarks','difficult','questionBookmarks','notes','anchoredNotes','questions','highlights'];
+const initial = Object.freeze({ viewed: {}, completed: {}, reading: {}, bookmarks: {}, difficult: {}, questionBookmarks: {}, notes: {}, anchoredNotes: {}, questions: {}, highlights: {}, last: null, saved: false });
 let database;
 function open() {
   database ??= new Promise((resolve, reject) => {
@@ -57,7 +57,9 @@ function pendingPatch(book, pending, bounded = true) {
     topics.set(topic.id, unit.id);
     for (const question of topic.questions ?? topic.blocks?.filter(block => ['question','mcq'].includes(block.type)) ?? []) questions.add(question.id);
     if (topic.blocks) {
-      for (const block of topic.blocks) if (canHighlight(block)) passages.set(block.id, block.text);
+      for (const block of topic.blocks) for (const passage of passageBlocks(block)) {
+        if (canHighlight(passage)) passages.set(passage.id, passageText(passage));
+      }
     } else {
       for (const id of topic.highlightBlocks ?? []) passages.set(id, null);
     }
@@ -70,13 +72,17 @@ function pendingPatch(book, pending, bounded = true) {
   let count = 0;
   for (const field of maps) {
     if (!pending[field]) continue;
-    const ids = ['difficult','questions'].includes(field) ? questions : field === 'highlights' ? passages : topics;
+    const ids = ['difficult','questionBookmarks','questions'].includes(field) ? questions : ['highlights','anchoredNotes'].includes(field) ? passages : topics;
     const selected = Object.entries(pending[field]).filter(([id, value]) => {
       if (value === null) return true;
       if (!ids.has(id)) return false;
       if (field === 'reading') return Number.isInteger(value) && value > 0 && value <= 100;
-      const text = field === 'highlights' ? passages.get(id) : null;
-      return typeof text !== 'string' || matchingHighlights(text, value).length === value.length;
+      const text = ['highlights','anchoredNotes'].includes(field) ? passages.get(id) : null;
+      if (field === 'highlights') return typeof text !== 'string' || matchingHighlights(text, value).length === value.length;
+      if (field === 'anchoredNotes') return typeof text !== 'string' || value.every(note =>
+        Number.isInteger(note.start) && Number.isInteger(note.end) && note.start >= 0 && note.end > note.start &&
+        note.end <= text.length && text.slice(note.start, note.end) === note.quote && typeof note.note === 'string' && note.note.trim());
+      return typeof text !== 'string' || (field === 'questionBookmarks' && typeof value === 'boolean') || value === true;
     });
     const limit = field === 'notes' || field === 'highlights' ? 3 : 150;
     const batch = bounded ? selected.slice(0, Math.max(0, Math.min(150 - count, limit))) : selected;
@@ -208,6 +214,24 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
   function saveHighlights(block, ranges) {
     write(() => ({ highlights: { [block]: ranges.length ? ranges : null } }));
   }
+  function setQuestionBookmark(question, bookmarked) {
+    write(() => ({ questionBookmarks: { [question]: Boolean(bookmarked) } }));
+  }
+  function saveAnchoredNote(block, anchor, note) {
+    write(current => {
+      const notes = [...(current.anchoredNotes?.[block] ?? [])];
+      const index = notes.findIndex(item => item.start === anchor.start && item.end === anchor.end && item.quote === anchor.quote);
+      if (note.trim()) {
+        if (index < 0 && notes.length >= 24) {
+          setError('This passage already has the maximum number of personal notes.');
+          return null;
+        }
+        const next = { start: anchor.start, end: anchor.end, quote: anchor.quote, note };
+        if (index >= 0) notes[index] = next; else notes.push(next);
+      } else if (index >= 0) notes.splice(index, 1);
+      return { anchoredNotes: { [block]: notes.length ? notes : null } };
+    });
+  }
   function visit(unit, topic) {
     write(current => current.last?.unitId === unit && current.last?.topicId === topic && current.viewed[topic] === true ? null :
       { last: { unitId: unit, topicId: topic }, viewed: { [topic]: true } });
@@ -216,6 +240,6 @@ export function useBookProgress(owner, book, user, unitId, topicId, offline = fa
     write(current => percent > (current.reading?.[topic] ?? 0) ?
       { reading: { [topic]: percent } } : null);
   }
-  return { saveNote, saveHighlights, visit, readTopic, progress: record?.key === key && record.value ? record.value : initial, toggle,
+  return { saveNote, saveHighlights, saveAnchoredNote, setQuestionBookmark, visit, readTopic, progress: record?.key === key && record.value ? record.value : initial, toggle,
     progressReady: record?.key === key, progressError: error || syncIssue, retrySync: syncIssue ? () => refresh(n => n + 1) : null };
 }

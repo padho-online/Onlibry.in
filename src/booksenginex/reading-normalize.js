@@ -1,3 +1,5 @@
+import { splitPointTitle } from '../../booksenginex/highlights.mjs';
+
 const romanValues = new Map([
   ['i', 1], ['ii', 2], ['iii', 3], ['iv', 4], ['v', 5], ['vi', 6], ['vii', 7], ['viii', 8], ['ix', 9], ['x', 10],
   ['xi', 11], ['xii', 12], ['xiii', 13], ['xiv', 14], ['xv', 15], ['xvi', 16], ['xvii', 17], ['xviii', 18], ['xix', 19], ['xx', 20],
@@ -70,6 +72,11 @@ function numberedHtmlList(parent) {
       if (textNode) textNode.textContent = textNode.textContent.slice(marker.prefix.length);
       const item = document.createElement('li');
       if (paragraph.id) item.id = paragraph.id;
+      const sourceMarker = document.createElement('span');
+      sourceMarker.className = 'books-source-marker';
+      sourceMarker.dataset.sourceMarker = String(marker.prefix.length);
+      sourceMarker.setAttribute('aria-hidden', 'true');
+      item.append(sourceMarker);
       while (paragraph.firstChild) item.append(paragraph.firstChild);
       list.append(item);
       paragraph.remove();
@@ -79,7 +86,27 @@ function numberedHtmlList(parent) {
   }
 }
 
+function boldListPointTitles(root) {
+  for (const item of root.querySelectorAll('li')) {
+    if (item.firstElementChild?.tagName === 'STRONG') continue;
+    const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT).nextNode();
+    if (!text) continue;
+    const point = splitPointTitle(text.textContent);
+    if (!point) continue;
+    const titleNode = text.splitText(point.titleStart);
+    titleNode.splitText(point.title.length);
+    const strong = document.createElement('strong');
+    titleNode.parentNode.replaceChild(strong, titleNode);
+    strong.append(titleNode);
+  }
+}
+
 const inferredHeading = /^(?:answer|definition|example|examples|note|notes|important note|key point|key points|formula|solution|worked example|application|applications|objective|objectives|purpose|purposes|features|types|causes|effects|characteristics|advantages|disadvantages|importance|limitations|accounting treatment|interpretation)\s*:?[ \t]*$/iu;
+const calloutLabels = new Map([
+  ['definition', 'books-rendered-definition'], ['example', 'books-rendered-example'], ['examples', 'books-rendered-example'],
+  ['worked example', 'books-rendered-example'], ['note', 'books-rendered-note'], ['notes', 'books-rendered-note'],
+  ['important note', 'books-rendered-note'], ['key point', 'books-rendered-key-point'], ['key points', 'books-rendered-key-point'],
+]);
 
 export function normalizeBookMarkup(source) {
   const template = document.createElement('template');
@@ -89,9 +116,16 @@ export function normalizeBookMarkup(source) {
   }
   for (const paragraph of template.content.querySelectorAll('p')) {
     if (paragraph.hasAttribute('data-type')) continue;
-    if (inferredHeading.test(paragraph.textContent.trim())) paragraph.dataset.type = 'subheading';
+    const label = paragraph.textContent.trim().replace(/:$/, '').trim().toLowerCase();
+    if (inferredHeading.test(paragraph.textContent.trim())) {
+      paragraph.dataset.type = 'subheading';
+      const callout = calloutLabels.get(label);
+      const following = paragraph.nextElementSibling;
+      if (callout && following && ['P','UL','OL','TABLE','BLOCKQUOTE'].includes(following.tagName)) following.classList.add(callout);
+    }
   }
   for (const parent of [template.content, ...template.content.querySelectorAll('*')]) numberedHtmlList(parent);
+  boldListPointTitles(template.content);
   for (const heading of template.content.querySelectorAll('h1, h2')) {
     const replacement = document.createElement('h3');
     replacement.innerHTML = heading.innerHTML;

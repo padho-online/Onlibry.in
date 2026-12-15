@@ -21,10 +21,10 @@ export async function recordBookActivity(query, bookId, uid, events) {
 
 export function progressActivity(patch, offline) {
   const events = [];
-  for (const field of ['completed','questions','bookmarks','difficult','notes','highlights']) {
+  for (const field of ['completed','questions','bookmarks','difficult','questionBookmarks','notes','anchoredNotes','highlights']) {
     for (const [id, value] of Object.entries(patch[field] ?? {})) {
       if (value === null) continue;
-      const kind = ['difficult','notes','highlights'].includes(field) ? 'study' : field;
+      const kind = ['difficult','notes','anchoredNotes','highlights'].includes(field) ? 'study' : field;
       events.push([kind, id]);
     }
   }

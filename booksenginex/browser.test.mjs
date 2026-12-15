@@ -55,9 +55,9 @@ try {
         { id: 'steps', type: 'checklist', text: '', items: ['Check units', 'Compare values'] },
         { id: 'equation', type: 'equation', text: 'v=x/t' },
         { id: 'diagram', type: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="25"/></svg>' },
-        { id: 'formatted', type: 'html', text: '<p data-type="subheading">Key idea</p><p>Definition:</p><p><strong>Bold</strong>, <em>italic</em>, <u>underlined</u>, H<sub>2</sub>O, x<sup>2</sup>.</p><p>(3) First preserved number.</p><p>(4) Second number.</p><p>a. First letter.</p><p>b. Second letter.</p><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
-        { id: 'json-list-one', type: 'paragraph', text: '5. First JSON paragraph item.' },
-        { id: 'json-list-two', type: 'paragraph', text: '6. Second JSON paragraph item.' },
+        { id: 'formatted', type: 'html', text: '<p data-type="subheading">Key idea</p><p>Definition:</p><p><strong>Bold</strong>, <em>italic</em>, <u>underlined</u>, H<sub>2</sub>O, x<sup>2</sup>.</p><p>(3) First preserved number.</p><p>(4) Second number.</p><p>a. First letter.</p><p>b. Second letter.</p><ul><li>Origination — activities begin here.</li><li>Definition: a clear explanation.</li><li>This sentence, despite its length, has no point-title separator.</li></ul><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
+        { id: 'json-list-one', type: 'paragraph', text: '5. Origination — first JSON paragraph item.' },
+        { id: 'json-list-two', type: 'paragraph', text: '6. Valuation: second JSON paragraph item.' },
         { id: 'external', type: 'external-link', text: 'Further reading', url: 'https://example.invalid/' },
         { id: 'managed', type: 'managed-image', text: 'Managed figure', assetId: 'a'.repeat(64), caption: 'A caption', size: 'small' }] },
       { id: 'forces', title: 'Forces', blocks: [
@@ -227,6 +227,7 @@ try {
   await page.waitForSelector('.books-shell [data-ad-state]');
   await page.waitForSelector('#matrix th');
   await page.waitForSelector('.books-preferences[data-theme=sepia][data-font=auto][data-family=comic]');
+  assert.equal(await page.$eval('.books-preferences', node => node.dataset.alignment), 'left');
   await page.waitForSelector('#managed .books-image-button');
   await page.click('#managed .books-image-button');
   await page.waitForSelector('#managed dialog[open]');
@@ -240,10 +241,22 @@ try {
   assert.equal(await page.$eval('#formatted [data-type="subheading"]', node => node.textContent.trim()), 'Key idea');
   assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list', node => [node.getAttribute('type'), node.start, node.querySelectorAll('li').length].join(':')), ':3:2');
   assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list + ol', node => [node.type, node.start, node.querySelectorAll('li').length].join(':')), 'a:1:2');
+  assert.equal(await page.$eval('#formatted ul li:first-child strong', node => node.textContent), 'Origination');
+  assert.equal(await page.$eval('#formatted ul li:nth-child(2) strong', node => node.textContent), 'Definition');
+  assert.equal(await page.evaluate(() => document.querySelector('#formatted ul li:nth-child(3) strong')?.textContent ?? null), null);
   assert.equal(await page.$eval('#formatted', node => [node.querySelector('strong')?.textContent, node.querySelector('em')?.textContent, node.querySelector('u')?.textContent, node.querySelector('sub')?.textContent, node.querySelector('sup')?.textContent].join('|')), 'Bold|italic|underlined|2|2');
   assert.equal(await page.$eval('#velocity .books-answer-content h4[data-type="subheading"]', node => node.textContent.trim()), 'Explanation');
   assert.equal(await page.$eval('.books-canvas-scroll .books-reading p', node => getComputedStyle(node).textAlign), 'start');
-  assert.equal(await page.$eval('#json-list-one', node => node.tagName + ':' + node.parentElement.start + ':' + node.parentElement.querySelectorAll('li').length), 'LI:5:2');
+  assert.equal(await page.$eval('#json-list-one', node => node.tagName + ':' + node.parentElement.start + ':' + node.parentElement.querySelectorAll('li').length + ':' + node.querySelector('strong')?.textContent), 'LI:5:2:Origination');
+  await page.$eval('#formatted [data-passage]', origin => {
+    const strongText = origin.querySelector('strong').firstChild;
+    const trailingText = origin.querySelector('strong').nextSibling;
+    const range = document.createRange(); range.setStart(strongText, 0); range.setEnd(trailingText, 2);
+    window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+  });
+  await page.select('.books-selection-tools select', 'purple');
+  await page.click('.books-selection-tools button::-p-text(Highlight)');
+  await page.waitForSelector('#formatted mark[data-highlight-color="purple"]');
   assert.equal(await page.$eval('#external a', node => node.href), 'https://example.invalid/');
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
   assert.equal(await page.$('.onlibry-reading-layout .books-document-frame') !== null, true);
@@ -265,12 +278,23 @@ try {
   await page.waitForSelector('button::-p-text(Mark as incomplete)');
   await page.locator('.books-study-panel button::-p-text(Bookmark topic)').click();
   await page.waitForFunction(() => [...document.querySelectorAll('.books-study-panel button')].some(button => button.textContent.trim() === 'Remove bookmark'));
-  await page.click('button::-p-text(Mark question difficult)');
-  await page.waitForSelector('button::-p-text(Remove difficult mark)');
+  await page.click('#velocity button[aria-label="Bookmark question"]');
+  await page.waitForSelector('#velocity button[aria-label="Remove question bookmark"][aria-pressed="true"]');
+  await page.waitForSelector('.books-question-bookmarks h2');
+  assert.match(await page.$eval('.books-question-bookmarks h2', node => node.textContent), /\(1\)/);
+  await page.type('.books-question-bookmarks input[type=search]', 'velocity');
+  await page.waitForSelector('.books-question-bookmarks a[href="/books/physics/read/mechanics/motion/velocity"]');
+  await page.click('.books-question-bookmarks a[href="/books/physics/read/mechanics/motion/velocity"]');
+  await page.waitForFunction(() => location.pathname.endsWith('/motion/velocity') && document.querySelector('#velocity details')?.open);
   await page.click('button::-p-text(Close study tools)');
   await page.click('.books-settings summary');
   await page.select('.books-settings select:has(option[value="sepia"])', 'light');
   await page.waitForSelector('.books-preferences[data-theme=light]');
+  await page.select('.books-settings select:has(option[value="justify"])', 'justify');
+  assert.equal(await page.$eval('.books-reading p', node => getComputedStyle(node).textAlign), 'justify');
+  assert.equal(await page.$eval('.books-reading h2', node => getComputedStyle(node).textAlign), 'start');
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem('onlibry-books-reader')).alignment), 'justify');
+  await page.select('.books-settings select:has(option[value="justify"])', 'left');
   await capture('reader-appearance');
   await page.click('.books-settings summary');
   await page.click('button[aria-label="Search this book"]');
@@ -283,7 +307,7 @@ try {
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#velocity');
   await page.waitForSelector('.books-preferences[data-theme=light][data-font=smaller][data-family=comic]');
-  await page.waitForSelector('button::-p-text(Remove difficult mark)');
+  await page.waitForSelector('#velocity button[aria-label="Remove question bookmark"][aria-pressed="true"]');
   const layout = await page.$eval('.books-shell', node => {
     const overflows = Math.max(0, node.scrollWidth - node.clientWidth);
     return { overflows, viewport: [document.documentElement.clientWidth, document.documentElement.scrollWidth],
@@ -321,15 +345,29 @@ try {
     window.getSelection().removeAllRanges();
     window.getSelection().addRange(range);
   });
-  await page.locator('button::-p-text(Highlight selection)').click();
+  await page.locator('button::-p-text(Highlight)').click();
   await page.waitForSelector('#force mark');
   assert.equal(await page.$eval('#force mark', node => node.textContent), 'A push');
-  await page.reload({ waitUntil: 'domcontentloaded' });
-  await page.waitForSelector('#force mark');
+  assert.equal(await page.$eval('#force mark', node => node.dataset.highlightColor), 'yellow');
+  await page.$eval('#force [data-passage]', origin => {
+    const walker = document.createTreeWalker(origin, NodeFilter.SHOW_TEXT);
+    const first = walker.nextNode();
+    const range = document.createRange();
+    range.setStart(first, 0); range.setEnd(first, 6);
+    window.getSelection().removeAllRanges(); window.getSelection().addRange(range);
+  });
+  await page.click('.books-selection-tools button::-p-text(Add note)');
+  await page.type('#books-selection-note', 'Remember this definition.');
+  await page.click('.books-selection-tools button::-p-text(Save note)');
   await page.click('button[aria-label="Study tools"]');
-  await page.locator('summary::-p-text(Highlights in this topic)').click();
-  await page.locator('button::-p-text(Remove highlight)').click();
-  await page.waitForSelector('#force mark', { hidden: true });
+  await page.waitForSelector('.books-study-panel section[aria-label="Notes"] li:has(a[href$="#force~0"]) textarea');
+  assert.equal(await page.$eval('.books-study-panel section[aria-label="Notes"] li:has(a[href$="#force~0"]) textarea', node => node.value), 'Remember this definition.');
+  await page.select('.books-study-panel section[aria-label="Highlights"] li:has(a[href$="#force~0"]) select', 'green');
+  await page.waitForSelector('#force mark[data-highlight-color="green"]');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#force mark[data-highlight-color="green"]');
+  await page.click('button[aria-label="Study tools"]');
+  await page.waitForFunction(() => document.querySelector('.books-study-panel section[aria-label="Notes"] li:has(a[href$="#force~0"]) textarea')?.value === 'Remember this definition.');
   await page.goBack();
   await page.waitForSelector('#velocity');
   const htmlResult = await page.evaluate(async content => {
