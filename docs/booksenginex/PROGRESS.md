@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 15 December 2026 — Reader content formatting
+
+Added non-destructive reader normalization for `data-type="subheading"`, unambiguous standalone heading labels, HTML heading levels, and sequential numbered paragraphs in HTML and JSON blocks. Numbering style, starting value and block IDs remain intact. Scoped `books.css` improvements cover natural paragraph wrapping, hierarchy, question/answer spacing, semantic lists, tables, equations, SVG and images. No stored book content/schema or unrelated modules changed. `reading-normalize.test.mjs`, BooksEngineX content/import/math/API suites, required ExamEngineX/AdsManagerX suites, production build and diff checks passed. Extended `browser.test.mjs`, but its Edge process exited immediately (code 0), leaving theme/viewport visual verification pending. **Not committed or deployed; run the browser fixture successfully before release.**
+
 ## 15 December 2026 — Production admin access recovery check
 
 An already-open production admin tab initially reported `Book administrator authorization required`. After a full page refresh, the existing authorized account loaded all 7 books from BookAdminX; the production Users admin panel also loaded and continued to mark the owner as `Protected admin`. Anonymous `GET /api/books?action=list` remains denied. Commit `68780e7` only changed the public Razorpay key ID; no Books/Admin auth source or Worker binding changed. Evidence points to stale tab/session auth state recovered by reload, but does not isolate a specific token/cache mechanism. No source change or production write was made. Authenticated ordinary-user denial still needs the Firebase Auth emulator, which was unavailable locally (`127.0.0.1:9199` refused the test connection).

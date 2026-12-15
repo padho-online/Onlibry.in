@@ -50,12 +50,14 @@ try {
       relatedCollections: ['science-pack'], relatedExams: [{ kind: 'mock', slug: 'motion-mock', title: 'Motion mock' }] }, units: [{ id: 'mechanics', title: 'Mechanics', topics: [
       { id: 'motion', title: 'Motion', blocks: [{ id: 'velocity', type: 'question',
         text: 'What is velocity?', answer: 'Rate of change of displacement.',
-        answerBlocks: [{ id: 'answer-rich', type: 'rich-text', text: '<strong>Average velocity depends on elapsed time.</strong>' }] },
+        answerBlocks: [{ id: 'answer-rich', type: 'rich-text', text: '<p data-type="subheading">Explanation</p><strong>Average velocity depends on elapsed time.</strong>' }] },
         { id: 'matrix', type: 'table', text: 'Units', rows: [['Quantity', 'Symbol'], ['Velocity', 'm/s']] },
         { id: 'steps', type: 'checklist', text: '', items: ['Check units', 'Compare values'] },
         { id: 'equation', type: 'equation', text: 'v=x/t' },
         { id: 'diagram', type: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><circle cx="50" cy="50" r="25"/></svg>' },
-        { id: 'formatted', type: 'html', text: '<strong>Key idea</strong><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
+        { id: 'formatted', type: 'html', text: '<p data-type="subheading">Key idea</p><p>Definition:</p><p><strong>Bold</strong>, <em>italic</em>, <u>underlined</u>, H<sub>2</sub>O, x<sup>2</sup>.</p><p>(3) First preserved number.</p><p>(4) Second number.</p><p>a. First letter.</p><p>b. Second letter.</p><img src="https://example.invalid/unsafe.png" onerror="alert(1)">' },
+        { id: 'json-list-one', type: 'paragraph', text: '5. First JSON paragraph item.' },
+        { id: 'json-list-two', type: 'paragraph', text: '6. Second JSON paragraph item.' },
         { id: 'external', type: 'external-link', text: 'Further reading', url: 'https://example.invalid/' },
         { id: 'managed', type: 'managed-image', text: 'Managed figure', assetId: 'a'.repeat(64), caption: 'A caption', size: 'small' }] },
       { id: 'forces', title: 'Forces', blocks: [
@@ -234,6 +236,14 @@ try {
   await page.waitForSelector('#equation .katex');
   await page.waitForSelector('#diagram img');
   assert.equal(await page.$eval('#formatted', node => node.innerHTML.includes('unsafe.png')), false);
+  await page.waitForSelector('#formatted h4[data-type="subheading"]');
+  assert.equal(await page.$eval('#formatted [data-type="subheading"]', node => node.textContent.trim()), 'Key idea');
+  assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list', node => [node.getAttribute('type'), node.start, node.querySelectorAll('li').length].join(':')), ':3:2');
+  assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list + ol', node => [node.type, node.start, node.querySelectorAll('li').length].join(':')), 'a:1:2');
+  assert.equal(await page.$eval('#formatted', node => [node.querySelector('strong')?.textContent, node.querySelector('em')?.textContent, node.querySelector('u')?.textContent, node.querySelector('sub')?.textContent, node.querySelector('sup')?.textContent].join('|')), 'Bold|italic|underlined|2|2');
+  assert.equal(await page.$eval('#velocity .books-answer-content h4[data-type="subheading"]', node => node.textContent.trim()), 'Explanation');
+  assert.equal(await page.$eval('.books-canvas-scroll .books-reading p', node => getComputedStyle(node).textAlign), 'start');
+  assert.equal(await page.$eval('#json-list-one', node => node.tagName + ':' + node.parentElement.start + ':' + node.parentElement.querySelectorAll('li').length), 'LI:5:2');
   assert.equal(await page.$eval('#external a', node => node.href), 'https://example.invalid/');
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
   assert.equal(await page.$('.onlibry-reading-layout .books-document-frame') !== null, true);

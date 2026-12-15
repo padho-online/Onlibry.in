@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## 15 December 2026 — BooksEngineX reading content formatting
+
+Implemented render-time-only formatting in the BooksEngineX reader. Explicit `data-type="subheading"` and clear standalone labels receive heading treatment; safe contiguous numbered paragraph runs become semantic lists while preserving original start values, marker style, and block IDs. HTML h1/h2 are normalized to nested reader headings. Scoped content CSS improves natural paragraph alignment, hierarchy, answer spacing, lists, tables, formulas, and SVG/image flow. No stored book content/schema, auth, payment, or infrastructure was changed.
+
+**Verification:** `reading-normalize.test.mjs`, `content.test.mjs`, `import.test.mjs`, `math-svg.test.mjs`, `api.test.mjs`, required ExamEngineX/AdsManagerX tests, `npm run build`, and `git diff --check` passed. `browser.test.mjs` is extended to check HTML and JSON paragraph lists, subheadings, inline emphasis, existing answer/table/math/SVG flows, and natural alignment, but Edge exited immediately (process code 0), so the browser/viewport/theme fixture did not run. Desktop/mobile/theme verification is pending. Do not deploy until it passes. No production deployment has been made.
+
 ## 15 December 2026 — Admin access report and production recovery
 
 Compared commit `68780e7` and its parent. The only change was the public `VITE_RAZORPAY_KEY_ID` in `.env.production`; Firebase client settings, `AdminGuard`, `verifyIndexXAdmin`, Firestore rules, and Worker service bindings were unchanged. Cloudflare's active `onlibry-web` version is `f9a7ccde-1857-4c38-9df8-aba951006134` at 100%; the Worker secret inventory still includes the Firebase service-account fields and `INDEXX_ADMIN_UIDS`.

@@ -1,5 +1,5 @@
 import React from 'react';
-import BookBlock from './BookBlock';
+import BookBlock, { BookBlockSequence } from './BookBlock';
 import BookIssueReport from './BookIssueReport';
 import { matchingHighlights } from '../../booksenginex/highlights.mjs';
 import { useReaderPreferences } from './ReaderSettings';
@@ -55,12 +55,17 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
     {first && group.description && <p>{group.description}</p>}
     {first && group.introduction && <p>{group.introduction}</p>}
     {!dedicated && <TopicStudyTools book={book} group={group} topic={topic} user={user} offlineAssets={offlineAssets} study={study} />}
-    {picked.map(block => <BookBlock key={block.id} block={block} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
+    <BookBlockSequence blocks={picked} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
       user={book.reading_access === 'restricted' ? user : null} studyMode={mode === 'study' || mode === 'revision'}
-      inlineAnswers={dedicated && preferences?.answers !== 'hide'} number={questionNumbers.get(block.id)}
-      highlights={progressReady ? progress.highlights?.[block.id] ?? [] : null}
-      questionComplete={progress.questions?.[block.id] === true} toggleQuestion={progressReady ? () => toggle('questions', block.id) : null}
-      difficult={progress.difficult?.[block.id] === true} toggleDifficult={progressReady ? () => toggle('difficult', block.id) : null} />)}
+      inlineAnswers={dedicated && preferences?.answers !== 'hide'}
+      blockProps={block => ({
+        number: questionNumbers.get(block.id),
+        highlights: progressReady ? progress.highlights?.[block.id] ?? null : null,
+        questionComplete: progress.questions?.[block.id] === true,
+        toggleQuestion: progressReady ? () => toggle('questions', block.id) : null,
+        difficult: progress.difficult?.[block.id] === true,
+        toggleDifficult: progressReady ? () => toggle('difficult', block.id) : null,
+      })} />
     {mode === 'revision' && !picked.length && <p>No difficult questions marked in this topic.</p>}
     {mode === 'study' && !picked.length && <p>No practice questions in this topic.</p>}
   </section>;

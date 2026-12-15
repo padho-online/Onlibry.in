@@ -3,6 +3,7 @@ import DOMPurify from 'dompurify';
 import { useMediaSource } from './MediaLibrary';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
 import { canHighlight, matchingHighlights } from '../../booksenginex/highlights.mjs';
+import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
 import {
   hasMathDelimiters,
   looksLikeLatexFormula,
@@ -19,11 +20,11 @@ function Markup({ text, rich }) {
       ALLOWED_TAGS: rich
         ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
         : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
-          'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h4', 'h5', 'hr',
+          'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'hr',
           'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-      ALLOWED_ATTR: [], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+      ALLOWED_ATTR: ['data-type'], ADD_ATTR: ['data-type'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
     });
-    return renderMathInHtml(clean);
+    return renderMathInHtml(normalizeBookMarkup(clean));
   }, [text, rich]);
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
 }
@@ -48,8 +49,8 @@ function BookSvgDiagram({ svg, alt = 'Book diagram' }) {
   const src = useMemo(() => prepareSafeBookSvgDataUrl(svg), [svg]);
   if (!src) return null;
   return (
-    <span className="my-3 block max-w-full overflow-hidden">
-      <img src={src} alt={alt} className="mx-auto block h-auto max-h-[420px] max-w-full" />
+    <span className="books-svg-diagram">
+      <img src={src} alt={alt} className="books-svg-diagram-image" />
     </span>
   );
 }
@@ -92,6 +93,29 @@ function highlightedText(block, highlights) {
     return [prefix, <mark key={range.start}>{range.quote}</mark>];
   });
   return <span data-passage={block.id}>{parts}{block.text.slice(start)}</span>;
+}
+
+export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
+  const rendered = [];
+  for (let index = 0; index < blocks.length;) {
+    const run = numberedParagraphRun(blocks, index);
+    if (run) {
+      rendered.push(<ol key={'numbered-' + run.items[0].block.id} className="books-rendered-numbered-list"
+        data-marker-style={run.style} type={run.type} start={run.value}>
+        {run.items.map(({ block, marker }) => {
+          const extra = blockProps?.(block) ?? {};
+          return <li key={block.id} id={block.id}>
+            {highlightedText({ ...block, text: block.text.slice(marker.prefix.length) }, extra.highlights ?? props.highlights)}
+          </li>;
+        })}
+      </ol>);
+      index += run.items.length;
+      continue;
+    }
+    const block = blocks[index++];
+    rendered.push(<BookBlock key={block.id} {...props} {...blockProps?.(block)} block={block} />);
+  }
+  return rendered;
 }
 
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
@@ -140,14 +164,16 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
     <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}<MathText text={text} /></h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
-    {promptBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
+    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />
     {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
-    <details key={studyMode ? 'study' : 'read'} open={inlineAnswers && !studyMode || undefined}>
+    <details key={studyMode ? 'study' : 'read'} className="books-answer" open={inlineAnswers && !studyMode || undefined}>
       <summary>{studyMode ? 'Reveal answer when ready' : 'Answer'}</summary>
+      <div className="books-answer-content">
       {options && <p>Correct answer: <MathText text={options[correct]} /></p>}
       {answer && <p><MathText text={answer} /></p>}
-      {answerBlocks?.map(part => <BookBlock key={part.id} block={part} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />)}
+      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />
+      </div>
     </details>
     <div className="books-question-actions">
     {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
