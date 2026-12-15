@@ -1,10 +1,14 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
-## 15 December 2026 — BooksEngineX study tools and reader settings (in progress)
+## 15 December 2026 — BooksEngineX study tools and reader settings (deployed; browser checks pending)
+
+**Release status:** Commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. The live `/books` page loaded the matching `PublicBooks-DBWTOe8j.js` and `books-DLq89Io0.css` bundles. Reader interactions remain manually unverified; use the checklist below.
 
 Implemented reader-time point-title emphasis and labeled definition/example/note callouts, persisted left/justify preference, anchored multi-color highlights and notes, contextual selection actions, highlight/note edit/delete/navigation/export, and a Bookmarked Questions section with search, chapter filter, count and direct question navigation. Question bookmarks use stable IDs and existing progress sync; existing `difficult` records still map to bookmarked state and remain stored. No book content/schema, auth, payment or infrastructure changes. Unit/API/content/import/math/smart-validator tests, required ExamEngineX/AdsManagerX tests, `npm run build`, `npm run build:cloudflare:production`, and `git diff --check` pass. Browser fixture cannot launch Edge (exit code 0 with no stderr); desktop/mobile/theme and interactive persistence verification remains blocked. Not committed, pushed or deployed. Continue by running `node booksenginex/browser.test.mjs` in an environment where Puppeteer can launch an independent Edge process; after successful desktop/mobile/theme checks, rerun required checks, review the full diff, commit and deploy the affected Worker.
 
 Browser follow-up: Puppeteer and direct headless Edge exit with code 0; both in-app Chromium and installed desktop Edge time out on local Vite (`ERR_CONNECTION_TIMED_OUT`). No browser assertions ran. Manual release checklist: desktop/mobile across each theme; Left/Justify persistence and heading/equation/table alignment; list-title bolding without false positives; all five highlight colors, selected-text note create/edit/delete, highlight edit/delete, export, and navigation after reload/zoom/theme; question bookmark/unbookmark, legacy difficult preservation, Study Tools search/filter/count and answer-open navigation; authenticated sync across reload/device; search, zoom, SVG and KaTeX. Changes remain uncommitted/undeployed pending those checks.
+
+Release update: commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` is serving at 100%. The live `/books` page loaded `PublicBooks-DBWTOe8j.js` and `books-DLq89Io0.css`. Reader interactions remain manually unverified; see the checklist above.
 
 ## 15 December 2026 — BooksEngineX reading content formatting
 

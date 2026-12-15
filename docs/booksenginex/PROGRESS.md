@@ -1,10 +1,14 @@
 # BooksEngineX progress
 
-## 15 December 2026 — Study tools and reader settings (in progress)
+## 15 December 2026 — Study tools and reader settings (deployed; browser checks pending)
+
+**Release status:** Commit `bf45c21` is pushed and `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. The live Books catalog loaded the new reader bundles. Browser interaction checks remain unverified; see `HANDOVER.md` for the manual checklist.
 
 Added conservative render-time point-title emphasis and definition/example/note callouts; a persisted left/justify setting; anchored color highlights and personal notes with contextual actions, editing, deletion, navigation and Markdown export; and a dedicated Bookmarked Questions list with search, chapter filter, count and direct question navigation. Existing question `difficult` flags remain stored and map to bookmarked state unless the new explicit bookmark state overrides them. Uses current progress storage/sync and stable IDs; no stored content or schema changed. BooksEngineX unit/API/content/import/math/SVG/smart-validator tests, required ExamEngineX/AdsManagerX tests, both production builds and `git diff --check` pass. Browser fixture is blocked because Puppeteer cannot launch Edge (process exits with code 0 and no stderr); desktop/mobile/theme and end-to-end verification is pending. Work is uncommitted and undeployed. Run browser test in a launchable Edge environment, complete responsive/theme checks, then rerun verification before release.
 
 Browser follow-up: headless Edge cannot launch (exit code 0), while in-app Chromium and desktop Edge cannot reach local Vite (`ERR_CONNECTION_TIMED_OUT`). No fixture assertions executed. Release still requires manual desktop/mobile/theme, settings persistence, highlighting/notes, question bookmark/search/filter/navigation, authenticated sync, search/zoom/SVG/KaTeX checks; see the current task entry in `HANDOVER.md` for the checklist. Not committed or deployed.
+
+Release update: commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` is at 100%. Live `/books` loaded `PublicBooks-DBWTOe8j.js` and `books-DLq89Io0.css`. Feature-level interactive desktop/mobile/theme/persistence/sync checks remain unverified; see `HANDOVER.md` for the manual checklist.
 
 ## 15 December 2026 — Reader content formatting
 

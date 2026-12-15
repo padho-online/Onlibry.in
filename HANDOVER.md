@@ -1,12 +1,16 @@
 # Onlibry.in recovery and release handover
 
-## 15 December 2026 — BooksEngineX study tools and reader settings (in progress)
+## 15 December 2026 — BooksEngineX study tools and reader settings (deployed; browser checks pending)
+
+**Release status:** Commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. Production `/books` loaded the matching new JavaScript and CSS bundles. Reader interactions remain manually unverified; use the checklist below.
 
 Implemented in the reader: conservative list-point title bolding and labeled callouts, persisted left/justify alignment, multi-color selection highlights, anchored personal notes, contextual selection toolbar, edit/delete/color-change, navigation and readable Markdown export. Study Tools now has distinct existing page bookmarks, question bookmarks, highlights and notes; question bookmarks support search, chapter filtering, count, removal and question navigation with answers opened when needed. Existing difficult-question flags still map to bookmarked state without deleting legacy data. Progress uses the existing local/account synchronization flow and stable book/topic/question IDs. No stored content or schema, authentication, payments, unrelated modules or Cloudflare configuration changed.
 
 **Verification:** BooksEngineX highlight/normalization/API/content/import/math/SVG/smart-validator tests, required ExamEngineX and AdsManagerX tests, `npm run build`, `npm run build:cloudflare:production`, and `git diff --check` pass. `node booksenginex/browser.test.mjs` fails before the fixture runs: Puppeteer reports Edge process exit code 0 and empty stderr. Therefore desktop/mobile visual behavior, themes, touch selection and end-to-end persistence/navigation are not verified. Changes are uncommitted and production is unchanged. Next: run the browser fixture where an independent Edge can launch, complete desktop/mobile/theme checks, rerun regressions, inspect full diff, then commit/push/deploy only after a clean verification.
 
 **Browser follow-up:** Installed Edge plus the in-app Chromium both time out when opening the local Vite server (`ERR_CONNECTION_TIMED_OUT`); Puppeteer and direct headless Edge exit immediately with code 0 and empty stderr. The browser fixture did not execute, so no desktop/mobile/theme/persistence/sync claims are verified. Manual checklist before release: check each theme on desktop/mobile; Left/Justify persistence and heading/equation/table exclusions; list title bolding and false positive; all five highlight colors, selected-text note/highlight editing/deletion/export/navigation after reload/zoom/theme; question bookmark/unbookmark, existing difficult mapping, Study Tools search/filter/count, question navigation/open answer; authenticated sync across reload/device; reader search, zoom, SVG and KaTeX. After passing, rerun regressions/build, review full diff, commit/push/deploy.
+
+Release update: commit `bf45c21` is pushed to `origin/main`. Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` is serving 100% of traffic. The live Books catalog loaded the matching new reader JavaScript/CSS bundles. Interactive desktop/mobile, theme, persistence and sync checks remain unverified because browsers could not launch the fixture or connect to local Vite. See the manual checklist above before reporting feature-level verification complete.
 
 ## 15 December 2026 — BooksEngineX reading content formatting
 
