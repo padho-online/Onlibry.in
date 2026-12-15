@@ -3561,6 +3561,9 @@ async function handleWebhook(request, env, db) {
     if (['payment.captured', 'payment.authorized'].includes(event)) {
       const order = await first(db, 'SELECT * FROM sub_orders WHERE razorpay_order_id=?', entity.order_id);
       if (!order) return json({ success: true, ignored: 'unknown_order' });
+      if (order.status === 'paid') {
+        return json({ success: true, alreadyPaid: true, handled: event });
+      }
       if (Number(entity.amount) !== toPaise(order.amount) || entity.currency !== order.currency) {
         await logAudit(db, 'razorpay', 'webhook_amount_mismatch', 'order', order.id, {
           expected: toPaise(order.amount), received: entity.amount
@@ -4542,6 +4545,28 @@ async function handleRequest(request, env) {
       if (!order) throw new RequestError('Order not found', 404);
       if (order.user_id !== uid) throw new RequestError('Order does not belong to this user', 403);
       if (order.status === 'paid') {
+        const paymentId = String(body.razorpayPaymentId || '');
+        const razorpayOrderId = String(body.razorpayOrderId || '');
+        const signature = String(body.razorpaySignature || '');
+        if (paymentId && razorpayOrderId && signature
+            && order.razorpay_order_id === razorpayOrderId
+            && order.razorpay_payment_id === paymentId) {
+          const credentials = razorpayCredentials(env);
+          const valid = await verifyRazorpaySignature({
+            orderId: razorpayOrderId,
+            paymentId,
+            signature,
+            secret: credentials.keySecret
+          });
+          if (valid) {
+            await run(
+              db,
+              `UPDATE sub_payments SET razorpay_signature=COALESCE(razorpay_signature, ?)
+               WHERE order_id=? AND razorpay_payment_id=?`,
+              signature, order.id, paymentId
+            );
+          }
+        }
         return json({ success: true, alreadyPaid: true, orderId: order.id, amount: order.amount });
       }
 
@@ -4580,6 +4605,28 @@ async function handleRequest(request, env) {
       if (!order) throw new RequestError('Order not found', 404);
       if (order.user_id !== uid) throw new RequestError('Order does not belong to this user', 403);
       if (order.status === 'paid') {
+        const paymentId = String(body.razorpayPaymentId || '');
+        const razorpayOrderId = String(body.razorpayOrderId || '');
+        const signature = String(body.razorpaySignature || '');
+        if (paymentId && razorpayOrderId && signature
+            && order.razorpay_order_id === razorpayOrderId
+            && order.razorpay_payment_id === paymentId) {
+          const credentials = razorpayCredentials(env);
+          const valid = await verifyRazorpaySignature({
+            orderId: razorpayOrderId,
+            paymentId,
+            signature,
+            secret: credentials.keySecret
+          });
+          if (valid) {
+            await run(
+              db,
+              `UPDATE sub_payments SET razorpay_signature=COALESCE(razorpay_signature, ?)
+               WHERE order_id=? AND razorpay_payment_id=?`,
+              signature, order.id, paymentId
+            );
+          }
+        }
         return json({ success: true, alreadyPaid: true, orderId: order.id, amount: order.amount });
       }
       if (!order.razorpay_order_id) throw new RequestError('Order has no gateway order', 409);

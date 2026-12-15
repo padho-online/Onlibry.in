@@ -1,5 +1,12 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## 15 December 2026 — Razorpay Payment Audit & Webhook Hardening
+
+- Verified `pay_UBQnY6uOUK0Ju8` (₹10, 13 Dec 2026), `pay_U9S9Wjq0gjYg3l` (₹10, 8 Dec 2026), and `pay_U9Hui100YvRFpE` (₹1, 8 Dec 2026) directly via Razorpay Live API (`rzp_live_SiS...`): all three are real, captured UPI payments (`captured: true`, `amount_refunded: 0`).
+- Forwarded production `POST /api/razorpay-webhook` in `cloudflare/worker.js` to `SUBSCRIPTION_SERVICE`.
+- Guarded `payment.authorized` webhooks against already-paid orders and backfilled `razorpay_signature` in `verify_payment` in `subscriptionx/worker.js`.
+- Added `abandon_order` to `USER_ACTIONS` in `lib/subscriptionx-core.js`.
+
 ## 14 December 2026 — Books in SubscriptionX
 
 Migration `0030_book_benefits.sql` applied to production and the verification query confirmed both existing benefits and the new Books benefit schema. The production Worker is `15bcdfc8-ed80-4f88-a534-188950b25259` from main `a93e285`. The SubscriptionX storefront returned HTTP 200. Live paid entitlement settlement remains outside this rollout check.

@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 15 December 2026 — Razorpay Payment Audit & Webhook Hardening
+
+Verified the three `captured` payments in `onlibry-subscriptionx-db` (`pay_UBQnY6uOUK0Ju8` ₹10 on 13 Dec 2026, `pay_U9S9Wjq0gjYg3l` ₹10 on 8 Dec 2026, `pay_U9Hui100YvRFpE` ₹1 on 8 Dec 2026) directly against Razorpay Live API (`rzp_live_SiS...`): all three are genuine, live, captured transactions with `amount_refunded: 0`. Hardened `cloudflare/worker.js` (`/api/razorpay-webhook` now forwards production POSTs to `SUBSCRIPTION_SERVICE`), `subscriptionx/worker.js` (`payment.authorized` skips already-paid orders; `verify_payment` backfills valid checkout signatures), and `lib/subscriptionx-core.js` (added `abandon_order` to `USER_ACTIONS`).
+
 ## 14 December 2026 — BooksEngineX 1000 KiB Book Content Limit
 
 Increased the BooksEngineX maximum per-book content size limit from 384 KiB to 1000 KiB (`1,024,000` bytes) across `booksenginex/content.mjs`, `booksenginex/api.mjs` (`readBody` raised to `1280 KiB`, `publish` search-index budget bounded to keep `books_versions` rows below Cloudflare D1's 2,000,000-byte row limit), `booksenginex/smart-validator.mjs` (`maxContentBytes: 1000 * 1024`, `maxDraftSaveBytes: 1150 * 1024`), `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, and `docs/booksenginex/{CONTENT_SCHEMA,SMART_IMPORT_REFERENCE}.md`. Verified with 990,797-byte create/save/publish/manifest/topic D1 lifecycle tests, all BooksEngineX/ExamEngineX/AdsManagerX suites, and `npm run build:cloudflare:production`.

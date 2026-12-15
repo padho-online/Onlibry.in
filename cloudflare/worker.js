@@ -144,6 +144,22 @@ async function handler(request, env, context) {
         res.setHeader('Allow', 'POST');
         return res.status(405).json({ error: 'Method not allowed' });
       }
+      if (!staging && !isolatedPreview) {
+        if (!env.SUBSCRIPTION_SERVICE) {
+          return res.status(503).json({ error: 'Subscription service unavailable' });
+        }
+        const rawBody = await readWebhookBody(request.body);
+        if (rawBody === null) return res.status(413).json({ error: 'Request too large' });
+        const headers = new Headers();
+        const sig = request.headers.get('x-razorpay-signature');
+        if (sig) headers.set('X-Razorpay-Signature', sig);
+        headers.set('Content-Type', request.headers.get('content-type') || 'application/json');
+        return env.SUBSCRIPTION_SERVICE.fetch('https://onlibry-subscriptionx.internal/api?action=razorpay_webhook', {
+          method: 'POST',
+          headers,
+          body: rawBody,
+        });
+      }
       return processRazorpayWebhook({
         body: await readWebhookBody(request.body),
         signature: request.headers.get('x-razorpay-signature'),

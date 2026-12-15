@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 15 December 2026 — Razorpay Payment Audit & Webhook Hardening
+
+Verified all three `captured` payments in `onlibry-subscriptionx-db` (`pay_UBQnY6uOUK0Ju8` / `order_UBQmKQ5jrjJcvQ` ₹10, `pay_U9S9Wjq0gjYg3l` / `order_U9S9DdHlOwCMmK` ₹10, `pay_U9Hui100YvRFpE` / `order_U9HuI0A6j7ybpw` ₹1) directly via the Razorpay Live API (`rzp_live_SiS...`). All three are genuine, live, captured UPI payments (`captured: true`, `amount_refunded: 0`) that were fulfilled via `razorpay_webhook` (`payment.captured`) on 8 Dec and 13 Dec 2026. Fixed three edge cases found during the audit: (1) `cloudflare/worker.js` now forwards production `POST /api/razorpay-webhook` to `SUBSCRIPTION_SERVICE` (`?action=razorpay_webhook`) instead of using `PREVIEW_WEBHOOK_FIXTURE_SECRET` without a `settle` handler; (2) `subscriptionx/worker.js` skips `captureIfAuthorized` when `order.status === 'paid'` on `payment.authorized` webhooks and backfills valid `razorpay_signature` when `verify_payment` arrives after webhook settlement; (3) `lib/subscriptionx-core.js` exposes `abandon_order` in `USER_ACTIONS`.
+
 ## 14 December 2026 — BooksEngineX 1000 KiB Book Content Limit
 
 Increased the per-book content limit from 384 KiB to 1000 KiB (`1,024,000` bytes) in `booksenginex/content.mjs`, `booksenginex/api.mjs`, `booksenginex/smart-validator.mjs`, `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, and `docs/booksenginex/{CONTENT_SCHEMA,SMART_IMPORT_REFERENCE}.md`. Raised `readBody` to `1280 KiB` and `maxDraftSaveBytes` to `1150 KiB`, and bounded `books_versions.search_index` by remaining row budget so combined `books_versions` rows stay well below Cloudflare D1's 2,000,000-byte row limit. Verified 990,797-byte create, save, publish, manifest, and topic retrieval in `booksenginex/api.test.mjs`, `smart-validator.test.mjs` (>1000 KiB rejection), all regression suites, and `npm run build:cloudflare:production`.
