@@ -1,19 +1,15 @@
-﻿import { isPdf, publishUploadedDocument, uploadDocument } from '../../services/pdfUploadService';
+﻿import { invalidateAllFileCaches, isPdf, normalizeFileForD1, publishUploadedDocument, uploadDocument } from '../../services/pdfUploadService';
 import { PdfTemplatePicker, PdfUploadPreview, resolvePdfTemplate, usePdfTemplates } from './PdfTemplatePicker';
 import { contentPrice, filePremiumMark } from '../../../lib/content-price.js';
 import "./AdminResponsive.css";
 // src/pages/admin/FilesManager.jsx
-// FULLY FIXED - Only update fields that have values in Editor sheet
-// FIXED: showOnWebsite FALSE now updates correctly
 
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { catalogAdminFetch } from '../../services/catalogAdminService';
+import { syncFilesToD1 } from '../../services/d1Service';
 import { requestFileAdmin } from '../../services/fileAdminTransport';
-
-// Cloudflare Worker Config
-const WORKER_URL = import.meta.env.VITE_CLOUDFLARE_WORKER_URL;
 
 // Google Sheet API URL
 const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
@@ -33,6 +29,11 @@ function FilesManager() {
   const [preview, setPreview] = useState(null);
   const [selectedFile, setSelectedFile] = useState(null);
   const [bulkUpdating, setBulkUpdating] = useState(false);
+  const [syncingD1, setSyncingD1] = useState(false);
+  const [savingId, setSavingId] = useState(null);
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [lastUploaded, setLastUploaded] = useState(null);
+  const [copiedId, setCopiedId] = useState(null);
   const [editForm, setEditForm] = useState({
     name: '',
     price: '',
@@ -53,12 +54,14 @@ function FilesManager() {
       console.log('✅ Raw data received:', data);
       
       if (data.success && data.files) {
-        const allFiles = data.files.map(file => ({
-          ...file,
-          id: file.id || file.cloudflareKey,
-          downloadUrl: `${WORKER_URL}/${encodeURIComponent(file.cloudflareKey || file.id)}`,
-          viewerUrl: `${WORKER_URL}/view/${encodeURIComponent(file.cloudflareKey || file.id)}`
-        }));
+        const allFiles = data.files.map(file => {
+          const id = file.id || file.cloudflareKey;
+          return {
+            ...file,
+            id,
+            viewerUrl: `/viewer/${encodeURIComponent(id)}`
+          };
+        });
         console.log(`📊 Loaded ${allFiles.length} files`);
         setFiles(allFiles);
       } else {
@@ -188,6 +191,7 @@ function FilesManager() {
       let deleted = 0;
       let failed = 0;
       let skipped = 0;
+      const updatedIds = new Set();
       
       // Process each row
       for (let i = 0; i < rows.length; i++) {
@@ -208,7 +212,15 @@ function FilesManager() {
         // DELETE operation
         if (status === 'deleted') {
           console.log(`🗑️ Deleting file: ${fileId}`);
-          const cloudflareDeleted = await deleteFromCloudflare(fileId);
+          const catalogResponse = await catalogAdminFetch(`/api/admin/files/${encodeURIComponent(fileId)}`, { method: 'DELETE' });
+          const catalogResult = await catalogResponse.json().catch(() => ({}));
+          if (!catalogResponse.ok || !catalogResult.deleted) {
+            failed++;
+            console.log(`❌ Catalog delete failed: ${fileId}`, catalogResult);
+            continue;
+          }
+          const storageKey = catalogResult.cloudflareKey || fileId;
+          const cloudflareDeleted = await deleteFromCloudflare(storageKey);
           
           if (cloudflareDeleted) {
             const result = await sendToSheetGet({
@@ -294,6 +306,7 @@ function FilesManager() {
           
           if (result.success) {
             updated++;
+            updatedIds.add(String(fileId));
             console.log(`✅ Updated: ${fileId}, changes: ${result.changes?.join(', ') || 'none'}`);
           } else {
             failed++;
@@ -305,9 +318,28 @@ function FilesManager() {
       // Clear the editor sheet after processing
       console.log('🧹 Clearing Editor sheet...');
       await sendToSheetGet({ action: 'clearEditor' });
+
+      // Sync updated records to D1 immediately
+      let d1Synced = 0;
+      if (updatedIds.size > 0) {
+        setMessage({ type: 'info', text: `🔄 Syncing ${updatedIds.size} updated file(s) to D1 catalog...` });
+        const freshRes = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' });
+        const freshData = await freshRes.json().catch(() => ({}));
+        if (freshData.success && Array.isArray(freshData.files)) {
+          const toSync = freshData.files
+            .filter(item => updatedIds.has(String(item.id || item.cloudflareKey)))
+            .map(normalizeFileForD1);
+          for (let i = 0; i < toSync.length; i += 50) {
+            const syncRes = await syncFilesToD1(toSync.slice(i, i + 50));
+            if (!syncRes?.success) throw new Error(syncRes?.error || 'D1 sync failed after bulk update');
+            d1Synced += Number(syncRes.synced || 0) + Number(syncRes.updated || 0);
+          }
+        }
+      }
+      invalidateAllFileCaches();
       
       let resultText = '';
-      if (updated > 0) resultText += `✅ Updated: ${updated} files. `;
+      if (updated > 0) resultText += `✅ Updated: ${updated} files (D1 synced: ${d1Synced}). `;
       if (deleted > 0) resultText += `🗑️ Deleted: ${deleted} files. `;
       if (skipped > 0) resultText += `⚠️ Skipped: ${skipped} (no fileId). `;
       if (failed > 0) resultText += `❌ Failed: ${failed}. `;
@@ -319,13 +351,48 @@ function FilesManager() {
       }
       
       setMessage({ type: 'success', text: resultText });
-      setTimeout(() => loadFiles(), 2000);
+      setTimeout(() => loadFiles(), 1200);
       
     } catch (error) {
       console.error('Bulk update error:', error);
       setMessage({ type: 'error', text: '❌ Bulk update failed: ' + error.message });
     } finally {
       setBulkUpdating(false);
+    }
+  };
+
+  // Sync all files from Google Sheet -> D1 catalog immediately
+  const handleSyncAllToD1 = async () => {
+    setSyncingD1(true);
+    setMessage({ type: 'info', text: '🔄 Fetching Sheet catalog and syncing to D1...' });
+    try {
+      const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' });
+      const data = await response.json();
+      if (!response.ok || !data.success || !Array.isArray(data.files)) {
+        throw new Error(data.error || 'Could not read files from Google Sheet');
+      }
+      const normalized = data.files.map(normalizeFileForD1).filter(item => item.id);
+      let synced = 0;
+      let updated = 0;
+      let skipped = 0;
+      const BATCH = 50;
+      for (let i = 0; i < normalized.length; i += BATCH) {
+        const batch = normalized.slice(i, i + BATCH);
+        setMessage({ type: 'info', text: `🔄 Syncing to D1 (${Math.min(i + BATCH, normalized.length)}/${normalized.length})...` });
+        const result = await syncFilesToD1(batch);
+        if (!result?.success) throw new Error(result?.error || 'D1 sync rejected batch');
+        synced += Number(result.synced || 0);
+        updated += Number(result.updated || 0);
+        skipped += Number(result.skipped || 0);
+      }
+      invalidateAllFileCaches();
+      setMessage({ type: 'success', text: `✅ Sheet → D1 sync complete! +${synced} new, ~${updated} updated, ${skipped} suppressed/skipped.` });
+      loadFiles();
+    } catch (error) {
+      console.error('Sheet -> D1 sync error:', error);
+      setMessage({ type: 'error', text: '❌ Sheet → D1 sync failed: ' + error.message });
+    } finally {
+      setSyncingD1(false);
     }
   };
 
@@ -384,7 +451,12 @@ function FilesManager() {
         userAgent: navigator.userAgent
       });
       
-      setMessage({ type: 'success', text: '✅ File uploaded successfully!' });
+      setMessage({ type: 'success', text: '✅ File uploaded and synced to catalog!' });
+      setLastUploaded({
+        id: uploadResult.fileId,
+        name: editForm.name || selectedFile.name,
+        showOnWebsite: editForm.showOnWebsite
+      });
       
       setSelectedFile(null);
       setPreview(null);
@@ -410,16 +482,18 @@ function FilesManager() {
       setMessage({ type: 'error', text: 'Enter a valid file price' });
       return;
     }
-    setMessage({ type: 'info', text: 'Updating file metadata...' });
+    setSavingId(file.id);
+    setMessage({ type: 'info', text: 'Updating file metadata & syncing to D1...' });
 
     try {
       const userIp = await getClientIP();
+      const nextPrice = editForm.isPremium ? Number(editForm.price) : 0;
       
       await sendToSheetGet({
         action: 'update',
         fileId: file.id,
         fileName: editForm.name,
-        price: editForm.isPremium ? editForm.price : 0,
+        price: nextPrice,
         isPremium: editForm.isPremium ? 'true' : 'false',
         showOnWebsite: editForm.showOnWebsite ? 'true' : 'false',
         tags: editForm.tags,
@@ -428,14 +502,30 @@ function FilesManager() {
         userIp: userIp,
         userAgent: navigator.userAgent
       });
+
+      const syncResult = await syncFilesToD1([normalizeFileForD1({
+        ...file,
+        name: editForm.name,
+        price: nextPrice,
+        isPremium: editForm.isPremium,
+        showOnWebsite: editForm.showOnWebsite,
+        tags: editForm.tags,
+        tagsString: editForm.tags
+      })]);
+      if (!syncResult?.success) {
+        throw new Error(syncResult?.error || 'Updated Sheet, but D1 catalog sync failed');
+      }
+      invalidateAllFileCaches();
       
-      setMessage({ type: 'success', text: '✅ File updated successfully!' });
+      setMessage({ type: 'success', text: '✅ File updated and synced to catalog!' });
       setEditingFile(null);
       loadFiles();
       
     } catch (error) {
       console.error('Update error:', error);
       setMessage({ type: 'error', text: '❌ Update failed: ' + error.message });
+    } finally {
+      setSavingId(null);
     }
   };
 
@@ -472,6 +562,7 @@ function FilesManager() {
         reason: 'Manual permanent delete from admin panel'
       });
 
+      invalidateAllFileCaches();
       setMessage({ type: 'success', text: 'File deleted permanently.' });
       loadFiles();
     } catch (error) {
@@ -480,14 +571,40 @@ function FilesManager() {
     }
   };
 
-  const getFileUrl = (file) => {
-    const key = file.cloudflareKey || file.id;
-    return `${WORKER_URL}/${encodeURIComponent(key)}`;
+  const getViewerPath = (file) => {
+    const id = file.id || file.cloudflareKey;
+    return `/viewer/${encodeURIComponent(id)}`;
   };
 
-  const filteredFiles = files.filter(file =>
-    file.name?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const getShareUrl = (file) => `${window.location.origin}${getViewerPath(file)}`;
+
+  const copyViewerLink = async (file) => {
+    const url = getShareUrl(file);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(file.id);
+      setMessage({ type: 'success', text: `Link copied: ${url}` });
+      setTimeout(() => setCopiedId(prev => prev === file.id ? null : prev), 2000);
+    } catch {
+      window.prompt('Copy viewer link:', url);
+    }
+  };
+
+  const filteredFiles = files.filter(file => {
+    if (statusFilter === 'visible' && !file.showOnWebsite) return false;
+    if (statusFilter === 'hidden' && file.showOnWebsite) return false;
+    if (statusFilter === 'premium' && !file.isPremium) return false;
+    if (statusFilter === 'free' && file.isPremium) return false;
+    if (!searchTerm.trim()) return true;
+    const q = searchTerm.toLowerCase().trim();
+    const haystack = [
+      file.name || '',
+      tagsToString(file.tags, file.tagsString),
+      file.id || '',
+      file.cloudflareKey || ''
+    ].join(' ').toLowerCase();
+    return haystack.includes(q);
+  });
 
   const detailFile = files.find(f => f.id === detailsId);
   useEffect(() => {
@@ -505,9 +622,19 @@ function FilesManager() {
     ? Number(file.size) >= 1048576 ? `${(Number(file.size)/1048576).toFixed(2)} MB` : `${(Number(file.size)/1024).toFixed(2)} KB` : '—';
   const fileActions = (file, details = false) => (
     <div className="fm-actions">
-      <a href={getFileUrl(file)} target="_blank" rel="noopener noreferrer">Open</a>
+      <a
+        href={getViewerPath(file)}
+        target="_blank"
+        rel="noopener noreferrer"
+        title={file.showOnWebsite ? 'Open in Website Viewer' : 'Hidden from website — enable Visible to open publicly'}
+      >
+        Open
+      </a>
+      <button type="button" onClick={() => copyViewerLink(file)}>
+        {copiedId === file.id ? 'Copied!' : 'Copy Link'}
+      </button>
       <button type="button" onClick={() => startEdit(file)}>Edit</button>
-      <button type="button" onClick={() => { if (details) setDetailsId(null); handleDeleteFile(file); }}>Delete</button>
+      <button type="button" data-danger="true" onClick={() => { if (details) setDetailsId(null); handleDeleteFile(file); }}>Delete</button>
       {!details && <button type="button" onClick={() => setDetailsId(file.id)} aria-label={`Preview details: ${file.name}`}>Details</button>}
     </div>
   );
@@ -538,6 +665,13 @@ function FilesManager() {
             🗑️ Clear Editor Sheet
           </button>
           <button
+            onClick={handleSyncAllToD1}
+            disabled={syncingD1 || bulkUpdating}
+            className="px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 disabled:opacity-50"
+          >
+            {syncingD1 ? '⏳ Syncing D1...' : '⚡ Sync Sheet → D1'}
+          </button>
+          <button
             onClick={loadFiles}
             className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
           >
@@ -545,6 +679,42 @@ function FilesManager() {
           </button>
         </div>
       </div>
+
+      {lastUploaded && (
+        <div className="mb-4 p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div>
+            <span className="font-semibold text-emerald-900">Ready: {lastUploaded.name}</span>
+            {!lastUploaded.showOnWebsite && (
+              <span className="ml-2 text-xs text-amber-700">(Hidden on website — toggle Visible to allow public opening)</span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <a
+              href={getViewerPath(lastUploaded)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1 bg-emerald-600 text-white rounded hover:bg-emerald-700 text-xs font-medium"
+            >
+              Open in Viewer
+            </a>
+            <button
+              type="button"
+              onClick={() => copyViewerLink(lastUploaded)}
+              className="px-3 py-1 bg-white border border-emerald-300 text-emerald-800 rounded hover:bg-emerald-100 text-xs font-medium"
+            >
+              {copiedId === lastUploaded.id ? 'Copied!' : 'Copy Link'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setLastUploaded(null)}
+              className="text-gray-500 hover:text-gray-700 px-1"
+              aria-label="Dismiss uploaded file link"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {message.text && (
         <div className={`mb-4 p-3 rounded-lg ${
@@ -576,15 +746,37 @@ function FilesManager() {
         </div>
       </div>
 
-      {/* Search */}
-      <div className="mb-4">
+      {/* Search & Filter */}
+      <div className="mb-4 flex flex-col sm:flex-row gap-2">
         <input
           type="text"
-          placeholder="Search files by name..."
+          placeholder="Search files by name, tags, or ID..."
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
-          className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800"
+          className="flex-1 px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800"
         />
+        <div className="flex flex-wrap gap-1">
+          {[
+            ['all', 'All'],
+            ['visible', 'Visible'],
+            ['hidden', 'Hidden'],
+            ['premium', 'Premium'],
+            ['free', 'Free']
+          ].map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setStatusFilter(key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium border ${
+                statusFilter === key
+                  ? 'bg-green-600 text-white border-green-600'
+                  : 'bg-white dark:bg-gray-800 text-gray-700 dark:text-gray-300 border-gray-300 dark:border-gray-600'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Files Table */}
@@ -620,14 +812,15 @@ function FilesManager() {
                         />
                       </td>
                       <td data-label="Size" className="p-2 text-gray-500 text-xs">
-                        {(file.size / 1024).toFixed(2)} KB
+                        {sizeLabel(file)}
                        </td>
                       <td data-label="Price" className="p-2">
                         <input
                           type="number"
-                          value={editForm.price}
+                          value={editForm.isPremium ? editForm.price : 0}
+                          disabled={!editForm.isPremium}
                           onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-                          className="w-20 px-2 py-1 border rounded"
+                          className="w-20 px-2 py-1 border rounded disabled:bg-gray-100 disabled:text-gray-400"
                         />
                        </td>
                       <td data-label="Premium" className="p-2">
@@ -658,13 +851,15 @@ function FilesManager() {
                       <td data-label="Actions" className="p-2">
                         <button
                           onClick={() => handleUpdateFile(file)}
-                          className="px-2 py-1 bg-green-500 text-white rounded text-xs mr-1"
+                          disabled={savingId === file.id}
+                          className="px-2 py-1 bg-green-500 text-white rounded text-xs mr-1 disabled:opacity-50"
                         >
-                          Save
+                          {savingId === file.id ? 'Saving...' : 'Save'}
                         </button>
                         <button
                           onClick={() => setEditingFile(null)}
-                          className="px-2 py-1 bg-gray-500 text-white rounded text-xs"
+                          disabled={savingId === file.id}
+                          className="px-2 py-1 bg-gray-500 text-white rounded text-xs disabled:opacity-50"
                         >
                           Cancel
                         </button>
@@ -681,11 +876,12 @@ function FilesManager() {
                         {fileActions(file)}
                       </td>
                       <td data-label="File Name" className="p-2">
-                        <a 
-                          href={getFileUrl(file)} 
+                        <a
+                          href={getViewerPath(file)}
                           target="_blank" 
                           rel="noopener noreferrer"
                           className="text-blue-600 hover:underline"
+                          title={file.showOnWebsite ? 'Open in Website Viewer' : 'Hidden from website — enable Visible to open publicly'}
                         >
                           {file.name}
                         </a>
@@ -801,9 +997,10 @@ function FilesManager() {
                 <label className="block text-sm font-medium mb-1">Price (₹):</label>
                 <input
                   type="number"
-                  value={editForm.price}
+                  value={editForm.isPremium ? editForm.price : 0}
+                  disabled={!editForm.isPremium}
                   onChange={(e) => setEditForm({ ...editForm, price: e.target.value })}
-                  className="w-full p-2 border rounded"
+                  className="w-full p-2 border rounded disabled:bg-gray-100 disabled:text-gray-400"
                 />
               </div>
 

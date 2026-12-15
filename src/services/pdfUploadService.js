@@ -1,7 +1,40 @@
 import { requestFileAdmin } from './fileAdminTransport';
+import { syncFilesToD1 } from './d1Service';
+import { clearCache } from './cacheService';
+import { invalidateFileCache } from './cloudflareFileService';
 const SHEET_URL = import.meta.env.VITE_SHEET_API_URL;
 const sessions = new WeakMap();
 const report = () => {};
+
+/** Normalize a sheet or upload file record into the D1 catalog sync shape. */
+export function normalizeFileForD1(file) {
+  const id = String(file?.id || file?.fileId || file?.cloudflareKey || '').trim();
+  const tags = typeof file?.tagsString === 'string' && file.tagsString.trim()
+    ? file.tagsString.trim()
+    : typeof file?.tags === 'string'
+      ? file.tags.trim()
+      : '';
+  const isPremium = file?.isPremium === true || file?.isPremium === 'true' || file?.is_premium === 1 || file?.is_premium === true;
+  const showOnWebsite = file?.showOnWebsite === true || file?.showOnWebsite === 'true' || file?.show_on_website === 1 || file?.show_on_website === true;
+  const rawPrice = isPremium ? Number(file?.price) : 0;
+  return {
+    id,
+    name: String(file?.name || file?.fileName || '').trim(),
+    size: Number(file?.size ?? file?.fileSize) || 0,
+    mimeType: String(file?.mimeType || file?.mime_type || 'application/pdf'),
+    price: Number.isFinite(rawPrice) && rawPrice >= 0 ? rawPrice : 0,
+    isPremium,
+    showOnWebsite,
+    tags,
+    cloudflareKey: String(file?.cloudflareKey || id).trim()
+  };
+}
+
+/** Clear all client-side file catalog caches after mutations. */
+export function invalidateAllFileCaches() {
+  clearCache('files');
+  invalidateFileCache();
+}
 
 function processPdf(bytes, template, title, onProgress, signal, previewOnly = false) {
   signal?.throwIfAborted();
@@ -73,20 +106,32 @@ export async function publishUploadedDocument(file, record) {
   if (session.published) return;
   if (session.publishing) return session.publishing;
   session.publishing = (async () => {
-    if (session.publishAttempted) {
-      const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ admin: 'true' }), { cache: 'no-store' });
-      const listing = await response.json();
-      if (!response.ok || !listing.success || !Array.isArray(listing.files))
-        throw new Error('Could not check whether the previous attempt saved the file. Retry once the catalog responds.');
-      if (listing.files.some(item => item.id === record.fileId && item.cloudflareKey === record.cloudflareKey)) {
-        session.published = true;
-        return;
+    if (!session.sheetPublished) {
+      if (session.publishAttempted) {
+        const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ admin: 'true' }), { cache: 'no-store' });
+        const listing = await response.json();
+        if (!response.ok || !listing.success || !Array.isArray(listing.files))
+          throw new Error('Could not check whether the previous attempt saved the file. Retry once the catalog responds.');
+        if (listing.files.some(item => item.id === record.fileId && item.cloudflareKey === record.cloudflareKey)) {
+          session.sheetPublished = true;
+        }
+      }
+      if (!session.sheetPublished) {
+        session.publishAttempted = true;
+        const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ ...record, action: 'add' }), { cache: 'no-store' });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file.');
+        session.sheetPublished = true;
       }
     }
-    session.publishAttempted = true;
-    const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ ...record, action: 'add' }), { cache: 'no-store' });
-    const result = await response.json();
-    if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file.');
+    if (!session.d1Synced) {
+      const syncResult = await syncFilesToD1([normalizeFileForD1(record)]);
+      if (!syncResult?.success) {
+        throw new Error(syncResult?.error || 'File saved to Sheet, but D1 catalog sync failed. Retry to publish the link.');
+      }
+      session.d1Synced = true;
+    }
+    invalidateAllFileCaches();
     session.published = true;
   })();
   try { await session.publishing; }

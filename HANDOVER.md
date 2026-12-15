@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 16 December 2026 — File upload, link generation, editing, and Sheet-to-D1 sync
+
+Fixed why newly uploaded files produced non-working links: `publishUploadedDocument` in `src/services/pdfUploadService.js` previously wrote only to Google Sheet without syncing to D1 (`/api/sync/files`) or clearing caches, and `FilesManager.jsx` generated raw `onlibry.mdhabibul12212141.workers.dev/<key>` URLs without signed delivery grants (causing 404 before hourly cron or 403 for premium files). Updated `pdfUploadService.js` with `normalizeFileForD1`, `invalidateAllFileCaches`, and idempotent Sheet + D1 sync on upload; updated `FilesManager.jsx` and `AdminResponsive.css` to use `/viewer/<id>` links, Copy Link buttons, post-upload ready banner, immediate D1 sync on inline edit and Editor-sheet bulk update, catalog deletion suppression on bulk delete, **Sync Sheet → D1** batch action, and name/tag/ID search + status filters; updated `FileUploadManager.jsx` with editable display names, persistent completed rows with Open and Copy Link buttons, inline failure reasons, and disabled price inputs when Free. Verified with ExamEngineX, AdsManagerX, `cloudflare/file-admin.test.mjs`, `file-worker/delivery.test.js`, `npm run build`, and `npm run build:cloudflare:production`.
+
 ## 15 December 2026 — BooksEngineX study tools and reader settings (deployed; browser checks pending)
 
 **Release status:** Commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. Production `/books` loaded the matching new JavaScript and CSS bundles. Reader interactions remain manually unverified; use the checklist below.

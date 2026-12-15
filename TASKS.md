@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 16 December 2026 — File upload, link generation, editing, and Sheet-to-D1 sync
+
+Fixed broken file links after upload and improved file management, editing, and Sheet syncing across `src/services/pdfUploadService.js`, `src/pages/admin/FilesManager.jsx`, `src/pages/admin/FileUploadManager.jsx`, and `src/pages/admin/AdminResponsive.css`. `publishUploadedDocument` now syncs newly uploaded files immediately to D1 (`/api/sync/files`) and clears client-side file caches (`cacheService` and `cloudflareFileService`). `FilesManager.jsx` and `FileUploadManager.jsx` now generate working `/viewer/<id>` links with Copy Link actions instead of raw unsigned `file-worker` URLs (which returned 403/404 for premium/hidden/unsynced files), sync inline edits and Editor-sheet bulk updates to D1 immediately, route bulk sheet deletions through `catalogAdminFetch` for D1 suppression, and add a **Sync Sheet → D1** action plus search/status filters. Required unit tests (`examenginex/smoke.test.js`, `examenginex/parser.test.js`, `adsmanagerx/config.test.mjs`, `adsmanagerx/services/gptService.test.mjs`, `cloudflare/file-admin.test.mjs`, `file-worker/delivery.test.js`), `npm run build`, and `npm run build:cloudflare:production` passed.
+
 ## 15 December 2026 — BooksEngineX study tools and reader settings (deployed; browser checks pending)
 
 **Release status:** Commit `bf45c21` is pushed to `origin/main`; Cloudflare `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. The live `/books` page loaded the matching `PublicBooks-DBWTOe8j.js` and `books-DLq89Io0.css` bundles. Reader interactions remain manually unverified; use the checklist below.

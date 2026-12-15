@@ -17,6 +17,7 @@ function FileUploadManager() {
   const uploadLock = useRef(false);
   const [uploading, setUploading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState({});
+  const [copiedId, setCopiedId] = useState(null);
   const [message, setMessage] = useState({ type: '', text: '' });
   
   // Default metadata for all files
@@ -38,7 +39,7 @@ function FileUploadManager() {
       type: file.type,
       status: 'pending',
       template: defaultTemplate,
-      metadata: { ...defaultMetadata }
+      metadata: { ...defaultMetadata, name: file.name }
     }));
     
     setFilesList(prev => [...prev, ...newFiles]);
@@ -66,11 +67,37 @@ function FileUploadManager() {
 
   // Apply default metadata to all files
   const applyDefaultToAll = () => {
-    setFilesList(prev => prev.map(file => ({
-      ...file,
-      metadata: { ...defaultMetadata }
-    })));
-    setMessage({ type: 'info', text: 'Default metadata applied to all files' });
+    setFilesList(prev => prev.map(file => (
+      file.status === 'success'
+        ? file
+        : {
+            ...file,
+            metadata: { ...defaultMetadata, name: file.metadata?.name || file.name }
+          }
+    )));
+    setMessage({ type: 'info', text: 'Default metadata applied to pending files' });
+  };
+
+  const clearCompletedFiles = () => {
+    const completedIds = new Set(filesList.filter(f => f.status === 'success').map(f => f.id));
+    setFilesList(prev => prev.filter(f => f.status !== 'success'));
+    setUploadProgress(prev => {
+      const next = { ...prev };
+      completedIds.forEach(id => delete next[id]);
+      return next;
+    });
+  };
+
+  const copyViewerLink = async (fileId, rowId) => {
+    const url = `${window.location.origin}/viewer/${encodeURIComponent(fileId)}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedId(rowId);
+      setMessage({ type: 'success', text: `Link copied: ${url}` });
+      setTimeout(() => setCopiedId(prev => prev === rowId ? null : prev), 2000);
+    } catch {
+      window.prompt('Copy viewer link:', url);
+    }
   };
 
   // Clear all files from queue
@@ -150,7 +177,9 @@ function FileUploadManager() {
         
         setUploadProgress(prev => ({ ...prev, [fileItem.id]: { status: 'success', progress: 100 } }));
         setFilesList(prev => prev.map(f => 
-          f.id === fileItem.id ? { ...f, status: 'success' } : f
+          f.id === fileItem.id
+            ? { ...f, status: 'success', error: '', uploadedFileId: uploadResult.fileId }
+            : f
         ));
         
         successCount++;
@@ -167,21 +196,10 @@ function FileUploadManager() {
 
     uploadLock.current = false;
     setUploading(false);
-    setMessage({ type: 'success', text: `Upload complete! ${successCount} succeeded, ${failCount} failed.` });
-    
-    // Remove successful files after 3 seconds
-    setTimeout(() => {
-      setFilesList(prev => prev.filter(f => f.status !== 'success'));
-      setUploadProgress(prev => {
-        const newProgress = { ...prev };
-        Object.keys(newProgress).forEach(key => {
-          if (newProgress[key].status === 'success') {
-            delete newProgress[key];
-          }
-        });
-        return newProgress;
-      });
-    }, 3000);
+    setMessage({
+      type: failCount > 0 ? 'error' : 'success',
+      text: `Upload complete! ${successCount} succeeded, ${failCount} failed.`
+    });
   };
 
   // Format file size
@@ -224,6 +242,14 @@ function FileUploadManager() {
               >
                 Apply Default to All
               </button>
+              {filesList.some(f => f.status === 'success') && (
+                <button
+                  onClick={clearCompletedFiles}
+                  className="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700"
+                >
+                  Clear Completed
+                </button>
+              )}
               <button
                 onClick={clearAllFiles}
                 className="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700"
@@ -265,9 +291,10 @@ function FileUploadManager() {
             <label className="block text-sm font-medium mb-1">Price (₹)</label>
             <input
               type="number"
-              value={defaultMetadata.price}
+              value={defaultMetadata.isPremium ? defaultMetadata.price : 0}
+              disabled={!defaultMetadata.isPremium}
               onChange={(e) => setDefaultMetadata({ ...defaultMetadata, price: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg"
+              className="w-full px-3 py-2 border rounded-lg disabled:bg-gray-200 disabled:text-gray-400"
             />
           </div>
           <div>
@@ -336,7 +363,14 @@ function FileUploadManager() {
               {filesList.map((fileItem) => (
                 <tr key={fileItem.id} className="border-b hover:bg-gray-50 dark:hover:bg-gray-800">
                   <td data-label="File Name" className="p-2">
-                    <div className="break-words" title={fileItem.name}>
+                    <input
+                      type="text"
+                      value={fileItem.metadata.name ?? fileItem.name}
+                      onChange={(e) => updateFileMetadata(fileItem.id, 'name', e.target.value)}
+                      disabled={uploading || fileItem.status === 'success'}
+                      className="w-full px-2 py-1 border rounded text-sm mb-1"
+                    />
+                    <div className="text-xs text-gray-400 break-words" title={fileItem.name}>
                       {fileItem.name}
                     </div>
                     {isPdf(fileItem.file) && fileItem.status !== 'success' && <>
@@ -356,10 +390,10 @@ function FileUploadManager() {
                   <td data-label="Price" className="p-2">
                     <input
                       type="number"
-                      value={fileItem.metadata.price}
+                      value={fileItem.metadata.isPremium ? fileItem.metadata.price : 0}
                       onChange={(e) => updateFileMetadata(fileItem.id, 'price', e.target.value)}
-                      className="w-20 px-2 py-1 border rounded text-sm"
-                      disabled={uploading || fileItem.status === 'success'}
+                      className="w-20 px-2 py-1 border rounded text-sm disabled:bg-gray-100 disabled:text-gray-400"
+                      disabled={!fileItem.metadata.isPremium || uploading || fileItem.status === 'success'}
                     />
                   </td>
                   <td data-label="Premium" className="p-2">
@@ -392,10 +426,13 @@ function FileUploadManager() {
                   </td>
                   <td data-label="Status" className="p-2">
                     {getStatusBadge(fileItem)}
-                    {uploadProgress[fileItem.id]?.stage && <p role="status" className="text-xs">
+                    {uploadProgress[fileItem.id]?.stage && fileItem.status === 'uploading' && <p role="status" className="text-xs">
                       {uploadProgress[fileItem.id].stage}
                       {uploadProgress[fileItem.id].total && ' ' + uploadProgress[fileItem.id].current + ' / ' + uploadProgress[fileItem.id].total}
                     </p>}
+                    {fileItem.status === 'failed' && fileItem.error && (
+                      <p className="text-xs text-red-600 mt-1">{fileItem.error}</p>
+                    )}
                    </td>
                   <td data-label="Actions" className="p-2">
                     {!uploading && fileItem.status !== 'success' && (
@@ -406,8 +443,24 @@ function FileUploadManager() {
                         ❌
                       </button>
                     )}
-                    {fileItem.status === 'success' && (
-                      <span className="text-green-500">✓</span>
+                    {fileItem.status === 'success' && fileItem.uploadedFileId && (
+                      <div className="flex flex-wrap gap-2 items-center">
+                        <a
+                          href={`/viewer/${encodeURIComponent(fileItem.uploadedFileId)}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="px-2 py-1 bg-green-600 text-white rounded text-xs hover:bg-green-700"
+                        >
+                          Open
+                        </a>
+                        <button
+                          type="button"
+                          onClick={() => copyViewerLink(fileItem.uploadedFileId, fileItem.id)}
+                          className="px-2 py-1 bg-white border border-gray-300 text-gray-700 rounded text-xs hover:bg-gray-100"
+                        >
+                          {copiedId === fileItem.id ? 'Copied!' : 'Copy Link'}
+                        </button>
+                      </div>
                     )}
                    </td>
                  </tr>
