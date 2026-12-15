@@ -13,7 +13,7 @@ const controls = {
   paragraphs: { label: 'Paragraph space', options: { standard: 'Standard', loose: 'Extra space' } },
   answers: { label: 'Answers in Read mode', options: { show: 'Visible', hide: 'Collapsed' } },
 };
-const defaults = { flow: 'continuous', theme: 'sepia', family: 'sans', width: 'standard', spacing: 'compact', alignment: 'left', paragraphs: 'standard', answers: 'show' };
+const defaults = { flow: 'continuous', theme: 'sepia', family: 'sans', width: 'standard', spacing: 'compact', alignment: 'justify', paragraphs: 'standard', answers: 'show' };
 const preferences = createContext(null);
 export const useReaderPreferences = () => useContext(preferences)?.value;
 function read() {
