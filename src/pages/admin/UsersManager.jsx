@@ -16,6 +16,8 @@ export default function UsersManager() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const request = useCallback(async (payload) => {
     const token = await user.getIdToken();
@@ -37,6 +39,7 @@ export default function UsersManager() {
       const result = await request(payload);
       const sortDesc = list => [...list].sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0));
       setAccounts(previous => sortDesc(payload.cursor ? [...previous, ...result.accounts] : result.accounts));
+      if (!payload.cursor) setCurrentPage(1);
       setCursor(result.cursor || null);
     } catch (failure) {
       setError(failure.message);
@@ -65,6 +68,11 @@ export default function UsersManager() {
       setBusy(false);
     }
   }
+
+  const totalPages = Math.max(1, Math.ceil(accounts.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedAccounts = accounts.slice(startIndex, startIndex + pageSize);
 
   return (
     <section className="space-y-4">
@@ -96,7 +104,7 @@ export default function UsersManager() {
             <tr>{['Account', 'Status', 'Created', 'Last sign-in', 'Actions'].map(label => <th key={label} scope="col" className="p-3">{label}</th>)}</tr>
           </thead>
           <tbody className="divide-y divide-slate-200">
-            {accounts.map(account => (
+            {paginatedAccounts.map(account => (
               <tr key={account.uid}>
                 <td className="p-3">
                   {account.displayName && <p className="font-semibold">{account.displayName}</p>}
@@ -124,6 +132,35 @@ export default function UsersManager() {
         {busy && <p role="status" className="p-3 text-sm text-slate-600">Loading…</p>}
         {!busy && !error && !accounts.length && <p className="p-3 text-sm text-slate-600">No accounts found.</p>}
       </div>
+      {accounts.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 text-sm text-slate-600">
+          <div className="flex items-center gap-2">
+            <span>
+              Showing {startIndex + 1}–{Math.min(startIndex + pageSize, accounts.length)} of {accounts.length}
+            </span>
+            <select
+              aria-label="Users per page"
+              value={pageSize}
+              onChange={event => {
+                setPageSize(Number(event.target.value));
+                setCurrentPage(1);
+              }}
+              className="rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+            >
+              {[25, 50, 100].map(size => (
+                <option key={size} value={size}>{size} / page</option>
+              ))}
+            </select>
+          </div>
+          <div className="flex items-center gap-2">
+            <button type="button" className={button} disabled={safePage <= 1} onClick={() => setCurrentPage(1)}>First</button>
+            <button type="button" className={button} disabled={safePage <= 1} onClick={() => setCurrentPage(p => Math.max(1, p - 1))}>Prev</button>
+            <span className="px-2 text-xs font-medium">Page {safePage} of {totalPages}</span>
+            <button type="button" className={button} disabled={safePage >= totalPages} onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}>Next</button>
+            <button type="button" className={button} disabled={safePage >= totalPages} onClick={() => setCurrentPage(totalPages)}>Last</button>
+          </div>
+        </div>
+      )}
       {cursor && <button type="button" className={button} disabled={busy} onClick={() => void load({ action: 'list', cursor })}>Load more</button>}
     </section>
   );

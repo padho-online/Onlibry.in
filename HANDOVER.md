@@ -2,7 +2,7 @@
 
 ## 16 December 2026 — Admin Files/Users desc sorting, Files pagination, and Automation combined list cleanup
 
-Updated `src/pages/admin/FilesManager.jsx` to sort files newest-first and paginate (`25`/`50`/`100` per page), `lib/users-admin.js` and `src/pages/admin/UsersManager.jsx` to sort user accounts newest-first (`createdAt` desc), and `src/pages/admin/CurrentAffairsModeX.jsx` to exclude `status === 'published'` parts from Automation's **Recent Combined Parts** list.
+Updated `src/pages/admin/FilesManager.jsx` to sort files newest-first and paginate (`25`/`50`/`100` per page), `lib/users-admin.js` and `src/pages/admin/UsersManager.jsx` to sort user accounts newest-first (`createdAt` desc) and paginate (`25`/`50`/`100` per page), and `src/pages/admin/CurrentAffairsModeX.jsx` to exclude `status === 'published'` parts from Automation's **Recent Combined Parts** list.
 
 ## 16 December 2026 — File upload, link generation, editing, and Sheet-to-D1 sync
 
