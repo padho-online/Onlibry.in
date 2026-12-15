@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 15 December 2026 — Production admin access recovery check
+
+An already-open production admin tab initially reported `Book administrator authorization required`. After a full page refresh, the existing authorized account loaded all 7 books from BookAdminX; the production Users admin panel also loaded and continued to mark the owner as `Protected admin`. Anonymous `GET /api/books?action=list` remains denied. Commit `68780e7` only changed the public Razorpay key ID; no Books/Admin auth source or Worker binding changed. Evidence points to stale tab/session auth state recovered by reload, but does not isolate a specific token/cache mechanism. No source change or production write was made. Authenticated ordinary-user denial still needs the Firebase Auth emulator, which was unavailable locally (`127.0.0.1:9199` refused the test connection).
+
 ## 14 December 2026 — 1000 KiB Book Content Limit
 
 Increased per-book content limit from 384 KiB to 1000 KiB (`1,024,000` bytes) across `booksenginex/content.mjs`, `booksenginex/api.mjs`, `booksenginex/smart-validator.mjs`, `src/booksenginex/authoring.js`, `src/booksenginex/SourceWorkspace.jsx`, and docs. Verified 990,797-byte create/save/publish/manifest/topic lifecycle in `api.test.mjs`, `smart-validator.test.mjs`, and `npm run build:cloudflare:production`.
