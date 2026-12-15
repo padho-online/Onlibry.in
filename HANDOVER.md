@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 16 December 2026 — Admin Files/Users desc sorting, Files pagination, and Automation combined list cleanup
+
+Updated `src/pages/admin/FilesManager.jsx` to sort files newest-first and paginate (`25`/`50`/`100` per page), `lib/users-admin.js` and `src/pages/admin/UsersManager.jsx` to sort user accounts newest-first (`createdAt` desc), and `src/pages/admin/CurrentAffairsModeX.jsx` to exclude `status === 'published'` parts from Automation's **Recent Combined Parts** list.
+
 ## 16 December 2026 — File upload, link generation, editing, and Sheet-to-D1 sync
 
 Fixed why newly uploaded files produced non-working links: `publishUploadedDocument` in `src/services/pdfUploadService.js` previously wrote only to Google Sheet without syncing to D1 (`/api/sync/files`) or clearing caches, and `FilesManager.jsx` generated raw `onlibry.mdhabibul12212141.workers.dev/<key>` URLs without signed delivery grants (causing 404 before hourly cron or 403 for premium files). Updated `pdfUploadService.js` with `normalizeFileForD1`, `invalidateAllFileCaches`, and idempotent Sheet + D1 sync on upload; updated `FilesManager.jsx` and `AdminResponsive.css` to use `/viewer/<id>` links, Copy Link buttons, post-upload ready banner, immediate D1 sync on inline edit and Editor-sheet bulk update, catalog deletion suppression on bulk delete, **Sync Sheet → D1** batch action, and name/tag/ID search + status filters; updated `FileUploadManager.jsx` with editable display names, persistent completed rows with Open and Copy Link buttons, inline failure reasons, and disabled price inputs when Free. Verified with ExamEngineX, AdsManagerX, `cloudflare/file-admin.test.mjs`, `file-worker/delivery.test.js`, `npm run build`, and `npm run build:cloudflare:production`.

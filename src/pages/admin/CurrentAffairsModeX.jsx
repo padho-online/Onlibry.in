@@ -376,12 +376,15 @@ export default function CurrentAffairsModeX({refreshKey}) {
             </div>
           )}
 
-          {/* Combined Parts History List */}
+          {/* Combined Parts History List (pending / active / failed only; published parts live in Published tab) */}
+          {(() => {
+            const pendingParts = (data.parts || []).filter(part => part.status !== 'published');
+            return (
           <div className="space-y-3 pt-2">
             <h3 className="text-sm font-semibold text-slate-900">Recent Combined Parts</h3>
-            {data.parts?.length > 0 ? (
+            {pendingParts.length > 0 ? (
               <div className="space-y-2.5">
-                {data.parts.map(part => {
+                {pendingParts.map(part => {
                   const state = part.state || { tone: 'slate', label: part.status };
                   return (
                     <article
@@ -449,13 +452,15 @@ export default function CurrentAffairsModeX({refreshKey}) {
             ) : (
               <div className="border border-dashed border-slate-300 rounded-xl p-8 text-center text-slate-500 space-y-1">
                 <Layers size={28} className="mx-auto text-slate-400 mb-2" />
-                <p className="text-sm font-medium text-slate-700">No combined posts generated yet.</p>
+                <p className="text-sm font-medium text-slate-700">No pending or failed combined parts.</p>
                 <p className="text-xs text-slate-500">
-                  When Combined Mode runs at {settings.publishTime} IST, generated multi-article carousels will appear here.
+                  Published combined parts are shown in the Published tab. Pending batches at {settings.publishTime} IST will appear here.
                 </p>
               </div>
             )}
           </div>
+            );
+          })()}
         </div>
       )}
     </section>

@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 16 December 2026 — Admin Files/Users desc sorting, Files pagination, and Automation combined list cleanup
+
+Sorted `FilesManager.jsx` (`createdAt` / ID timestamp desc) and `UsersManager.jsx` + `lib/users-admin.js` (`createdAt` desc, `listUsers(1000)`) from most recent to oldest, added pagination (`25`/`50`/`100` per page, First/Prev/Next/Last) to `FilesManager.jsx`, and filtered `status === 'published'` parts out of Automation's **Recent Combined Parts** in `CurrentAffairsModeX.jsx` (since published parts are already shown in Published).
+
 ## 16 December 2026 — File upload, link generation, editing, and Sheet-to-D1 sync
 
 Fixed broken file links after upload and improved file management, editing, and Sheet syncing across `src/services/pdfUploadService.js`, `src/pages/admin/FilesManager.jsx`, `src/pages/admin/FileUploadManager.jsx`, and `src/pages/admin/AdminResponsive.css`. `publishUploadedDocument` now syncs newly uploaded files immediately to D1 (`/api/sync/files`) and clears client-side file caches (`cacheService` and `cloudflareFileService`). `FilesManager.jsx` and `FileUploadManager.jsx` now generate working `/viewer/<id>` links with Copy Link actions instead of raw unsigned `file-worker` URLs (which returned 403/404 for premium/hidden/unsynced files), sync inline edits and Editor-sheet bulk updates to D1 immediately, route bulk sheet deletions through `catalogAdminFetch` for D1 suppression, and add a **Sync Sheet → D1** action plus search/status filters. Required unit tests (`examenginex/smoke.test.js`, `examenginex/parser.test.js`, `adsmanagerx/config.test.mjs`, `adsmanagerx/services/gptService.test.mjs`, `cloudflare/file-admin.test.mjs`, `file-worker/delivery.test.js`), `npm run build`, and `npm run build:cloudflare:production` passed.

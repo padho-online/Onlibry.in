@@ -34,6 +34,8 @@ function FilesManager() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [lastUploaded, setLastUploaded] = useState(null);
   const [copiedId, setCopiedId] = useState(null);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
   const [editForm, setEditForm] = useState({
     name: '',
     price: '',
@@ -42,6 +44,16 @@ function FilesManager() {
     tags: ''
   });
   const [message, setMessage] = useState({ type: '', text: '' });
+
+  const fileTimestamp = (file) => {
+    if (file?.createdAt) {
+      const parsed = Date.parse(file.createdAt);
+      if (Number.isFinite(parsed)) return parsed;
+    }
+    const rawId = String(file?.id || file?.cloudflareKey || '');
+    const prefix = Number(rawId.split('_')[0]);
+    return Number.isFinite(prefix) ? prefix : 0;
+  };
 
   // Load ALL files from Google Sheet
   const loadFiles = async () => {
@@ -54,14 +66,16 @@ function FilesManager() {
       console.log('✅ Raw data received:', data);
       
       if (data.success && data.files) {
-        const allFiles = data.files.map(file => {
-          const id = file.id || file.cloudflareKey;
-          return {
-            ...file,
-            id,
-            viewerUrl: `/viewer/${encodeURIComponent(id)}`
-          };
-        });
+        const allFiles = data.files
+          .map(file => {
+            const id = file.id || file.cloudflareKey;
+            return {
+              ...file,
+              id,
+              viewerUrl: `/viewer/${encodeURIComponent(id)}`
+            };
+          })
+          .sort((a, b) => fileTimestamp(b) - fileTimestamp(a));
         console.log(`📊 Loaded ${allFiles.length} files`);
         setFiles(allFiles);
       } else {
@@ -606,6 +620,15 @@ function FilesManager() {
     return haystack.includes(q);
   });
 
+  const totalPages = Math.max(1, Math.ceil(filteredFiles.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * pageSize;
+  const paginatedFiles = filteredFiles.slice(startIndex, startIndex + pageSize);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchTerm, statusFilter, pageSize]);
+
   const detailFile = files.find(f => f.id === detailsId);
   useEffect(() => {
     const dialog = detailsRef.current;
@@ -799,7 +822,7 @@ function FilesManager() {
               </tr>
             </thead>
             <tbody>
-              {filteredFiles.map((file) => (
+              {paginatedFiles.map((file) => (
                 <tr key={file.id} className={`border-b hover:bg-gray-50 dark:hover:bg-gray-800 ${editingFile === file.id ? "fm-editing" : "fm-read"}`}>
                   {editingFile === file.id ? (
                     <>
@@ -935,6 +958,63 @@ function FilesManager() {
           {filteredFiles.length === 0 && (
             <div className="text-center py-12 text-gray-500">
               No files found. Click "Upload New File" to add files.
+            </div>
+          )}
+
+          {filteredFiles.length > 0 && (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-gray-600 dark:text-gray-300">
+              <div className="flex items-center gap-2">
+                <span>
+                  Showing {startIndex + 1}–{Math.min(startIndex + pageSize, filteredFiles.length)} of {filteredFiles.length}
+                </span>
+                <select
+                  aria-label="Files per page"
+                  value={pageSize}
+                  onChange={(e) => setPageSize(Number(e.target.value))}
+                  className="px-2 py-1 border border-gray-300 dark:border-gray-600 rounded bg-white dark:bg-gray-800 text-xs"
+                >
+                  {[25, 50, 100].map(size => (
+                    <option key={size} value={size}>{size} / page</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage(1)}
+                  className="px-2.5 py-1 border border-gray-300 dark:border-gray-600 rounded disabled:opacity-40"
+                >
+                  First
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage <= 1}
+                  onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
+                  className="px-2.5 py-1 border border-gray-300 dark:border-gray-600 rounded disabled:opacity-40"
+                >
+                  Prev
+                </button>
+                <span className="px-2 text-xs font-medium">
+                  Page {safePage} of {totalPages}
+                </span>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
+                  className="px-2.5 py-1 border border-gray-300 dark:border-gray-600 rounded disabled:opacity-40"
+                >
+                  Next
+                </button>
+                <button
+                  type="button"
+                  disabled={safePage >= totalPages}
+                  onClick={() => setCurrentPage(totalPages)}
+                  className="px-2.5 py-1 border border-gray-300 dark:border-gray-600 rounded disabled:opacity-40"
+                >
+                  Last
+                </button>
+              </div>
             </div>
           )}
         </div>

@@ -35,7 +35,8 @@ export default function UsersManager() {
     setNotice('');
     try {
       const result = await request(payload);
-      setAccounts(previous => payload.cursor ? [...previous, ...result.accounts] : result.accounts);
+      const sortDesc = list => [...list].sort((a, b) => (Date.parse(b.createdAt || '') || 0) - (Date.parse(a.createdAt || '') || 0));
+      setAccounts(previous => sortDesc(payload.cursor ? [...previous, ...result.accounts] : result.accounts));
       setCursor(result.cursor || null);
     } catch (failure) {
       setError(failure.message);
