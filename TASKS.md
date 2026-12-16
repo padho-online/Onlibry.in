@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 17 December 2026 — University Updates Automation (ExamFetchX V3) recovery source
+
+Prepared corrected GAS source `docs/university-updates/ExamFetchX-Code.gs` (notes in `docs/university-updates/PROGRESS.md`) for the external `ExamFetchX V3` Apps Script project: extraction/date/OCR fixes, persistent `Candidate Tracking`, fair source scheduling, duplicate/revision handling, JNTUH TLS error reporting, Osmania rewrite, MGU MoreNotification auto-ensure. Verified in VM harness with live fixtures (54 recovered rows, idempotent rescans, edge and OU tests) plus required unit suites and `npm run build`. Pending: paste/import into GAS, run `syncAll()` once manually (not `setup()`), check `Sync Logs`/`Candidate Tracking`; JNTUH cert renewal is external. Committed locally only; no push/deploy.
+
 ## 16 December 2026 — Admin Files/Users desc sorting, Files pagination, and Automation combined list cleanup
 
 Sorted `FilesManager.jsx` (`createdAt` / ID timestamp desc) and `UsersManager.jsx` + `lib/users-admin.js` (`createdAt` desc, `listUsers(1000)`) from most recent to oldest, added pagination (`25`/`50`/`100` per page, First/Prev/Next/Last) to both `FilesManager.jsx` and `UsersManager.jsx`, and filtered `status === 'published'` parts out of Automation's **Recent Combined Parts** in `CurrentAffairsModeX.jsx` (since published parts are already shown in Published).
