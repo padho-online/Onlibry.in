@@ -271,7 +271,7 @@ Manual compose sources **Exam updates**, **Blog posts**, **Current affairs**. Se
 | ApprovalX | **Save edits**, approve/reject/revoke per part. Publishing time (IST) can be blank for auto. Deleting or rearranging slides may invalidate approval; **Delete Image** check resulting order. |
 | AutoPublishX | **Transfer approved** queues eligible part. Instagram/Facebook independent. **Verify Facebook connection** requires provider permission. Prior handover says Facebook unverified/disabled. |
 | SchedulerX | **Queue & activity**, state, due time and evidence. **Cancel job** eligible jobs. Turning automation off does not cancel scheduled jobs. |
-| Reconciliation | **Reconcile unpublished**, **Check Facebook history** for uncertain outcome and **Retry Facebook** when allowed. Avoid publishing a second copy while platform outcome uncertain. |
+| Reconciliation | **Reconcile unpublished**, **Check Facebook history** for uncertain outcome, **Retry Facebook** when Instagram published and **Retry Instagram** when Facebook published. Avoid publishing a second copy while platform outcome uncertain. |
 
 **Automation settings** includes automatic rendering, composition, approval, queue transfer and platform switches. **Detection interval** 5/15/30/60 min. **Automatic publishing gap** 0/1/5/15/30/60. **Daily automatic publishing limit (parts)** 1–50. **Save settings** multi-step write. Automatic approval requires explicit confidence. Posts already manually reviewed can be excluded.
 

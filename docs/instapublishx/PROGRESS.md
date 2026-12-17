@@ -1,5 +1,11 @@
 
 
+## 17 December 2026 — Single-platform retry and permanent deletion
+
+Permanent deletion of an Onlibry record now works when one platform published and the other result is uncertain. The admin confirms the Instagram and Facebook history check, and the server accepts `confirmedUncertain` for the internal deletion path. Active publishing still blocks deletion. Uncertain records keep their original reconcile flow elsewhere.
+
+The queue now supports `retry-instagram` beside `retry-facebook`. A job with Facebook published and Instagram failed, blocked or uncertain can retry Instagram only (uncertain needs confirmation first). A job with Instagram published and Facebook failed, blocked or uncertain can retry Facebook, including failed, cancelled and blocked jobs. The retry clears the stale Instagram history marker and resets only the Instagram phase. Local deletion, combined, mode, transfer and API policy fixtures passed; `npm run build` was run. Deployed to production Cloudflare `onlibry-web` version `175a7ca0-8c51-4ac9-aff8-bb8ea42c9c44` (rollback `89311929-a558-49fd-8f39-31c87adc1a8e`); live bundle contains `retry-instagram`.
+
 ## 14 December 2026 — Combined parts in Posts
 
 Production web Worker `819ad9e9-a1db-49f4-91fe-7f0a94f25f3c` runs main `a93e285`. Published history showed the December 13 Combined part 2 of 2 and its [Instagram](https://www.instagram.com/p/Dg5p-1pGyt4/) and [Facebook](https://www.facebook.com/571470342726775_122203252052841076) links. Both destination pages rendered. That part published before rollout. At verification there were zero eligible articles and the next saved daily slot was 23:25 IST. For post-rollout publication acceptance, use the next eligible batch and cross-check both permalinks.

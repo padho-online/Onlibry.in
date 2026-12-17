@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## 17 December 2026 — InstaPublishX deletion and single-platform retry deployed
+
+Deployed the Instagram deletion confirmation fix and independent Facebook/Instagram retry (`retry-instagram` action) to production Cloudflare `onlibry-web` version `175a7ca0-8c51-4ac9-aff8-bb8ea42c9c44` (rollback `89311929-a558-49fd-8f39-31c87adc1a8e`). `npm run build:cloudflare:production` passed; live `/` returned 200, the deployed chunk contained `retry-instagram`, and `/api/instagram-scheduler` returned 401 without admin auth. No database migration was needed. Local changes are still uncommitted and `origin/main` is one commit behind local `main`.
+
 ## 17 December 2026 — University Updates Automation (ExamFetchX V3) recovery source
 
 Prepared a corrected, paste-ready Google Apps Script for the external `ExamFetchX V3` project at `docs/university-updates/ExamFetchX-Code.gs` (module notes in `docs/university-updates/PROGRESS.md`). The repository only consumes the generated JSON feed (`api/exam-updates.js`), which was not changed. The Apps Script project cannot be edited or deployed from this workspace; the file must be pasted/imported into the existing GAS project and `syncAll()` run once. Do **not** run `setup()` on the existing database (it seeds defaults and resets cursors); the `Candidate Tracking` sheet auto-creates on first sync and existing rows/settings are preserved.
