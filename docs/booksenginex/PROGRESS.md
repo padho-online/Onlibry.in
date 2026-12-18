@@ -10,7 +10,7 @@ Reader source changes are in `reading-normalize.js`, `BookBlock.jsx`, `ReadingTo
 
 The DOM audit covered HTML import templates, numbered paragraph moves, heading replacement, automatic bold, highlight text splitting and replacement, the editor's range insertion, SVG attribute normalization and KaTeX generation. Highlight application walks validated non-overlapping ranges from right to left in its own template. SVG normalization edits a parsed tree and KaTeX generates markup strings. Reader memo callbacks work with strings and detached nodes.
 
-Verified from baseline `cf1fc7e`. The BooksEngineX, ExamEngineX and AdsManagerX run passed 47 tests. The online and offline Chromium fixtures and both production builds passed. The online fixture exercised topic-only mode, appearance settings, zoom, question and search navigation, highlights, notes, bookmarks and progress persistence. The offline fixture uses Chromium's native reconnect event to avoid racing the withdrawal check. An injected formatting exception kept the sanitized source passage and the surrounding reader visible with zero uncaught errors.
+Verified from baseline `9936f45`. The BooksEngineX, ExamEngineX and AdsManagerX run passed 47 tests. The online and offline Chromium fixtures and both production builds passed. The online fixture exercised topic-only mode, appearance settings, zoom, question and search navigation, highlights, notes, bookmarks and progress persistence. The offline fixture uses Chromium's native reconnect event to avoid racing the withdrawal check. An injected formatting exception kept the sanitized source passage and the surrounding reader visible with zero uncaught errors.
 
 ## 15 December 2026 — Study tools and reader settings (deployed; browser checks pending)
 
