@@ -19,7 +19,6 @@ import {
   createSubscriptionOrder,
   SUBSCRIPTION_FILE_CART_TYPE,
   getFileDelivery,
-  getFilePreviewImage,
   requestFileAccess,
   verifySubscriptionPayment
 } from '../services/subscriptionService';
@@ -93,8 +92,6 @@ function FileViewer() {
   useEffect(()=>{
     if (openedId) sendToLoggerX('file_view','files',{resource_type:'file',resource_id:openedId});
   },[openedId]);
-  const loadPreviewImage = useCallback(page => getFilePreviewImage(actualFileId, page), [actualFileId]);
-
   useEffect(() => {
     if (authLoading) return;
     if (actualFileId) {
@@ -133,11 +130,10 @@ function FileViewer() {
           throw failure;
         });
         if (sequence !== loadSequence.current) return;
-        const {url, sample, totalPages, previewPattern, options, offerMessage, decision, expiresAt, file:metadata} = delivery;
+        const {url, totalPages, previewPattern, options, offerMessage, decision, expiresAt, file:metadata} = delivery;
         setFile(metadata);
-        if (sample) {
-          const bytes = Uint8Array.from(atob(sample), char => char.charCodeAt(0));
-          setPdfUrl(URL.createObjectURL(new Blob([bytes], {type:'application/pdf'})));
+        if (previewPattern) {
+          setPdfUrl(url);
           setSampleInfo({totalPages, previewPattern, options, offerMessage});
           setSignedExpiry(null);
           setFileAccess(null);
@@ -453,7 +449,6 @@ function FileViewer() {
             canDownload={canDownload}
             isPreviewMode={Boolean(sampleInfo)}
             totalPages={sampleInfo?.totalPages}
-            loadPreviewImage={sampleInfo ? loadPreviewImage : undefined}
             renderLockedPage={page => (
               <FileUnlockBanner page={page} fileName={file?.name} individualOffer={individualOffer}
                 plans={plans} purchaseBusy={purchaseBusy} purchaseError={purchaseError} buy={handleBuyIndividual}

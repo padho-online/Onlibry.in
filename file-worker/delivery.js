@@ -1,5 +1,5 @@
-
 import { deliverySecrets } from './secrets.js';
+import { PREVIEW_POLICY, previewCacheKey } from '../lib/file-preview-pattern.js';
 
 const encoder = new TextEncoder();
 const noStore = 'private, no-store, max-age=0';
@@ -45,7 +45,7 @@ async function verifyAnyGrant(secrets, token, id, mode) {
 export default async function deliverPdf(request, env) {
   const url = new URL(request.url);
   if (!['GET','HEAD','OPTIONS'].includes(request.method)) return reply(405);
-  const path = /^\/(?:(view|download)\/)?([^/]+)$/.exec(url.pathname);
+  const path = /^\/(?:(preview|view|download)\/)?([^/]+)$/.exec(url.pathname);
   if (!path) return reply(404);
   let key;
   try {
@@ -54,7 +54,7 @@ export default async function deliverPdf(request, env) {
     return reply(404);
   }
   if (!validDeliveryKey(key)) return reply(404);
-  const mode = path[1] === 'download' ? 'download' : 'view';
+  const mode = path[1] === 'download' ? 'download' : path[1] === 'preview' ? 'preview' : 'view';
   const cors = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, HEAD, OPTIONS',
@@ -74,14 +74,25 @@ export default async function deliverPdf(request, env) {
   if (row.results.length !== 1 || row.results[0].show_on_website !== 1) return reply(404, cors);
   const file = row.results[0];
   if (file.is_premium !== 0 && file.is_premium !== 1) return reply(403, cors);
-  if ((file.is_premium === 1 || mode === 'download') &&
+  if ((file.is_premium === 1 || mode === 'download' || mode === 'preview') &&
       !(await verifyAnyGrant(deliverySecrets(env), url.searchParams.get('grant'), file.id, mode))) {
     return reply(403, cors);
   }
 
   const objectKey = key + '.pdf';
-  const object = await env.MY_BUCKET.head(objectKey);
-  if (!object) return reply(404, cors);
+  const original = await env.MY_BUCKET.head(objectKey);
+  if (!original) return reply(404, cors);
+  let readKey = objectKey;
+  let object = original;
+  if (mode === 'preview') {
+    // Preview requests only ever read the cached preview PDF. The original
+    // protected PDF is never served through this route.
+    const version = String(original.etag || original.httpEtag || '');
+    if (!version) return reply(404, cors);
+    readKey = previewCacheKey({ id: file.id, version, policy: PREVIEW_POLICY });
+    object = await env.MY_BUCKET.head(readKey);
+    if (!object) return reply(404, cors);
+  }
   const ifRange = request.headers.get('If-Range');
   const range = deliveryRange(!ifRange || ifRange === object.httpEtag ? request.headers.get('Range') : null, object.size);
   if (range === false) return reply(416, {...cors, 'Content-Range': 'bytes */' + object.size});
@@ -99,7 +110,7 @@ export default async function deliverPdf(request, env) {
   };
   if (range) headers['Content-Range'] = 'bytes ' + range.offset + '-' + (range.offset + range.length - 1) + '/' + object.size;
   if (request.method === 'HEAD') return new Response(null, {status: range ? 206 : 200, headers});
-  const data = await env.MY_BUCKET.get(objectKey, {onlyIf:{etagMatches:object.etag}, ...(range ? {range} : {})});
+  const data = await env.MY_BUCKET.get(readKey, {onlyIf:{etagMatches:object.etag}, ...(range ? {range} : {})});
   if (!data) return reply(404, cors);
   if (!data.body) return reply(412, cors);
   return new Response(data.body, {status: range ? 206 : 200, headers});

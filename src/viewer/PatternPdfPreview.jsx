@@ -1,6 +1,60 @@
 import { useEffect, useRef, useState } from 'react';
-import { isOpenPreviewPage } from '../../lib/file-preview-pattern.js';
-import LaterPreviewImage from './LaterPreviewImage';
+import * as pdfjs from 'pdfjs-dist';
+import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+import { isOpenPreviewPage, previewOpenPageCount, previewPageIndex } from '../../lib/file-preview-pattern.js';
+
+pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
+
+function OpenPreviewPage({ doc, number, previewNumber, width, zoom, rotation, retryKey }) {
+  const host = useRef(null);
+  const canvas = useRef(null);
+  const [near, setNear] = useState(false);
+  const [size, setSize] = useState({ width: 595, height: 842 });
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    const observer = new IntersectionObserver(([entry]) => setNear(entry.isIntersecting), { rootMargin: '500px 0px' });
+    observer.observe(host.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!near) return;
+    let stopped = false, task, page;
+    const target = canvas.current;
+    setError(false);
+    (async () => {
+      page = await doc.getPage(previewNumber);
+      if (stopped) return;
+      const base = page.getViewport({ scale: 1, rotation: (page.rotate + rotation) % 360 });
+      setSize(previous => previous.width === base.width && previous.height === base.height
+        ? previous : { width: base.width, height: base.height });
+      const cssWidth = width * zoom;
+      const factor = Math.min(window.devicePixelRatio || 1, 2,
+        Math.sqrt(4000000 / (cssWidth * cssWidth * base.height / base.width)));
+      const viewport = page.getViewport({ scale: cssWidth / base.width * factor, rotation: (page.rotate + rotation) % 360 });
+      target.width = Math.ceil(viewport.width);
+      target.height = Math.ceil(viewport.height);
+      task = page.render({ canvasContext: target.getContext('2d', { alpha: false }), viewport });
+      await task.promise;
+    })().catch(failure => {
+      if (!stopped && failure?.name !== 'RenderingCancelledException') setError(true);
+    });
+    return () => {
+      stopped = true;
+      task?.cancel();
+      if (target) { target.width = 0; target.height = 0; }
+    };
+  }, [doc, previewNumber, near, width, zoom, rotation, retryKey]);
+
+  return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{ width: width * zoom, maxWidth: 'none' }}>
+    <div className="mb-2 text-center text-xs text-slate-600">Page {number}</div>
+    <div className="relative bg-white text-slate-900 border border-slate-200 shadow-sm" style={{ aspectRatio: size.width / size.height }}>
+      <canvas ref={canvas} className="absolute inset-0 block w-full h-full" aria-label={`PDF page ${number}`} />
+      {error && <div className="absolute inset-0 z-20 grid place-items-center bg-white p-4 text-sm text-slate-700">Page could not render. Use Retry pages.</div>}
+    </div>
+  </section>;
+}
 
 function LockedPreviewPage({ number, width, children }) {
   const section = useRef(null);
@@ -19,9 +73,12 @@ function LockedPreviewPage({ number, width, children }) {
   </section>;
 }
 
-export default function PatternPdfPreview({ fileId, fileName, totalPages, loadPreviewImage, renderLockedPage, onClose }) {
+export default function PatternPdfPreview({ pdfUrl, fileId, fileName, totalPages, renderLockedPage, onClose }) {
   const root = useRef(null);
   const scroll = useRef(null);
+  const [doc, setDoc] = useState(null);
+  const [loadError, setLoadError] = useState(false);
+  const [loadTry, setLoadTry] = useState(0);
   const [width, setWidth] = useState(600);
   const [zoom, setZoom] = useState(1);
   const [rotation, setRotation] = useState(0);
@@ -41,11 +98,44 @@ export default function PatternPdfPreview({ fileId, fileName, totalPages, loadPr
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setDoc(null);
+    setLoadError(false);
+    if (!pdfUrl) { setLoadError(true); return; }
+    const task = pdfjs.getDocument({
+      url: pdfUrl,
+      isEvalSupported: false,
+      disableRange: true,
+      disableStream: true,
+      cMapUrl: 'https://cdn.jsdelivr.net/npm/pdfjs-dist@5.4.296/cmaps/',
+      cMapPacked: true
+    });
+    task.promise.then(loaded => {
+      if (!active) return;
+      if (Number.isSafeInteger(totalPages) && totalPages > 0 && loaded.numPages !== previewOpenPageCount(totalPages)) {
+        loaded.destroy().catch(() => {});
+        setLoadError(true);
+        return;
+      }
+      setDoc(loaded);
+    }).catch(() => { if (active) setLoadError(true); });
+    return () => {
+      active = false;
+      task.destroy().catch(() => {});
+    };
+  }, [pdfUrl, totalPages, loadTry]);
+
   function go(number) {
     const next = Math.min(totalPages, Math.max(1, Math.trunc(Number(number)) || 1));
     scroll.current.querySelector(`[data-page="${next}"]`)?.scrollIntoView({block:'start'});
     setPage(next);
     setJump(String(next));
+  }
+
+  function retryPages() {
+    setRetry(value => value + 1);
+    if (!doc) setLoadTry(value => value + 1);
   }
 
   function onScroll() {
@@ -88,20 +178,23 @@ export default function PatternPdfPreview({ fileId, fileName, totalPages, loadPr
           if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
           else root.current?.requestFullscreen?.().catch(() => {});
         }}>Fullscreen</button>
-        <button type="button" className={btn} onClick={() => setRetry(value => value+1)}>Retry pages</button>
+        <button type="button" className={btn} onClick={retryPages}>Retry pages</button>
       </div>
       <button type="button" className={btn} aria-label="Close viewer" onClick={onClose}>✕</button>
     </div>
     <div ref={scroll} onScroll={onScroll} className="min-h-0 flex-1 overflow-auto p-3">
-      {Array.from({length:totalPages}, (_,index) => {
-        const number = index + 1;
-        return isOpenPreviewPage(number)
-          ? <LaterPreviewImage key={number} number={number} loadImage={loadPreviewImage}
-              width={pageWidth} rotation={rotation} retryKey={retry} />
-          : <LockedPreviewPage key={number} number={number} width={pageWidth}>
-              {renderLockedPage(number)}
-            </LockedPreviewPage>;
-      })}
+      {!doc ? (loadError
+        ? <div className="p-8 text-center text-sm text-slate-700">Preview could not load. <button type="button" className={btn} onClick={() => setLoadTry(value => value + 1)}>Retry</button></div>
+        : <div className="p-8 text-center text-sm text-slate-600">Loading preview…</div>)
+        : Array.from({length:totalPages}, (_,index) => {
+          const number = index + 1;
+          return isOpenPreviewPage(number)
+            ? <OpenPreviewPage key={number} doc={doc} number={number} previewNumber={previewPageIndex(number)}
+                width={pageWidth} zoom={zoom} rotation={rotation} retryKey={retry} />
+            : <LockedPreviewPage key={number} number={number} width={pageWidth}>
+                {renderLockedPage(number)}
+              </LockedPreviewPage>;
+        })}
     </div>
     <div className="shrink-0 px-3 py-1 text-xs">Page {page} / {totalPages}
       <progress className="block w-full" value={page} max={totalPages} />
