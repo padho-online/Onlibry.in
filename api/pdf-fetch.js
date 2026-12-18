@@ -1,5 +1,5 @@
 import { createSign } from "node:crypto";
-const allowed = new Set(['www.kuonline.co.in','kuonline.co.in','ouexams.in','www.ouexams.in','exams1.jntuh.ac.in','www.mgu.ac.in','mgu.ac.in','satavahana.ac.in','www.satavahana.ac.in','drive.google.com','drive.usercontent.google.com']);
+const allowed = new Set(['www.kuonline.co.in','kuonline.co.in','ouexams.in','www.ouexams.in','exams1.jntuh.ac.in','www.mgu.ac.in','mgu.ac.in','mguniversity.in','www.mguniversity.in','satavahana.ac.in','www.satavahana.ac.in','www.palamuruuniversity.com','palamuruuniversity.com','www.knruhs.telangana.gov.in','ucwexb.com','www.ucwexb.com','drive.google.com','drive.usercontent.google.com']);
 function checked(value){const u=new URL(value);if(u.protocol!=='https:'||u.username||u.password||u.port||!allowed.has(u.hostname))throw Error('PDF host not supported');return u;}
 export default async function handler(req,res){res.setHeader('Cache-Control','no-store');try{const {verifyIndexXAdmin}=await import('../lib/indexx-auth.js');const a=await verifyIndexXAdmin(req);if(!a.allowed)return res.status(a.status).json({error:'Admin access required'});if(req.method!=='GET')return res.status(405).json({error:'Method not allowed'});let u=checked(req.query.url);const signal=AbortSignal.timeout(20000);let r;
 if(['drive.google.com','drive.usercontent.google.com'].includes(u.hostname)){

@@ -5,7 +5,9 @@ const day = 86400 * second;
 const launchInterval = 21 * second;
 // Allow for an interrupted request and Browser Run's idle-session timeout.
 const leaseDuration = 120 * second;
-const dailyBrowserBudget = 540 * second;
+const minimumRunWindow = 15 * second;
+// Cloudflare Workers Free allows 600 s/day; keep 15 s of margin.
+const dailyBrowserBudget = 585 * second;
 const maxPending = 24;
 const maxDailyCovers = 48;
 const maxAttempts = 5;
@@ -19,8 +21,17 @@ export class RenderCapacityError extends Error {
   }
 }
 
+export class RenderTimeoutError extends Error {
+  constructor(retryAt) {
+    super('Rendering timed out; it will retry');
+    this.code = 'RENDER_TIMEOUT';
+    this.status = 504;
+    this.retryAt = retryAt;
+  }
+}
+
 export function retryRenderAt(error, attempt, now = Date.now()) {
-  if (error?.code !== 'BROWSER_CAPACITY' && error?.status !== 429) return null;
+  if (error?.code !== 'BROWSER_CAPACITY' && error?.code !== 'RENDER_TIMEOUT' && error?.status !== 429) return null;
   return Math.max(error.retryAt || 0, now + Math.min(15 * 60, 30 * 2 ** Math.min(attempt, 5)) * second);
 }
 
@@ -75,9 +86,13 @@ export function createRenderQueue(bucket, clock = Date.now) {
         if (covers && !Object.values(state.jobs).some(job => job.status !== 'failed' && job.due <= now)) return {};
         if (state.lease?.until > now) throw new RenderCapacityError(Math.max(now + 2 * second, state.nextLaunch));
         if (state.nextLaunch > now) throw new RenderCapacityError(state.nextLaunch);
-        if (state.browserMs + leaseDuration > dailyBrowserBudget) throw new RenderCapacityError((state.utcDay + 1) * day);
-        state.lease = { id, started: now, until: now + leaseDuration, utcDay: state.utcDay };
-        state.browserMs += leaseDuration;
+        const remaining = dailyBrowserBudget - state.browserMs;
+        if (remaining < minimumRunWindow) throw new RenderCapacityError((state.utcDay + 1) * day);
+        // Use the time that is left today instead of refusing the whole session
+        // because a full 120 s reservation does not fit.
+        const charge = Math.min(leaseDuration, remaining);
+        state.lease = { id, started: now, until: now + charge, charge, utcDay: state.utcDay };
+        state.browserMs += charge;
         state.nextLaunch = now + launchInterval;
         return { write: true, value: state.lease };
       });
@@ -111,7 +126,8 @@ export function createRenderQueue(bucket, clock = Date.now) {
       return update((state, now) => {
         if (state.lease?.id !== lease.id || !confirmedClosed || now > lease.until) return {};
         const elapsed = Math.max(second, now - lease.started);
-        if (lease.utcDay === state.utcDay) state.browserMs -= leaseDuration - elapsed;
+        const charged = lease.charge ?? leaseDuration;
+        if (lease.utcDay === state.utcDay) state.browserMs = Math.max(0, state.browserMs - Math.max(0, charged - elapsed));
         state.lease = null;
         return { write: true };
       });

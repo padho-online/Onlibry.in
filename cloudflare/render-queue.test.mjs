@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { coverId, createRenderQueue, RenderCapacityError, retryRenderAt } from './render-queue.js';
+import { coverId, createRenderQueue, RenderCapacityError, RenderTimeoutError, retryRenderAt } from './render-queue.js';
 
 function bucketFixture() {
   const objects = new Map();
@@ -47,6 +47,7 @@ await assert.rejects(first.reserve(), RenderCapacityError);
 now += 120_001;
 assert.equal(await first.reserve({ covers: true }), undefined);
 assert.equal(retryRenderAt(new Error('Permanent'), 1, now), null);
+assert.ok(retryRenderAt(new RenderTimeoutError(now + 21_000), 1, now) >= now + 60_000);
 
 // Simulated representative day. Durations are fixture inputs, not measurements.
 const workloads = [
@@ -84,5 +85,21 @@ for (let i = 0; i < 2; i++) {
   await daily.release(session, false);
   now += 121_000;
 }
+// The remaining budget is usable; a session reserves only what is left today.
+const partial = await daily.reserve();
+assert.equal(partial.charge, 102_000);
+assert.equal(partial.until - partial.started, 102_000);
+now += 5_000;
+await daily.release(partial, true);
+now = partial.started + 21_000;
+const nearEnd = await daily.reserve();
+assert.equal(nearEnd.charge, 97_000);
+now += 2_000;
+await daily.release(nearEnd, true);
+now = nearEnd.started + 21_000;
+const last = await daily.reserve();
+assert.equal(last.charge, 95_000);
+await daily.release(last, false);
+now += 121_000;
 await assert.rejects(daily.reserve(), error => error.retryAt === Date.UTC(2026, 11, 12));
 console.log('Persistent render coordinator passed: concurrent dedupe, lease recovery, backoff, mixed workload and free-budget enforcement');

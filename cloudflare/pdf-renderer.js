@@ -8,13 +8,9 @@ async function rasterize(browser, origin, source, numbers, maxBytes, notice = fa
   const base = new URL(assetPath, origin);
   const page = await browser.newPage();
   try {
-    await page.setRequestInterception(true);
-    page.on('request', request => {
-      const target = new URL(request.url());
-      if (request.method() === 'GET' && target.origin === base.origin && target.pathname.startsWith(assetPath)) return request.continue();
-      if (target.protocol === 'blob:' || target.protocol === 'data:') return request.continue();
-      return request.abort();
-    });
+    // Browser Run can hang worker-originated fetches (such as PDF.js standard
+    // fonts) while Puppeteer request interception is active. The renderer's
+    // CSP restricts connections to its same-origin assets instead.
     await page.goto(new URL('renderer.html', base).href, { waitUntil: 'domcontentloaded' });
     const images = await page.evaluate(async ({ source, numbers, maxBytes, assetPath, notice }) => {
       const pdfjs = await import(assetPath + 'pdf.mjs');
@@ -66,7 +62,8 @@ async function rasterize(browser, origin, source, numbers, maxBytes, notice = fa
     }, { source: Buffer.from(source).toString('base64'), numbers, maxBytes, assetPath, notice });
     return images.map(image => ({ ...image, jpeg: Buffer.from(image.jpeg, 'base64') }));
   } finally {
-    await page.close();
+    // Keep the real render error if Browser Run already closed the page.
+    await page.close().catch(() => {});
   }
 }
 

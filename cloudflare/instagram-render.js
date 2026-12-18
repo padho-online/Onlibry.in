@@ -10,6 +10,7 @@ export async function renderInstagramInBrowser(browser, bundle, fonts, loadImage
       return window.OnlibryCarousel[method](input);
     }, { fonts, method, input });
   } finally {
-    await page.close();
+    // Keep the real render error if Browser Run already closed the page.
+    await page.close().catch(() => {});
   }
 }

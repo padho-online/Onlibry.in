@@ -29,7 +29,7 @@ export async function drainCoverQueue(env) {
         } catch (error) {
           await queue.complete(lease, job.id, error);
           // A launch failure or timeout applies to the session, not the rest of the batch.
-          if (error?.status === 429 || error?.code === 'BROWSER_CAPACITY') return { completed, deferred: true };
+          if (error?.status === 429 || error?.code === 'BROWSER_CAPACITY' || error?.code === 'RENDER_TIMEOUT') return { completed, deferred: true };
         }
       }
     }

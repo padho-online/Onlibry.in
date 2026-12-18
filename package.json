@@ -19,6 +19,10 @@
     "#notice-pdf-render": {
       "workerd": "./cloudflare/notice-render-binding.js",
       "default": "./lib/notice-render-native.js"
+    },
+    "#render-browser-release": {
+      "workerd": "./cloudflare/render-session.js",
+      "default": "./lib/render-browser-release.js"
     }
   },
   "scripts": {

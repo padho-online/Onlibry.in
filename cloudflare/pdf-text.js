@@ -13,13 +13,8 @@ export async function extractPdfText(browser, origin, source) {
   const base = new URL(assetPath, origin);
   const page = await browser.newPage();
   try {
-    await page.setRequestInterception(true);
-    page.on('request', request => {
-      const target = new URL(request.url());
-      if (request.method() === 'GET' && target.origin === base.origin && target.pathname.startsWith(assetPath)) return request.continue();
-      if (target.protocol === 'blob:' || target.protocol === 'data:') return request.continue();
-      return request.abort();
-    });
+    // Request interception can hang worker-originated fetches in Browser Run;
+    // the renderer's CSP keeps network access to its same-origin assets.
     await page.goto(new URL('renderer.html', base).href, { waitUntil: 'domcontentloaded' });
     return await page.evaluate(async ({ source, assetPath, maxPages, maxText }) => {
       const pdfjs = await import(assetPath + 'pdf.mjs');
@@ -51,6 +46,6 @@ export async function extractPdfText(browser, origin, source) {
       }
     }, { source: Buffer.from(source).toString('base64'), assetPath, maxPages: PDF_MAX_PAGES, maxText: PDF_MAX_TEXT });
   } finally {
-    await page.close();
+    await page.close().catch(() => {});
   }
 }

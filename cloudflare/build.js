@@ -38,7 +38,7 @@ for (const name of ['pdf.mjs', 'pdf.worker.mjs']) {
 for (const folder of ['cmaps', 'standard_fonts', 'wasm']) {
   await cp(`node_modules/pdfjs-dist/${folder}`, `dist/render-assets/pdf/${folder}`, { recursive: true });
 }
-await writeFile('dist/render-assets/pdf/renderer.html', '<!doctype html><meta charset="utf-8"><title>PDF renderer</title>');
+await writeFile('dist/render-assets/pdf/renderer.html', '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="connect-src \'self\' data: blob:"><title>PDF renderer</title>');
 await build({
   configFile: false,
   publicDir: false,
