@@ -108,7 +108,6 @@ try {
   withdrawn = true;
   await page.setOfflineMode(false);
   await page.waitForFunction(() => navigator.onLine);
-  await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await page.waitForSelector('p::-p-text(This offline copy was withdrawn or replaced)');
   assert.equal(await page.$('#offline-answer'), null);
   console.log('Offline Books Chromium fixture passed: local copy, networkless reload, image, progress and online withdrawal');

@@ -6,6 +6,7 @@ import BookCard from './BookCard';
 import BookPdfDownload from './BookPdfDownload';
 import OfflineBookDownload from './OfflineBookDownload';
 import ReadingTopic, { TopicStudyTools } from './ReadingTopic';
+import ReaderErrorBoundary from './ReaderErrorBoundary';
 import ReaderSettings, { useReaderPreferences } from './ReaderSettings';
 import ReaderToolbar from './ReaderToolbar';
 import { useBookProgress } from './progress';
@@ -228,6 +229,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     readingMarks.current.clear();
     setToolbarHidden(false);
     setActiveTopic(null);
+    setNoteEditor(false);
+    setSelection(null);
     return () => {
       pendingTopic.current?.abort();
       pendingTopic.current = null;
@@ -243,7 +246,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   useEffect(() => {
     if (!reading || preview || !progressReady) return;
     function onSelect() {
+      if (noteEditor && document.activeElement?.id === 'books-selection-note') return;
       const value = readerSelection(article.current);
+      if (!value && noteEditor) return;
       if (value) {
         const range = window.getSelection()?.getRangeAt(0);
         const rect = range?.getBoundingClientRect();
@@ -255,7 +260,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     }
     document.addEventListener('selectionchange', onSelect);
     return () => document.removeEventListener('selectionchange', onSelect);
-  }, [reading, preview, progressReady]);
+  }, [reading, preview, progressReady, noteEditor]);
   useEffect(() => {
     const anchor = /^#([a-zA-Z0-9_-]{1,80})(?:~(\d+))?$/.exec(hash ?? '');
     const blockId = anchor?.[1] || question?.id;
@@ -569,7 +574,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       </section>) : currentTopic ? <>
         {progressReady && selection && selectedBlock && <div className="books-selection-tools" role="toolbar" aria-label="Selection tools"
           style={selection.position ? { top: selection.position.top, left: selection.position.left } : undefined}
-          onPointerDown={event => event.preventDefault()}>
+          onPointerDown={event => { if (!event.target.closest('form')) event.preventDefault(); }}>
           <select aria-label="Highlight colour" value={highlightColor} onChange={event => setHighlightColor(event.target.value)}>
             {highlightColors.map(color => <option key={color} value={color}>{color[0].toUpperCase() + color.slice(1)}</option>)}
           </select>
@@ -596,10 +601,13 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
             questions.length > 0 && <Link to={locationFor(questions[0].group, questions[0].item, questions[0].block.id)}>Open first practice question</Link>}
         </nav>}
         {readingMode === 'continuous' && before && <div className="books-earlier"><button type="button" disabled={earlier?.loading} onClick={loadEarlier}>{earlier?.loading ? 'Loading previous topic…' : 'Load previous topic'}</button>{earlier?.error && <p role="alert">{earlier.error}</p>}</div>}
-        {visibleTopics.map(({ group, item }) => <ReadingTopic key={item.id} book={book} group={group} topic={item}
-          study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
-          selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined}
-          forceAnswerQuestion={dedicated ? question?.id : undefined} />)}
+        {visibleTopics.map(({ group, item }) => <ReaderErrorBoundary key={item.id}
+          message={'Could not display ' + item.title + '.'}>
+          <ReadingTopic book={book} group={group} topic={item}
+            study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
+            selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined}
+            forceAnswerQuestion={dedicated ? question?.id : undefined} />
+        </ReaderErrorBoundary>)}
         <div className="books-actions">
           {readingMode === 'continuous' ? <>
             {more && <button type="button" onClick={() => continueHere()} disabled={continuation?.anchor === anchor && continuation.loading}>

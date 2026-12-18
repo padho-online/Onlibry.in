@@ -2,7 +2,7 @@
 
 ## 19 December 2026 — BooksEngineX continuous reader
 
-Production reproduction and the source-stack mapping are in [BooksEngineX progress](docs/booksenginex/PROGRESS.md). After frontend rollout, open Economics for Management from the first topic and scroll past section 1.2, then repeat with Investment Analysis and Portfolio Management. Check for a populated final topic and a clean browser console.
+The numbered-list formatter now inserts the list while its anchor is attached. The reader has passage and topic error boundaries. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for the stack and verification. After rollout, check the released reader bundle and scroll past Economics for Management section 1.2 and Investment Analysis and Portfolio Management section 2.10.4.
 
 ## 18 December 2026 — Locked PDF preview without Browser Run (local, undeployed)
 

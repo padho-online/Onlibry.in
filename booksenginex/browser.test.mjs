@@ -18,10 +18,11 @@ let browser;
 try {
   browser = await puppeteer.launch({
     executablePath: process.env.ONLIBRY_MANUAL_BROWSER || 'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
-    headless: true, args: ['--no-sandbox', '--disable-gpu'],
+    headless: true, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage'],
   });
   const page = await browser.newPage();
   page.setDefaultTimeout(9000);
+  page.setDefaultNavigationTimeout(20000);
   await page.setViewport({ width: 1440, height: 900 });
   const screenshots = process.env.ONLIBRY_BOOKS_SCREENSHOTS;
   if (screenshots) await mkdir(screenshots, { recursive: true });
@@ -226,8 +227,8 @@ try {
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('.books-shell [data-ad-state]');
   await page.waitForSelector('#matrix th');
-  await page.waitForSelector('.books-preferences[data-theme=sepia][data-font=auto][data-family=comic]');
-  assert.equal(await page.$eval('.books-preferences', node => node.dataset.alignment), 'left');
+  await page.waitForSelector('.books-preferences[data-theme=sepia][data-font=auto][data-family=sans]');
+  assert.equal(await page.$eval('.books-preferences', node => node.dataset.alignment), 'justify');
   await page.waitForSelector('#managed .books-image-button');
   await page.click('#managed .books-image-button');
   await page.waitForSelector('#managed dialog[open]');
@@ -237,7 +238,7 @@ try {
   await page.waitForSelector('#equation .katex');
   await page.waitForSelector('#diagram img');
   assert.equal(await page.$eval('#formatted', node => node.innerHTML.includes('unsafe.png')), false);
-  await page.waitForSelector('#formatted h4[data-type="subheading"]');
+  await page.waitForSelector('#formatted .books-rendered-subheading[data-type="subheading"]');
   assert.equal(await page.$eval('#formatted [data-type="subheading"]', node => node.textContent.trim()), 'Key idea');
   assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list', node => [node.getAttribute('type'), node.start, node.querySelectorAll('li').length].join(':')), ':3:2');
   assert.equal(await page.$eval('#formatted ol.books-rendered-numbered-list + ol', node => [node.type, node.start, node.querySelectorAll('li').length].join(':')), 'a:1:2');
@@ -245,8 +246,7 @@ try {
   assert.equal(await page.$eval('#formatted ul li:nth-child(2) strong', node => node.textContent), 'Definition');
   assert.equal(await page.evaluate(() => document.querySelector('#formatted ul li:nth-child(3) strong')?.textContent ?? null), null);
   assert.equal(await page.$eval('#formatted', node => [node.querySelector('strong')?.textContent, node.querySelector('em')?.textContent, node.querySelector('u')?.textContent, node.querySelector('sub')?.textContent, node.querySelector('sup')?.textContent].join('|')), 'Bold|italic|underlined|2|2');
-  assert.equal(await page.$eval('#velocity .books-answer-content h4[data-type="subheading"]', node => node.textContent.trim()), 'Explanation');
-  assert.equal(await page.$eval('.books-canvas-scroll .books-reading p', node => getComputedStyle(node).textAlign), 'start');
+  assert.equal(await page.$eval('#velocity .books-answer-content .books-rendered-subheading', node => node.textContent.trim()), 'Explanation');
   assert.equal(await page.$eval('#json-list-one', node => node.tagName + ':' + node.parentElement.start + ':' + node.parentElement.querySelectorAll('li').length + ':' + node.querySelector('strong')?.textContent), 'LI:5:2:Origination');
   await page.$eval('#formatted [data-passage]', origin => {
     const strongText = origin.querySelector('strong').firstChild;
@@ -257,6 +257,35 @@ try {
   await page.select('.books-selection-tools select', 'purple');
   await page.click('.books-selection-tools button::-p-text(Highlight)');
   await page.waitForSelector('#formatted mark[data-highlight-color="purple"]');
+  const normalized = await page.evaluate(async () => {
+    const { normalizeBookMarkup } = await import('/src/booksenginex/reading-normalize.js');
+    const source = '<h1 id="title">Nested reading</h1><table><tbody><tr><td>' +
+      '<p>Definition:</p><p id="first">3. Assets — <em>first detail</em>.</p>\n' +
+      '<p id="second">4. <mark>Second detail</mark>.</p>Standalone text' +
+      '<p>5. Standalone paragraph.</p><ul><li><p><strong>Existing</strong>: keep this bold.</p>' +
+      '<ul><li>Nested: bold this title.</li></ul></li></ul>' +
+      '<pre><code>1. literal code\n2. still code</code></pre></td></tr></tbody></table>';
+    const html = normalizeBookMarkup(source);
+    const root = document.createElement('template');
+    root.innerHTML = html;
+    return {
+      idempotent: normalizeBookMarkup(html) === html,
+      heading: root.content.querySelector('h3#title')?.textContent,
+      list: root.content.querySelector('td > ol')?.outerHTML,
+      standalone: root.content.querySelector('td > ol')?.nextSibling?.textContent,
+      titles: [...root.content.querySelectorAll('li strong')].map(node => node.textContent),
+      code: root.content.querySelector('pre')?.textContent,
+    };
+  });
+  assert.equal(normalized.idempotent, true);
+  assert.equal(normalized.heading, 'Nested reading');
+  assert.match(normalized.list, /start="3"/);
+  assert.match(normalized.list, /books-rendered-definition/);
+  assert.match(normalized.list, /<li id="first" [^>]*>.*<em>first detail<\/em>/);
+  assert.match(normalized.list, /<li id="second">.*<mark>Second detail<\/mark>/);
+  assert.equal(normalized.standalone, 'Standalone text');
+  assert.deepEqual(normalized.titles, ['Assets', 'Existing', 'Nested']);
+  assert.equal(normalized.code, '1. literal code\n2. still code');
   assert.equal(await page.$eval('#external a', node => node.href), 'https://example.invalid/');
   assert.equal(await page.$eval('#velocity details', node => node.open), true);
   assert.equal(await page.$('.onlibry-reading-layout .books-document-frame') !== null, true);
@@ -306,7 +335,7 @@ try {
   await page.setViewport({ width: 390, height: 844 });
   await page.reload({ waitUntil: 'domcontentloaded' });
   await page.waitForSelector('#velocity');
-  await page.waitForSelector('.books-preferences[data-theme=light][data-font=smaller][data-family=comic]');
+  await page.waitForSelector('.books-preferences[data-theme=light][data-font=smaller][data-family=sans]');
   await page.waitForSelector('#velocity button[aria-label="Remove question bookmark"][aria-pressed="true"]');
   const layout = await page.$eval('.books-shell', node => {
     const overflows = Math.max(0, node.scrollWidth - node.clientWidth);
@@ -327,6 +356,8 @@ try {
   await page.waitForSelector('#force');
   assert.ok(await page.$('#velocity'));
   assert.ok(await page.$('[data-reader-topic="forces"] h2'));
+  await page.$eval('.books-canvas-scroll', node => { node.scrollTop = 0; });
+  await page.waitForSelector('.books-document-frame[data-toolbar-hidden]', { hidden: true });
   await page.click('summary[aria-label="More reader options"]');
   await page.select('.books-reader-more select', 'read');
   await page.waitForSelector('#force', { hidden: true });

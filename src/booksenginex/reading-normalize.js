@@ -43,20 +43,23 @@ export function numberedParagraphRun(blocks, start) {
 }
 
 function numberedHtmlList(parent) {
-  const children = [...parent.children];
+  const children = [...parent.childNodes];
   for (let index = 0; index < children.length;) {
-    const first = children[index];
-    if (first.tagName !== 'P' || first.hasAttribute('data-type')) { index++; continue; }
     const run = [];
     let nextIndex = index;
     let prior;
     while (nextIndex < children.length) {
       const paragraph = children[nextIndex];
+      if (prior && (paragraph.nodeType === Node.COMMENT_NODE ||
+          (paragraph.nodeType === Node.TEXT_NODE && !paragraph.textContent.trim()))) {
+        nextIndex++;
+        continue;
+      }
       if (paragraph.tagName !== 'P' || paragraph.hasAttribute('data-type')) break;
-      const firstText = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT).nextNode();
-      const marker = firstText ? parseNumberedParagraph(firstText.textContent) : null;
+      const text = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT).nextNode();
+      const marker = text && !text.parentElement.closest('code,pre') ? parseNumberedParagraph(text.data) : null;
       if (!marker || (prior && (marker.kind !== prior.kind || marker.type !== prior.type || marker.style !== prior.style || marker.value !== prior.value + 1))) break;
-      run.push({ paragraph, marker });
+      run.push({ paragraph, text, marker, index: nextIndex });
       prior = marker;
       nextIndex++;
     }
@@ -66,12 +69,14 @@ function numberedHtmlList(parent) {
     list.dataset.markerStyle = run[0].marker.style;
     if (run[0].marker.type) list.type = run[0].marker.type;
     list.start = run[0].marker.value;
-    for (const { paragraph, marker } of run) {
-      const walker = document.createTreeWalker(paragraph, NodeFilter.SHOW_TEXT);
-      const textNode = walker.nextNode();
-      if (textNode) textNode.textContent = textNode.textContent.slice(marker.prefix.length);
+    // Place the list while its anchor still belongs to the fragment.
+    run[0].paragraph.before(list);
+    for (const { paragraph, text, marker, index: paragraphIndex } of run) {
+      while (index < paragraphIndex) list.append(children[index++]);
+      index++;
+      text.deleteData(0, marker.prefix.length);
       const item = document.createElement('li');
-      if (paragraph.id) item.id = paragraph.id;
+      for (const { name, value } of paragraph.attributes) item.setAttribute(name, value);
       const sourceMarker = document.createElement('span');
       sourceMarker.className = 'books-source-marker';
       sourceMarker.dataset.sourceMarker = String(marker.prefix.length);
@@ -81,23 +86,37 @@ function numberedHtmlList(parent) {
       list.append(item);
       paragraph.remove();
     }
-    parent.insertBefore(list, children[index]);
-    index = nextIndex;
   }
 }
 
 function boldListPointTitles(root) {
   for (const item of root.querySelectorAll('li')) {
-    if (item.firstElementChild?.tagName === 'STRONG') continue;
-    const text = document.createTreeWalker(item, NodeFilter.SHOW_TEXT).nextNode();
-    if (!text) continue;
-    const point = splitPointTitle(text.textContent);
+    const walker = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+    const leading = [];
+    let value = '';
+    let container;
+    for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+      const parent = text.parentElement;
+      if (parent.closest('li') !== item || item.contains(parent.closest('pre,code,table'))) break;
+      const paragraph = parent.closest('p,blockquote');
+      if (leading.length && paragraph !== container) break;
+      if (!leading.length && !text.data.trim()) continue;
+      container = paragraph;
+      leading.push({ text, offset: value.length });
+      value += text.data;
+    }
+    const point = splitPointTitle(value);
     if (!point) continue;
-    const titleNode = text.splitText(point.titleStart);
-    titleNode.splitText(point.title.length);
-    const strong = document.createElement('strong');
-    titleNode.parentNode.replaceChild(strong, titleNode);
-    strong.append(titleNode);
+    for (const { text, offset } of leading) {
+      const start = Math.max(0, point.titleStart - offset);
+      const end = Math.min(text.length, point.titleEnd - offset);
+      if (start >= end || text.parentElement.closest('strong,b')) continue;
+      const titleNode = start ? text.splitText(start) : text;
+      if (end - start < titleNode.length) titleNode.splitText(end - start);
+      const strong = document.createElement('strong');
+      titleNode.replaceWith(strong);
+      strong.append(titleNode);
+    }
   }
 }
 
@@ -111,9 +130,6 @@ const calloutLabels = new Map([
 export function normalizeBookMarkup(source) {
   const template = document.createElement('template');
   template.innerHTML = source;
-  for (const node of template.content.querySelectorAll('[data-type="subheading"]')) {
-    node.classList.add('books-rendered-subheading');
-  }
   for (const paragraph of template.content.querySelectorAll('p')) {
     if (paragraph.hasAttribute('data-type')) continue;
     const label = paragraph.textContent.trim().replace(/:$/, '').trim().toLowerCase();
@@ -124,12 +140,17 @@ export function normalizeBookMarkup(source) {
       if (callout && following && ['P','UL','OL','TABLE','BLOCKQUOTE'].includes(following.tagName)) following.classList.add(callout);
     }
   }
-  for (const parent of [template.content, ...template.content.querySelectorAll('*')]) numberedHtmlList(parent);
+  for (const node of template.content.querySelectorAll('[data-type="subheading"]')) {
+    node.classList.add('books-rendered-subheading');
+  }
+  // Only these parents can contain a run. Visit nested runs before moving their ancestors.
+  const parents = new Set([...template.content.querySelectorAll('p')].map(paragraph => paragraph.parentNode));
+  for (const parent of [...parents].reverse()) numberedHtmlList(parent);
   boldListPointTitles(template.content);
   for (const heading of template.content.querySelectorAll('h1, h2')) {
     const replacement = document.createElement('h3');
-    replacement.innerHTML = heading.innerHTML;
-    if (heading.id) replacement.id = heading.id;
+    for (const { name, value } of heading.attributes) replacement.setAttribute(name, value);
+    replacement.append(...heading.childNodes);
     heading.replaceWith(replacement);
   }
   return template.innerHTML;

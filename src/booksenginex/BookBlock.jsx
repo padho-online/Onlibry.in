@@ -6,6 +6,7 @@ import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/conte
 import { canHighlight, matchingHighlights, passageText, splitPointTitle } from '../../booksenginex/highlights.mjs';
 import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
+import ReaderErrorBoundary from './ReaderErrorBoundary';
 import {
   hasMathDelimiters,
   looksLikeLatexFormula,
@@ -16,21 +17,31 @@ import {
 } from './mathSvg';
 import 'katex/dist/katex.min.css';
 
-function Markup({ block, rich, highlights }) {
-  const { id, text } = block;
+function sanitizeBookMarkup(text, rich) {
+  return DOMPurify.sanitize(text, {
+    ALLOWED_TAGS: rich
+      ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
+      : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
+        'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'hr',
+        'table', 'thead', 'tbody', 'tr', 'th', 'td'],
+    ALLOWED_ATTR: ['data-type'], ADD_ATTR: ['data-type'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+  });
+}
+
+function FormattedMarkup({ clean, id, highlights }) {
   const html = useMemo(() => {
-    const clean = DOMPurify.sanitize(text, {
-      ALLOWED_TAGS: rich
-        ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
-        : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
-          'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'hr',
-          'table', 'thead', 'tbody', 'tr', 'th', 'td'],
-      ALLOWED_ATTR: ['data-type'], ADD_ATTR: ['data-type'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
-    });
     const marked = id ? highlightMarkup(clean, id, highlights) : clean;
     return renderMathInHtml(normalizeBookMarkup(marked));
-  }, [text, rich, id, highlights]);
+  }, [clean, id, highlights]);
   return <div dangerouslySetInnerHTML={{ __html: html }} />;
+}
+
+function Markup({ block: { id, text }, rich, highlights }) {
+  const clean = useMemo(() => sanitizeBookMarkup(text, rich), [text, rich]);
+  return <ReaderErrorBoundary message="Showing the original formatting for this passage."
+    fallback={<div dangerouslySetInnerHTML={{ __html: clean }} />}>
+    <FormattedMarkup clean={clean} id={id} highlights={highlights} />
+  </ReaderErrorBoundary>;
 }
 
 function Equation({ text, display }) {
@@ -141,6 +152,7 @@ export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
   toggleQuestionBookmark, questionBookmarked = false, questionComplete, toggleQuestion, inlineAnswers = false, number, getHighlights }) {
   const { id, type, text, answer, answerBlocks, promptBlocks, questionMeta, options, correct, items, rows, url } = block;
+  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'} highlights={highlights} /></div>;
   const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
@@ -153,7 +165,6 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       : <pre id={id}><code>{text}</code></pre>;
   }
   if (type === 'quote') return <blockquote id={id}>{passage}</blockquote>;
-  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'} highlights={highlights} /></div>;
   if (type === 'inline-equation' || type === 'equation') return <div id={id}><Equation text={text} display={type === 'equation'} /></div>;
   if (type === 'svg') return <figure id={id}><BookSvgDiagram svg={text} alt="Book diagram" /></figure>;
   if (linkTypes.includes(type)) {

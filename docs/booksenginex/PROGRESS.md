@@ -1,5 +1,17 @@
 # BooksEngineX progress
 
+## 19 December 2026 — Continuous reader blank-screen fix
+
+Production reproduced the reported `PublicBooks-CsbNboei.js` stack in Economics for Management at section 1.2 and in Investment Analysis and Portfolio Management at 2.10.4 Beta Coefficient. The Chromium source stack maps `Be` to `numberedHtmlList`, `He` to `normalizeBookMarkup`, and `Ze` to `Markup` and its `useMemo` callback. The formatter removed every paragraph in a numbered run and then tried to insert its list before the first detached paragraph.
+
+The list now takes its place while the anchor is attached. It retains inline nodes, paragraph attributes and intervening whitespace used for selection offsets. Nested list-title emphasis respects existing emphasis and heading normalization moves the original child nodes. Both transformations operate on detached templates. A formatting error renders the sanitized passage, and a topic boundary offers a retry while the rest of the reader stays mounted. The collapsed-answers preference now evaluates per question, including direct question links. The note editor keeps its anchor when focus moves to the textarea.
+
+Reader source changes are in `reading-normalize.js`, `BookBlock.jsx`, `ReadingTopic.jsx`, `PublicBooks.jsx` and `ReaderErrorBoundary.jsx`. `booksenginex/browser.test.mjs` covers nesting, title emphasis and idempotence.
+
+The DOM audit covered HTML import templates, numbered paragraph moves, heading replacement, automatic bold, highlight text splitting and replacement, the editor's range insertion, SVG attribute normalization and KaTeX generation. Highlight application walks validated non-overlapping ranges from right to left in its own template. SVG normalization edits a parsed tree and KaTeX generates markup strings. Reader memo callbacks work with strings and detached nodes.
+
+Verified from baseline `cf1fc7e`. The BooksEngineX, ExamEngineX and AdsManagerX run passed 47 tests. The online and offline Chromium fixtures and both production builds passed. The online fixture exercised topic-only mode, appearance settings, zoom, question and search navigation, highlights, notes, bookmarks and progress persistence. The offline fixture uses Chromium's native reconnect event to avoid racing the withdrawal check. An injected formatting exception kept the sanitized source passage and the surrounding reader visible with zero uncaught errors.
+
 ## 15 December 2026 — Study tools and reader settings (deployed; browser checks pending)
 
 **Release status:** Commit `bf45c21` is pushed and `onlibry-web` version `42044e6b-75aa-4824-ba64-10640982ee9a` serves 100% traffic. The live Books catalog loaded the new reader bundles. Browser interaction checks remain unverified; see `HANDOVER.md` for the manual checklist.

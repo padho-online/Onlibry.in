@@ -2,7 +2,7 @@
 
 ## 19 December 2026 — BooksEngineX continuous reader
 
-Reader fix and browser evidence are tracked in [BooksEngineX progress](docs/booksenginex/PROGRESS.md). Verify the released frontend with Economics for Management through section 1.2 and continue through the final unit.
+The continuous reader now inserts a generated list before removing its numbered paragraphs. A rendering fault in one passage falls back to its sanitized source. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for test results and the production smoke check.
 
 ## 18 December 2026 — Locked PDF preview without Browser Run (local, undeployed)
 
