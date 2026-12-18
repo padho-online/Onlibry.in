@@ -1,5 +1,5 @@
 import { newBookContent, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
-import { contentToHtml, htmlToContent, plainHtmlArticle } from './html';
+import { contentToHtml, htmlToContent, isStructuredBookHtml, plainHtmlArticle, scopedContentFromHtml, scopedContentToHtml } from './html';
 
 export const draftFields = ({ title, slug, description, category, content, sample_text, metadata }) =>
   ({ title, slug, description, category, content, sample_text, metadata });
@@ -52,17 +52,18 @@ function blocksFromHtml(source) {
       }
       if (tag === 'table') {
         const rows = [...node.querySelectorAll('tr')]
-          .map(tr => [...tr.querySelectorAll('th, td')].map(cell => cell.textContent.trim()))
+          .map(tr => [...tr.cells].map(cell => cell.textContent.trim()))
           .filter(row => row.length > 0);
         if (rows.length) {
           const width = rows.reduce((m, r) => Math.max(m, r.length), 0);
-          return { id: newId(), type: 'table', text: '', rows: rows.map(r => [...r, ...Array(width - r.length).fill('')]) };
+          return { id: newId(), type: 'table', text: node.caption?.textContent ?? '',
+            rows: rows.map((row, index) => Array.from({ length: width }, (_, column) => row[column] || (index === 0 ? '—' : ''))) };
         }
       }
       if (tag === 'svg') return { id: newId(), type: 'svg', text: node.outerHTML };
       if (tag === 'hr') return { id: newId(), type: 'separator', text: '' };
       if (tag === 'blockquote') return { id: newId(), type: 'quote', text: node.textContent.trim() };
-      if (tag === 'pre') return { id: newId(), type: 'code', text: node.textContent.trim() };
+      if (tag === 'pre') return { id: newId(), type: 'code', text: node.textContent };
       if (tag === 'h4' || tag === 'h5') return { id: newId(), type: 'subheading', text: node.textContent.trim() };
       if (tag === 'p') {
         const hasInlineTags = /<[a-z]+>/i.test(node.innerHTML);
@@ -78,9 +79,7 @@ function blocksFromHtml(source) {
 export function bookFromSource(source, format, fallback) {
   source = unwrapCodeFence(source, format);
   if (format === 'html') {
-    const root = source.replace(/^(?:<\?xml[^>]*\?>\s*|<!--[\s\S]*?-->\s*)+/, '');
-    if (/^<article\s+[^>]*\bdata-(?:schema-version|book-type|book|settings)\s*=/.test(root) ||
-        /^<article[^>]*>[\s\S]*?<section\s+[^>]*\bdata-unit\s*=/.test(root)) {
+    if (isStructuredBookHtml(source)) {
       let metadata;
       const content = htmlToContent(source, value => { metadata = value; });
       return withSlug({ ...draftFields(fallback), ...metadata, content });
@@ -119,52 +118,25 @@ export function updateNode(content, { unitId, topicId, blockId }, value) {
   }) };
 }
 
-const wrappers = {
-  chapter: [value => [value], content => content.units[0], 1],
-  topic: [value => [{ id: 'wrapper-unit', title: 'Chapter', topics: [value] }], content => content.units[0]?.topics[0], 2],
-  question: [value => [{ id: 'wrapper-unit', title: 'Chapter', topics: [{ id: 'wrapper-topic', title: 'Topic', blocks: [value] }] }],
-    content => content.units[0]?.topics[0]?.blocks[0], 3],
-  blocks: [blocks => [{ id: 'wrapper-unit', title: 'Chapter', topics: [{ id: 'wrapper-topic', title: 'Topic', blocks }] }],
-    content => content.units[0]?.topics[0]?.blocks, 3],
-};
-
 export function nodeToSource(value, scope, format) {
-  if (format === 'json') return JSON.stringify(value, null, 2);
-  const [wrap, , depth] = wrappers[scope];
-  const lines = contentToHtml({ ...newBookContent(), units: wrap(value) }).split('\n');
-  const indentation = '  '.repeat(depth);
-  return lines.slice(depth * 2 - 1, -depth).map(line => line.slice(indentation.length)).join('\n');
+  return format === 'json' ? JSON.stringify(value, null, 2) : scopedContentToHtml(value, scope);
 }
 
 export function nodeFromSource(source, scope, format, selected) {
   source = unwrapCodeFence(source, format);
   if (format === 'json') return JSON.parse(source);
-  if (!/^<(?:div|section)\s+[^>]*\bdata-(?:unit|topic|block)\s*=/.test(source)) {
-    const { title, blocks } = blocksFromHtml(source);
-    if (scope === 'blocks') return blocks;
-    if (scope === 'question') {
-      if (selected) return questionTypes.includes(selected.type) ? { ...selected, promptBlocks: blocks }
-        : { id: selected.id, type: 'html', text: plainHtmlArticle(source).html };
-      throw Error('Use a question example for a new question, or select content blocks to import ordinary HTML.');
-    }
-    const topic = { id: scope === 'topic' ? selected?.id || newId() : newId(),
-      title: title || (scope === 'topic' ? selected?.title : '') || 'Overview', blocks };
-    return scope === 'topic' ? topic : { ...selected, id: selected?.id || newId(),
-      title: title || selected?.title || 'Imported chapter', topics: [topic] };
+  if (isStructuredBookHtml(source)) return scopedContentFromHtml(source, scope);
+  const { title, blocks } = blocksFromHtml(source);
+  if (scope === 'blocks') return blocks;
+  if (scope === 'question') {
+    if (selected) return questionTypes.includes(selected.type) ? { ...selected, promptBlocks: blocks }
+      : { id: selected.id, type: 'html', text: plainHtmlArticle(source).html };
+    throw Error('Use a question example for a new question, or select content blocks to import ordinary HTML.');
   }
-  const [wrap, unwrap, depth] = wrappers[scope];
-  // Use the canonical HTML parser for fragments, and retain all of its markup restrictions.
-  const marker = { id: 'wrapper-block', type: 'paragraph', text: '' };
-  const sample = scope === 'chapter' ? { id: 'wrapper-chapter', title: 'Chapter', topics: [] } :
-    scope === 'topic' ? { id: 'wrapper-topic', title: 'Topic', blocks: [] } : scope === 'blocks' ? [marker] : marker;
-  const lines = contentToHtml({ ...newBookContent(), units: wrap(sample) }).split('\n');
-  const parsed = htmlToContent([...lines.slice(0, depth * 2 - 1), source, ...lines.slice(-depth)].join('\n'));
-  if (parsed.units.length !== 1 ||
-      (depth >= 2 && parsed.units[0].topics.length !== 1) ||
-      (scope === 'question' && parsed.units[0].topics[0].blocks.length !== 1)) {
-    throw Error('Enter exactly one ' + scope + ' in the exported HTML format.');
-  }
-  return unwrap(parsed);
+  const topic = { id: scope === 'topic' ? selected?.id || newId() : newId(),
+    title: title || (scope === 'topic' ? selected?.title : '') || 'Overview', blocks };
+  return scope === 'topic' ? topic : { ...selected, id: selected?.id || newId(),
+    title: title || selected?.title || 'Imported chapter', topics: [topic] };
 }
 
 export function checkedDraft(candidate, slug) {
@@ -177,21 +149,14 @@ export function checkedDraft(candidate, slug) {
 
 export function answerToSource({ answer, answerBlocks }, format) {
   const value = { ...(answer !== undefined ? { answer } : {}), ...(answerBlocks !== undefined ? { answerBlocks } : {}) };
-  if (format === 'json') return JSON.stringify(value, null, 2);
-  const lines = nodeToSource({ id: 'answer', type: 'question', text: '', ...value }, 'question', 'html').split('\n');
-  return ['<div data-answer-scope="">', ...lines.slice(2, -1), '</div>'].join('\n');
+  return nodeToSource(value, 'answer', format);
 }
 
 export function answerFromSource(source, format) {
   source = unwrapCodeFence(source, format);
-  let value;
-  if (format === 'html') {
-    const match = source.trim().match(/^<div data-answer-scope="">([\s\S]*)<\/div>$/);
-    if (!match) return { answerBlocks: blocksFromHtml(source).blocks };
-    const block = nodeFromSource('<div data-block="answer" data-type="question"><p></p>' + match[1] + '</div>', 'question', 'html');
-    const { answer, answerBlocks } = block;
-    value = { ...(answer !== undefined ? { answer } : {}), ...(answerBlocks !== undefined ? { answerBlocks } : {}) };
-  } else value = JSON.parse(source);
+  const value = format === 'json' ? JSON.parse(source) : isStructuredBookHtml(source)
+    ? scopedContentFromHtml(source, 'answer')
+    : { answerBlocks: blocksFromHtml(source).blocks };
   if (!value || Array.isArray(value) || typeof value !== 'object' || Object.keys(value).some(key => !['answer', 'answerBlocks'].includes(key))) {
     throw Error('Enter an object containing answer or answerBlocks.');
   }

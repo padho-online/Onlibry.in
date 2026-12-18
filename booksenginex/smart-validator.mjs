@@ -378,12 +378,12 @@ export function findJsonPathLocation(source, path) {
 /**
  * Best-effort locator for an HTML element by data-block/data-topic/data-unit ID or tag.
  */
-export function findHtmlElementLocation(source, { id, tag, attr } = {}) {
+export function findHtmlElementLocation(source, { id, tag, attr, tableCell } = {}) {
   if (typeof source !== 'string' || !source) return null;
   const patterns = [];
   if (id) {
     const escapedId = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    patterns.push(new RegExp(`data-(?:block|topic|unit)=["']${escapedId}["']`));
+    patterns.push(new RegExp(`data-(?:block|topic|unit)\\s*=\\s*["']${escapedId}["']`));
   }
   if (attr) patterns.push(new RegExp(attr));
   if (tag) patterns.push(new RegExp(`<${tag}\\b`));
@@ -391,6 +391,17 @@ export function findHtmlElementLocation(source, { id, tag, attr } = {}) {
     const match = re.exec(source);
     if (match) {
       const start = Math.max(0, source.lastIndexOf('<', match.index));
+      if (tableCell) {
+        const blockEnd = source.indexOf('</div>', start);
+        const block = source.slice(start, blockEnd < 0 ? undefined : blockEnd);
+        const rows = [...block.matchAll(/<tr\b[^>]*>[\s\S]*?<\/tr>/gi)];
+        const row = rows[Number(tableCell[1])];
+        const cell = row && [...row[0].matchAll(/<t[dh]\b[^>]*>/gi)][Number(tableCell[2])];
+        if (cell) {
+          const cellStart = start + row.index + cell.index;
+          return { ...offsetToLineCol(source, cellStart), start: cellStart, end: cellStart + cell[0].length };
+        }
+      }
       const end = Math.min(source.length, source.indexOf('>', match.index) + 1 || match.index + match[0].length);
       const { line, column } = offsetToLineCol(source, start);
       return { line, column, start, end };
@@ -981,17 +992,20 @@ const HTML_NAMED_ENTITIES = {
   para: '\u00B6', prime: '\u2032', Prime: '\u2033',
 };
 
-const CANONICAL_STRIP_ATTRS_RE = /\s+(?:class|style|id|dir|lang|title|role|tabindex|align|valign|colspan|rowspan|width|height|border|cellpadding|cellspacing|scope|aria-[a-z0-9_-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
+const CANONICAL_STRIP_ATTRS_RE = /\s+(?:class|style|id|dir|lang|title|role|tabindex|align|valign|width|height|border|cellpadding|cellspacing|scope|aria-[a-z0-9_-]+)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi;
 
 /**
  * Inspect and optionally auto-fix raw BooksEngineX HTML source.
  */
-export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 'book' } = {}) {
+export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 'book', onlyIssue = null } = {}) {
   const issues = [];
   const changes = [];
+  const enabled = kind => !onlyIssue || onlyIssue.fixKind === kind;
+  const selected = (blockId, offset) => !onlyIssue || (onlyIssue.blockId
+    ? onlyIssue.blockId === blockId : !onlyIssue.line || offsetToLineCol(source, offset).line === onlyIssue.line);
   let source = typeof raw === 'string' ? raw : '';
 
-  if (source.length > BOOK_LIMITS.maxHtmlBytes) {
+  if (new TextEncoder().encode(source).byteLength > BOOK_LIMITS.maxHtmlBytes) {
     issues.push({
       id: 'html-size-limit',
       code: 'HTML_SIZE_LIMIT',
@@ -1019,7 +1033,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
   }
 
   const fenced = stripCodeFences(source);
-  if (fenced.changed) {
+  if (enabled('strip-fence') && fenced.changed) {
     issues.push({
       id: 'html-code-fence',
       code: 'CODE_FENCE',
@@ -1048,7 +1062,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
   }
 
   // Detect XML declarations / DOCTYPE / HTML comments
-  if (/<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/i.test(source)) {
+  if (enabled('strip-html-comments') && /<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/i.test(source)) {
     const match = /<\?xml[\s\S]*?\?>|<!DOCTYPE[^>]*>|<!--[\s\S]*?-->/i.exec(source);
     const { line, column } = offsetToLineCol(source, match.index);
     issues.push({
@@ -1082,8 +1096,15 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
   }
 
   // Detect dangerous script/event handlers
-  if (UNSAFE_HTML_RE.test(source)) {
-    const match = UNSAFE_HTML_RE.exec(source);
+  let unsafeTag;
+  for (const match of source.matchAll(/<[a-zA-Z](?:[^"'<>]|"[^"]*"|'[^']*')*>/g)) {
+    if (UNSAFE_HTML_RE.test(match[0])) {
+      unsafeTag = match;
+      break;
+    }
+  }
+  if (unsafeTag) {
+    const match = unsafeTag;
     const { line, column } = offsetToLineCol(source, match.index);
     issues.push({
       id: 'html-unsafe-markup',
@@ -1116,10 +1137,13 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     // 0a. Convert HTML named entities (&nbsp;, &mdash;, &times;, etc.) to Unicode for strict XML parser
     const namedEntityRe = /&([a-zA-Z][a-zA-Z0-9]+);/g;
     let entityCount = 0;
-    const replacedEntities = source.replace(namedEntityRe, (full, name) => {
+    let firstEntity;
+    const replacedEntities = source.replace(namedEntityRe, (full, name, offset) => {
+      if (!enabled('decode-named-entities') || !selected(null, offset)) return full;
       if (['amp', 'lt', 'gt', 'quot', 'apos'].includes(name)) return full;
       if (Object.hasOwn(HTML_NAMED_ENTITIES, name)) {
         entityCount++;
+        firstEntity ??= { start: offset, end: offset + full.length, ...offsetToLineCol(source, offset) };
         return HTML_NAMED_ENTITIES[name];
       }
       return full;
@@ -1131,10 +1155,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         name: 'HTML named entities (e.g. &nbsp;, &mdash;)',
         severity: 'error',
         category: 'syntax',
-        line: 1,
-        column: 1,
-        start: 0,
-        end: 0,
+        ...firstEntity,
         path: 'source',
         location: 'HTML entities',
         unitName: '',
@@ -1154,9 +1175,9 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
 
     // 0b. Fix bare unescaped ampersands (not valid XML entities)
     const bareAmpRe = /&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g;
-    if (bareAmpRe.test(source)) {
-      const m = bareAmpRe.exec(source);
-      const { line, column } = offsetToLineCol(source, m ? m.index : 0);
+    const bareAmp = enabled('escape-ampersands') && [...source.matchAll(bareAmpRe)].find(match => selected(null, match.index));
+    if (bareAmp) {
+      const { line, column } = offsetToLineCol(source, bareAmp.index);
       issues.push({
         id: 'html-bare-amp',
         code: 'HTML_UNESCAPED_ENTITY',
@@ -1165,8 +1186,8 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         category: 'syntax',
         line,
         column,
-        start: m ? m.index : 0,
-        end: m ? m.index + 1 : 0,
+        start: bareAmp.index,
+        end: bareAmp.index + 1,
         path: `line ${line}`,
         location: `HTML source → Line ${line}`,
         unitName: '',
@@ -1180,19 +1201,19 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         autoFixable: true,
         fixKind: 'escape-ampersands',
       });
-      source = source.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
+      source = source.replace(bareAmpRe, (match, offset) => selected(null, offset) ? '&amp;' : match);
       changes.push({ kind: 'escape-amp', path: 'source', description: 'Escaped bare ampersands (&) as &amp;.' });
     }
 
     // 0c. Self-close void HTML tags (<br>, <hr>) when unclosed for XML parser
     const unclosedVoidRe = /<(br|hr)\b([^>]*?)(?<!\/)>/gi;
-    if (unclosedVoidRe.test(source)) {
+    if (!onlyIssue && unclosedVoidRe.test(source)) {
       source = source.replace(unclosedVoidRe, '<$1$2/>');
       changes.push({ kind: 'void-tags', path: 'source', description: 'Self-closed <br>/<hr> tags for strict XML compatibility.' });
     }
 
     // 0d. Normalize <article> missing data-schema-version / data-book-type
-    source = source.replace(/<article\b([^>]*)>/i, (full, attrs) => {
+    if (!onlyIssue) source = source.replace(/<article\b([^>]*)>/i, (full, attrs) => {
       let nextAttrs = attrs.replace(CANONICAL_STRIP_ATTRS_RE, '');
       let changed = nextAttrs !== attrs;
       if (!/\bdata-schema-version\s*=/.test(nextAttrs)) {
@@ -1211,10 +1232,13 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
 
     // 0e. Strip unsupported presentation attributes (class, style, id, etc.) from canonical wrapper tags
     let strippedAttrs = 0;
-    source = source.replace(/<(section|div|p|ul|ol|li|table|tr|td|h2|h3)\b([^>]*)>/gi, (full, tag, attrs) => {
+    let firstAttribute;
+    source = source.replace(/<(section|div|p|ul|ol|li|table|tr|td|h2|h3)\b([^>]*)>/gi, (full, tag, attrs, offset) => {
+      if (!enabled('strip-extra-attrs') || !selected(null, offset)) return full;
       const cleaned = attrs.replace(CANONICAL_STRIP_ATTRS_RE, '');
       if (cleaned !== attrs) {
         strippedAttrs++;
+        firstAttribute ??= { start: offset, end: offset + full.length, ...offsetToLineCol(source, offset) };
         return `<${tag}${cleaned}>`;
       }
       return full;
@@ -1226,10 +1250,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         name: 'Unsupported HTML presentation attributes',
         severity: 'error',
         category: 'structure',
-        line: 1,
-        column: 1,
-        start: 0,
-        end: 0,
+        ...firstAttribute,
         path: 'html',
         location: 'HTML attributes',
         unitName: '',
@@ -1247,11 +1268,12 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     }
 
     // 0f. Normalize <table> with <thead>, <tbody>, <tfoot>, <th> -> canonical <table><tr><td>
-    if (/<(?:thead|tbody|tfoot|th)\b/i.test(source)) {
+    const firstTableGroup = /<(?:thead|tbody|tfoot|th)\b/i.exec(source);
+    if (enabled('normalize-table-tags') && firstTableGroup) {
       const beforeTable = source;
       source = source
         .replace(/<\/?(?:thead|tbody|tfoot)\b[^>]*>/gi, '')
-        .replace(/<th\b[^>]*>/gi, '<td>')
+        .replace(/<th\b([^>]*)>/gi, '<td$1>')
         .replace(/<\/th>/gi, '</td>');
       if (source !== beforeTable) {
         issues.push({
@@ -1260,10 +1282,9 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
           name: 'Table contains <thead>, <tbody>, or <th>',
           severity: 'error',
           category: 'structure',
-          line: 1,
-          column: 1,
-          start: 0,
-          end: 0,
+          ...offsetToLineCol(beforeTable, firstTableGroup.index),
+          start: firstTableGroup.index,
+          end: firstTableGroup.index + firstTableGroup[0].length,
           path: 'table',
           location: 'HTML <table>',
           unitName: '',
@@ -1283,6 +1304,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
 
     // 0g. Ensure <div data-type="..."> without data-block gets a generated data-block ID
     source = source.replace(/<div\b([^>]*)>/gi, (full, attrs, offset) => {
+      if (!enabled('generate-missing-id') || !selected(null, offset)) return full;
       if (/\bdata-(?:prompt-blocks|answer-blocks|answer-scope)\b/i.test(attrs)) return full;
       if (/\bdata-type\s*=/.test(attrs) && !/\bdata-block\s*=/.test(attrs)) {
         const idMatch = attrs.match(/\bdata-id\s*=\s*["']([^"']+)["']/i);
@@ -1324,6 +1346,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
       if (blockTypes.includes(rawType)) return full;
       const blockIdMatch = full.match(/\bdata-block=["']([^"']+)["']/i);
       const blockId = blockIdMatch ? blockIdMatch[1] : `line-${offset}`;
+      if (!enabled('alias-block-type') || !selected(blockId, offset)) return full;
       const suggested = suggestBlockType(rawType);
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
@@ -1397,6 +1420,8 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     // Check raw <svg> directly inside <div data-block="..."> (with or without <p>) and escape it
     const rawSvgDirectRe = /(<div\b[^>]*\bdata-type=["']([^"']+)["'][^>]*>\s*)(?:<p>\s*)?(<svg\b[\s\S]*?<\/svg>)(?:\s*<\/p>)?/gi;
     source = source.replace(rawSvgDirectRe, (full, divOpen, rawType, svgBody, offset) => {
+      const blockId = divOpen.match(/\bdata-block=["']([^"']+)["']/i)?.[1];
+      if (!enabled('escape-svg') || !selected(blockId, offset)) return full;
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
         id: `html-raw-svg-${line}`,
@@ -1429,7 +1454,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     // Check nested HTML formatting inside <p>...</p> (e.g. <strong>, <em>, <b>, <i>, <u>, <mark>, <sup>, <sub>, <code>, <br>)
     const blockWithNestedPRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["']([^"']+)["'][^>]*>\s*)<p>([\s\S]*?)<\/p>/gi;
     source = source.replace(blockWithNestedPRe, (full, divOpen, blockId, rawType, inner, offset) => {
-      if (!/<[a-zA-Z][^>]*>/.test(inner)) return full;
+      if (!enabled('escape-nested-p') || !selected(blockId, offset) || !/<[a-zA-Z][^>]*>/.test(inner)) return full;
       // Ignore if it's already an SVG we caught above
       if (/^\s*<svg\b/i.test(inner)) return full;
       const { line, column } = offsetToLineCol(source, offset);
@@ -1469,12 +1494,13 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
         to: canConvertType ? targetType : rawType,
         description: `Escaped nested HTML inside <p> on block ${blockId}${canConvertType && rawType !== targetType ? ` and set type to "${targetType}"` : ''}.`,
       });
-      return `${updatedDiv}<p>${escapeHtml(inner.trim())}</p>`;
+      return `${updatedDiv}<p>${escapeHtml(inner)}</p>`;
     });
 
     // Check <div data-block="..."> missing mandatory <p>
-    const divMissingPRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["']([^"']+)["'][^>]*>)(?=\s*(?!<p(?:\s|>))<\S)/gi;
+    const divMissingPRe = /(<div\b[^>]*\bdata-block=["']([^"']+)["'][^>]*\bdata-type=["']([^"']+)["'][^>]*>)(?=\s*(?!<p[\s/>])<\S)/gi;
     source = source.replace(divMissingPRe, (full, divOpen, blockId, rawType, offset) => {
+      if (!enabled('insert-missing-p') || !selected(blockId, offset)) return full;
       const { line, column } = offsetToLineCol(source, offset);
       issues.push({
         id: `html-missing-p-${blockId}`,
@@ -1504,7 +1530,7 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
     });
 
     // Check expectedId reconciliation for scoped edits
-    if (expectedId && ['chapter', 'topic', 'question'].includes(scope)) {
+    if (enabled('restore-expected-id') && expectedId && ['chapter', 'topic', 'question'].includes(scope)) {
       const attrName = scope === 'chapter' ? 'data-unit' : scope === 'topic' ? 'data-topic' : 'data-block';
       const idRe = new RegExp(`(${attrName}=["'])([^"']+)(["'])`);
       const idMatch = idRe.exec(source);
@@ -1533,15 +1559,15 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
           autoFixable: true,
           fixKind: 'restore-expected-id',
         });
-        source = source.replace(idRe, `$1${expectedId}$3`);
+        source = source.replace(idRe, (match, open, id, close) => open + escapeHtml(expectedId) + close);
         changes.push({ kind: 'id-preserve', path: attrName, from: idMatch[2], to: expectedId,
           description: `Restored existing ${scope} ID "${expectedId}" (was "${idMatch[2]}").` });
       }
     }
 
     // Check and safely convert any remaining unexpected child elements inside <div data-block="...">
-    const markupCheck = inspectAndRepairHtmlBlockMarkup(source);
-    if (markupCheck.issues.length) {
+    if (enabled('repair-unsupported-markup')) {
+      const markupCheck = inspectAndRepairHtmlBlockMarkup(source, onlyIssue?.blockId);
       issues.push(...markupCheck.issues);
       changes.push(...markupCheck.changes);
       source = markupCheck.source;
@@ -1611,7 +1637,9 @@ export function validateContentDiagnostics(input, options = {}) {
         const found = findJsonPathLocation(sourceText, data.path);
         if (found) loc = found;
       } else if (format === 'html') {
-        const found = findHtmlElementLocation(sourceText, { id: data.blockId });
+        const found = findHtmlElementLocation(sourceText, {
+          id: data.blockId, tableCell: /\.rows\[(\d+)\]\[(\d+)\]$/.exec(data.path ?? ''),
+        });
         if (found) loc = found;
       }
     }
@@ -2532,6 +2560,15 @@ export function validateContentDiagnostics(input, options = {}) {
             });
           }
           row.forEach((cell, c) => {
+            if (format === 'html' && r === 0 && typeof cell === 'string' && !cell.trim()) {
+              addIssue({
+                code: 'EMPTY_TABLE_HEADER', name: 'Empty table header cell', severity: publishing ? 'error' : 'warning',
+                category: 'structure', path: `${bp}.rows[0][${c}]`,
+                location: `${baseLocation} → Header cell ${c + 1}`, ...ctx, current: '(empty)', expected: '—',
+                explanation: 'Publishing requires a value in every header cell.',
+                suggestion: 'Use an em dash as the placeholder.', autoFixable: true, fixKind: 'fill-empty-table-header',
+              });
+            }
             if (typeof cell === 'string' && cell.length > BOOK_LIMITS.maxTableCellLength) {
               addIssue({
                 code: 'TABLE_CELL_LENGTH_LIMIT',
@@ -3215,7 +3252,7 @@ function buildResult(issues, usage, mode, input, publishing = false) {
  * Preserves 100% of educational content, existing valid IDs, ordering, and answers.
  */
 export function applyAllSafeFixes(input, options = {}) {
-  const { expectedId = null, scope = 'book', fixFormatting = true, existingBook = null, operation = 'replace', onlyIssue = null } = options;
+  const { expectedId = null, scope = 'book', fixFormatting = true, existingBook = null, operation = 'replace', onlyIssue = null, fillEmptyTableHeaders = false } = options;
   const value = structuredClone(input);
   const changes = [];
   const shouldApply = (kind) => !onlyIssue || onlyIssue.fixKind === kind;
@@ -3501,6 +3538,15 @@ export function applyAllSafeFixes(input, options = {}) {
       if (padded > 0) {
         changes.push({ kind: 'table-pad', path: `${bp}.rows`, description: `Padded ${padded} short table row(s) to ${maxWidth} columns with empty cells.` });
       }
+    }
+
+    if (fillEmptyTableHeaders && shouldApply('fill-empty-table-header') && block.type === 'table' && Array.isArray(block.rows?.[0])) {
+      block.rows[0] = block.rows[0].map((cell, index) => {
+        const path = `${bp}.rows[0][${index}]`;
+        if (typeof cell !== 'string' || cell.trim() || (onlyIssue && onlyIssue.path !== path)) return cell;
+        changes.push({ kind: 'empty-table-header', path, description: 'Filled an empty table header cell with an em dash.' });
+        return '—';
+      });
     }
 
     // Normalize MCQ correct index from string/letter/option text

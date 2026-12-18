@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { answerFromSource, answerToSource, bookToSource, downloadSource, nodeFromSource, nodeToSource, sourceFormat } from './authoring';
+import { answerToSource, bookToSource, downloadSource, nodeToSource, sourceFormat } from './authoring';
 import schema from '../../booksenginex/content.schema.json';
 import sample from '../../docs/booksenginex/sample-content.json';
 import { columns } from '../../booksenginex/import.mjs';
@@ -8,11 +8,12 @@ import {
   diagnoseJsonSyntaxError,
   inspectAndNormalizeHtmlSource,
   lineRangeOffsets,
+  offsetToLineCol,
   repairJsonText,
   stripCodeFences,
   validateContentDiagnostics,
 } from '../../booksenginex/smart-validator.mjs';
-import { contentToHtml, htmlToContent } from './html';
+import { contentToHtml, htmlToContent, isStructuredBookHtml, scopedContentFromHtml } from './html';
 import ValidationPanel from './ValidationPanel';
 
 const sampleBook = { title: 'Algebra practice', slug: 'algebra-practice', content: sample };
@@ -63,8 +64,8 @@ function wrapScopedObject(obj, scope) {
       scopedKind: 'topic',
     };
   }
-  if (scope === 'question' && !Array.isArray(obj)) {
-    if (!('type' in obj) && ('answer' in obj || 'answerBlocks' in obj)) {
+  if ((scope === 'question' || scope === 'answer') && !Array.isArray(obj)) {
+    if (scope === 'answer' || (!('type' in obj) && ('answer' in obj || 'answerBlocks' in obj))) {
       return {
         wrapped: {
           schemaVersion: 1,
@@ -95,22 +96,43 @@ function wrapScopedObject(obj, scope) {
 }
 
 function parseScopedStructuredHtml(htmlSource, scope) {
-  const trimmed = htmlSource.trim();
-  if (/^<article\b/i.test(trimmed)) {
-    return { parsed: htmlToContent(htmlSource), unwrap: v => v, scopedKind: null, isAnswerScope: false };
+  if (scope === 'book') {
+    let metadata;
+    const content = htmlToContent(htmlSource, value => { metadata = value; });
+    return {
+      parsed: metadata ? { ...metadata, content } : content,
+      serialize: value => {
+        if (!value.content) return contentToHtml(value);
+        const { content, ...bookMetadata } = value;
+        return contentToHtml(content, bookMetadata);
+      },
+    };
   }
-  if (/^<div\b[^>]*\bdata-answer-scope\b/i.test(trimmed)) {
-    const ans = answerFromSource(htmlSource, 'html');
-    const wrapped = wrapScopedObject(ans, 'question');
-    return { parsed: wrapped.wrapped, unwrap: wrapped.unwrap, scopedKind: 'answer', isAnswerScope: true };
-  }
-  const effectiveScope = /^<section\b[^>]*\bdata-unit\b/i.test(trimmed) ? 'chapter'
-    : /^<section\b[^>]*\bdata-topic\b/i.test(trimmed) ? 'topic'
-      : scope === 'book' ? 'blocks' : scope;
-  const node = nodeFromSource(htmlSource, effectiveScope, 'html');
-  const wrapped = wrapScopedObject(node, effectiveScope);
-  return { parsed: wrapped.wrapped, unwrap: wrapped.unwrap, scopedKind: effectiveScope, isAnswerScope: false };
+  const node = scopedContentFromHtml(htmlSource, scope);
+  const { wrapped, unwrap } = wrapScopedObject(node, scope);
+  return { parsed: wrapped, serialize: value => nodeToSource(unwrap(value), scope, 'html') };
 }
+
+function htmlParseIssue(source, problem, context) {
+  const { offset, length, tag, blockId = context.blockId, unitName = context.unitName, topicName = context.topicName,
+    questionNumber = context.questionNumber, questionId = context.questionId } = problem;
+  const { line, column } = offset === undefined
+    ? { line: problem.line ?? 1, column: problem.column ?? 1 } : offsetToLineCol(source, offset);
+  const start = offset ?? lineRangeOffsets(source, line).start + column - 1;
+  const location = [unitName, topicName, questionId && ('Question ' + (questionNumber || questionId)),
+    blockId && blockId !== questionId && ('Block ' + blockId), tag && '<' + tag + '>'].filter(Boolean).join(' → ');
+  return {
+    id: 'html-structure', code: 'HTML_STRUCTURE_ERROR', name: problem.message,
+    severity: 'error', category: 'structure', line, column, start, end: Math.min(source.length, start + (length ?? 1)),
+    path: tag || 'html', location: location || 'HTML source', blockId, unitName, topicName, questionNumber,
+    explanation: problem.message, suggestion: 'Check the indicated element or load the source example for this scope.',
+    autoFixable: false,
+  };
+}
+
+const htmlSourceFixes = new Set(['strip-fence', 'strip-html-comments', 'decode-named-entities', 'escape-ampersands',
+  'strip-extra-attrs', 'normalize-table-tags', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type',
+  'restore-expected-id', 'repair-unsupported-markup', 'generate-missing-id']);
 
 export default function SourceWorkspace({
   format,
@@ -127,6 +149,7 @@ export default function SourceWorkspace({
   expectedId = null,
   scope = 'book',
   operation = 'replace',
+  sourceContext = {},
 }) {
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -301,55 +324,40 @@ export default function SourceWorkspace({
       return diagReport;
     }
 
-    // HTML validation
-    const inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
-    if (inspected.hasStructuredMarkup) {
-      let parsedScoped = null;
-      const htmlToParse = modeOverride === 'strict' ? raw : inspected.source;
+    const structured = isStructuredBookHtml(stripCodeFences(raw).text);
+    let inspected = { source: raw, issues: [] };
+    if (structured) {
+      let parsedScoped;
       try {
-        parsedScoped = parseScopedStructuredHtml(htmlToParse, scope);
-      } catch (err) {
-        const msg = String(err?.message || 'Invalid HTML structure.');
-        const blockMatch = msg.match(/Unsupported markup in block ([a-zA-Z0-9_-]+)\./);
-        const alreadyReported = blockMatch && inspected.issues.some(i => i.code === 'UNSUPPORTED_MARKUP_IN_BLOCK' && i.blockId === blockMatch[1]);
-        if (!alreadyReported) {
-          inspected.issues.push({
-            id: 'html-strict-parse',
-            code: blockMatch ? 'UNSUPPORTED_MARKUP_IN_BLOCK' : 'HTML_STRUCTURE_ERROR',
-            name: msg,
-            severity: 'error',
-            category: 'structure',
-            line: 1,
-            column: 1,
-            start: 0,
-            end: 0,
-            path: blockMatch ? `div[data-block="${blockMatch[1]}"]` : 'html',
-            location: blockMatch ? `Block ${blockMatch[1]}` : 'HTML structure',
-            blockId: blockMatch ? blockMatch[1] : '',
-            current: 'Non-canonical HTML',
-            expected: 'Canonical BooksEngineX HTML structure',
-            explanation: msg,
-            suggestion: 'Fix the reported element structure or click Fix All Safe Issues to normalize HTML structure.',
-            autoFixable: true,
-            fixKind: 'normalize-html-structure',
+        parsedScoped = parseScopedStructuredHtml(raw, scope);
+      } catch (problem) {
+        inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
+        const parseIssue = htmlParseIssue(raw, problem, sourceContext);
+        if (problem.blockId) {
+          inspected.issues = inspected.issues.map(issue => issue.blockId !== problem.blockId ? issue : {
+            ...issue, unitName: parseIssue.unitName, topicName: parseIssue.topicName, questionNumber: parseIssue.questionNumber,
           });
+        }
+        if (modeOverride !== 'strict' && inspected.source !== raw) {
+          try { parsedScoped = parseScopedStructuredHtml(inspected.source, scope); } catch { /* report the original source location */ }
+        }
+        if (!parsedScoped && !inspected.issues.some(issue => issue.category === 'security' ||
+            (problem.blockId && issue.blockId === problem.blockId && !issue.autoFixable))) {
+          inspected.issues.push(parseIssue);
         }
       }
       if (parsedScoped) {
         const diagReport = validateContentDiagnostics(parsedScoped.parsed, {
-          mode: modeOverride,
-          existingBook,
-          expectedId,
-          scope,
-          sourceText: htmlToParse,
-          format: 'html',
-          operation,
-          extraIssues: inspected.issues,
+          mode: modeOverride, existingBook, expectedId, scope, sourceText: raw,
+          format: 'html', operation, extraIssues: inspected.issues,
         });
         setReport(diagReport);
         return diagReport;
       }
-    } else if (inspected.issues.length === 0) {
+    } else {
+      inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
+    }
+    if (!structured && inspected.issues.length === 0) {
       // Ordinary HTML article fragment — validate via existing parse()
       try {
         parse(raw);
@@ -454,29 +462,34 @@ export default function SourceWorkspace({
         after = JSON.stringify(unwrap(fixed.value), null, 2);
       }
     } else {
-      const inspected = inspectAndNormalizeHtmlSource(before, { expectedId, scope });
-      allChanges.push(...inspected.changes);
-      after = inspected.source;
-      if (inspected.hasStructuredMarkup && (!onlyIssue || !['strip-fence', 'strip-html-comments', 'decode-named-entities', 'escape-ampersands', 'strip-extra-attrs', 'normalize-table-tags', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type', 'restore-expected-id', 'repair-unsupported-markup'].includes(onlyIssue.fixKind))) {
-        try {
-          const parsedScoped = parseScopedStructuredHtml(after, scope);
-          const fixed = applyAllSafeFixes(parsedScoped.parsed, {
-            expectedId,
-            scope,
-            fixFormatting: true,
-            existingBook,
-            operation,
-            onlyIssue,
-          });
-          if (fixed.changes.length > 0) {
-            allChanges.push(...fixed.changes);
-            const unwrapped = parsedScoped.unwrap(fixed.value);
-            if (parsedScoped.isAnswerScope) after = answerToSource(unwrapped, 'html');
-            else if (parsedScoped.scopedKind) after = nodeToSource(unwrapped, parsedScoped.scopedKind, 'html');
-            else after = contentToHtml(unwrapped);
-          }
-        } catch {
-          // keep inspected HTML changes
+      let parsedScoped;
+      let repairSource = Boolean(onlyIssue && htmlSourceFixes.has(onlyIssue.fixKind));
+      try {
+        parsedScoped = parseScopedStructuredHtml(before, scope);
+      } catch {
+        repairSource = !onlyIssue || htmlSourceFixes.has(onlyIssue.fixKind);
+      }
+
+      if (repairSource) {
+        const inspected = inspectAndNormalizeHtmlSource(before, { expectedId, scope, onlyIssue });
+        if (inspected.issues.some(issue => issue.category === 'security')) {
+          const nextReport = runDiagnostics(before);
+          setError('Resolve the reported unsafe markup before applying repairs.');
+          return { after: before, nextReport, allChanges };
+        }
+        allChanges.push(...inspected.changes);
+        after = inspected.source;
+        if (!onlyIssue && after !== before) {
+          try { parsedScoped = parseScopedStructuredHtml(after, scope); } catch { /* keep localized repairs for manual review */ }
+        }
+      }
+      if (parsedScoped && (!onlyIssue || !htmlSourceFixes.has(onlyIssue.fixKind))) {
+        const fixed = applyAllSafeFixes(parsedScoped.parsed, {
+          expectedId, scope, fixFormatting: false, existingBook, operation, onlyIssue, fillEmptyTableHeaders: true,
+        });
+        if (fixed.changes.length > 0) {
+          allChanges.push(...fixed.changes);
+          after = parsedScoped.serialize(fixed.value);
         }
       }
     }

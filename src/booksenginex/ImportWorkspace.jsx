@@ -27,12 +27,13 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
   const [reading, setReading] = useState(false);
   const { unit, topic } = selectedNode(book.content, { unitId, topicId });
   function parse(text) {
+    const format = sourceFormat(text) ?? mode;
     if (scope === 'book') {
-      const input = checkedDraft(bookFromSource(text, mode, book));
+      const input = checkedDraft(bookFromSource(text, format, book));
       return { input, draft: creating || operation === 'replace' ? checkedDraft({ ...input, slug: creating ? input.slug : book.slug }) :
         checkedDraft({ ...book, content: { ...book.content, units: [...book.content.units, ...input.content.units] } }) };
     }
-    const input = nodeFromSource(text, scope, mode);
+    const input = nodeFromSource(text, scope, format);
     let content = book.content;
     if (scope === 'chapter') {
       const units = [...content.units];

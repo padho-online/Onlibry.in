@@ -139,6 +139,7 @@ function canonicalBlockFromExtraElement(child, indent = '      ') {
   const inner = child.innerHtml.trim();
 
   if (tag === 'table') {
+    const caption = inner.match(/<caption\b[^>]*>([\s\S]*?)<\/caption>/i)?.[1] ?? '';
     const rows = [];
     const trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
     let trMatch;
@@ -156,7 +157,7 @@ function canonicalBlockFromExtraElement(child, indent = '      ') {
     const tableLines = padded.map(r => `${indent}    <tr>${r.map(c => `<td>${escapeXml(c)}</td>`).join('')}</tr>`).join('\n');
     return {
       blockType: 'table',
-      html: `${indent}<div data-block="${id}" data-type="table">\n${indent}  <p></p>\n${indent}  <table>\n${tableLines}\n${indent}  </table>\n${indent}</div>`,
+      html: `${indent}<div data-block="${id}" data-type="table">\n${indent}  <p>${escapeXml(stripTagsToPlain(caption))}</p>\n${indent}  <table>\n${tableLines}\n${indent}  </table>\n${indent}</div>`,
     };
   }
 
@@ -200,7 +201,7 @@ function canonicalBlockFromExtraElement(child, indent = '      ') {
   if (tag === 'pre') {
     return {
       blockType: 'code',
-      html: `${indent}<div data-block="${id}" data-type="code">\n${indent}  <p>${escapeXml(stripTagsToPlain(inner))}</p>\n${indent}</div>`,
+      html: `${indent}<div data-block="${id}" data-type="code">\n${indent}  <p>${escapeXml(unescapeXml(child.innerHtml.replace(/<\/?code>/gi, '')))}</p>\n${indent}</div>`,
     };
   }
 
@@ -281,7 +282,7 @@ function classifyCanonicalChildren(children, type) {
  * Detect and safely repair `Unsupported markup in block {blockId}.` in canonical HTML.
  * Never silently discards any element or content.
  */
-export function inspectAndRepairHtmlBlockMarkup(rawSource) {
+export function inspectAndRepairHtmlBlockMarkup(rawSource, selectedBlockId) {
   const issues = [];
   const changes = [];
   const edits = []; // { start, end, replacement }
@@ -292,7 +293,7 @@ export function inspectAndRepairHtmlBlockMarkup(rawSource) {
     const attrs = parseAttributes(m[1]);
     const blockId = attrs['data-block'] || m[2];
     const type = attrs['data-type'] || '';
-    if (!type) continue;
+    if (!type || (selectedBlockId && blockId !== selectedBlockId)) continue;
 
     const openStart = m.index;
     const openEnd = m.index + m[0].length;

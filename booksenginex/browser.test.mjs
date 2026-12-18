@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import assert from 'node:assert/strict';
 import { createServer } from 'vite';
@@ -404,6 +404,11 @@ try {
   const htmlResult = await page.evaluate(async content => {
     const url = '/src/booksenginex/html.js';
     const { contentToHtml, htmlToContent } = await import(url);
+    const original = contentToHtml(content);
+    let unsafeRejected = false;
+    try { htmlToContent(original); } catch { unsafeRejected = true; }
+    const formatted = content.units[0].topics[0].blocks.find(block => block.id === 'formatted');
+    formatted.text = formatted.text.replace(/<img[^>]+unsafe\.png[^>]+>/, '');
     const html = contentToHtml(content);
     let rejected = false;
     try {
@@ -411,10 +416,108 @@ try {
     } catch {
       rejected = true;
     }
-    return { content: htmlToContent(html), rejected };
+    return { roundTripped: htmlToContent(html), safeContent: content, rejected, unsafeRejected };
   }, book.content);
-  assert.deepEqual(htmlResult.content, book.content);
+  assert.deepEqual(htmlResult.roundTripped, htmlResult.safeContent);
   assert.equal(htmlResult.rejected, true);
+  assert.equal(htmlResult.unsafeRejected, true);
+  const publishedFixturePath = process.env.ONLIBRY_BOOKS_IMPORT_FIXTURE;
+  const publishedBook = publishedFixturePath
+    ? JSON.parse((await readFile(publishedFixturePath, 'utf8')).replace(/^\uFEFF/, ''))
+      .find(entry => entry.book.slug === 'economics-for-management').book : null;
+  const sourceRoundTrip = await page.evaluate(async published => {
+    const { bookToSource, bookFromSource, checkedDraft, nodeToSource, nodeFromSource, answerToSource, answerFromSource } =
+      await import('/src/booksenginex/authoring.js');
+    const { validateContentDiagnostics, applyAllSafeFixes, inspectAndNormalizeHtmlSource } =
+      await import('/booksenginex/smart-validator.mjs');
+    const { htmlToContent } = await import('/src/booksenginex/html.js');
+    const code = { id: 'code', type: 'code', text: 'if (a < b && b > 1) {\r\n  # π & literal &nbsp;\n}\n' };
+    const svg = { id: 'svg', type: 'svg', text: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10">\n  <circle fill="#3A8" cx="2" cy="2" r="1"/>\n  <text>R &amp; D</text>\n</svg>' };
+    const math = { id: 'math', type: 'equation', text: String.raw`\frac{α}{2} & β` };
+    const table = { id: 'table', type: 'table', text: 'Comparison\n2026', rows: [['A', 'B'], ['x & y', '≤ 20']] };
+    const mcq = { id: 'mcq', type: 'mcq', text: 'A or B?', options: ['α', '≤'], correct: 0,
+      questionMeta: { number: 'Q2', kind: 'mcq', marks: 2 } };
+    const question = { id: 'q1', type: 'question', text: 'Calculate "α".\n  Show work.', answer: 'Line 1\n  Line 2',
+      questionMeta: { number: 'Q1', marks: 4, tags: ['A & B'] }, promptBlocks: [code], answerBlocks: [table, svg, math] };
+    const answer = { answer: question.answer, answerBlocks: question.answerBlocks };
+    const topic = { id: 'topic', title: 'Inputs & outputs', blocks: [question, mcq, { id: 'list', type: 'ordered-list', text: '', items: ['α', 'A & B'] }] };
+    const chapter = { id: 'chapter', title: 'Methods', topics: [topic] };
+    const draft = { title: 'A & B', slug: 'a-b', metadata: { author: 'A & B' }, content: {
+      schemaVersion: 1, bookType: 'question-answer', settings: { theme: 'sepia', paper: 'A4' }, units: [chapter],
+    } };
+    const ordered = value => Array.isArray(value) ? value.map(ordered) :
+      value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key => [key, ordered(value[key])])) : value;
+    const equivalent = (left, right) => JSON.stringify(ordered(left)) === JSON.stringify(ordered(right));
+    const bookJson = value => JSON.stringify(ordered(checkedDraft(value)));
+    let imported = bookFromSource(bookToSource(draft, 'json'), 'json', {});
+    const html = bookToSource(imported, 'html');
+    for (let i = 0; i < 3; i++) imported = bookFromSource(bookToSource(imported, 'html'), 'html', {});
+    const scopes = { chapter, topic, question, blocks: topic.blocks };
+    const fragments = Object.fromEntries(Object.entries(scopes).map(([scope, value]) => [
+      scope, nodeFromSource(nodeToSource(value, scope, 'html'), scope, 'html'),
+    ]));
+    const answerHtml = answerToSource(answer, 'html');
+    const alternateAnswer = answerHtml.replace('<div data-answer-scope="">', "<div\n data-answer-scope = ''>");
+    const native = `<div data-type="table" data-block="native"><p/><table>
+      <caption>Rates &amp; ratios</caption><thead><tr><th><strong>Year</strong></th><th>Measure</th></tr></thead>
+      <tbody><tr><td><em>2026</em></td><td>5&thinsp;±<br>3 &lt; 6</td></tr></tbody></table></div>`;
+    const nativeTable = nodeFromSource(native, 'question', 'html');
+    const rejected = fn => {
+      try { fn(); return null; } catch (error) { return { message: error.message, line: error.line, offset: error.offset, blockId: error.blockId }; }
+    };
+    const wrongScope = rejected(() => nodeFromSource(nodeToSource(chapter, 'chapter', 'html'), 'question', 'html'));
+    const malformed = rejected(() => nodeFromSource(native.replace('</strong>', '</em>'), 'question', 'html'));
+    const unsafe = rejected(() => nodeFromSource('<div data-block="unsafe" data-type="html"><p>&lt;script&gt;bad()&lt;/script&gt;</p></div>', 'question', 'html'));
+    const invalidCell = native.replace('<em>2026</em>', '<img/>');
+    const badCell = rejected(() => nodeFromSource(invalidCell, 'question', 'html'));
+    const large = { ...draft, content: { ...draft.content, units: [{ ...chapter, topics: [{ ...topic, blocks:
+      Array.from({ length: 85 }, (_, i) => ({ ...code, id: 'large-' + i, text: 'α'.repeat(5970) + '\n  end' })) }] }] } };
+    const largeBytes = new TextEncoder().encode(JSON.stringify(large.content)).byteLength;
+    const largeRoundTrip = bookJson(large) === bookJson(bookFromSource(bookToSource(large, 'html'), 'html', {}));
+    const publishedRoundTrip = !published || (
+      bookJson(bookFromSource(bookToSource(published, 'json'), 'json', {})) === bookJson(bookFromSource(bookToSource(published, 'html'), 'html', {})) &&
+      equivalent(htmlToContent(bookToSource(published, 'html')), published.content)
+    );
+    const mixed = `<section data-topic="repair"><h3>Rates</h3>
+      <div data-block="one" data-type="paragraph"><p>A <em>formatted</em> line.</p></div>
+      <div data-block="two" data-type="paragraph"><p>Another <strong>line</strong>.</p></div></section>`;
+    const issue = inspectAndNormalizeHtmlSource(mixed).issues.find(item => item.blockId === 'one');
+    const singleRepair = inspectAndNormalizeHtmlSource(mixed, { onlyIssue: issue }).source;
+    const allRepair = inspectAndNormalizeHtmlSource(mixed).source;
+    const tableDraft = { ...draft.content, units: [{ ...chapter, topics: [{ ...topic, blocks: [{ ...table, rows: [['', 'B'], ['', '20']] }] }] }] };
+    const headerIssue = validateContentDiagnostics(tableDraft, { format: 'html' }).issues.find(item => item.code === 'EMPTY_TABLE_HEADER');
+    const { value } = applyAllSafeFixes(tableDraft, { onlyIssue: headerIssue, fillEmptyTableHeaders: true });
+    return {
+      bookEqual: bookJson(draft) === bookJson(imported), htmlEqual: bookToSource(imported, 'html') === html,
+      scopesEqual: equivalent(scopes, fragments),
+      answerEqual: equivalent(answer, answerFromSource(alternateAnswer, 'html')),
+      nativeTable, wrongScope, malformed, unsafe, badCell, badCellOffset: invalidCell.indexOf('<img'),
+      largeBytes, largeRoundTrip, publishedRoundTrip,
+      singleRepair: singleRepair.includes('&lt;em&gt;') && singleRepair.includes('<strong>line</strong>'),
+      allRepair: nodeFromSource(allRepair, 'topic', 'html').blocks.map(block => block.text),
+      rows: value.units[0].topics[0].blocks[0].rows,
+    };
+  }, publishedBook);
+  assert.equal(sourceRoundTrip.bookEqual, true);
+  assert.equal(sourceRoundTrip.htmlEqual, true);
+  assert.equal(sourceRoundTrip.scopesEqual, true);
+  assert.equal(sourceRoundTrip.answerEqual, true);
+  assert.deepEqual(sourceRoundTrip.nativeTable, { id: 'native', type: 'table', text: 'Rates & ratios', rows: [['Year', 'Measure'], ['2026', '5\u2009±\n3 < 6']] });
+  assert.match(sourceRoundTrip.wrongScope?.message, /expects one block.*contains a chapter/);
+  assert.match(sourceRoundTrip.malformed?.message, /Malformed BooksEngineX HTML/);
+  assert.equal(sourceRoundTrip.malformed.line, 2);
+  assert.match(sourceRoundTrip.unsafe?.message, /unsafe markup/);
+  assert.equal(sourceRoundTrip.badCell?.blockId, 'native');
+  assert.equal(sourceRoundTrip.badCell.offset, sourceRoundTrip.badCellOffset);
+  assert.ok(sourceRoundTrip.largeBytes > 990 * 1024 && sourceRoundTrip.largeBytes < 1000 * 1024);
+  assert.equal(sourceRoundTrip.largeRoundTrip, true);
+  assert.equal(sourceRoundTrip.publishedRoundTrip, true);
+  assert.equal(sourceRoundTrip.singleRepair, true);
+  assert.deepEqual(sourceRoundTrip.allRepair, ['A <em>formatted</em> line.', 'Another <strong>line</strong>.']);
+  assert.deepEqual(sourceRoundTrip.rows, [['—', 'B'], ['', '20']]);
+  console.log('Books source round-trips passed for all scopes, ' + sourceRoundTrip.largeBytes + ' content bytes' +
+    (publishedBook ? ', and the Economics for Management fixture' : ''));
+
   const pasted = await page.evaluate(async () => {
     const { bookFromSource, checkedDraft } = await import('/src/booksenginex/authoring.js');
     const html = '<!doctype html><html><head><title>Source title</title></head><body><h1>Motion notes</h1>' +
@@ -517,20 +620,42 @@ try {
   await changeSource('{');
   await page.click('button::-p-text(Validate)');
   await page.waitForSelector('.books-source-workspace [role="alert"]');
-  const updated = { ...JSON.parse(original), text: 'Define linear momentum.' };
+  const updated = { ...JSON.parse(original), text: 'Define linear momentum.\n  Include the unit.' };
   await changeSource(JSON.stringify(updated));
   await page.click('button::-p-text(Apply changes)');
   await page.click('button::-p-text(HTML Editor)');
   await capture('html-editor');
   const markup = await page.$eval('.books-source-input textarea', node => node.value);
+  assert.match(markup, /Define linear momentum\.\n  Include the unit\./);
+  await page.click('button::-p-text(Validate)');
+  await page.waitForSelector('p::-p-text(Source is valid.)');
   await changeSource(markup.replace('Define linear momentum.', 'What is linear momentum?'));
   await page.click('button::-p-text(Apply changes)');
+  await page.click('button::-p-text(JSON Editor)');
+  const returnedJson = await page.$eval('.books-source-input textarea', node => JSON.parse(node.value));
+  assert.equal(returnedJson.text, 'What is linear momentum?\n  Include the unit.');
   await page.click('button::-p-text(Visual Editor)');
   await page.waitForSelector('h3::-p-text(What is linear momentum?)');
   await page.click('button::-p-text(Answer HTML)');
   await page.waitForSelector('h2::-p-text(Answer source)');
   const answer = await page.$eval('.books-source-input textarea', node => node.value);
-  await changeSource(answer.replace('<p data-answer=""></p>', '<p data-answer="">Mass times velocity.</p>'));
+  const answerSource = answer.replace('<p data-answer=""></p>', '<p data-answer="">Mass times velocity.</p>')
+    .replace(/<\/div>$/, `  <div data-answer-blocks="">
+    <div data-block="answer-table" data-type="table"><p/><table><thead><tr><th></th><th>Units</th></tr></thead>
+      <tbody><tr><td><strong>1.5</strong></td><td>kg m/s</td></tr></tbody></table></div>
+    <div data-block="answer-formatted" data-type="paragraph"><p>Keep <strong>all text</strong>.</p></div>
+  </div>
+</div>`);
+  await changeSource(answerSource);
+  await page.click('button::-p-text(Validate)');
+  await page.waitForFunction(() => [...document.querySelectorAll('.books-diag-card')]
+    .some(card => card.querySelector('strong')?.textContent === 'Use plain text inside <p>'));
+  await page.evaluate(() => [...document.querySelectorAll('.books-diag-card')]
+    .find(card => card.querySelector('strong')?.textContent === 'Use plain text inside <p>')
+    .querySelector('.books-fix-btn').click());
+  await page.waitForFunction(() => document.querySelector('.books-source-input textarea').value.includes('&lt;strong&gt;all text'));
+  await page.click('button::-p-text(Fix All Safe Issues)');
+  await page.waitForFunction(() => document.querySelector('.books-source-input textarea').value.includes('<td>—</td>'));
   await page.click('button::-p-text(Apply changes)');
   await page.click('button::-p-text(Visual Editor)');
   await page.click('.books-editor-toolbar button::-p-text(Import)');
@@ -550,8 +675,10 @@ try {
   const questions = adminSave.book.content.units[1].topics[0].blocks;
   assert.equal(questions.length, 2);
   assert.equal(questions[1].id, updated.id);
-  assert.equal(questions[1].text, 'What is linear momentum?');
+  assert.equal(questions[1].text, 'What is linear momentum?\n  Include the unit.');
   assert.equal(questions[1].answer, 'Mass times velocity.');
+  assert.deepEqual(questions[1].answerBlocks[0].rows, [['—', 'Units'], ['1.5', 'kg m/s']]);
+  assert.equal(questions[1].answerBlocks[1].text, 'Keep <strong>all text</strong>.');
   await page.click('.books-editor-toolbar button::-p-text(Settings)');
   await page.click('button::-p-text(Analytics)');
   await page.click('summary::-p-text(Book activity)');
