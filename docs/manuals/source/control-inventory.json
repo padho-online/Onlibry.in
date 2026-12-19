@@ -2217,7 +2217,7 @@
       {
         "type": "summary",
         "label": "Examples & schema",
-        "line": 35,
+        "line": 36,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -2225,7 +2225,7 @@
       {
         "type": "select",
         "label": "Source example",
-        "line": 37,
+        "line": 38,
         "fields": {
           "value": "example",
           "aria-label": "Source example",
@@ -2237,7 +2237,7 @@
       {
         "type": "option",
         "label": "key",
-        "line": 40,
+        "line": 41,
         "fields": {
           "value": "key"
         },
@@ -2247,7 +2247,7 @@
       {
         "type": "button",
         "label": "Download schema",
-        "line": 42,
+        "line": 43,
         "fields": {
           "type": "button",
           "onClick": "() => downloadSource(JSON.stringify(schema, null, 2), 'book-content.schema', 'json')"
@@ -2258,7 +2258,7 @@
       {
         "type": "textarea",
         "label": "Copyable source example",
-        "line": 44,
+        "line": 45,
         "fields": {
           "readOnly": "true",
           "value": "output",
@@ -2270,7 +2270,7 @@
       {
         "type": "button",
         "label": "Format",
-        "line": 565,
+        "line": 567,
         "fields": {
           "type": "button",
           "onClick": "() => run(() => update(serialize(parse(value))))"
@@ -2281,7 +2281,7 @@
       {
         "type": "button",
         "label": "Validate",
-        "line": 566,
+        "line": 568,
         "fields": {
           "type": "button",
           "onClick": "handleValidate"
@@ -2292,7 +2292,7 @@
       {
         "type": "button",
         "label": "Preview content",
-        "line": 567,
+        "line": 569,
         "fields": {
           "type": "button",
           "onClick": "() => run(() => setCandidate(parse(value)))"
@@ -2303,7 +2303,7 @@
       {
         "type": "button",
         "label": "Copy",
-        "line": 568,
+        "line": 570,
         "fields": {
           "type": "button",
           "onClick": "() => run(async () => { await navigator.clipboard.writeText(value); setMessage('Copied to clipboard.'); })"
@@ -2314,7 +2314,7 @@
       {
         "type": "button",
         "label": "Download",
-        "line": 572,
+        "line": 574,
         "fields": {
           "type": "button",
           "onClick": "() => downloadSource(value, name, format)"
@@ -2325,7 +2325,7 @@
       {
         "type": "button",
         "label": "Import content / Apply changes",
-        "line": 573,
+        "line": 575,
         "fields": {
           "type": "button",
           "onClick": "handleApply"
@@ -2336,7 +2336,7 @@
       {
         "type": "textarea",
         "label": "format === 'json' ? 'Canonical content JSON' : 'Structured book HTML'",
-        "line": 604,
+        "line": 606,
         "fields": {
           "value": "value",
           "aria-label": "format === 'json' ? 'Canonical content JSON' : 'Structured book HTML'",

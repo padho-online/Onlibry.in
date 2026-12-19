@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## BooksEngineX adaptive SVG diagrams
+
+The renderer and validation use the same browser measurement in `src/booksenginex/adaptive-svg.js`. Configure the desktop and mobile limits with `--books-svg-max-height` and `--books-svg-mobile-max-height`. Verify fit and zoom on a book with an SVG diagram after rollout. The release requires no data migration.
+
 ## Guest book, PDF, mock and quiz access
 
 The production SubscriptionX D1 ledger contains migration 0031. File delivery version `6c222373-1786-4fef-9f9e-40a92b96c387` and ExamEngineX version `38974df0-1d2f-4b4d-9773-450c65a546e1` are live from `ecbe7fb`. The matching web gateway and client now serve 100% of production traffic with the BooksEngineX fix in version `fbc75cef-19e1-4875-b312-0a8de7693d5c`. Reverting to a web release that predates signed guest PDF delivery requires reverting the file Worker first.

@@ -15,6 +15,7 @@ import {
 } from '../../booksenginex/smart-validator.mjs';
 import { contentToHtml, htmlToContent, isStructuredBookHtml, scopedContentFromHtml } from './html';
 import ValidationPanel from './ValidationPanel';
+import { inspectBookSvg } from './adaptive-svg';
 
 const sampleBook = { title: 'Algebra practice', slug: 'algebra-practice', content: sample };
 const unit = sample.units[0];
@@ -313,6 +314,7 @@ export default function SourceWorkspace({
         format: 'json',
         operation,
         extraIssues,
+        inspectSvg: inspectBookSvg,
       });
       return diagReport;
     }
@@ -342,7 +344,7 @@ export default function SourceWorkspace({
       if (parsedScoped) {
         const diagReport = validateContentDiagnostics(parsedScoped.parsed, {
           mode: modeOverride, existingBook, sourceText: raw,
-          format: 'html', operation, extraIssues: inspected.issues,
+          format: 'html', operation, extraIssues: inspected.issues, inspectSvg: inspectBookSvg,
         });
         return diagReport;
       }

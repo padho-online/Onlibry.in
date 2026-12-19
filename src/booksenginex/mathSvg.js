@@ -168,13 +168,14 @@ const BOOK_SVG_ALLOWED_ATTRS = [
   'marker-end', 'marker-start', 'marker-mid',
   'gradientUnits', 'gradientTransform', 'spreadMethod', 'offset', 'stop-color', 'stop-opacity',
   'patternUnits', 'patternTransform', 'href', 'xlink:href',
+  'display', 'visibility', 'color', 'paint-order', 'xml:space', 'style',
 ];
 
 /**
  * Sanitize and normalize an SVG string into a safe data URL for BookBlock rendering.
  * Handles HTML-escaped SVGs, bare ampersands, missing xmlns, and missing/percentage viewBox.
  */
-export function prepareSafeBookSvgDataUrl(rawSvg) {
+export function prepareSafeBookSvg(rawSvg) {
   if (typeof rawSvg !== 'string' || !rawSvg.trim() || rawSvg.length > 35000) return null;
 
   let svgText = rawSvg.trim();
@@ -191,7 +192,6 @@ export function prepareSafeBookSvgDataUrl(rawSvg) {
   svgText = svgText.replace(/&(?!(?:amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g, '&amp;');
 
   const clean = DOMPurify.sanitize(svgText, {
-    USE_PROFILES: { svg: true, svgFilters: false },
     ALLOWED_TAGS: BOOK_SVG_ALLOWED_TAGS,
     ALLOWED_ATTR: BOOK_SVG_ALLOWED_ATTRS,
     ALLOW_DATA_ATTR: false,
@@ -203,7 +203,7 @@ export function prepareSafeBookSvgDataUrl(rawSvg) {
 
   let doc = new DOMParser().parseFromString(clean, 'image/svg+xml');
   let root = doc.documentElement;
-  if (!root || root.localName !== 'svg' || doc.querySelector('parsererror')) {
+  if (!root || root.namespaceURI !== 'http://www.w3.org/2000/svg' || root.localName !== 'svg' || doc.querySelector('parsererror')) {
     // Fallback: parse as text/html to recover from minor XML attribute/case issues
     const htmlDoc = new DOMParser().parseFromString(clean, 'text/html');
     const htmlSvg = htmlDoc.querySelector('svg');
@@ -227,6 +227,15 @@ export function prepareSafeBookSvgDataUrl(rawSvg) {
 
   // Strip external URLs / javascript: while allowing safe local fragment references like url(#arrow) or href="#id"
   for (const node of [root, ...root.querySelectorAll('*')]) {
+    // Keep SVG presentation styles as attributes. Never mount a stylesheet or CSS URLs.
+    const style = node.style;
+    if (style) for (const name of BOOK_SVG_ALLOWED_ATTRS) {
+      if (!/^(?:fill|stroke|font|text-anchor|opacity|display|visibility|color|paint-order|marker-|dominant-baseline|letter-spacing)/.test(name)) continue;
+      const value = style.getPropertyValue(name);
+      if (value) node.setAttribute(name, value);
+    }
+    node.removeAttribute('style');
+    node.removeAttribute('vector-effect');
     for (const attr of [...node.attributes]) {
       const val = attr.value.trim();
       if (attr.name === 'xmlns' || attr.name === 'xmlns:xlink') continue;
@@ -244,6 +253,10 @@ export function prepareSafeBookSvgDataUrl(rawSvg) {
     }
   }
 
+  return root;
+}
+
+export function bookSvgDataUrl(root) {
   const serialized = new XMLSerializer().serializeToString(root);
   return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(serialized);
 }

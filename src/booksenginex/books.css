@@ -1339,8 +1339,15 @@
 .books-document-frame .books-reading .books-rendered-numbered-list[type="A"][data-marker-style="wrapped"] > li::marker { content:'(' counter(list-item,upper-alpha) ') '; }
 .books-document-frame .books-reading .books-rendered-numbered-list[type="i"][data-marker-style="wrapped"] > li::marker { content:'(' counter(list-item,lower-roman) ') '; }
 .books-document-frame .books-reading .books-rendered-numbered-list[type="I"][data-marker-style="wrapped"] > li::marker { content:'(' counter(list-item,upper-roman) ') '; }
-.books-document-frame .books-reading .books-svg-diagram { display:block; max-width:100%; margin:1em auto; overflow-x:auto; overflow-y:visible; text-align:center; }
-.books-document-frame .books-reading .books-svg-diagram-image { display:block; width:auto; max-width:100%; max-height:min(70vh,600px); height:auto; margin-inline:auto; object-fit:contain; }
+.books-svg-diagram { width:100%; min-width:0; margin-block:1em; }
+.books-svg-figure { width:100%; margin-inline:0; }
+.books-svg-diagram .books-svg-expand { display:block; width:100%; min-width:0; padding:0; border:0; background:transparent; cursor:zoom-in; }
+.books-svg-diagram .books-svg-diagram-image { display:block; width:100%; max-width:100%; height:auto; max-height:var(--books-svg-max-height,500px); object-fit:contain; }
+.books-svg-zoom { overflow:auto; max-height:70dvh; min-width:0; }
+.books-svg-zoom img { display:block; max-width:none; height:auto; margin-inline:auto; object-fit:contain; }
+@media (max-width:640px) {
+  .books-svg-diagram .books-svg-diagram-image { max-height:var(--books-svg-mobile-max-height,350px); }
+}
 .books-document-frame .books-reading .books-managed-image { min-width:0; max-width:100%; margin:1em auto; }
 .books-document-frame .books-reading :is(.books-formula,.books-equation-display,.katex-display,pre) { max-width:100%; overflow-x:auto; overflow-y:hidden; }
 .books-document-frame .books-reading .books-block-definition,

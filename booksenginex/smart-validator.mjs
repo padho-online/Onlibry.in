@@ -1586,6 +1586,7 @@ export function validateContentDiagnostics(input, options = {}) {
     sourceText = '',
     format = 'json',
     extraIssues = [],
+    inspectSvg,
   } = options;
 
   const issues = [...extraIssues];
@@ -2205,6 +2206,17 @@ export function validateContentDiagnostics(input, options = {}) {
             suggestion: 'Ensure the SVG markup starts with <svg> and includes a valid viewBox.',
             autoFixable: false,
           });
+        }
+        if (inspectSvg && block.text.trim() && !UNSAFE_SVG_RE.test(block.text)) {
+          for (const issue of inspectSvg(block.text)) {
+            addIssue({
+              ...issue, ...ctx, severity: 'warning', category: 'formatting',
+              path: `${bp}.text`, location: `${baseLocation} → SVG ${blockId || '?'}`,
+              explanation: 'Check the diagram in Draft preview to confirm the geometry.',
+              suggestion: 'If the layout is unintended, adjust the SVG source.',
+              autoFixable: false,
+            });
+          }
         }
       } else if (effectiveType === 'rich-text' || effectiveType === 'html') {
         if (UNSAFE_HTML_RE.test(block.text)) {

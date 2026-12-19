@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## BooksEngineX adaptive SVG diagrams
+
+SVG blocks now measure and fit their artwork, expand for zoom, and report potential layout problems in source validation. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for verification and rollout.
+
 ## Guest book, PDF, mock and quiz access
 
 Production D1 has migration `0031_guest_samples.sql`. The file delivery and ExamEngineX Workers already serve the guest-access update. The combined web release restores its matching frontend and gateway alongside the BooksEngineX import fix. See [handover](HANDOVER.md) for release evidence.

@@ -244,6 +244,49 @@ try {
   await page.waitForSelector('a[href="/files/collections/science-pack"]');
   await capture('book-details');
   await page.click('a[href="/books/physics/read"]');
+  await page.waitForSelector('#diagram .books-svg-diagram-image');
+  const adaptive = await page.evaluate(async () => {
+    const { measureBookSvg, inspectBookSvg } = await import('/src/booksenginex/adaptive-svg.js');
+    const svg = body => '<svg viewBox="0 0 100 80">' + body + '</svg>';
+    const cases = {
+      small: svg('<rect x="5" y="8" width="5" height="7"/>'),
+      large: svg('<circle cx="3200" cy="1800" r="2700"/>'),
+      wide: svg('<line x1="-120" y1="1" x2="620" y2="1" stroke="black" stroke-width="12"/>'),
+      tall: svg('<rect x="10" y="-150" width="20" height="700"/>'),
+      overflowing: svg('<g transform="translate(-80 135)"><text x="5" y="30" font-size="28">Overflowing text</text></g>'),
+      reference: svg('<defs><rect id="box" width="35" height="60"/></defs><use href="#box" x="-80" y="120"/>'),
+    };
+    const boxes = Object.fromEntries(Object.entries(cases).map(([name, input]) => [name, measureBookSvg(input).viewBox]));
+    const warnings = inspectBookSvg(svg('<rect x="0" y="0" width="15" height="15"/><rect x="85" y="65" width="15" height="15"/>' +
+      '<text x="28" y="21">First</text><text x="28" y="21">Second</text>' +
+      '<line x1="15" y1="15" x2="85" y2="65" stroke="black"/><line x1="0" y1="70" x2="90" y2="0" stroke="black"/>'));
+    const data = measureBookSvg(svg('<rect onload="alert(1)" width="20" height="20"/><script>alert(1)</script>' +
+      '<use href="https://example.invalid/foreign.svg#box"/>')).src;
+    const clean = decodeURIComponent(data.slice(data.indexOf(',') + 1));
+    return { boxes, warnings: warnings.map(issue => issue.code), clean, malformed: measureBookSvg('<svg>') };
+  });
+  assert.ok(adaptive.boxes.small[2] < 20 && adaptive.boxes.small[3] < 20);
+  assert.ok(adaptive.boxes.large[2] > 5400);
+  assert.ok(adaptive.boxes.wide[0] < -126 && adaptive.boxes.wide[2] > 752);
+  assert.ok(adaptive.boxes.tall[1] < -150 && adaptive.boxes.tall[3] > 700);
+  assert.ok(adaptive.boxes.overflowing[0] < -75 && adaptive.boxes.overflowing[1] > 80 && adaptive.boxes.overflowing[2] > 100);
+  assert.ok(adaptive.boxes.reference[0] < -80 && adaptive.boxes.reference[3] >= 60);
+  assert.equal(adaptive.malformed, null);
+  assert.doesNotMatch(adaptive.clean, /<script|onload=|example\.invalid/);
+  assert.match(adaptive.clean, /preserveAspectRatio="xMidYMid meet"/);
+  for (const code of ['SVG_LABEL_OVERLAP', 'SVG_CONNECTOR_INTERSECTION', 'SVG_DISCONNECTED_CONNECTOR']) {
+    assert.ok(adaptive.warnings.includes(code), code);
+  }
+  assert.equal(await page.$eval('#diagram img', node => getComputedStyle(node).maxHeight), '500px');
+  await page.setViewport({ width: 390, height: 800 });
+  assert.equal(await page.$eval('#diagram img', node => getComputedStyle(node).maxHeight), '350px');
+  assert.ok(await page.$eval('#diagram img', node => node.getBoundingClientRect().width <= node.closest('figure').clientWidth + 1));
+  await page.locator('#diagram button[aria-label="Expand book diagram"]').click();
+  await page.locator('dialog[open] button::-p-text(Zoom in)').click();
+  assert.equal(await page.$eval('dialog[open] output', node => node.value), '150%');
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('dialog[aria-label="Book diagram"]', { hidden: true });
+  await page.setViewport({ width: 1440, height: 900 });
   await page.waitForSelector('#velocity details summary');
   await page.waitForSelector('.books-shell [data-ad-state]');
   await page.waitForSelector('#matrix th');

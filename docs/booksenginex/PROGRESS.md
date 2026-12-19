@@ -1,5 +1,13 @@
 # BooksEngineX progress
 
+## Adaptive SVG diagrams
+
+The shared SVG block renderer measures sanitized artwork in the browser, including text, transformed shapes, strokes and markers. A padded viewBox contains artwork outside the original bounds while retaining the original coordinate system. Diagrams fit the reader width proportionally and use adjustable height limits of 500 px on desktop and 350 px on mobile. Measurements refresh after fonts load and when the reader width changes. Diagrams open in a zoomable dialog.
+
+Source validation reports potential label overlaps, connector crossings and disconnected geometry. The renderer repairs framing and scaling automatically. Author intent determines how labels and connectors should be rearranged. Stored SVG source, book data and reader progress retain their existing formats. Baseline `6012989` on main.
+
+The BooksEngineX, ExamEngineX and AdsManagerX regression suites passed. Chromium verified small, oversized, wide, tall, malformed and overflowing SVGs, local references, stripped executable content, layout warnings, width limits and the zoom dialog. Offline browser verification and the refreshed admin manual PDF checks passed.
+
 ## Guest book, PDF, mock and quiz access
 
 Production web routes enforce the book quota through the shared guest-sample table. Book pages expose table-of-contents data for browsing. Reading, direct content and offline package requests enforce the selected book. The API lifecycle fixture covers anonymous and signed-in access.

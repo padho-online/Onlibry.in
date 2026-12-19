@@ -7,10 +7,10 @@ import { canHighlight, matchingHighlights, passageText, splitPointTitle } from '
 import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
 import ReaderErrorBoundary from './ReaderErrorBoundary';
+import BookSvgDiagram from './BookSvgDiagram';
 import {
   hasMathDelimiters,
   looksLikeLatexFormula,
-  prepareSafeBookSvgDataUrl,
   renderKatexString,
   renderMathInHtml,
   tokenizeMathText,
@@ -58,16 +58,6 @@ function MathText({ text }) {
     if (token.kind !== 'math') return <React.Fragment key={idx}>{token.value}</React.Fragment>;
     return <Equation key={idx} text={token.value} display={token.display} />;
   });
-}
-
-function BookSvgDiagram({ svg, alt = 'Book diagram' }) {
-  const src = useMemo(() => prepareSafeBookSvgDataUrl(svg), [svg]);
-  if (!src) return null;
-  return (
-    <span className="books-svg-diagram">
-      <img src={src} alt={alt} className="books-svg-diagram-image" />
-    </span>
-  );
 }
 
 function StudyChoices({ id, options, correct }) {
@@ -166,7 +156,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   }
   if (type === 'quote') return <blockquote id={id}>{passage}</blockquote>;
   if (type === 'inline-equation' || type === 'equation') return <div id={id}><Equation text={text} display={type === 'equation'} /></div>;
-  if (type === 'svg') return <figure id={id}><BookSvgDiagram svg={text} alt="Book diagram" /></figure>;
+  if (type === 'svg') return <figure id={id} className="books-svg-figure"><BookSvgDiagram svg={text} alt="Book diagram" /></figure>;
   if (linkTypes.includes(type)) {
     if (!supportedBookUrl(url, type === 'internal-link')) return <p id={id}>{text}</p>;
     if (type === 'image' && !offlineAssets) return <figure id={id}>

@@ -1,6 +1,6 @@
 # Onlibry documentation coverage
 
-Revision ecbe7fbde6bc40ec60a2e8533224719d644cb43d
+Revision 6012989d3995784f736db92abe20f73043be4562
 
 Counts reflect unique labelled or source-mapped controls, where independently identifiable. Parent routes and aliases are counted once by URL. A field may influence the feature or be a search/filter; the complete appendix distinguishes them. A live walkthrough of every conditional control was not performed.
 
