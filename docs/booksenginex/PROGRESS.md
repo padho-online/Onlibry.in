@@ -1,5 +1,11 @@
 # BooksEngineX progress
 
+### 20 December 2026 — Collection browsing layout
+
+The public Books catalog now uses the PDF Files arrangement for Collections. The overview groups collection cards into horizontal rows with “See all” grids and collection search. Collection pages show breadcrumbs, a header and horizontal rows of existing BookCard components. Metadata collections support search within the collection. The earlier filtered catalog URLs and linked collection URLs still resolve.
+
+Chromium verified mobile scroll controls, “See all”, metadata and linked collection navigation, and the existing reader flow. The Books API lifecycle, required ExamEngineX and AdsManagerX tests, `npm run build` and the Cloudflare production build passed. Live checks after deploying `86f622f` as `6bef3fba-aa51-4c6a-80fc-4612a2a270e0` confirmed 6 MBA Semester 1 and 7 MBA Semester 3 cards, with page overflow confined to their horizontal rows at 390 px. Previous web version for rollback is `627b5309-6edd-4bca-87fa-d96008e4b66a`.
+
 ### 19 December 2026 — Continuous-reader scroll stability
 
 Continuous reading no longer jumps when topics append or prepend. Removed automatic heading focus and `scrollIntoView`, deduplicated topic entries, preserved canonical manifest order, guarded concurrent and stale topic requests with topic-ID refs and abort cleanup, used functional state updates, and kept a one-time layout-effect anchor correction for prepends at `scrollTop = 0` where Chromium suppresses native scroll anchoring. Reader UI, IDs, stored progress, bookmarks, highlights, notes, educational content and lazy topic loading are unchanged.

@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 20 December 2026 — Books collection layout
+
+Books Collections now has grouped horizontal rows, section grids and collection pages modeled on PDF Files. Existing book cards are reused. Commit `86f622f` is live on Cloudflare production. Live desktop and mobile checks confirmed MBA Semester 1 has six books and Semester 3 has seven. See the BooksEngineX progress log for verification and rollback.
+
 ## 19 December 2026 - BooksEngineX continuous-reader scroll stability
 
 Continuous reading now preserves scroll position across appends and prepends, keeps ordered unique topic IDs and guards concurrent/stale loads. Verified with full real Economics for Management (64 topics, 326 questions) and Investment Analysis and Portfolio Management (99 topics, 211 questions) traversals plus scroll, dynamic-height, mobile, appearance and controls suites. Deployed commit `58875f7` as active `onlibry-web` version `7d27d5c7-6d50-43fe-881c-50cd74708de2`; previous release for rollback is `aac76e55-f7f3-4991-b7cc-b363289623bc`. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md).

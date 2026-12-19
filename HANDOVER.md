@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## 20 December 2026 — Books collection layout
+
+Commit `86f622f` on `main` updates `src/booksenginex/PublicBooks.jsx`, `src/booksenginex/books.css` and `booksenginex/browser.test.mjs`. It shipped as `onlibry-web` version `6bef3fba-aa51-4c6a-80fc-4612a2a270e0`. Existing catalog endpoints serve the new views. This release requires no database operations.
+
+Live Chromium verified the Collections overview at desktop and mobile widths, the mobile Semesters “See all” grid, and both MBA detail carousels with 6 and 7 cards. To repeat, open `/books?tab=collections`, go to Semesters → See all, and open each MBA semester. Test horizontal scrolling at 390 px. To roll back the web layout, run `npx wrangler rollback 627b5309-6edd-4bca-87fa-d96008e4b66a --config wrangler.jsonc`.
+
 ## 19 December 2026 - BooksEngineX continuous-reader scroll stability
 
 The continuous reader keeps the visible reading position when appending or prepending topics, de-duplicates topic mounts, preserves manifest order, guards stale and concurrent requests and handles prepend anchoring at `scrollTop = 0`. Reader UI, IDs, progress, bookmarks, highlights, notes, content and lazy loading are unchanged. Changes are in `src/booksenginex/PublicBooks.jsx`; tests are in `booksenginex/browser.test.mjs` and `booksenginex/scroll.test.mjs`.
