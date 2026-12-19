@@ -139,7 +139,10 @@ try {
         return send({ revision: adminPublish.revision + 1 });
       }
       if (action === 'templates') return send({ templates: [] });
-      if (action === 'collections') return send({ collections: [{ slug: 'science-pack', books: 6 }, { slug: 'exam-practice', books: 2 }] });
+      if (action === 'collections') return send({
+        collections: [{ slug: 'science-pack', books: 6 }, { slug: 'exam-practice', books: 2 }],
+        groups: [{ field: 'semester', value: 'Semester 1', books: 6 }, { field: 'semester', value: 'Semester 3', books: 7 }],
+      });
       if (action === 'collection-books') return send({ books: catalog });
       if (action === 'my-books') return send({ books: catalog.map(item => ({ ...item, resumeUnit: 'mechanics', resumeTopic: 'motion' })) });
       if (action === 'delete-impact') return send({ ...draft, versions: 0, pdfs: 0, units: 2, topics: 3, questions: 2 });
@@ -227,6 +230,22 @@ try {
   await page.goto(origin + '/books?tab=collections', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.books-collection-card');
   await capture('collections');
+  await page.setViewport({ width: 390, height: 844 });
+  await page.click('button[aria-label="Next Semesters"]');
+  await page.waitForFunction(() => document.querySelector('ul[aria-label="Semesters"]').scrollLeft > 0);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await page.click('a[aria-label="See all Semesters"]');
+  await page.waitForSelector('.books-collection-grid .books-collection-card');
+  assert.equal((await page.$$('.books-collection-grid .books-collection-card')).length, 2);
+  await page.click('.books-collection-card[href*="semester=Semester+3"]');
+  await page.waitForSelector('ul[aria-label="Books in this collection"] .onlibry-book-card');
+  assert.equal(catalogParams.get('semester'), 'Semester 3');
+  await page.click('nav[aria-label="Breadcrumb"] a[href="/books?tab=collections"]');
+  await page.waitForSelector('.books-collection-card[href*="collection=science-pack"]');
+  await page.click('.books-collection-card[href*="collection=science-pack"]');
+  await page.waitForSelector('ul[aria-label="Books in this collection"] .onlibry-book-card');
+  assert.equal(await page.$eval('.books-collection-hero h1', title => title.textContent), 'Science Pack');
+  await page.setViewport({ width: 1440, height: 900 });
   await page.goto(origin + '/books?view=saved&signed-fixture', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.books-card .books-resume-link');
   await capture('my-books');

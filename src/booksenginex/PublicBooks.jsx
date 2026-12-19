@@ -57,21 +57,88 @@ function BookCover({ book, asset }) {
     </div>;
 }
 
-function BookShelf({ title, items, link }) {
+function LibraryShelf({ title, children, link }) {
   const row = useRef(null);
-  if (!items.length) return null;
-  const shift = direction => row.current?.scrollBy({ left: direction * Math.max(180, row.current.clientWidth * 0.8), behavior: 'smooth' });
+  const [edges, setEdges] = useState({ left: false, right: false });
+  useEffect(() => {
+    const track = row.current;
+    function measure() {
+      const left = track.scrollLeft > 1;
+      const right = track.scrollLeft + track.clientWidth < track.scrollWidth - 1;
+      setEdges(previous => previous.left === left && previous.right === right ? previous : { left, right });
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(track);
+    track.addEventListener('scroll', measure, { passive: true });
+    measure();
+    return () => {
+      observer.disconnect();
+      track.removeEventListener('scroll', measure);
+    };
+  }, [children.length]);
+  const shift = direction => row.current.scrollBy({ left: direction * row.current.clientWidth, behavior: 'smooth' });
   return <section className="books-shelf" aria-label={title}>
-    <header><h2>{title}</h2><div className="books-actions">
-      {link && <Link className="books-see-all" to={link}>See all →</Link>}
-      <button type="button" aria-label={'Scroll ' + title + ' left'} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
-      <button type="button" aria-label={'Scroll ' + title + ' right'} onClick={() => shift(1)}><ChevronRight size={15} /></button>
+    <header><h2 className="library-section-heading">{title}</h2><div className="books-actions">
+      {link && <Link aria-label={'See all ' + title} to={link}>See all</Link>}
+      {(edges.left || edges.right) && <>
+        <button type="button" disabled={!edges.left} aria-label={'Previous ' + title} onClick={() => shift(-1)}><ChevronLeft size={15} /></button>
+        <button type="button" disabled={!edges.right} aria-label={'Next ' + title} onClick={() => shift(1)}><ChevronRight size={15} /></button>
+      </>}
     </div></header>
-    <div className="books-shelf-row" ref={row}>{items.map(item => <BookCard key={item.id} book={item} />)}</div>
+    <ul className="library-rail books-shelf-row" ref={row} aria-label={title}>{children}</ul>
   </section>;
 }
 
+function BookShelf({ title, items, link }) {
+  if (!items.length) return null;
+  return <LibraryShelf title={title} link={link}>
+    {items.map(item => <li key={item.id}><BookCard book={item} /></li>)}
+  </LibraryShelf>;
+}
+
+const collectionsPath = '/books?tab=collections';
 const collectionName = slug => slug.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
+const collectionSections = {
+  semester: 'Semesters', course: 'Courses', examination: 'Exams', subject: 'Subjects',
+  university: 'Universities', year: 'Publication years', linked: 'Linked collections',
+};
+const collectionPath = filters => collectionsPath + '&' + new URLSearchParams(filters);
+
+function BookCollections({ result, section, query, error }) {
+  const term = query.trim().toLowerCase();
+  const shelves = Object.entries(collectionSections).flatMap(([field, title]) => {
+    if (section && field !== section) return [];
+    const groups = field === 'linked' ? result?.collections : result?.groups?.filter(group => group.field === field);
+    const cards = (groups ?? []).flatMap(group => {
+      const name = group.value ?? collectionName(group.slug);
+      const type = catalogFacets[field]?.[0];
+      if (term && ![name, type, title].some(text => text?.toLowerCase().includes(term))) return [];
+      const filters = group.slug ? { collection: group.slug } : { [field]: group.value };
+      return [<li key={name}><Link className="books-collection-card" to={collectionPath(filters)}>
+        <span><LibraryBig aria-hidden="true" size={29} /></span>
+        <strong>{name}</strong><small>{type && type + ' · '}{group.books} {group.books === 1 ? 'book' : 'books'}</small>
+      </Link></li>];
+    });
+    return cards.length ? [{ field, title, cards }] : [];
+  });
+  return <>
+    <form role="search" action="/books" method="get" className="library-search books-collection-search" key={section + query}>
+      <input type="hidden" name="tab" value="collections" />
+      {section && <input type="hidden" name="section" value={section} />}
+      <input type="search" name="collectionSearch" maxLength={120} placeholder="Search collections"
+        aria-label="Search collections" defaultValue={query} />
+      <button className="books-primary">Search</button>
+    </form>
+    {section && <Link className="books-back-link books-collection-back" to={collectionsPath}>Browse all collections</Link>}
+    {error && <p role="alert">{error}</p>}
+    {!result && !error && <p role="status">Loading collections…</p>}
+    {result && !shelves.length && <p>{term ? 'No matching collections.' : 'No book collections yet.'}</p>}
+    {shelves.map(({ field, title, cards }) => section || term ? <section key={field}>
+      <h2 className="library-section-heading">{title}</h2>
+      <ul className="books-collection-grid">{cards}</ul>
+    </section> : <LibraryShelf title={title} key={field} link={collectionPath({ section: field })}>{cards}</LibraryShelf>)}
+  </>;
+}
 
 function BookReferences({ settings }) {
   const exams = settings?.relatedExams ?? [];
@@ -739,6 +806,12 @@ export default function PublicBooks({ reading = false }) {
   const tab = params.get('tab') === 'collections' ? 'collections' : params.get('tab') === 'all' || hasFilters ? 'all' : 'for-you';
   const discoveryView = !bookSlug && !savedView && tab === 'for-you';
   const collectionView = !bookSlug && !savedView && tab === 'collections';
+  const collectionField = collectionView && !collection
+    ? Object.keys(collectionSections).find(field => field !== 'linked' && params.get(field))
+    : null;
+  const collectionTitle = collectionView && (collection ? collectionName(collection) : collectionField && params.get(collectionField));
+  const requestedSection = params.get('section');
+  const collectionSection = Object.hasOwn(collectionSections, requestedSection) ? requestedSection : '';
   const libraryTitle = 'My Books';
   const catalogFilters = useMemo(() => {
     const locationParams = new URLSearchParams(search);
@@ -747,7 +820,7 @@ export default function PublicBooks({ reading = false }) {
       return value ? [[key, value]] : [];
     })) };
   }, [search, discoveryView]);
-  const filterKey = JSON.stringify([libraryView, tab, collection, catalogFilters]);
+  const filterKey = JSON.stringify([libraryView, tab, collection, collectionField, catalogFilters]);
   const filtered = Object.entries(catalogFilters).some(([key, value]) => !['sort', 'searchBy'].includes(key) && (key !== 'access' || value !== 'all'));
   const scope = savedView || bookSlug ? user?.uid : null;
   const [result, setResult] = useState(null);
@@ -770,10 +843,13 @@ export default function PublicBooks({ reading = false }) {
     setError('');
     setGuestLimit(null);
     if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
-    const action = bookSlug ? 'manifest' : savedView ? 'my-books' : collectionView ? collection ? 'collection-books' : 'collections' : 'catalog';
+    const action = bookSlug ? 'manifest' : savedView ? 'my-books' : collectionView && !collectionField
+      ? collection ? 'collection-books' : 'collections'
+      : 'catalog';
     requestBooks(action, {
-      params: bookSlug ? { slug: bookSlug, ...(!reading ? { details: '1' } : {}) } : savedView ? { view: libraryView } : collectionView ?
-        collection ? { collection } : {} : catalogFilters, signal: controller.signal,
+      params: bookSlug ? { slug: bookSlug, ...(!reading ? { details: '1' } : {}) } : savedView ? { view: libraryView } :
+        action === 'collection-books' ? { collection } : action === 'collections' ? {} : catalogFilters,
+      signal: controller.signal,
       user: savedView || bookSlug ? user : undefined,
     }).then(data => {
       if (!controller.signal.aborted) setResult({ ...data, savedView, scope, filterKey });
@@ -784,7 +860,7 @@ export default function PublicBooks({ reading = false }) {
       }
     });
     return () => controller.abort();
-  }, [bookSlug, reading, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey, collectionView, collection]);
+  }, [bookSlug, reading, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey, collectionView, collection, collectionField]);
 
   async function checkout(book) {
     const update = (busy, message = '') => setPayment({ id: book.id, uid: user.uid, busy, message });
@@ -857,16 +933,18 @@ export default function PublicBooks({ reading = false }) {
     {result?.books && result.savedView === savedView && result.scope === scope && result.filterKey === filterKey && (!savedView || user) && !bookSlug && <>
       {!result.books.length && <div className="books-panel"><p>{libraryView === 'continue' ? 'No books in progress.' :
         libraryView === 'completed' ? 'No completed books yet.' : savedView ? 'You have no saved books.' :
-        filtered ? 'No books match these filters.' : 'No books have been published yet.'}</p></div>}
-      <div className="books-grid onlibry-book-card-grid">{result.books.map(item => <BookCard key={item.id} book={item} />)}</div>
+        filtered ? 'No books match these filters.' : collectionTitle ? 'No books in this collection.' : 'No books have been published yet.'}</p></div>}
+      {collectionTitle ? <BookShelf title="Books in this collection" items={result.books} /> :
+        <div className="books-grid onlibry-book-card-grid">{result.books.map(item => <BookCard key={item.id} book={item} />)}</div>}
       {result.next && <div className="books-actions"><button type="button" disabled={more} onClick={loadMore}>Load more books</button></div>}
     </>}
   </>;
-  return <main className={'books-shell books-public library-surface' + (reading ? ' books-reading-page' : '')}>
-    <title>{book ? book.title + ' | Onlibry Books' : savedView ? libraryTitle + ' | Onlibry' : 'Onlibry Books'}</title>
+  return <main className={'books-shell books-public library-surface' + (reading ? ' books-reading-page' : !bookSlug ? ' books-library-page' : '')}>
+    <title>{book ? book.title + ' | Onlibry Books' : savedView ? libraryTitle + ' | Onlibry' :
+      collectionTitle ? collectionTitle + ' | Onlibry Books' : 'Onlibry Books'}</title>
     <meta name="description" content={book?.description || 'Explore textbooks, study notes and practice questions.'} />
     <link rel="canonical" href={'https://onlibry.in' + (book ? basePath(book.slug) : '/books')} />
-    {(reading || savedView || (!bookSlug && filtered) || (book?.reading_access === 'restricted' && !book.sample_text)) &&
+    {(reading || savedView || (!bookSlug && (filtered || collectionTitle)) || (book?.reading_access === 'restricted' && !book.sample_text)) &&
       <meta name="robots" content="noindex, follow" />}
     {book && !reading && (book.reading_access === 'free' || book.sample_text) && <script type="application/ld+json">
       {JSON.stringify({ '@context':'https://schema.org', '@type':'Book', name:book.title, description:book.description,
@@ -967,7 +1045,7 @@ export default function PublicBooks({ reading = false }) {
       </div>}
     </>}
     {!bookSlug && <section className="books-library-body">
-      {!savedView && <form action="/books" className="books-library-search" method="get" key={filterKey}>
+      {!savedView && !collectionView && <form action="/books" className="books-library-search" method="get" key={filterKey}>
         <input type="hidden" name="tab" value="all" />
         <input name="q" type="search" maxLength={80} placeholder="Search books" aria-label="Search books" defaultValue={catalogFilters.q} />
         <select name="searchBy" aria-label="Search field" defaultValue={catalogFilters.searchBy ?? 'title'}>
@@ -999,24 +1077,29 @@ export default function PublicBooks({ reading = false }) {
           </>;
         })()}
       </> : collectionView ? <>
-        {collection && <><Link to="/books?tab=collections">← Collections</Link><h2>{collectionName(collection)}</h2></>}
-        {collection ? listing : <>
-          {error && <p role="alert">{error}</p>}
-          {!result && !error && <p role="status">Loading collections…</p>}
-          {result?.collections && !result.collections.length && !result.groups?.length && <p>No book collections yet.</p>}
-          <div className="books-collection-grid">
-            {result?.collections?.map(group => <Link className="books-collection-card" key={group.slug}
-              to={'/books?tab=collections&collection=' + encodeURIComponent(group.slug)}>
-              <span><LibraryBig aria-hidden="true" size={29} /></span>
-              <strong>{collectionName(group.slug)}</strong><small>{group.books} {group.books === 1 ? 'book' : 'books'}</small>
-            </Link>)}
-            {result?.groups?.map(group => <Link className="books-collection-card" key={group.field + ':' + group.value}
-              to={'/books?tab=all&' + new URLSearchParams({ [group.field]: group.value })}>
-              <span><LibraryBig aria-hidden="true" size={29} /></span>
-              <strong>{group.value}</strong><small>{catalogFacets[group.field]?.[0]} · {group.books} books</small>
-            </Link>)}
-          </div>
-        </>}
+        {collectionTitle ? <>
+          <nav className="books-collection-breadcrumb" aria-label="Breadcrumb">
+            <Link to="/books">Library</Link><ChevronRight size={14} aria-hidden="true" />
+            <Link to={collectionsPath}>Collections</Link><ChevronRight size={14} aria-hidden="true" />
+            <span aria-current="page">{collectionTitle}</span>
+          </nav>
+          <header className="library-header collection-hero books-collection-hero">
+            <div className="collection-cover" data-kind="books"><LibraryBig size={36} aria-hidden="true" /></div>
+            <div>
+              {collectionField && <p>{catalogFacets[collectionField][0]}</p>}
+              <h1>{collectionTitle}</h1>
+            </div>
+          </header>
+          {collectionField && <form action="/books" className="library-search books-collection-search" role="search" method="get" key={filterKey}>
+            <input type="hidden" name="tab" value="collections" />
+            <input type="hidden" name={collectionField} value={collectionTitle} />
+            <input name="q" type="search" maxLength={80} placeholder="Search this collection"
+              aria-label="Search this collection" defaultValue={catalogFilters.q} />
+            <button className="books-primary">Search</button>
+          </form>}
+          {listing}
+        </> : <BookCollections result={result?.filterKey === filterKey ? result : null} section={collectionSection}
+          query={params.get('collectionSearch') ?? ''} error={error} />}
       </> : <>
         <details className="books-library-filters" open={filtered || undefined}>
           <summary>Filters and sorting</summary>
