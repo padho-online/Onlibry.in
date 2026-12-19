@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## 19 December 2026 - BooksEngineX continuous-reader scroll stability
+
+The continuous reader keeps the visible reading position when appending or prepending topics, de-duplicates topic mounts, preserves manifest order, guards stale and concurrent requests and handles prepend anchoring at `scrollTop = 0`. Reader UI, IDs, progress, bookmarks, highlights, notes, content and lazy loading are unchanged. Changes are in `src/booksenginex/PublicBooks.jsx`; tests are in `booksenginex/browser.test.mjs` and `booksenginex/scroll.test.mjs`.
+
+Verified with the full real Economics for Management book (64 topics, 326 questions) forward and reverse, and Investment Analysis and Portfolio Management (99 topics, 211 questions, 127 tables, 171 KaTeX equations, 10 SVGs), plus slow/rapid/bidirectional scrolling, delayed image/KaTeX/SVG/table height growth, mobile 390x844, appearance/zoom, search/bookmarks/highlights/notes/topic navigation and refresh progress. Required BooksEngineX, ExamEngineX and AdsManagerX suites, both production builds and `git diff --check` passed. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for details.
+
+Commit `58875f7` is pushed to `origin/main`. Active production `onlibry-web` version `7d27d5c7-6d50-43fe-881c-50cd74708de2` serves 100% traffic (same-release upload `0e7755b8-b733-4acd-b55f-7f2368cec951`). Live `/books`, book details routes and the catalog returned 200; live `PublicBooks-GsspMY9I.js` matched the local builds. No migration or configuration change was required. Roll back explicitly to prior release `aac76e55-f7f3-4991-b7cc-b363289623bc` with `npx wrangler rollback aac76e55-f7f3-4991-b7cc-b363289623bc --config wrangler.jsonc`. Next, monitor the live reader and rerun `node booksenginex/scroll.test.mjs` (optionally set `ONLIBRY_ECONOMICS_DIR` and `ONLIBRY_INVESTMENT_FILE` for real fixtures).
+
 ## BooksEngineX adaptive SVG diagrams
 
 The renderer and validation use the same browser measurement in `src/booksenginex/adaptive-svg.js`. Configure the desktop and mobile limits with `--books-svg-max-height` and `--books-svg-mobile-max-height`. Verify fit and zoom on a book with an SVG diagram after rollout. The release requires no data migration.
@@ -1522,3 +1530,9 @@ Local verification on `38910d9`: `booksenginex/migrations.test.mjs` applies 0001
 The loopback harness (`booksenginex/loopback-acceptance.mjs`) serves only `/api/books` on `http://localhost:4179` bound to `127.0.0.1`, with in-memory D1 and R2, checkout disabled, a global fetch guard limited to Firebase auth endpoints, `users/{uid}`-only Firestore reads and a loopback-only acceptance console. `isolation-preflight.mjs` reports 21/21.
 
 **Blocker.** Authenticated admin/student acceptance still needs a human Google sign-in. The in-app browser cannot complete it: it blocks `window.open` and partitions storage, so both popup and redirect Firebase flows fail. Sign in at `http://localhost:4179/login` in Chrome or Edge (admin account first, then a separate profile for a non-admin student). Until that completes, hosted Browser Rendering, private R2 verification, the production migration/rollback rehearsal and the release itself stay blocked.
+
+
+
+## 19 December 2026 — Adaptive SVG production deployment
+
+Deployed commit `62e632d` to `onlibry-web` version `aac76e55-f7f3-4991-b7cc-b363289623bc`. Required regression tests, BooksEngineX browser tests and both builds passed. Live `/books` returned 200 and its reader asset matched the local build. Cover pre-rendering was skipped after a fetch failure. No database migration was required. For rollback, restore the prior version from Cloudflare deployment history. Next, check a diagram in a live book at desktop and mobile widths.

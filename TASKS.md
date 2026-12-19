@@ -1,6 +1,12 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 19 December 2026 - BooksEngineX continuous-reader scroll stability
+
+Continuous reading now preserves scroll position across appends and prepends, keeps ordered unique topic IDs and guards concurrent/stale loads. Verified with full real Economics for Management (64 topics, 326 questions) and Investment Analysis and Portfolio Management (99 topics, 211 questions) traversals plus scroll, dynamic-height, mobile, appearance and controls suites. Deployed commit `58875f7` as active `onlibry-web` version `7d27d5c7-6d50-43fe-881c-50cd74708de2`; previous release for rollback is `aac76e55-f7f3-4991-b7cc-b363289623bc`. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md).
+
 ## BooksEngineX adaptive SVG diagrams
+
+Production deployment completed as `aac76e55-f7f3-4991-b7cc-b363289623bc` from `62e632d`. The live Books page and reader asset were verified. See BooksEngineX progress for checks and rollback guidance.
 
 SVG blocks now measure and fit their artwork, expand for zoom, and report potential layout problems in source validation. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for verification and rollout.
 
