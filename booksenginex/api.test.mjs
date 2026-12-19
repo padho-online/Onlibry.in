@@ -9,6 +9,7 @@ import renderPage from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
 import { responseAdapter } from '../cloudflare/http.js';
 import { guestSamples } from '../cloudflare/guest-samples.js';
+import { bookFromSource, checkedDraft } from '../src/booksenginex/authoring.js';
 
 test('books lifecycle, publication isolation, authorization and stale updates', async t => {
   const sql = new DatabaseSync(':memory:');
@@ -434,6 +435,46 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   }
   assert.deepEqual((await call('versions', { params: { id: retention.id } }))[1].versions.map(v => v.version), [4, 3]);
   assert.equal(sql.prepare('SELECT MIN(version) AS n FROM books_collection_refs WHERE book_id=?').get(retention.id).n, 3);
+  await t.test('imported replacement publishes under the selected ID without changing progress or purchases', async () => {
+    const [, other] = await call('create', { body: { title: 'Other import', slug: 'other-import', id, content } });
+    assert.notEqual(other.id, id);
+    const [, existing] = await call('draft', { params: { id } });
+    const imported = structuredClone(content);
+    imported.units[0].id = 'different-unit';
+    imported.units[0].topics[0].id = 'different-topic';
+    imported.units[0].topics[0].blocks[0].id = 'different-question';
+    imported.units[0].topics[0].blocks[0].answer = 'Displacement per unit time.';
+    delete imported.units[0].topics[0].blocks[0].answerBlocks[0].id;
+    delete imported.units[0].topics[0].blocks[1].id;
+    const source = { ...metadata, id: other.id, slug: 'other-import', content: imported };
+    const replacement = checkedDraft(bookFromSource(JSON.stringify(source), 'json', existing.book, 'replace'));
+    assert.equal(replacement.slug, 'physics');
+    const [, before] = await call('progress-get', { params: progressParams, account: 'reader1' });
+    const conditions = [{ field: 'type', operator: 'equals', values: ['book'] }, { field: 'book_id', operator: 'in', values: [id] }];
+    sql.prepare(`INSERT INTO sub_entitlement_rules
+      (id,user_id,source_type,source_id,conditions,book_permissions,starts_at,created_at,updated_at)
+      VALUES ('book-replacement-grant','reader1','individual',?,?,1,0,0,0)`).run('book:' + id, JSON.stringify(conditions));
+    const entitlement = () => sql.prepare("SELECT * FROM sub_entitlement_rules WHERE id='book-replacement-grant'").get();
+    const grant = entitlement();
+    const catalogCount = () => sql.prepare('SELECT count(*) AS n FROM books_catalog').get().n;
+    const count = catalogCount();
+    const otherDraft = (await call('draft', { params: { id: other.id } }))[1];
+    const body = { id, revision: existing.book.revision, book: { ...replacement, id: other.id, slug: source.slug } };
+    assert.equal((await call('save', { body }))[0], 200);
+    assert.equal((await call('save', { body }))[0], 409);
+    assert.equal((await call('publish', { body: { id, revision: body.revision + 1 } }))[0], 200);
+    const [topicStatus, topicResult] = await call('topic', {
+      params: { ...params, version: existing.book.published_version + 1, unit: 'unit', topic: 'topic' }, account: 'reader1',
+    });
+    assert.equal(topicStatus, 200);
+    assert.deepEqual(topicResult.topic.blocks.map(block => block.id), ['q1', 'passage']);
+    assert.equal(topicResult.topic.blocks[0].answerBlocks[0].id, 'answer-passage');
+    assert.equal(topicResult.topic.blocks[0].answer, 'Displacement per unit time.');
+    assert.deepEqual((await call('progress-get', { params: progressParams, account: 'reader1' }))[1], before);
+    assert.deepEqual(entitlement(), grant);
+    assert.deepEqual((await call('draft', { params: { id: other.id } }))[1], otherDraft);
+    assert.equal(catalogCount(), count);
+  });
   await t.test('permanent deletion protects commerce and removes only book-owned records', async () => {
     const [created, disposable] = await call('create', { body: { title: 'Deletion fixture', slug: 'delete-fixture',
       content: mediaContent, templateId: '' } });

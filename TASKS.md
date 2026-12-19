@@ -2,7 +2,11 @@
 
 ## Guest book, PDF, mock and quiz access
 
-Implemented the guest limit across books, PDFs, mock tests and quizzes. Production rollout is pending. See [handover](HANDOVER.md) for migration and Worker order.
+Production D1 has migration `0031_guest_samples.sql`. The file delivery and ExamEngineX Workers already serve the guest-access update. The combined web release restores its matching frontend and gateway alongside the BooksEngineX import fix. See [handover](HANDOVER.md) for release evidence.
+
+## 19 December 2026 — BooksEngineX import and update
+
+HTML and JSON replacements now keep the selected book or content ID, and source validation checks the resulting draft. The SQLite regression verifies save, publish and preservation of reader and purchase records. The fix is deployed on `onlibry-web`. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for verification and rollback.
 
 ## 19 December 2026 — BooksEngineX continuous reader
 

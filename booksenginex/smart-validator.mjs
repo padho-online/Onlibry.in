@@ -997,7 +997,7 @@ const CANONICAL_STRIP_ATTRS_RE = /\s+(?:class|style|id|dir|lang|title|role|tabin
 /**
  * Inspect and optionally auto-fix raw BooksEngineX HTML source.
  */
-export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 'book', onlyIssue = null } = {}) {
+export function inspectAndNormalizeHtmlSource(raw, { onlyIssue = null } = {}) {
   const issues = [];
   const changes = [];
   const enabled = kind => !onlyIssue || onlyIssue.fixKind === kind;
@@ -1529,42 +1529,6 @@ export function inspectAndNormalizeHtmlSource(raw, { expectedId = null, scope = 
       return `${divOpen}<p></p>\n`;
     });
 
-    // Check expectedId reconciliation for scoped edits
-    if (enabled('restore-expected-id') && expectedId && ['chapter', 'topic', 'question'].includes(scope)) {
-      const attrName = scope === 'chapter' ? 'data-unit' : scope === 'topic' ? 'data-topic' : 'data-block';
-      const idRe = new RegExp(`(${attrName}=["'])([^"']+)(["'])`);
-      const idMatch = idRe.exec(source);
-      if (idMatch && idMatch[2] !== expectedId) {
-        const { line, column } = offsetToLineCol(source, idMatch.index);
-        issues.push({
-          id: 'html-id-mismatch',
-          code: 'ID_MISMATCH',
-          name: 'Keep the existing ID to preserve reader links and progress',
-          severity: 'error',
-          category: 'id',
-          line,
-          column,
-          start: idMatch.index,
-          end: idMatch.index + idMatch[0].length,
-          path: `[${attrName}]`,
-          location: `Selected ${scope} → Line ${line}`,
-          unitName: '',
-          topicName: '',
-          questionNumber: '',
-          blockId: idMatch[2],
-          current: idMatch[2],
-          expected: expectedId,
-          explanation: `Changing the ${scope} ID from "${expectedId}" to "${idMatch[2]}" would break reader links, bookmarks, highlights and saved progress.`,
-          suggestion: `Restore the existing ID "${expectedId}".`,
-          autoFixable: true,
-          fixKind: 'restore-expected-id',
-        });
-        source = source.replace(idRe, (match, open, id, close) => open + escapeHtml(expectedId) + close);
-        changes.push({ kind: 'id-preserve', path: attrName, from: idMatch[2], to: expectedId,
-          description: `Restored existing ${scope} ID "${expectedId}" (was "${idMatch[2]}").` });
-      }
-    }
-
     // Check and safely convert any remaining unexpected child elements inside <div data-block="...">
     if (enabled('repair-unsupported-markup')) {
       const markupCheck = inspectAndRepairHtmlBlockMarkup(source, onlyIssue?.blockId);
@@ -1619,8 +1583,6 @@ export function validateContentDiagnostics(input, options = {}) {
     mode = 'smart',
     publishing = false,
     existingBook = null,
-    expectedId = null,
-    scope = 'book',
     sourceText = '',
     format = 'json',
     extraIssues = [],
@@ -1942,23 +1904,6 @@ export function validateContentDiagnostics(input, options = {}) {
       seenIds.set(value, path);
     }
   };
-
-  // Validate existing ID preservation on scoped edit
-  if (expectedId && scope === 'chapter' && input.id && input.id !== expectedId) {
-    addIssue({
-      code: 'ID_MISMATCH',
-      name: 'Keep the existing ID to preserve reader links and progress',
-      category: 'id',
-      path: 'id',
-      location: 'Selected chapter → id',
-      current: input.id,
-      expected: expectedId,
-      explanation: 'Changing the chapter ID breaks existing reader links and saved progress.',
-      suggestion: `Restore existing ID "${expectedId}".`,
-      autoFixable: true,
-      fixKind: 'restore-expected-id',
-    });
-  }
 
   // Validate content.settings if present
   if (content.settings !== undefined) {
@@ -3252,7 +3197,7 @@ function buildResult(issues, usage, mode, input, publishing = false) {
  * Preserves 100% of educational content, existing valid IDs, ordering, and answers.
  */
 export function applyAllSafeFixes(input, options = {}) {
-  const { expectedId = null, scope = 'book', fixFormatting = true, existingBook = null, operation = 'replace', onlyIssue = null, fillEmptyTableHeaders = false } = options;
+  const { fixFormatting = true, existingBook = null, operation = 'replace', onlyIssue = null, fillEmptyTableHeaders = false } = options;
   const value = structuredClone(input);
   const changes = [];
   const shouldApply = (kind) => !onlyIssue || onlyIssue.fixKind === kind;
@@ -3297,11 +3242,6 @@ export function applyAllSafeFixes(input, options = {}) {
     const prev = content.bookType;
     content.bookType = 'textbook';
     changes.push({ kind: 'book-type', path: 'bookType', from: String(prev ?? 'missing'), to: 'textbook', description: `Set bookType to "textbook" (was "${prev ?? 'missing'}").` });
-  }
-
-  if (expectedId && scope === 'chapter' && shouldApply('restore-expected-id') && value.id && value.id !== expectedId) {
-    changes.push({ kind: 'id-preserve', path: 'id', from: value.id, to: expectedId, description: `Restored existing ID "${expectedId}".` });
-    value.id = expectedId;
   }
 
   // Track existing IDs to avoid collisions when generating new ones or deduping

@@ -12,7 +12,7 @@ import ModuleSettings, { BookReaderDefaults } from './ModuleSettings';
 import BookAnalytics from './BookAnalytics';
 import { BookContents } from './PublicBooks';
 import { requestBooks } from './client';
-import { draftFields as fields, answerFromSource, answerToSource, bookFromSource, bookToSource, checkedDraft, downloadSource,
+import { draftFields as fields, answerFromSource, answerToSource, bookFromSource, bookToSource, checkedDraft, downloadSource, importedBlocks,
   nodeFromSource, nodeToSource, selectedNode, sourceFormat, updateNode } from './authoring';
 import { ChapterDialog, ItemActions, QuestionDialog, TopicBlocks, appendBlock } from './ChapterWorkspace';
 import { BookDialog, DeleteBookDialog } from './BookDialogs';
@@ -745,10 +745,10 @@ export function DraftEditor({ initial, user }) {
   }
   function parse(text) {
     const format = sourceFormat(text) ?? mode;
-    if (!scoped) return checkedDraft(bookFromSource(text, format, book), saved.slug);
+    if (!scoped) return checkedDraft(bookFromSource(text, format, book, 'replace'), saved.slug);
     const { answer, answerBlocks, ...question } = block ?? {};
     const value = answerMode ? { ...question, ...answerFromSource(text, format) } : nodeFromSource(text, scope, format, scoped);
-    if (!answerMode && (!value || Array.isArray(value) || value.id !== scoped.id)) throw Error('Keep the existing ID to preserve reader links and progress.');
+    if (answerMode && 'answerBlocks' in value) value.answerBlocks = importedBlocks(value.answerBlocks, answerBlocks);
     return checkedDraft({ ...fields(book), content: updateNode(book.content, selection, value) }, saved.slug);
   }
   function serialize(candidate) {
@@ -904,7 +904,7 @@ export function DraftEditor({ initial, user }) {
           <h2>{answerMode ? 'Answer source' : block ? 'Content block' : topic?.title || unit?.title || 'Whole book'}</h2>
           <SourceWorkspace key={sourceName + ':' + mode} format={mode} value={source} change={setSource} parse={parse}
             serialize={serialize} apply={apply} name={sourceName}
-            existingBook={book} scope={answerMode ? 'answer' : scope} operation="replace" expectedId={answerMode ? null : scoped?.id || null}
+            existingBook={book} scope={answerMode ? 'answer' : scope} operation="replace"
             sourceContext={{ unitName: unit?.title, topicName: topic?.title, blockId: block?.id,
               questionId: block && questionTypes.includes(block.type) ? block.id : undefined,
               questionNumber: block?.questionMeta?.number }}

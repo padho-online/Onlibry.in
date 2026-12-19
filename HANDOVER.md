@@ -2,7 +2,11 @@
 
 ## Guest book, PDF, mock and quiz access
 
-Roll out migration 0031 to the SubscriptionX D1 database, then deploy the web Worker before the file delivery Worker so PDF viewers already request signed URLs. Deploy ExamEngineX for mock and quiz limits. Verify first use, resume, second-use login prompts and the return link. If reverting the web Worker, revert the file delivery Worker first so the older viewer can still load its free links.
+The production SubscriptionX D1 ledger contains migration 0031. File delivery version `6c222373-1786-4fef-9f9e-40a92b96c387` and ExamEngineX version `38974df0-1d2f-4b4d-9773-450c65a546e1` are live from `ecbe7fb`. Keep the matching guest-aware web gateway and client together on future releases. Reverting to a web release that predates signed guest PDF delivery requires reverting the file Worker first.
+
+## 19 December 2026 — BooksEngineX import and update
+
+The shared import path retains the selected ID and matches descendant IDs before validation. The Books API updates the selected D1 row by ID and revision, using its stored slug. The fix is deployed on `onlibry-web` and requires no migration. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for verification, the active version, and rollback. For any later authenticated production smoke test, use a designated disposable book. Choose **Replace destination**, validate, save, publish, and reopen the original book and topic links.
 
 ## 19 December 2026 — BooksEngineX continuous reader
 

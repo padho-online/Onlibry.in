@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
-import { newId } from '../../booksenginex/content.mjs';
+import { newId, questionTypes } from '../../booksenginex/content.mjs';
 import { BookDialog } from './BookDialogs';
 import BulkImport from './BulkImport';
 import SourceWorkspace from './SourceWorkspace';
-import { bookFromSource, bookToSource, checkedDraft, nodeFromSource, nodeToSource, selectedNode, sourceFormat, updateNode } from './authoring';
+import { bookFromSource, bookToSource, checkedDraft, importedBlocks, nodeFromSource, nodeToSource, selectedNode, sourceFormat, updateNode } from './authoring';
 
 export function SourceSummary({ book }) {
   const units = book.content.units;
@@ -21,36 +21,46 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
   const [scope, setScope] = useState(creating ? 'book' : selection.topicId ? 'blocks' : selection.unitId ? 'topic' : 'book');
   const [unitId, setUnitId] = useState(selection.unitId || book.content.units[0]?.id || '');
   const [topicId, setTopicId] = useState(selection.topicId || '');
+  const [blockId, setBlockId] = useState(selection.blockId || '');
   const [operation, setOperation] = useState('append');
   const [source, setSource] = useState('');
   const [fileError, setFileError] = useState('');
   const [reading, setReading] = useState(false);
-  const { unit, topic } = selectedNode(book.content, { unitId, topicId });
+  const { unit, topic, block } = selectedNode(book.content, { unitId, topicId, blockId });
+  const replacing = !creating && operation === 'replace';
   function parse(text) {
     const format = sourceFormat(text) ?? mode;
     if (scope === 'book') {
-      const input = checkedDraft(bookFromSource(text, format, book));
-      return { input, draft: creating || operation === 'replace' ? checkedDraft({ ...input, slug: creating ? input.slug : book.slug }) :
+      const input = checkedDraft(bookFromSource(text, format, book, replacing ? 'replace' : 'new'));
+      return { input, draft: creating || replacing ? input :
         checkedDraft({ ...book, content: { ...book.content, units: [...book.content.units, ...input.content.units] } }) };
     }
-    const input = nodeFromSource(text, scope, format);
+    const target = { chapter: unit, topic, question: block, blocks: topic }[scope];
+    if (replacing && (!target || (scope === 'question' && !questionTypes.includes(target.type)))) {
+      throw Error('Select a destination ' + (scope === 'blocks' ? 'topic' : scope) + '.');
+    }
+    const input = scope === 'blocks' ? importedBlocks(nodeFromSource(text, scope, format), replacing ? topic.blocks : undefined) :
+      nodeFromSource(text, scope, format, replacing ? target : undefined);
     let content = book.content;
     if (scope === 'chapter') {
       const units = [...content.units];
       const index = units.indexOf(unit);
-      if (operation === 'replace' && unit) units[index] = { ...input, id: unit.id };
+      if (replacing) units[index] = input;
       else units.splice(operation === 'insert' && unit ? index : units.length, 0, input);
       content = { ...content, units };
     } else if (!unit) throw Error('Select a destination chapter.');
     else if (scope === 'topic') {
       const topics = [...unit.topics];
-      if (operation === 'replace' && topic) topics[topics.indexOf(topic)] = { ...input, id: topic.id };
+      if (replacing) topics[topics.indexOf(topic)] = input;
       else topics.splice(operation === 'insert' && topic ? topics.indexOf(topic) : topics.length, 0, input);
       content = updateNode(content, { unitId }, { ...unit, topics });
     } else {
       const incoming = scope === 'question' ? [input] : input;
       if (!Array.isArray(incoming)) throw Error('Enter an array of blocks.');
-      if (scope === 'question' && !['question', 'mcq'].includes(input?.type)) throw Error('Enter a question or multiple choice block.');
+      if (scope === 'question' && !questionTypes.includes(input?.type)) throw Error('Enter a question or multiple choice block.');
+      if (scope === 'question' && replacing) {
+        return { input, draft: checkedDraft({ ...book, content: updateNode(content, { unitId, topicId, blockId }, input) }) };
+      }
       const destination = topic ?? { id: newId(), title: 'Imported questions', blocks: [] };
       const blocks = operation === 'replace' ? incoming : operation === 'insert' ?
         [...incoming, ...destination.blocks] : [...destination.blocks, ...incoming];
@@ -79,13 +89,18 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
             <option value="append">Append</option><option value="insert" disabled={scope === 'book'}>Insert before selection</option>
             <option value="replace">Replace destination</option>
           </select></label>
-          {scope !== 'book' && <label>Destination chapter<select value={unitId} onChange={event => { setUnitId(event.target.value); setTopicId(''); }}>
+          {scope !== 'book' && <label>Destination chapter<select value={unitId} onChange={event => { setUnitId(event.target.value); setTopicId(''); setBlockId(''); }}>
             <option value="">Choose chapter</option>
             {book.content.units.map(unit => <option key={unit.id} value={unit.id}>{unit.title}</option>)}
           </select></label>}
-          {unit && ['topic', 'question', 'blocks'].includes(scope) && <label>Destination topic<select value={topicId} onChange={event => setTopicId(event.target.value)}>
-            <option value="">New topic</option>
+          {unit && ['topic', 'question', 'blocks'].includes(scope) && <label>Destination topic<select value={topicId} onChange={event => { setTopicId(event.target.value); setBlockId(''); }}>
+            <option value="">{replacing ? 'Choose topic' : 'New topic'}</option>
             {unit.topics.map(topic => <option key={topic.id} value={topic.id}>{topic.title}</option>)}
+          </select></label>}
+          {topic && scope === 'question' && replacing && <label>Destination question<select value={blockId} onChange={event => setBlockId(event.target.value)}>
+            <option value="">Choose question</option>
+            {topic.blocks.filter(item => questionTypes.includes(item.type)).map(item =>
+              <option key={item.id} value={item.id}>{item.text || item.id}</option>)}
           </select></label>}
         </>}
       </div>
@@ -106,9 +121,8 @@ export default function ImportWorkspace({ book, selection = {}, creating, onClos
             finally { setReading(false); }
           }} /></label>
         {fileError && <p role="alert">{fileError}</p>}
-        <SourceWorkspace key={[mode, scope, unitId, topicId, operation].join(':')} format={mode} name={book.slug || 'book'} value={source}
+        <SourceWorkspace key={[mode, scope, unitId, topicId, blockId, operation].join(':')} format={mode} name={book.slug || 'book'} value={source}
           existingBook={book} scope={scope} operation={creating ? 'new' : operation}
-          expectedId={operation === 'replace' ? (scope === 'topic' ? topic?.id : scope === 'chapter' ? unit?.id : null) : null}
           onPaste={event => {
             const input = event.currentTarget;
             if (source.trim() && (input.selectionStart !== 0 || input.selectionEnd !== source.length)) return;

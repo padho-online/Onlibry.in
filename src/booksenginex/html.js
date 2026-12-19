@@ -280,7 +280,7 @@ function parseHtml(source, scope, readBook) {
   }
 
   function parseBlock(block, nested = false) {
-    expect(block, 'div', ['data-block', 'data-type'], ['data-question']);
+    expect(block, 'div', ['data-type'], ['data-block', 'data-question']);
     const type = block.getAttribute('data-type');
     if (nested && !answerBlockTypes.includes(type)) fail(block, 'Use content blocks inside an answer or prompt.');
     const [body, ...fields] = children(block);
@@ -313,13 +313,13 @@ function parseHtml(source, scope, readBook) {
   }
 
   function parseTopic(topic) {
-    expect(topic, 'section', ['data-topic']);
+    expect(topic, 'section', [], ['data-topic']);
     const [heading, ...blocks] = children(topic);
     return { id: topic.getAttribute('data-topic'), title: text(heading, 'h3', [], topic), blocks: blocks.map(block => parseBlock(block)) };
   }
 
   function parseChapter(unit) {
-    expect(unit, 'section', ['data-unit'], ['data-chapter']);
+    expect(unit, 'section', [], ['data-unit', 'data-chapter']);
     const [title, ...topics] = children(unit);
     return {
       ...(unit.hasAttribute('data-chapter') ? metadata(unit, 'data-chapter') : {}),

@@ -1,5 +1,6 @@
 import { accountProgressRoute } from './account-progress.mjs';
 import { newBookContent, newId, slugPattern, validateBook } from './content.mjs';
+import { bookWriteFields } from './import-identity.mjs';
 
 import { findTemplate, instantiateTemplate, templatesRoute } from './templates.mjs';
 import { mediaRoute } from './media.mjs';
@@ -344,7 +345,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     const body = request.method === 'POST' ? await readBody(request) : null;
     if (action.startsWith('template')) return await templatesRoute({ action, query, url, body, admin, reject, reply });
     if (action === 'create') {
-      const { templateId: requestedTemplate, ...input } = body;
+      const { templateId: requestedTemplate, ...input } = bookWriteFields(body);
       const { settings } = await loadModuleSettings(query);
       const templateId = requestedTemplate ?? (input.content === undefined ? settings.templateId : '');
       if (templateId) {
@@ -393,11 +394,10 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         book = { title: version.title, description: version.description, category: version.category, sample_text: version.sample_text,
           slug: row.slug, content: JSON.parse(version.content), metadata: JSON.parse(version.metadata) };
       }
-      book = validated(book);
-      if (book.slug !== row.slug) reject(422, 'Book slug is fixed after creation');
+      book = validated(bookWriteFields(book, row));
       result = await query('UPDATE books_catalog SET title=?, description=?, category=?, draft=?, sample_text=?, metadata=?, revision=revision+1, updated_by=?, updated_at=CURRENT_TIMESTAMP WHERE id=? AND revision=?',
         book.title, book.description, book.category, JSON.stringify(book.content), book.sample_text ?? row.sample_text,
-        book.metadata === undefined ? row.metadata : JSON.stringify(book.metadata), admin.uid, id, body.revision).run();
+        book.metadata === undefined ? row.metadata : JSON.stringify(book.metadata), admin.uid, row.id, body.revision).run();
     } else if (action === 'commerce') {
       const { readingAccess, pricePaise, permissions, freeOffline = false } = body;
       if (!['free', 'restricted'].includes(readingAccess) || !Number.isInteger(pricePaise) ||

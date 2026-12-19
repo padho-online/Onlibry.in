@@ -1436,7 +1436,7 @@
       {
         "type": "button",
         "label": "←",
-        "line": 912,
+        "line": 915,
         "fields": {
           "type": "button",
           "onClick": "() => open('visual', { unitId: unit.id, topicId: topic.id })"
@@ -1447,7 +1447,7 @@
       {
         "type": "button",
         "label": "Edit question",
-        "line": 914,
+        "line": 917,
         "fields": {
           "type": "button",
           "onClick": "() => setModal('edit-question')"
@@ -1458,7 +1458,7 @@
       {
         "type": "button",
         "label": "Answer JSON",
-        "line": 915,
+        "line": 918,
         "fields": {
           "type": "button",
           "onClick": "() => open('json', selection, true)"
@@ -1469,7 +1469,7 @@
       {
         "type": "button",
         "label": "Answer HTML",
-        "line": 916,
+        "line": 919,
         "fields": {
           "type": "button",
           "onClick": "() => open('html', selection, true)"
@@ -1480,7 +1480,7 @@
       {
         "type": "select",
         "label": "Move to topic",
-        "line": 923,
+        "line": 926,
         "fields": {
           "onChange": "event => { const destination = findTopic.find(({ node }) => node.id === event.target.value); const content = updateNode(book.content, { unitId: unit.id, topicId: topic.id }, {"
         },
@@ -1492,7 +1492,7 @@
       {
         "type": "option",
         "label": "Choose destination",
-        "line": 929,
+        "line": 932,
         "fields": {
           "disabled": "true"
         },
@@ -1502,7 +1502,7 @@
       {
         "type": "option",
         "label": "/",
-        "line": 931,
+        "line": 934,
         "fields": {
           "value": "node.id"
         },
@@ -1512,7 +1512,7 @@
       {
         "type": "select",
         "label": "Move topic to chapter",
-        "line": 938,
+        "line": 941,
         "fields": {
           "onChange": "event => { const target = book.content.units.find(group => group.id === event.target.value); const content = updateNode(book.content, { unitId: unit.id }, { ...unit, topics: u"
         },
@@ -1524,7 +1524,7 @@
       {
         "type": "option",
         "label": "group.id",
-        "line": 945,
+        "line": 948,
         "fields": {
           "value": "group.id"
         },
@@ -1534,7 +1534,7 @@
       {
         "type": "button",
         "label": "[newId, updateTopic, setSelection]",
-        "line": 950,
+        "line": 953,
         "fields": {
           "type": "button",
           "disabled": "topic.blocks.length >= 150",
@@ -1546,7 +1546,7 @@
       {
         "type": "input",
         "label": "Chapter title",
-        "line": 961,
+        "line": 964,
         "fields": {
           "maxLength": "180",
           "value": "unit.title",
@@ -1558,7 +1558,7 @@
       {
         "type": "summary",
         "label": "Chapter information",
-        "line": 962,
+        "line": 965,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -1566,7 +1566,7 @@
       {
         "type": "input",
         "label": "Chapter number",
-        "line": 963,
+        "line": 966,
         "fields": {
           "maxLength": "40",
           "value": "unit.number ?? ''",
@@ -1578,7 +1578,7 @@
       {
         "type": "textarea",
         "label": "Description",
-        "line": 964,
+        "line": 967,
         "fields": {
           "maxLength": "1600",
           "value": "unit.description ?? ''",
@@ -1590,7 +1590,7 @@
       {
         "type": "textarea",
         "label": "Introduction",
-        "line": 965,
+        "line": 968,
         "fields": {
           "maxLength": "5000",
           "value": "unit.introduction ?? ''",
@@ -1602,7 +1602,7 @@
       {
         "type": "button",
         "label": "Add topic",
-        "line": 970,
+        "line": 973,
         "fields": {
           "type": "button",
           "disabled": "unit.topics.length >= 100",
@@ -1614,7 +1614,7 @@
       {
         "type": "button",
         "label": "[newId, appendBlock, edit]",
-        "line": 977,
+        "line": 980,
         "fields": {
           "type": "button",
           "onClick": "() => { const value = { id: newId(), type, text: '' }; try { const next = appendBlock(book.content, unit.id, '', value); edit('content', next.content); setSelection({ unitId: "
@@ -1625,7 +1625,7 @@
       {
         "type": "select",
         "label": "Book type",
-        "line": 988,
+        "line": 991,
         "fields": {
           "value": "book.content.bookType",
           "onChange": "event => edit('content', { ...book.content, bookType: event.target.value })"
@@ -1636,7 +1636,7 @@
       {
         "type": "button",
         "label": "Add first chapter",
-        "line": 991,
+        "line": 994,
         "fields": {
           "type": "button",
           "onClick": "() => setModal('chapter')"
@@ -1647,7 +1647,7 @@
       {
         "type": "button",
         "label": "[setTab]",
-        "line": 1102,
+        "line": 1105,
         "fields": {
           "type": "button",
           "onClick": "() => setTab(key)"
@@ -1658,7 +1658,7 @@
       {
         "type": "input",
         "label": "Search books",
-        "line": 1105,
+        "line": 1108,
         "fields": {
           "type": "search",
           "maxLength": "180",
@@ -1673,7 +1673,7 @@
       {
         "type": "button",
         "label": "Search",
-        "line": 1107,
+        "line": 1110,
         "fields": {
           "type": "submit"
         },
@@ -1683,7 +1683,7 @@
       {
         "type": "input",
         "label": "Category",
-        "line": 1112,
+        "line": 1115,
         "fields": {
           "maxLength": "120",
           "defaultValue": "category",
@@ -1696,7 +1696,7 @@
       {
         "type": "select",
         "label": "Reading access",
-        "line": 1115,
+        "line": 1118,
         "fields": {
           "value": "access",
           "aria-label": "Reading access",
@@ -1712,7 +1712,7 @@
       {
         "type": "option",
         "label": "All access",
-        "line": 1116,
+        "line": 1119,
         "fields": {
           "value": "all"
         },
@@ -1722,7 +1722,7 @@
       {
         "type": "option",
         "label": "Premium",
-        "line": 1116,
+        "line": 1119,
         "fields": {
           "value": "restricted"
         },
@@ -1732,7 +1732,7 @@
       {
         "type": "select",
         "label": "Sort books",
-        "line": 1118,
+        "line": 1121,
         "fields": {
           "value": "sort",
           "aria-label": "Sort books",
@@ -1747,7 +1747,7 @@
       {
         "type": "option",
         "label": "Last updated",
-        "line": 1119,
+        "line": 1122,
         "fields": {
           "value": "recent"
         },
@@ -1757,7 +1757,7 @@
       {
         "type": "option",
         "label": "Title A–Z",
-        "line": 1119,
+        "line": 1122,
         "fields": {
           "value": "title"
         },
@@ -1767,7 +1767,7 @@
       {
         "type": "button",
         "label": "Archive selected drafts",
-        "line": 1123,
+        "line": 1126,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -1779,7 +1779,7 @@
       {
         "type": "toggle",
         "label": "Select all visible books",
-        "line": 1138,
+        "line": 1141,
         "fields": {
           "type": "checkbox",
           "checked": "Boolean(result.books.length && bulk.length === result.books.length)",
@@ -1792,7 +1792,7 @@
       {
         "type": "toggle",
         "label": "'Select ' + book.title",
-        "line": 1145,
+        "line": 1148,
         "fields": {
           "type": "checkbox",
           "checked": "selected.includes(book.id)",
@@ -1805,7 +1805,7 @@
       {
         "type": "button",
         "label": "•••",
-        "line": 1158,
+        "line": 1161,
         "fields": {
           "type": "button",
           "aria-label": "'Actions for ' + book.title",
@@ -1817,7 +1817,7 @@
       {
         "type": "button",
         "label": "Load more books",
-        "line": 1163,
+        "line": 1166,
         "fields": {
           "disabled": "busy",
           "onClick": "() => run(async () => { const page = await requestBooks('list', { user, params: { ...filters, after: result.next } }); setResult({ ...page, books: [...result.books, ...page.bo"
@@ -1828,7 +1828,7 @@
       {
         "type": "h2",
         "label": "Categories",
-        "line": 1169,
+        "line": 1172,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -1836,7 +1836,7 @@
       {
         "type": "button",
         "label": "books · published",
-        "line": 1171,
+        "line": 1174,
         "fields": {
           "type": "button",
           "onClick": "() => { setCategory(group.category); setParams(group.category ? { category: group.category } : {}); }"
@@ -1847,7 +1847,7 @@
       {
         "type": "h2",
         "label": "PDF manager",
-        "line": 1178,
+        "line": 1181,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -1855,7 +1855,7 @@
       {
         "type": "button",
         "label": "Export",
-        "line": 1199,
+        "line": 1202,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -1867,7 +1867,7 @@
       {
         "type": "button",
         "label": "Duplicate as draft",
-        "line": 1203,
+        "line": 1206,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -1879,7 +1879,7 @@
       {
         "type": "button",
         "label": "Publish update / Publish",
-        "line": 1210,
+        "line": 1213,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -1891,7 +1891,7 @@
       {
         "type": "button",
         "label": "[statusActionFor, run, status]",
-        "line": 1213,
+        "line": 1216,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -1903,7 +1903,7 @@
       {
         "type": "h1",
         "label": "BookAdminX",
-        "line": 1241,
+        "line": 1244,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -1911,7 +1911,7 @@
       {
         "type": "Link",
         "label": "Open library ↗",
-        "line": 1241,
+        "line": 1244,
         "fields": {
           "to": "/books"
         },
@@ -2270,7 +2270,7 @@
       {
         "type": "button",
         "label": "Format",
-        "line": 493,
+        "line": 565,
         "fields": {
           "type": "button",
           "onClick": "() => run(() => update(serialize(parse(value))))"
@@ -2281,7 +2281,7 @@
       {
         "type": "button",
         "label": "Validate",
-        "line": 494,
+        "line": 566,
         "fields": {
           "type": "button",
           "onClick": "handleValidate"
@@ -2292,7 +2292,7 @@
       {
         "type": "button",
         "label": "Preview content",
-        "line": 495,
+        "line": 567,
         "fields": {
           "type": "button",
           "onClick": "() => run(() => setCandidate(parse(value)))"
@@ -2303,7 +2303,7 @@
       {
         "type": "button",
         "label": "Copy",
-        "line": 496,
+        "line": 568,
         "fields": {
           "type": "button",
           "onClick": "() => run(async () => { await navigator.clipboard.writeText(value); setMessage('Copied to clipboard.'); })"
@@ -2314,7 +2314,7 @@
       {
         "type": "button",
         "label": "Download",
-        "line": 500,
+        "line": 572,
         "fields": {
           "type": "button",
           "onClick": "() => downloadSource(value, name, format)"
@@ -2325,10 +2325,10 @@
       {
         "type": "button",
         "label": "Import content / Apply changes",
-        "line": 501,
+        "line": 573,
         "fields": {
           "type": "button",
-          "onClick": "() => run(() => apply(parse(value)))"
+          "onClick": "handleApply"
         },
         "options": [],
         "confirm": ""
@@ -2336,7 +2336,7 @@
       {
         "type": "textarea",
         "label": "format === 'json' ? 'Canonical content JSON' : 'Structured book HTML'",
-        "line": 531,
+        "line": 604,
         "fields": {
           "value": "value",
           "aria-label": "format === 'json' ? 'Canonical content JSON' : 'Structured book HTML'",
@@ -2354,7 +2354,7 @@
       {
         "type": "select",
         "label": "Format",
-        "line": 67,
+        "line": 78,
         "fields": {
           "value": "mode",
           "onChange": "event => setMode(event.target.value)"
@@ -2368,7 +2368,7 @@
       {
         "type": "option",
         "label": "JSON",
-        "line": 68,
+        "line": 79,
         "fields": {
           "value": "json"
         },
@@ -2378,7 +2378,7 @@
       {
         "type": "option",
         "label": "HTML",
-        "line": 68,
+        "line": 79,
         "fields": {
           "value": "html"
         },
@@ -2388,7 +2388,7 @@
       {
         "type": "option",
         "label": "Spreadsheet or delimited text",
-        "line": 69,
+        "line": 80,
         "fields": {
           "value": "spreadsheet"
         },
@@ -2398,7 +2398,7 @@
       {
         "type": "select",
         "label": "Scope",
-        "line": 72,
+        "line": 83,
         "fields": {
           "value": "scope",
           "onChange": "event => setScope(event.target.value)"
@@ -2415,7 +2415,7 @@
       {
         "type": "option",
         "label": "Book or chapters",
-        "line": 73,
+        "line": 84,
         "fields": {
           "value": "book"
         },
@@ -2425,7 +2425,7 @@
       {
         "type": "option",
         "label": "Single chapter",
-        "line": 73,
+        "line": 84,
         "fields": {
           "value": "chapter"
         },
@@ -2435,7 +2435,7 @@
       {
         "type": "option",
         "label": "Single topic",
-        "line": 74,
+        "line": 85,
         "fields": {
           "value": "topic"
         },
@@ -2445,7 +2445,7 @@
       {
         "type": "option",
         "label": "Single question",
-        "line": 74,
+        "line": 85,
         "fields": {
           "value": "question"
         },
@@ -2455,7 +2455,7 @@
       {
         "type": "option",
         "label": "Questions or content blocks",
-        "line": 75,
+        "line": 86,
         "fields": {
           "value": "blocks"
         },
@@ -2465,7 +2465,7 @@
       {
         "type": "select",
         "label": "Operation",
-        "line": 77,
+        "line": 88,
         "fields": {
           "value": "operation",
           "onChange": "event => setOperation(event.target.value)"
@@ -2480,7 +2480,7 @@
       {
         "type": "option",
         "label": "Append",
-        "line": 78,
+        "line": 89,
         "fields": {
           "value": "append"
         },
@@ -2490,7 +2490,7 @@
       {
         "type": "option",
         "label": "Insert before selection",
-        "line": 78,
+        "line": 89,
         "fields": {
           "value": "insert",
           "disabled": "scope === 'book'"
@@ -2501,7 +2501,7 @@
       {
         "type": "option",
         "label": "Replace destination",
-        "line": 79,
+        "line": 90,
         "fields": {
           "value": "replace"
         },
@@ -2511,10 +2511,10 @@
       {
         "type": "select",
         "label": "Destination chapter",
-        "line": 81,
+        "line": 92,
         "fields": {
           "value": "unitId",
-          "onChange": "event => { setUnitId(event.target.value); setTopicId(''); }"
+          "onChange": "event => { setUnitId(event.target.value); setTopicId(''); setBlockId(''); }"
         },
         "options": [
           "Choose chapter"
@@ -2524,7 +2524,7 @@
       {
         "type": "option",
         "label": "Choose chapter",
-        "line": 82,
+        "line": 93,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -2532,7 +2532,7 @@
       {
         "type": "option",
         "label": "unit.id",
-        "line": 83,
+        "line": 94,
         "fields": {
           "value": "unit.id"
         },
@@ -2542,20 +2542,20 @@
       {
         "type": "select",
         "label": "Destination topic",
-        "line": 85,
+        "line": 96,
         "fields": {
           "value": "topicId",
-          "onChange": "event => setTopicId(event.target.value)"
+          "onChange": "event => { setTopicId(event.target.value); setBlockId(''); }"
         },
         "options": [
-          "New topic"
+          "Choose topic / New topic"
         ],
         "confirm": ""
       },
       {
         "type": "option",
-        "label": "New topic",
-        "line": 86,
+        "label": "Choose topic / New topic",
+        "line": 97,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -2563,7 +2563,7 @@
       {
         "type": "option",
         "label": "topic.id",
-        "line": 87,
+        "line": 98,
         "fields": {
           "value": "topic.id"
         },
@@ -2571,9 +2571,40 @@
         "confirm": ""
       },
       {
+        "type": "select",
+        "label": "Destination question",
+        "line": 100,
+        "fields": {
+          "value": "blockId",
+          "onChange": "event => setBlockId(event.target.value)"
+        },
+        "options": [
+          "Choose question"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Choose question",
+        "line": 101,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "item.id",
+        "line": 103,
+        "fields": {
+          "value": "item.id"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "input",
         "label": "Upload a file or paste source below",
-        "line": 92,
+        "line": 108,
         "fields": {
           "type": "file",
           "accept": ".json,.html,.xhtml,.htm",
@@ -5170,7 +5201,7 @@
       {
         "type": "h3",
         "label": "Recent Combined Parts",
-        "line": 381,
+        "line": 384,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -7257,8 +7288,19 @@
     "controls": [
       {
         "type": "button",
+        "label": "Copied! / Copy Link",
+        "line": 656,
+        "fields": {
+          "type": "button",
+          "onClick": "() => copyViewerLink(file)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
         "label": "Edit",
-        "line": 509,
+        "line": 659,
         "fields": {
           "type": "button",
           "onClick": "() => startEdit(file)"
@@ -7269,7 +7311,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 510,
+        "line": 660,
         "fields": {
           "type": "button",
           "onClick": "() => { if (details) setDetailsId(null); handleDeleteFile(file); }"
@@ -7280,7 +7322,7 @@
       {
         "type": "button",
         "label": "Details",
-        "line": 511,
+        "line": 661,
         "fields": {
           "type": "button",
           "aria-label": "`Preview details: ${file.name}`",
@@ -7292,7 +7334,7 @@
       {
         "type": "h2",
         "label": "📁 Files Manager",
-        "line": 517,
+        "line": 667,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -7300,7 +7342,7 @@
       {
         "type": "button",
         "label": "+ Upload New File",
-        "line": 521,
+        "line": 671,
         "fields": {
           "onClick": "() => setShowUploadModal(true)"
         },
@@ -7310,7 +7352,7 @@
       {
         "type": "button",
         "label": "⏳ Updating... / 📥 Bulk Update from Sheet",
-        "line": 527,
+        "line": 677,
         "fields": {
           "disabled": "bulkUpdating",
           "onClick": "handleBulkUpdateFromSheet"
@@ -7321,7 +7363,7 @@
       {
         "type": "button",
         "label": "🗑️ Clear Editor Sheet",
-        "line": 534,
+        "line": 684,
         "fields": {
           "onClick": "handleClearEditorSheet"
         },
@@ -7330,8 +7372,19 @@
       },
       {
         "type": "button",
+        "label": "⏳ Syncing D1... / ⚡ Sync Sheet → D1",
+        "line": 690,
+        "fields": {
+          "disabled": "syncingD1 || bulkUpdating",
+          "onClick": "handleSyncAllToD1"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
         "label": "🔄 Refresh",
-        "line": 540,
+        "line": 697,
         "fields": {
           "onClick": "loadFiles"
         },
@@ -7339,14 +7392,37 @@
         "confirm": ""
       },
       {
+        "type": "button",
+        "label": "✕",
+        "line": 730,
+        "fields": {
+          "type": "button",
+          "aria-label": "Dismiss uploaded file link",
+          "onClick": "() => setLastUploaded(null)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "input",
-        "label": "Search files by name...",
-        "line": 581,
+        "label": "Search files by name, tags, or ID...",
+        "line": 774,
         "fields": {
           "type": "text",
           "value": "searchTerm",
-          "placeholder": "Search files by name...",
+          "placeholder": "Search files by name, tags, or ID...",
           "onChange": "(e) => setSearchTerm(e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "[setStatusFilter]",
+        "line": 789,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setStatusFilter(key)"
         },
         "options": [],
         "confirm": ""
@@ -7354,7 +7430,7 @@
       {
         "type": "input",
         "label": "editForm.name",
-        "line": 615,
+        "line": 830,
         "fields": {
           "type": "text",
           "value": "editForm.name",
@@ -7365,11 +7441,12 @@
       },
       {
         "type": "input",
-        "label": "editForm.price",
-        "line": 626,
+        "label": "editForm.isPremium ? editForm.price : 0",
+        "line": 841,
         "fields": {
           "type": "number",
-          "value": "editForm.price",
+          "value": "editForm.isPremium ? editForm.price : 0",
+          "disabled": "!editForm.isPremium",
           "onChange": "(e) => setEditForm({ ...editForm, price: e.target.value })"
         },
         "options": [],
@@ -7378,7 +7455,7 @@
       {
         "type": "toggle",
         "label": "editForm.isPremium",
-        "line": 634,
+        "line": 850,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.isPremium",
@@ -7390,7 +7467,7 @@
       {
         "type": "toggle",
         "label": "editForm.showOnWebsite",
-        "line": 642,
+        "line": 858,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.showOnWebsite",
@@ -7402,7 +7479,7 @@
       {
         "type": "input",
         "label": "subject:Maths",
-        "line": 650,
+        "line": 866,
         "fields": {
           "type": "text",
           "value": "editForm.tags",
@@ -7414,9 +7491,10 @@
       },
       {
         "type": "button",
-        "label": "Save",
-        "line": 659,
+        "label": "Saving... / Save",
+        "line": 875,
         "fields": {
+          "disabled": "savingId === file.id",
           "onClick": "() => handleUpdateFile(file)"
         },
         "options": [],
@@ -7425,9 +7503,80 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 665,
+        "line": 882,
         "fields": {
+          "disabled": "savingId === file.id",
           "onClick": "() => setEditingFile(null)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "Files per page",
+        "line": 970,
+        "fields": {
+          "value": "pageSize",
+          "aria-label": "Files per page",
+          "onChange": "(e) => setPageSize(Number(e.target.value))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "/ page",
+        "line": 977,
+        "fields": {
+          "value": "size"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "First",
+        "line": 982,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage <= 1",
+          "onClick": "() => setCurrentPage(1)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Prev",
+        "line": 990,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage <= 1",
+          "onClick": "() => setCurrentPage(p => Math.max(1, p - 1))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Next",
+        "line": 1001,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage >= totalPages",
+          "onClick": "() => setCurrentPage(p => Math.min(totalPages, p + 1))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Last",
+        "line": 1009,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage >= totalPages",
+          "onClick": "() => setCurrentPage(totalPages)"
         },
         "options": [],
         "confirm": ""
@@ -7435,7 +7584,7 @@
       {
         "type": "h3",
         "label": "File details",
-        "line": 750,
+        "line": 1026,
         "fields": {
           "id": "fm-detail-title"
         },
@@ -7443,21 +7592,9 @@
         "confirm": ""
       },
       {
-        "type": "button",
-        "label": "✕",
-        "line": 750,
-        "fields": {
-          "type": "button",
-          "aria-label": "Close details",
-          "onClick": "() => setDetailsId(null)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
         "type": "h3",
         "label": "Upload New File",
-        "line": 762,
+        "line": 1038,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -7465,7 +7602,7 @@
       {
         "type": "button",
         "label": "✕",
-        "line": 763,
+        "line": 1039,
         "fields": {
           "onClick": "() => setShowUploadModal(false)"
         },
@@ -7475,7 +7612,7 @@
       {
         "type": "button",
         "label": "Preview PDF",
-        "line": 780,
+        "line": 1056,
         "fields": {
           "type": "button",
           "disabled": "uploading",
@@ -7487,7 +7624,7 @@
       {
         "type": "input",
         "label": "File display name",
-        "line": 791,
+        "line": 1067,
         "fields": {
           "type": "text",
           "value": "editForm.name",
@@ -7500,7 +7637,7 @@
       {
         "type": "input",
         "label": "subject:Maths, course:BCA",
-        "line": 812,
+        "line": 1089,
         "fields": {
           "type": "text",
           "value": "editForm.tags",
@@ -7513,7 +7650,7 @@
       {
         "type": "toggle",
         "label": "Premium File",
-        "line": 823,
+        "line": 1100,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.isPremium",
@@ -7525,7 +7662,7 @@
       {
         "type": "toggle",
         "label": "Show on Website",
-        "line": 831,
+        "line": 1108,
         "fields": {
           "type": "checkbox",
           "checked": "editForm.showOnWebsite",
@@ -7537,7 +7674,7 @@
       {
         "type": "button",
         "label": "Uploading... / ⬆️ Upload to Cloudflare",
-        "line": 840,
+        "line": 1117,
         "fields": {
           "disabled": "uploading || !selectedFile",
           "onClick": "handleUpload"
@@ -7554,7 +7691,7 @@
       {
         "type": "h2",
         "label": "📤 Multiple Files Upload",
-        "line": 214,
+        "line": 232,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -7562,7 +7699,7 @@
       {
         "type": "Link",
         "label": "PDF templates",
-        "line": 218,
+        "line": 236,
         "fields": {
           "to": "/admin/pdf-branding"
         },
@@ -7572,7 +7709,7 @@
       {
         "type": "button",
         "label": "Apply Default to All",
-        "line": 221,
+        "line": 239,
         "fields": {
           "onClick": "applyDefaultToAll"
         },
@@ -7581,8 +7718,18 @@
       },
       {
         "type": "button",
+        "label": "Clear Completed",
+        "line": 246,
+        "fields": {
+          "onClick": "clearCompletedFiles"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
         "label": "Clear All",
-        "line": 227,
+        "line": 253,
         "fields": {
           "onClick": "clearAllFiles"
         },
@@ -7592,7 +7739,7 @@
       {
         "type": "button",
         "label": "Upload All ( )",
-        "line": 233,
+        "line": 259,
         "fields": {
           "onClick": "handleUploadAll"
         },
@@ -7602,7 +7749,7 @@
       {
         "type": "button",
         "label": "Close PDF preview",
-        "line": 246,
+        "line": 272,
         "fields": {
           "type": "button",
           "onClick": "() => setPreview(null)"
@@ -7613,18 +7760,19 @@
       {
         "type": "h3",
         "label": "Default Metadata (applies to all files)",
-        "line": 262,
+        "line": 288,
         "fields": {},
         "options": [],
         "confirm": ""
       },
       {
         "type": "input",
-        "label": "defaultMetadata.price",
-        "line": 266,
+        "label": "defaultMetadata.isPremium ? defaultMetadata.price : 0",
+        "line": 292,
         "fields": {
           "type": "number",
-          "value": "defaultMetadata.price",
+          "value": "defaultMetadata.isPremium ? defaultMetadata.price : 0",
+          "disabled": "!defaultMetadata.isPremium",
           "onChange": "(e) => setDefaultMetadata({ ...defaultMetadata, price: e.target.value })"
         },
         "options": [],
@@ -7633,7 +7781,7 @@
       {
         "type": "input",
         "label": "subject:Maths, course:BCA",
-        "line": 275,
+        "line": 302,
         "fields": {
           "type": "text",
           "value": "defaultMetadata.tags",
@@ -7646,7 +7794,7 @@
       {
         "type": "toggle",
         "label": "Premium",
-        "line": 285,
+        "line": 312,
         "fields": {
           "type": "checkbox",
           "checked": "defaultMetadata.isPremium",
@@ -7658,7 +7806,7 @@
       {
         "type": "toggle",
         "label": "Show on Website",
-        "line": 293,
+        "line": 320,
         "fields": {
           "type": "checkbox",
           "checked": "defaultMetadata.showOnWebsite",
@@ -7670,7 +7818,7 @@
       {
         "type": "input",
         "label": "📁 Select Files",
-        "line": 303,
+        "line": 330,
         "fields": {
           "type": "file",
           "multiple": "true",
@@ -7682,9 +7830,22 @@
         "confirm": ""
       },
       {
+        "type": "input",
+        "label": "fileItem.metadata.name ?? fileItem.name",
+        "line": 366,
+        "fields": {
+          "type": "text",
+          "value": "fileItem.metadata.name ?? fileItem.name",
+          "disabled": "uploading || fileItem.status === 'success'",
+          "onChange": "(e) => updateFileMetadata(fileItem.id, 'name', e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "button",
         "label": "Preview PDF",
-        "line": 345,
+        "line": 379,
         "fields": {
           "type": "button",
           "disabled": "uploading",
@@ -7695,12 +7856,12 @@
       },
       {
         "type": "input",
-        "label": "fileItem.metadata.price",
-        "line": 357,
+        "label": "fileItem.metadata.isPremium ? fileItem.metadata.price : 0",
+        "line": 391,
         "fields": {
           "type": "number",
-          "value": "fileItem.metadata.price",
-          "disabled": "uploading || fileItem.status === 'success'",
+          "value": "fileItem.metadata.isPremium ? fileItem.metadata.price : 0",
+          "disabled": "!fileItem.metadata.isPremium || uploading || fileItem.status === 'success'",
           "onChange": "(e) => updateFileMetadata(fileItem.id, 'price', e.target.value)"
         },
         "options": [],
@@ -7709,7 +7870,7 @@
       {
         "type": "toggle",
         "label": "fileItem.metadata.isPremium === true",
-        "line": 366,
+        "line": 400,
         "fields": {
           "type": "checkbox",
           "checked": "fileItem.metadata.isPremium === true",
@@ -7722,7 +7883,7 @@
       {
         "type": "toggle",
         "label": "fileItem.metadata.showOnWebsite === true",
-        "line": 375,
+        "line": 409,
         "fields": {
           "type": "checkbox",
           "checked": "fileItem.metadata.showOnWebsite === true",
@@ -7735,7 +7896,7 @@
       {
         "type": "input",
         "label": "subject:Maths",
-        "line": 384,
+        "line": 418,
         "fields": {
           "type": "text",
           "value": "fileItem.metadata.tags || ''",
@@ -7749,7 +7910,7 @@
       {
         "type": "button",
         "label": "❌",
-        "line": 402,
+        "line": 439,
         "fields": {
           "onClick": "() => removeFile(fileItem.id)"
         },
@@ -7757,9 +7918,20 @@
         "confirm": ""
       },
       {
+        "type": "button",
+        "label": "Copied! / Copy Link",
+        "line": 456,
+        "fields": {
+          "type": "button",
+          "onClick": "() => copyViewerLink(fileItem.uploadedFileId, fileItem.id)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "input",
         "label": "Select Files to Upload",
-        "line": 427,
+        "line": 480,
         "fields": {
           "type": "file",
           "multiple": "true",
@@ -9577,6 +9749,17 @@
         },
         "options": [],
         "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Retry Instagram (check first) / Retry Instagram",
+        "line": 143,
+        "fields": {
+          "disabled": "!!busy",
+          "onClick": "()=>{if(j.platforms.instagram.status==='uncertain'&&!confirm('Check Instagram first. Retry only if this post is not on Instagram?'))return;run('queue',{action:'retry-instagram"
+        },
+        "options": [],
+        "confirm": "Check Instagram first. Retry only if this post is not on Instagram?"
       },
       {
         "type": "button",
@@ -14664,7 +14847,7 @@
       {
         "type": "h1",
         "label": "Users",
-        "line": 70,
+        "line": 79,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -14672,7 +14855,7 @@
       {
         "type": "input",
         "label": "Email address or UID",
-        "line": 75,
+        "line": 84,
         "fields": {
           "value": "query",
           "placeholder": "Exact email or UID",
@@ -14685,7 +14868,7 @@
       {
         "type": "button",
         "label": "Search",
-        "line": 77,
+        "line": 86,
         "fields": {
           "type": "submit",
           "disabled": "busy || !query.trim()"
@@ -14696,7 +14879,7 @@
       {
         "type": "button",
         "label": "All users",
-        "line": 78,
+        "line": 87,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -14708,7 +14891,7 @@
       {
         "type": "button",
         "label": "Confirm",
-        "line": 88,
+        "line": 97,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -14720,7 +14903,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 89,
+        "line": 98,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -14732,7 +14915,7 @@
       {
         "type": "button",
         "label": "Enable / Disable",
-        "line": 114,
+        "line": 123,
         "fields": {
           "type": "button",
           "disabled": "busy || !!confirmation",
@@ -14744,7 +14927,7 @@
       {
         "type": "button",
         "label": "Revoke sessions",
-        "line": 115,
+        "line": 124,
         "fields": {
           "type": "button",
           "disabled": "busy || !!confirmation",
@@ -14754,9 +14937,79 @@
         "confirm": ""
       },
       {
+        "type": "select",
+        "label": "Users per page",
+        "line": 141,
+        "fields": {
+          "value": "pageSize",
+          "aria-label": "Users per page",
+          "onChange": "event => { setPageSize(Number(event.target.value)); setCurrentPage(1); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "/ page",
+        "line": 151,
+        "fields": {
+          "value": "size"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "First",
+        "line": 156,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage <= 1",
+          "onClick": "() => setCurrentPage(1)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Prev",
+        "line": 157,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage <= 1",
+          "onClick": "() => setCurrentPage(p => Math.max(1, p - 1))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Next",
+        "line": 159,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage >= totalPages",
+          "onClick": "() => setCurrentPage(p => Math.min(totalPages, p + 1))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Last",
+        "line": 160,
+        "fields": {
+          "type": "button",
+          "disabled": "safePage >= totalPages",
+          "onClick": "() => setCurrentPage(totalPages)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "button",
         "label": "Load more",
-        "line": 126,
+        "line": 164,
         "fields": {
           "type": "button",
           "disabled": "busy",

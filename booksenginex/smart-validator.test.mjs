@@ -46,11 +46,11 @@ test('2. escapes nested HTML formatting inside <p> and promotes to rich-text/htm
   assert.ok(result.source.includes('&lt;strong&gt;important&lt;/strong&gt;'));
 });
 
-test('3. detects and restores existing ID mismatch on scoped HTML edits', () => {
-  const html = `<section data-topic="wrong-id"><h3>Topic</h3></section>`;
-  const result = inspectAndNormalizeHtmlSource(html, { expectedId: 'orig-topic-id', scope: 'topic' });
-  assert.ok(result.issues.some(i => i.code === 'ID_MISMATCH'));
-  assert.ok(result.source.includes('data-topic="orig-topic-id"'));
+test('3. leaves scoped IDs for the destination-aware import pipeline', () => {
+  const html = `<section data-topic="source-id"><h3>Topic</h3></section>`;
+  const result = inspectAndNormalizeHtmlSource(html);
+  assert.equal(result.source, html);
+  assert.ok(!result.issues.some(issue => issue.category === 'id'));
 });
 
 test('4. suggests and auto-fixes unsupported block type aliases', () => {

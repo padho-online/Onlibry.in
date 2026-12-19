@@ -2,6 +2,8 @@
 
 This reference documents the deterministic validation, error diagnostics, formatting normalization, auto-fix engine, and exact AI-generation schema for BooksEngineX.
 
+HTML and JSON replacements use the selected destination ID automatically. Whole-book updates also keep the catalog slug. The importer retains explicit descendant IDs and matches regenerated IDs using unique titles or block text under the corresponding parent. Use the original exported IDs for content you substantially rewrite. Validation evaluates the resulting draft, and warnings allow import to proceed.
+
 ## 1. Validation Modes
 
 | Mode | Behavior |
@@ -24,7 +26,6 @@ All automatic fixes preserve educational content, wording, answers, options, lis
 | Nested HTML tags inside `<p>` | Escapes inner formatting markup into `<p>` and converts block type to `rich-text` (inline tags) or `html` (block tags). |
 | Raw `<svg>` inside `<p>` | Escapes SVG markup inside `<p>` and sets `data-type="svg"`. |
 | Missing mandatory `<p>` inside `<div data-block>` | Inserts empty `<p></p>` as the first child. |
-| Scoped ID mismatch | Restores the existing selected chapter/topic/block ID to preserve reader links, bookmarks, highlights, and progress. |
 | Unsupported block type aliases | Converts aliases (`bullet-list` → `unordered-list`, `numbered-list` → `ordered-list`, `math` → `equation`, `callout` → `note`, etc.) to canonical types. |
 | Missing `schemaVersion` / `bookType` | Normalizes `'1'`, `'1.0'`, `'v1'`, or missing `schemaVersion` to integer `1`; missing `bookType` to `'textbook'`. |
 | Missing `text` property | Adds `"text": ""` safely. |

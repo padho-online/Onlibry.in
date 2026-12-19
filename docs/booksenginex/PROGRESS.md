@@ -4,6 +4,22 @@
 
 Production web routes enforce the book quota through the shared guest-sample table. Book pages expose table-of-contents data for browsing. Reading, direct content and offline package requests enforce the selected book. The API lifecycle fixture covers anonymous and signed-in access.
 
+## 19 December 2026 — Stable IDs during HTML and JSON replacement
+
+The scoped editor rejected source IDs before normalization. Smart Validator separately rewrote a scoped HTML attribute and tried to find a chapter ID outside the JSON wrapper. Whole-book replacement could pass a source ID or slug into the draft schema. The save handler already updated by selected catalog ID and revision. It now uses the selected row's slug and discards any nested source book ID before validating.
+
+The authoring import pipeline normalizes HTML and JSON before checking the resulting draft. Scoped replacements keep the selected ID. Whole-book and nested replacements retain explicit IDs and match regenerated IDs by unique titles or block text under the corresponding parent. A single-question replacement changes only the selected question. The source validator uses the same draft check as preview and apply. The publish path still writes a version under the existing catalog row.
+
+The implementation is in `booksenginex/import-identity.mjs`, `api.mjs`, `smart-validator.mjs` and the Books admin import, source editor and HTML parser. The disposable SQLite lifecycle fixture verifies the old slug and topic route, stable question and passage IDs, unchanged progress, bookmarks, highlights, notes and a purchased-book entitlement, and stable catalog row count across save and publish. Verified baseline `15776af` on `main`.
+
+All 48 BooksEngineX, ExamEngineX and AdsManagerX regression tests passed. Chromium covered ordinary HTML creation, scoped JSON and HTML updates, non-blocking warnings, malformed source, chapter replacement, whole-book HTML replacement, saving and publishing. The offline Chromium fixture, `npm run build`, `npm run build:cloudflare:production`, and the regenerated admin manual's PDF checks passed.
+
+Rebased the fix onto GitHub main `ecbe7fb`, retaining the upstream scoped HTML parser, localized repairs and guest access controls. The combined release passed BooksEngineX, ExamEngineX, AdsManagerX, guest access and PDF delivery regression suites. The online and offline browser fixtures and admin handbook PDF verification passed again.
+
+Production `onlibry-web` version `39829e81-7c5b-4139-a293-1b1d5bb78d9a` was deployed from the verified workspace build. Rollback version `3b88ef06-b93b-4130-bf7c-c15ce1e073a8` restores the prior Worker. The release requires no database migration.
+
+The live homepage, Books catalog, admin shell and catalog API returned 200. The live Books admin bundle matched the verified local asset byte for byte. The anonymous admin API returned 401. Authenticated save and publish were covered in disposable fixtures. Production Books records were left untouched during verification.
+
 ## 19 December 2026 — Continuous reader blank-screen fix
 
 Production reproduced the reported `PublicBooks-CsbNboei.js` stack in Economics for Management at section 1.2 and in Investment Analysis and Portfolio Management at 2.10.4 Beta Coefficient. The Chromium source stack maps `Be` to `numberedHtmlList`, `He` to `normalizeBookMarkup`, and `Ze` to `Markup` and its `useMemo` callback. The formatter removed every paragraph in a numbered run and then tried to insert its list before the first detached paragraph.

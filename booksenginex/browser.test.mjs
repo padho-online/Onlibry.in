@@ -9,6 +9,7 @@ import { DEFAULT_CONFIG } from '../src/adsmanagerx/config.js';
 import { PDFDocument } from 'pdf-lib';
 import { moduleDefaults } from './settings.mjs';
 import { bookPrintDocument, renderBookPrint } from './pdf-print.mjs';
+import { contentToHtml } from '../src/booksenginex/html.js';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } });
@@ -78,6 +79,7 @@ try {
     ({ ...book, title, id: 'catalog-' + index, slug: 'catalog-' + index, coverAssetId: null, reading_access: index % 2 ? 'free' : 'restricted' }))];
   const draft = { ...book, revision: 1, status: 'draft', reading_access: 'free' };
   let adminSave;
+  let adminPublish;
   let settingsSave;
   let catalogParams;
   const progressCalls = [];
@@ -129,8 +131,13 @@ try {
       if (action === 'list') return send({ books: catalog.map(item => ({ ...item, status: 'draft', revision: 1,
         units: item.content.units.length, questions: 2 })) });
       if (action === 'admin-counts') return send({ total: catalog.length, counts: { draft: catalog.length } });
-      if (action === 'draft') return send({ book: draft });
+      if (action === 'draft') return send({ book: adminPublish ?
+        { ...draft, ...adminSave.book, status: 'published', published_version: 1, revision: adminPublish.revision + 1 } : draft });
       if (action === 'create') return send({ id: draft.id });
+      if (action === 'publish') {
+        adminPublish = JSON.parse(request.postData());
+        return send({ revision: adminPublish.revision + 1 });
+      }
       if (action === 'templates') return send({ templates: [] });
       if (action === 'collections') return send({ collections: [{ slug: 'science-pack', books: 6 }, { slug: 'exam-practice', books: 2 }] });
       if (action === 'collection-books') return send({ books: catalog });
@@ -633,16 +640,19 @@ try {
   await changeSource('{');
   await page.click('button::-p-text(Validate)');
   await page.waitForSelector('.books-source-workspace [role="alert"]');
-  const updated = { ...JSON.parse(original), text: 'Define linear momentum.\n  Include the unit.' };
-  await changeSource(JSON.stringify(updated));
-  await page.click('button::-p-text(Apply changes)');
+  const originalQuestion = JSON.parse(original);
+  await changeSource('```json\n' + JSON.stringify({ ...originalQuestion, id: 'foreign-question', text: 'Define linear momentum.\n  Include the unit.' }) + '\n```');
+  await page.click('button::-p-text(Validate)');
+  await page.waitForSelector('p[role="status"]::-p-text(Source is valid with 1 warning)');
+  await page.click('button::-p-text(Apply Validated Content)');
   await page.click('button::-p-text(HTML Editor)');
   await capture('html-editor');
   const markup = await page.$eval('.books-source-input textarea', node => node.value);
   assert.match(markup, /Define linear momentum\.\n  Include the unit\./);
+  await changeSource(markup.replace(/data-block="[^"]+"/, 'data-block="foreign-html-question"')
+    .replace('Define linear momentum.', 'What is linear momentum?'));
   await page.click('button::-p-text(Validate)');
-  await page.waitForSelector('p::-p-text(Source is valid.)');
-  await changeSource(markup.replace('Define linear momentum.', 'What is linear momentum?'));
+  await page.waitForSelector('p[role="status"]::-p-text(Source is valid)');
   await page.click('button::-p-text(Apply changes)');
   await page.click('button::-p-text(JSON Editor)');
   const returnedJson = await page.$eval('.books-source-input textarea', node => JSON.parse(node.value));
@@ -685,13 +695,55 @@ try {
   await page.click('button::-p-text(Save draft)');
   await page.waitForSelector('p::-p-text(Draft saved)');
   assert.equal(adminSave.revision, 1);
+  const fixtureBookId = adminSave.id;
   const questions = adminSave.book.content.units[1].topics[0].blocks;
   assert.equal(questions.length, 2);
-  assert.equal(questions[1].id, updated.id);
+  assert.equal(questions[1].id, originalQuestion.id);
   assert.equal(questions[1].text, 'What is linear momentum?\n  Include the unit.');
   assert.equal(questions[1].answer, 'Mass times velocity.');
   assert.deepEqual(questions[1].answerBlocks[0].rows, [['—', 'Units'], ['1.5', 'kg m/s']]);
   assert.equal(questions[1].answerBlocks[1].text, 'Keep <strong>all text</strong>.');
+  const chapter = adminSave.book.content.units[1];
+  await page.click('.books-editor-toolbar button::-p-text(Import)');
+  await page.select('dialog select:has(option[value="chapter"])', 'chapter');
+  await page.select('dialog select:has(option[value="replace"])', 'replace');
+  await changeSource(JSON.stringify({ ...chapter, id: 'foreign-chapter', title: 'Revised chapter',
+    topics: chapter.topics.map(topic => ({ ...topic, id: 'foreign-topic' })) }));
+  await page.click('dialog button::-p-text(Validate)');
+  await page.waitForSelector('dialog p[role="status"]::-p-text(Source is valid)');
+  page.once('dialog', dialog => void dialog.accept());
+  await page.click('dialog button::-p-text(Import content)');
+  await page.waitForSelector('dialog[open]', { hidden: true });
+  await page.click('button::-p-text(Save draft)');
+  await page.waitForSelector('p::-p-text(Draft saved)');
+  assert.equal(adminSave.id, fixtureBookId);
+  assert.equal(adminSave.book.content.units[1].id, chapter.id);
+  assert.equal(adminSave.book.content.units[1].topics[0].id, chapter.topics[0].id);
+  assert.equal(adminSave.book.content.units[1].title, 'Revised chapter');
+  const replacementHtml = contentToHtml(adminSave.book.content, {
+    id: 'foreign-book', slug: 'foreign-slug', title: 'Revised physics',
+  }).replace(`data-unit="${chapter.id}"`, 'data-unit="foreign-unit"')
+    .replace(` data-topic="${chapter.topics[0].id}"`, '').replace(` data-block="${originalQuestion.id}"`, '');
+  await page.click('.books-editor-toolbar button::-p-text(Import)');
+  await page.select('dialog select:has(option[value="spreadsheet"])', 'html');
+  await page.select('dialog select:has(option[value="chapter"])', 'book');
+  await page.select('dialog select:has(option[value="replace"])', 'replace');
+  await changeSource(replacementHtml);
+  await page.click('dialog button::-p-text(Validate)');
+  await page.waitForSelector('dialog p[role="status"]::-p-text(Source is valid)');
+  page.once('dialog', dialog => void dialog.accept());
+  await page.click('dialog button::-p-text(Import content)');
+  await page.waitForSelector('dialog[open]', { hidden: true });
+  await page.click('button::-p-text(Save draft)');
+  await page.waitForSelector('p::-p-text(Draft saved)');
+  assert.equal(adminSave.book.slug, draft.slug);
+  assert.equal(adminSave.book.title, 'Revised physics');
+  const revised = adminSave.book.content.units[1];
+  assert.deepEqual([revised.id, revised.topics[0].id, revised.topics[0].blocks[1].id],
+    [chapter.id, chapter.topics[0].id, originalQuestion.id]);
+  await page.click('button::-p-text(Publish saved draft)');
+  await page.waitForSelector('p::-p-text(Book published)');
+  assert.deepEqual(adminPublish, { id: fixtureBookId, revision: 4 });
   await page.click('.books-editor-toolbar button::-p-text(Settings)');
   await page.click('button::-p-text(Analytics)');
   await page.click('summary::-p-text(Book activity)');

@@ -132,7 +132,7 @@ function htmlParseIssue(source, problem, context) {
 
 const htmlSourceFixes = new Set(['strip-fence', 'strip-html-comments', 'decode-named-entities', 'escape-ampersands',
   'strip-extra-attrs', 'normalize-table-tags', 'escape-svg', 'escape-nested-p', 'insert-missing-p', 'alias-block-type',
-  'restore-expected-id', 'repair-unsupported-markup', 'generate-missing-id']);
+  'repair-unsupported-markup', 'generate-missing-id']);
 
 export default function SourceWorkspace({
   format,
@@ -146,7 +146,6 @@ export default function SourceWorkspace({
   onPaste,
   importing = false,
   existingBook = null,
-  expectedId = null,
   scope = 'book',
   operation = 'replace',
   sourceContext = {},
@@ -171,7 +170,7 @@ export default function SourceWorkspace({
     change(nextValue);
   };
 
-  function runDiagnostics(sourceText, modeOverride = validationMode) {
+  function inspectSource(sourceText, modeOverride) {
     const activeFormat = sourceFormat(sourceText) ?? format;
     const raw = sourceText || '';
     const extraIssues = [];
@@ -204,7 +203,6 @@ export default function SourceWorkspace({
         }],
         strictError: 'Empty source',
       };
-      setReport(emptyReport);
       return emptyReport;
     }
 
@@ -250,7 +248,6 @@ export default function SourceWorkspace({
             issues: [diag],
             strictError: diag.explanation,
           };
-          setReport(strictReport);
           return strictReport;
         }
         const repaired = repairJsonText(raw);
@@ -266,7 +263,6 @@ export default function SourceWorkspace({
             issues: [...extraIssues, diag],
             strictError: diag.explanation,
           };
-          setReport(brokenReport);
           return brokenReport;
         }
         try {
@@ -304,7 +300,6 @@ export default function SourceWorkspace({
             issues: [diag],
             strictError: diag.explanation,
           };
-          setReport(brokenReport);
           return brokenReport;
         }
       }
@@ -313,14 +308,12 @@ export default function SourceWorkspace({
       const diagReport = validateContentDiagnostics(wrapped, {
         mode: modeOverride,
         existingBook,
-        expectedId,
         scope,
         sourceText: raw,
         format: 'json',
         operation,
         extraIssues,
       });
-      setReport(diagReport);
       return diagReport;
     }
 
@@ -331,7 +324,7 @@ export default function SourceWorkspace({
       try {
         parsedScoped = parseScopedStructuredHtml(raw, scope);
       } catch (problem) {
-        inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
+        inspected = inspectAndNormalizeHtmlSource(raw);
         const parseIssue = htmlParseIssue(raw, problem, sourceContext);
         if (problem.blockId) {
           inspected.issues = inspected.issues.map(issue => issue.blockId !== problem.blockId ? issue : {
@@ -348,62 +341,14 @@ export default function SourceWorkspace({
       }
       if (parsedScoped) {
         const diagReport = validateContentDiagnostics(parsedScoped.parsed, {
-          mode: modeOverride, existingBook, expectedId, scope, sourceText: raw,
+          mode: modeOverride, existingBook, sourceText: raw,
           format: 'html', operation, extraIssues: inspected.issues,
         });
-        setReport(diagReport);
         return diagReport;
       }
     } else {
-      inspected = inspectAndNormalizeHtmlSource(raw, { expectedId, scope });
+      inspected = inspectAndNormalizeHtmlSource(raw);
     }
-    if (!structured && inspected.issues.length === 0) {
-      // Ordinary HTML article fragment — validate via existing parse()
-      try {
-        parse(raw);
-        const okReport = {
-          valid: true,
-          strictValid: true,
-          mode: modeOverride,
-          status: 'valid',
-          summary: { errors: 0, warnings: 0, formatting: 0, autoFixable: 0, manualReview: 0 },
-          usage: {
-            contentBytes: new TextEncoder().encode(raw).byteLength,
-            maxContentBytes: 1000 * 1024,
-            sourceBytes: new TextEncoder().encode(raw).byteLength,
-            maxSourceBytes: 3 * 1024 * 1024,
-            units: 0, maxUnits: 100,
-            maxTopicsInUnit: 0, maxTopics: 100,
-            maxBlocksInTopic: 0, maxBlocks: 150,
-            maxAnswerBlocksInQuestion: 0, maxAnswerBlocks: 20,
-          },
-          issues: [],
-          strictError: null,
-        };
-        setReport(okReport);
-        return okReport;
-      } catch (err) {
-        inspected.issues.push({
-          id: 'html-plain-error',
-          code: 'HTML_PLAIN_ERROR',
-          name: err.message,
-          severity: 'error',
-          category: 'structure',
-          line: 1,
-          column: 1,
-          start: 0,
-          end: 0,
-          path: 'html',
-          location: 'HTML source',
-          current: '(unreadable HTML)',
-          expected: 'Headings, paragraphs or lists with readable text',
-          explanation: err.message,
-          suggestion: 'Add readable headings, paragraphs or list items.',
-          autoFixable: false,
-        });
-      }
-    }
-
     const errors = inspected.issues.filter(i => i.severity === 'error').length;
     const warnings = inspected.issues.filter(i => i.severity === 'warning').length;
     const formatting = inspected.issues.filter(i => i.category === 'formatting').length;
@@ -419,8 +364,36 @@ export default function SourceWorkspace({
       issues: inspected.issues,
       strictError: errors > 0 ? inspected.issues.find(i => i.severity === 'error')?.name : null,
     };
-    setReport(htmlReport);
     return htmlReport;
+  }
+
+  function runDiagnostics(sourceText, modeOverride = validationMode) {
+    const details = inspectSource(sourceText, modeOverride);
+    let candidate;
+    let error;
+    try {
+      if (!sourceText.trim()) throw Error('Empty source');
+      candidate = parse(sourceText);
+    } catch (problem) {
+      error = problem.message;
+    }
+    const issues = candidate ? details.issues.filter(issue => issue.severity === 'warning') : [...details.issues];
+    if (error && !issues.some(issue => issue.severity === 'error' && [issue.name, issue.explanation].includes(error))) {
+      issues.unshift({ id: 'draft-validation', name: error, explanation: error, severity: 'error', category: 'structure',
+        location: 'Draft', autoFixable: false });
+    }
+    const summary = {
+      errors: issues.filter(issue => issue.severity === 'error').length,
+      warnings: issues.filter(issue => issue.severity === 'warning').length,
+      formatting: issues.filter(issue => issue.category === 'formatting').length,
+      autoFixable: issues.filter(issue => issue.autoFixable).length,
+      manualReview: issues.filter(issue => issue.severity === 'error' && !issue.autoFixable).length,
+    };
+    const usage = candidate ? validateContentDiagnostics(candidate.draft ?? candidate, { sourceText }).usage : details.usage;
+    const result = { ...details, valid: !error, strictValid: !error, strictError: error, issues, summary, usage,
+      status: error ? (details.status === 'fixable' ? 'fixable' : 'invalid') : summary.warnings ? 'warnings' : 'valid' };
+    setReport(result);
+    return result;
   }
 
   function applySafeFixes(onlyIssue = null) {
@@ -451,7 +424,6 @@ export default function SourceWorkspace({
       } else {
         const { wrapped, unwrap } = wrapScopedObject(parsedObj, scope);
         const fixed = applyAllSafeFixes(wrapped, {
-          expectedId,
           scope,
           fixFormatting: true,
           existingBook,
@@ -471,7 +443,7 @@ export default function SourceWorkspace({
       }
 
       if (repairSource) {
-        const inspected = inspectAndNormalizeHtmlSource(before, { expectedId, scope, onlyIssue });
+        const inspected = inspectAndNormalizeHtmlSource(before, { onlyIssue });
         if (inspected.issues.some(issue => issue.category === 'security')) {
           const nextReport = runDiagnostics(before);
           setError('Resolve the reported unsafe markup before applying repairs.');
@@ -485,7 +457,7 @@ export default function SourceWorkspace({
       }
       if (parsedScoped && (!onlyIssue || !htmlSourceFixes.has(onlyIssue.fixKind))) {
         const fixed = applyAllSafeFixes(parsedScoped.parsed, {
-          expectedId, scope, fixFormatting: false, existingBook, operation, onlyIssue, fillEmptyTableHeaders: true,
+          fixFormatting: false, existingBook, operation, onlyIssue, fillEmptyTableHeaders: true,
         });
         if (fixed.changes.length > 0) {
           allChanges.push(...fixed.changes);
@@ -565,12 +537,7 @@ export default function SourceWorkspace({
     }
     const nextReport = runDiagnostics(value, validationMode);
     if (nextReport.strictValid) {
-      try {
-        parse(value);
-        setMessage(nextReport.summary.warnings ? `Source is valid with ${nextReport.summary.warnings} warning(s).` : 'Source is valid.');
-      } catch (err) {
-        setError(err.message);
-      }
+      setMessage(nextReport.summary.warnings ? `Source is valid with ${nextReport.summary.warnings} warning(s).` : 'Source is valid.');
     } else {
       setError(`${nextReport.summary.errors} error(s) found. Expand the diagnostics below for exact locations and fixes.`);
     }
@@ -608,6 +575,7 @@ export default function SourceWorkspace({
       </button>
     </div>
     {format === 'html' && <p>Paste an Onlibry HTML export or ordinary HTML with headings, paragraphs and lists.</p>}
+    {operation === 'replace' && <p>The destination keeps its existing ID. Matching content keeps its reader links.</p>}
     <ValidationPanel
       report={report}
       mode={validationMode}

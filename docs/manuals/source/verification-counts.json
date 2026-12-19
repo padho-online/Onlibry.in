@@ -4,8 +4,8 @@
   "adminPages": 18,
   "subsections": 127,
   "tabs": 65,
-  "controls": 1173,
-  "settings": 635,
+  "controls": 1190,
+  "settings": 639,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "6c5f4dbd788670be9c3b436ba047cea149a68dd4",
+  "revision": "ecbe7fbde6bc40ec60a2e8533224719d644cb43d",
   "chapterList": [
     {
       "n": 1,
@@ -49,8 +49,8 @@
       ],
       "subsections": 5,
       "tabs": 0,
-      "controls": 37,
-      "settings": 18
+      "controls": 47,
+      "settings": 20
     },
     {
       "n": 3,
@@ -75,8 +75,8 @@
       ],
       "subsections": 25,
       "tabs": 0,
-      "controls": 204,
-      "settings": 84
+      "controls": 205,
+      "settings": 85
     },
     {
       "n": 4,
@@ -168,8 +168,8 @@
       ],
       "subsections": 2,
       "tabs": 0,
-      "controls": 20,
-      "settings": 9
+      "controls": 25,
+      "settings": 10
     },
     {
       "n": 10,
@@ -224,7 +224,7 @@
       ],
       "subsections": 20,
       "tabs": 0,
-      "controls": 131,
+      "controls": 132,
       "settings": 49
     },
     {

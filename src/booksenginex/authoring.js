@@ -1,5 +1,6 @@
 import { newBookContent, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
-import { contentToHtml, htmlToContent, isStructuredBookHtml, plainHtmlArticle, scopedContentFromHtml, scopedContentToHtml } from './html';
+import { bookWriteFields, normalizeImportedNodes } from '../../booksenginex/import-identity.mjs';
+import { contentToHtml, htmlToContent, isStructuredBookHtml, plainHtmlArticle, scopedContentFromHtml, scopedContentToHtml } from './html.js';
 
 export const draftFields = ({ title, slug, description, category, content, sample_text, metadata }) =>
   ({ title, slug, description, category, content, sample_text, metadata });
@@ -76,13 +77,14 @@ function blocksFromHtml(source) {
   return { title, blocks };
 }
 
-export function bookFromSource(source, format, fallback) {
+function parseBookSource(source, format, fallback) {
   source = unwrapCodeFence(source, format);
   if (format === 'html') {
     if (isStructuredBookHtml(source)) {
       let metadata;
       const content = htmlToContent(source, value => { metadata = value; });
-      return withSlug({ ...draftFields(fallback), ...metadata, content });
+      return withSlug({ ...draftFields(fallback), ...metadata,
+        title: metadata?.title || fallback.title || content.units[0]?.title || 'Imported book', content });
     }
     const { title, blocks } = blocksFromHtml(source);
     const chapter = title || 'Imported chapter';
@@ -94,13 +96,24 @@ export function bookFromSource(source, format, fallback) {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw Error('Paste a complete book object or Books JSON with a units array.');
   if (value.content !== undefined) return withSlug({ ...draftFields(fallback), ...value,
     title: value.title || fallback.title || value.content?.units?.[0]?.title || 'Imported book',
-    content: normalizeContent(value.content) });
+    content: value.content });
   const { schemaVersion, bookType, settings, units, ...metadata } = value;
   if (units === undefined) throw Error('Books JSON needs a units array, or a book object with content.units.');
   return withSlug({ ...draftFields(fallback), ...metadata,
-    title: metadata.title || fallback.title || units?.[0]?.title || 'Imported book', content: normalizeContent({
+    title: metadata.title || fallback.title || units?.[0]?.title || 'Imported book', content: {
     schemaVersion, bookType, units, ...(settings !== undefined ? { settings } : {}),
-  }) });
+  } });
+}
+
+export function bookFromSource(source, format, fallback, operation = 'new') {
+  const replacing = operation === 'replace';
+  const book = bookWriteFields(parseBookSource(source, format, fallback), replacing ? fallback : null);
+  const content = normalizeContent(book.content);
+  if (!content || typeof content !== 'object' || Array.isArray(content)) return book;
+  return { ...book, content: { ...content,
+    ...(replacing && content.settings === undefined && fallback.content.settings !== undefined ?
+      { settings: fallback.content.settings } : {}),
+    units: normalizeImportedNodes(content.units, 'units', replacing ? fallback.content.units : undefined) } };
 }
 
 export function selectedNode(content, { unitId, topicId, blockId }) {
@@ -122,7 +135,7 @@ export function nodeToSource(value, scope, format) {
   return format === 'json' ? JSON.stringify(value, null, 2) : scopedContentToHtml(value, scope);
 }
 
-export function nodeFromSource(source, scope, format, selected) {
+export function parseNodeSource(source, scope, format, selected) {
   source = unwrapCodeFence(source, format);
   if (format === 'json') return JSON.parse(source);
   if (isStructuredBookHtml(source)) return scopedContentFromHtml(source, scope);
@@ -137,6 +150,17 @@ export function nodeFromSource(source, scope, format, selected) {
     title: title || (scope === 'topic' ? selected?.title : '') || 'Overview', blocks };
   return scope === 'topic' ? topic : { ...selected, id: selected?.id || newId(),
     title: title || selected?.title || 'Imported chapter', topics: [topic] };
+}
+
+export function nodeFromSource(source, scope, format, selected) {
+  const value = parseNodeSource(source, scope, format, selected);
+  if (scope === 'blocks' || !value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const field = { chapter: 'units', topic: 'topics', question: 'blocks' }[scope];
+  return normalizeImportedNodes([value], field, selected ? [selected] : undefined, selected?.id)[0];
+}
+
+export function importedBlocks(blocks, previous) {
+  return normalizeImportedNodes(blocks, 'blocks', previous);
 }
 
 export function checkedDraft(candidate, slug) {
