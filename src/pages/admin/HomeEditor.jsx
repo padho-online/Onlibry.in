@@ -1,7 +1,7 @@
 import "./AdminResponsive.css";
 import { Link } from "react-router-dom";
 // src/pages/admin/HomeEditor.jsx - D1 Database Version
-import { useState, useEffect, useRef } from 'react';
+import { lazy, Suspense, useState, useEffect, useRef } from 'react';
 import { 
   getAllQuickAccessAdminFromD1,
   addQuickAccessButtonToD1,
@@ -25,6 +25,8 @@ import {
 import * as Icons from 'lucide-react';
 import IconPicker, { AVAILABLE_ICONS, CATEGORY_ICONS, getIconComponent } from '../../components/IconPicker';
 import { BANNER_TEMPLATES, bannerTemplateValue, getBannerTemplate } from '../../utils/bannerTemplates';
+
+const HomeSliderWorkspace = lazy(() => import('../../homesliderx/Workspace'));
 
 // Cloudinary configuration
 const CLOUDINARY_CLOUD_NAME = 'djnwoi3hk';
@@ -376,9 +378,15 @@ function HomeEditor() {
           📢 Notifications
         </button>
         <button onClick={() => setActiveTab('slider')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'slider' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
-          🎠 Slider Cards
+          🎠 Legacy Slider Cards
+        </button>
+        <button onClick={() => setActiveTab('studio')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'studio' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+          HomeSliderX V2.0
         </button>
       </div>
+      {activeTab === 'studio' && <Suspense fallback={<p>Loading HomeSliderX…</p>}>
+        <HomeSliderWorkspace legacy={sliderCards} />
+      </Suspense>}
 
       {/* ============================================ */}
       {/* QUICK ACCESS BUTTONS TAB */}

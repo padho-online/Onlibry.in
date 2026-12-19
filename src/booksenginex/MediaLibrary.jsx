@@ -36,7 +36,7 @@ function MediaThumbnail({ asset, user }) {
   return src ? <img src={src} alt={asset.name} loading="lazy" /> : null;
 }
 
-export default function MediaLibrary({ user, select }) {
+export default function MediaLibrary({ user, select, allowRetire = true }) {
   const [filters, setFilters] = useState({ q: '', mime: '' });
   const [query, setQuery] = useState(filters);
   const [page, setPage] = useState(null);
@@ -101,7 +101,7 @@ export default function MediaLibrary({ user, select }) {
       <p>{asset.name}</p>
       <div className="books-actions">
         {select && <button type="button" onClick={() => select(asset)}>Use image</button>}
-        <button type="button" disabled={busy} onClick={() => retire(asset)}>Retire image</button>
+        {allowRetire && <button type="button" disabled={busy} onClick={() => retire(asset)}>Retire image</button>}
       </div>
     </article>)}</div>
     {page?.next && <div className="books-actions"><button type="button" onClick={() => setAfter(page.next)}>Next media page</button></div>}

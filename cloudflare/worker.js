@@ -72,6 +72,32 @@ async function handler(request, env, context) {
       return res.status(503).json({ error: 'This route is not enabled on the migration preview' });
     }
 
+    if (path === '/api/homesliderx') {
+      const { routeHomeSlider } = await import('../homesliderx/api.js');
+      return routeHomeSlider(request, {
+        db: env.BOOKS_DB,
+        bucket: env.RENDER_JOBS,
+        catalog: env.CATALOG_SERVICE,
+        blocked: staging && !(env.BOOKS_LOCAL_DEVELOPMENT === 'true' && ['localhost', '127.0.0.1'].includes(url.hostname)),
+        async verifyAdmin(input) {
+          const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+          return verifyIndexXAdmin(input);
+        },
+        async verifyIdentity(token) {
+          const { auth } = await import('../lib/firebase-admin.js');
+          return auth.verifyIdToken(token, true);
+        },
+        async verifyLegacy(id) {
+          if (!env.CATALOG_SERVICE || !env.CATALOG_ADMIN_SECRET) return false;
+          const result = await env.CATALOG_SERVICE.fetch('https://catalog.internal/api/admin/slider-cards/all', {
+            headers: { 'X-Admin-Key': env.CATALOG_ADMIN_SECRET },
+          });
+          if (!result.ok) return false;
+          return (await result.json()).cards?.some(card => String(card.id) === id);
+        },
+      });
+    }
+
     if (path === '/api/books') {
       const { routeBooks } = await import('../booksenginex/api.mjs');
       return routeBooks(request, {
