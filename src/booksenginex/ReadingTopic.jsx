@@ -46,7 +46,7 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
     {first && group.introduction && <p>{group.introduction}</p>}
     {!dedicated && <TopicStudyTools book={book} group={group} topic={topic} user={user} offlineAssets={offlineAssets} study={study} />}
     <BookBlockSequence blocks={picked} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
-      user={book.reading_access === 'restricted' ? user : null} studyMode={mode === 'study' || mode === 'revision'}
+      user={user} studyMode={mode === 'study' || mode === 'revision'}
       blockProps={block => ({
         number: questionNumbers.get(block.id),
         inlineAnswers: dedicated && (preferences?.answers !== 'hide' || block.id === forceAnswerQuestion),

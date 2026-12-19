@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Guest book, PDF, mock and quiz access
+
+Implemented the guest limit across books, PDFs, mock tests and quizzes. Production rollout is pending. See [handover](HANDOVER.md) for migration and Worker order.
+
 ## 19 December 2026 — BooksEngineX continuous reader
 
 The continuous reader now inserts a generated list before removing its numbered paragraphs. A rendering fault in one passage falls back to its sanitized source. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for test results and the production smoke check.

@@ -16,6 +16,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { invokeLegacyRead, legacyApi } from './legacy-api.js';
 import { apiRefusal, blogAuthorPrefix, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
 import { withUpstreams } from './upstreams.js';
+import { guestSamples } from './guest-samples.js';
 
 const handlers = {
   '/api/create-order': retiredOrder,
@@ -75,6 +76,7 @@ async function handler(request, env, context) {
       const { routeBooks } = await import('../booksenginex/api.mjs');
       return routeBooks(request, {
         db: env.BOOKS_DB,
+        guestSample: !staging && env.BOOKS_DB ? guestSamples(env.BOOKS_DB, request.headers.get('Cookie')) : null,
         bucket: env.RENDER_JOBS,
         dispatchPdf() {
           context.waitUntil(import('./book-pdf-queue.js').then(({ drainBookPdfQueue }) => drainBookPdfQueue(env)).catch(() => null));
@@ -199,6 +201,9 @@ async function handler(request, env, context) {
       const refusal = apiRefusal({ path, method: request.method, action, staging, isolatedPreview, env });
       if (refusal) return unavailable(refusal);
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
+      if (!staging && action === 'file_delivery' && env.BOOKS_DB) {
+        req.guestSample = guestSamples(env.BOOKS_DB, request.headers.get('Cookie'));
+      }
       await subscription(req, res);
     } else if (path.startsWith(blogAuthorPrefix)) {
       if (staging) return unavailable();
@@ -223,6 +228,10 @@ async function handler(request, env, context) {
       if (hasRequestBody(request.method)) {
         const text = await readRequestBodyText(request);
         req.body = parseLegacyBody(text);
+      }
+      if (!staging && path === '/api/indexx' && ['subscriptionx', 'loggerx'].includes(query.engine) &&
+          (query.action || req.body?.action) === 'file_delivery' && env.BOOKS_DB) {
+        req.guestSample = guestSamples(env.BOOKS_DB, request.headers.get('Cookie'));
       }
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {

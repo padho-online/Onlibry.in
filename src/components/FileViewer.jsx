@@ -9,6 +9,7 @@ import FileUnlockBanner from './FileUnlockBanner';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import GuestSampleLogin from './GuestSampleLogin';
 import { auth } from '../config/firebase';
 import { useCart } from '../contexts/CartContext';
 import PdfViewer from '../viewer/PdfViewer';
@@ -36,6 +37,7 @@ function FileViewer() {
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [guestLimit, setGuestLimit] = useState(null);
   const [pdfUrl, setPdfUrl] = useState('');
   const [sampleInfo, setSampleInfo] = useState(null);
   const [canView, setCanView] = useState(false);
@@ -113,6 +115,7 @@ function FileViewer() {
     const sequence = ++loadSequence.current;
     if (!preserveReader) setLoading(true);
     setError(null);
+    setGuestLimit(null);
 
     if (!preserveReader) {
       setPdfUrl('');
@@ -126,7 +129,7 @@ function FileViewer() {
     try {
       try {
         const delivery = await getFileDelivery(actualFileId, 'view').catch(failure => {
-          if ([401, 403].includes(failure.status)) return getFileDelivery(actualFileId, 'preview');
+          if (failure.code !== 'GUEST_SAMPLE_USED' && [401, 403].includes(failure.status)) return getFileDelivery(actualFileId, 'preview');
           throw failure;
         });
         if (sequence !== loadSequence.current) return;
@@ -154,6 +157,11 @@ function FileViewer() {
         setIsPurchased(decision?.entitlementSource?.startsWith('individual:') === true);
       } catch (failure) {
         if (sequence !== loadSequence.current) return;
+        if (failure.code === 'GUEST_SAMPLE_USED') {
+          setGuestLimit(actualFileId);
+          setPdfUrl('');
+          return;
+        }
         if (![401, 403].includes(failure.status)) throw failure;
         setFile(failure.file || null);
       }
@@ -333,6 +341,8 @@ function FileViewer() {
       </div>
     );
   }
+
+  if (!user && guestLimit === actualFileId && actualFileId) return <GuestSampleLogin kind="pdf" />;
 
   if (error) {
     return (

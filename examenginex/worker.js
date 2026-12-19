@@ -27,7 +27,7 @@ const all=(db,sql,...params)=>db.prepare(sql).bind(...params).all().then(result=
 const run=(db,sql,...params)=>db.prepare(sql).bind(...params).run();
 const summary=a=>({id:a.id,startedAt:a.started_at,expiresAt:a.expires_at,revision:a.revision,answers:JSON.parse(a.answers),submittedAt:a.submitted_at});
 class RequestError extends Error {
-  constructor(message,status=400){super(message);this.status=status;}
+  constructor(message,status=400,code){super(message);this.status=status;this.code=code;}
 }
 
 function secureEqual(a,b){
@@ -132,8 +132,18 @@ async function start(db,body,request){
   if (publishedMark(paper) === null) throw new RequestError('Administrator review required for exam marking',409);
   if(!markedFree(paper.free)&&(!owner.startsWith('firebase:')||(request.headers.get('X-Exam-Entitled')!=='yes'&&request.headers.get('X-Exam-Entitled-Version')!==paper.version_id)))throw new RequestError('Paper access required',403);
   const now=Date.now();
-  await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
-    VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000);
+  const inserted = await run(db,`INSERT INTO exam_attempts(id,owner,version_id,started_at,expires_at)
+    SELECT ?,?,?,?,?
+    WHERE ? = 0 OR NOT EXISTS (
+      SELECT 1 FROM exam_attempts a JOIN exam_versions v ON v.id=a.version_id
+      WHERE a.owner=? AND coalesce(json_extract(v.scheme,'$.examination.kind'),v.kind)=?
+    )
+    ON CONFLICT(id) DO NOTHING`,body.attemptId,owner,paper.version_id,now,now+paper.duration_seconds*1000,
+    Number(owner.startsWith('guest:')),owner,body.kind);
+  if (!inserted.meta.changes && owner.startsWith('guest:')) {
+    const existing = await first(db,'SELECT owner FROM exam_attempts WHERE id=?',body.attemptId);
+    if (!existing) throw new RequestError('You have used your guest attempt. Sign in to start another.',403,'GUEST_SAMPLE_USED');
+  }
   return getAttempt(db,body.attemptId,owner);
 }
 
@@ -595,7 +605,7 @@ export default {
       }
       return json({error:'Not found'},404);
     }catch(e){
-      if(e instanceof RequestError)return json({error:e.message},e.status);
+      if(e instanceof RequestError)return json({error:e.message,...(e.code ? {code:e.code} : {})},e.status);
       console.error('ExamEngineX request failed',e.message);
       return json({error:'Exam service temporarily unavailable'},503);
     }

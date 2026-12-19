@@ -1,5 +1,9 @@
 # ExamEngineX progress
 
+## Guest book, PDF, mock and quiz access
+
+The attempt insert atomically enforces one guest attempt per effective exam kind. Existing attempt IDs still resume. The smoke suite covers concurrent starts, mock and quiz independence and a signed-in attempt. The gateway uses a first-party cookie to retain the existing guest owner.
+
 ## Books catalog links (13 December 2026)
 
 BookAdminX selects published mocks and quizzes from the existing exam catalog. SmartReaderX links to existing student URLs by catalog slug. Chromium verified a fixture link. Verify against real published records during Books staging acceptance.

@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## Guest book, PDF, mock and quiz access
+
+Roll out migration 0031 to the SubscriptionX D1 database, then deploy the web Worker before the file delivery Worker so PDF viewers already request signed URLs. Deploy ExamEngineX for mock and quiz limits. Verify first use, resume, second-use login prompts and the return link. If reverting the web Worker, revert the file delivery Worker first so the older viewer can still load its free links.
+
 ## 19 December 2026 — BooksEngineX continuous reader
 
 The numbered-list formatter now inserts the list while its anchor is attached. The reader has passage and topic error boundaries. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for the stack and verification. After rollout, check the released reader bundle and scroll past Economics for Management section 1.2 and Investment Analysis and Portfolio Management section 2.10.4.

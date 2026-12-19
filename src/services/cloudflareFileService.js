@@ -73,7 +73,7 @@ export async function getAllFilesFromSheet(forceRefresh = false) {
             tagsList: tagsArray,
             tagsString: file.tagsString || '',
             downloadUrl: `${WORKER_URL}/download/${encodeURIComponent(fileId)}`,
-            viewerUrl: `${WORKER_URL}/view/${encodeURIComponent(fileId)}`,
+            viewerUrl: `/viewer/${encodeURIComponent(fileId)}`,
             fileUrl: `${WORKER_URL}/${encodeURIComponent(fileId)}`
           };
         });
@@ -132,7 +132,7 @@ export function getDownloadUrl(file) {
 
 export function getViewerUrl(file) {
   const key = file.cloudflareKey || file.id;
-  return `${WORKER_URL}/view/${encodeURIComponent(key)}`;
+  return `/viewer/${encodeURIComponent(file.id || key)}`;
 }
 
 async function getClientIP() {

@@ -31,7 +31,7 @@ const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.versio
 const publicJoin = 'FROM books_catalog b JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version';
 const adminFields = 'id, slug, title, description, category, status, revision, published_version, updated_at, reading_access, sale_price_paise, purchase_permissions, sample_text, free_offline';
 
-function reject(status, message) { throw Object.assign(new Error(message), { booksStatus: status }); }
+function reject(status, message, code) { throw Object.assign(new Error(message), { booksStatus: status, code }); }
 function draftBook(row) {
   const { draft, metadata, ...book } = row;
   return { ...book, metadata: JSON.parse(metadata), content: JSON.parse(draft) };
@@ -75,9 +75,9 @@ const hasExternalImages = content => content.units.some(unit => unit.topics.some
   block.type === 'image' || block.answerBlocks?.some(part => part.type === 'image') ||
   block.promptBlocks?.some(part => part.type === 'image'))));
 
-export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess, dispatchPdf }) {
+export async function routeBooks(request, { db, bucket, enabled, blocked, verifyAdmin, verifyIdentity, verifyAccess, dispatchPdf, guestSample }) {
   const reply = (data, status = 200, headers = {}) => Response.json(data, {
-    status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...headers },
+    status, headers: { 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff', ...(guestSample?.cookie ? { 'Set-Cookie': guestSample.cookie } : {}), ...headers },
   });
   if (!enabled || !db || blocked) return reply({ error: 'BooksEngineX is unavailable' }, 503);
   const url = new URL(request.url);
@@ -91,6 +91,11 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       if (!authorization?.startsWith('Bearer ') || !verifyIdentity) return null;
       try { return await verifyIdentity(authorization.slice(7)); }
       catch { return null; }
+    }
+    async function allowGuestBook(book, identity) {
+      if (!identity?.uid && guestSample && !(await guestSample.claim('book', book.id))) {
+        reject(403, 'You have used your guest book. Sign in to read another book.', 'GUEST_SAMPLE_USED');
+      }
     }
     const published = async (key, value) => {
       const book = await query('SELECT ' + publicFields + ', b.sale_price_paise, b.free_offline, CASE WHEN v.public_preview=1 THEN v.sample_text ELSE \'\' END AS sample_text, v.metadata, v.published_at ' + publicJoin +
@@ -188,7 +193,9 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       if (request.headers.has('Authorization') && !identity?.uid) reject(401, 'Sign in to refresh offline access');
       const book = await published('slug', url.searchParams.get('slug') ?? '');
       if (!book || url.searchParams.get('version') !== String(book.version)) reject(404, 'Book publication not found');
-      const response = await offlineRoute({ action, book, identity, capability: (await access(book, identity)).offline,
+      const capability = (await access(book, identity)).offline;
+      if (action === 'offline-package' && capability?.allowed) await allowGuestBook(book, identity);
+      const response = await offlineRoute({ action, book, identity, capability,
         query, bucket, content, reply, reject });
       if (action === 'offline-package' && response.ok) {
         await recordBookActivity(query, book.id, identity?.uid, [['offline_copy', String(book.version)]]);
@@ -206,6 +213,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         if (action === 'search') {
           const term = (url.searchParams.get('q') ?? '').trim();
           if (term.length < 2 || term.length > 100) reject(400, 'Enter 2 to 100 characters to search');
+          await allowGuestBook(book, identity);
           return reply({ results: searchBookIndex(await index(book, 'search'), term) });
         }
         const manifest = await index(book, 'manifest');
@@ -214,18 +222,26 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         if (unitIndex < 0 || topicIndex < 0) reject(404, 'Topic not found');
         const topic = await currentVersion(book, 'json_extract(v.content,?)', [`$.units[${unitIndex}].topics[${topicIndex}]`]);
         if (!topic) reject(404, 'Topic not found');
+        await allowGuestBook(book, identity);
         await recordBookActivity(query, book.id, identity?.uid, [['topic_read', topic.id]]);
         return reply({ topic });
       }
       const { sale_price_paise: salePrice, free_offline: _offline, ...metadata } = book;
-      const payload = capabilities.read.allowed ? action === 'manifest' ? await index(book, 'manifest') : await content(book) : null;
-      const readerManifest = action === 'manifest' ? payload ?? await currentVersion(book, 'v.reader_manifest') : payload;
+      const guestDetails = Boolean(guestSample && !identity?.uid && action === 'manifest' && url.searchParams.get('details') === '1');
+      if (capabilities.read.allowed && !guestDetails) await allowGuestBook(book, identity);
+      const source = capabilities.read.allowed ? action === 'manifest' ? await index(book, 'manifest') : await content(book) : null;
+      const payload = guestDetails && source ? {
+        ...source, units: source.units.map(unit => ({
+          id: unit.id, title: unit.title, number: unit.number, topics: unit.topics.map(({ id, title }) => ({ id, title })),
+        })),
+      } : source;
+      const readerManifest = action === 'manifest' ? source ?? await currentVersion(book, 'v.reader_manifest') : source;
       const units = readerManifest?.units;
       const topics = units?.flatMap(unit => unit.topics);
       const counts = units && { units: units.length, topics: topics.length,
         questions: topics.reduce((total, topic) => total + (topic.questions?.length ??
           topic.blocks?.filter(block => ['question', 'mcq'].includes(block.type)).length ?? 0), 0) };
-      if (payload) await recordBookActivity(query, book.id, identity?.uid, [['book_open', '']]);
+      if (payload && !guestDetails) await recordBookActivity(query, book.id, identity?.uid, [['book_open', '']]);
       return reply({ book: { ...metadata, pricePaise: bookPurchasePrice({ ...metadata, sale_price_paise: salePrice }),
         ...(counts ? { counts } : {}), ...(payload ? { content: payload } : {}) }, capabilities });
     }
@@ -233,11 +249,18 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     if (action === 'media-public' || action === 'cover-public') {
       const book = await published('slug', url.searchParams.get('slug') ?? '');
       const version = url.searchParams.get('version');
-      if (!book || ((version !== null || action === 'cover-public') && version !== String(book.version)) ||
-          (action === 'media-public' && book.reading_access !== 'free' && !(await access(book, await account())).read.allowed)) {
+      if (!book || ((version !== null || action === 'cover-public') && version !== String(book.version))) reject(404, 'Image not found');
+      const identity = action === 'media-public' && (guestSample || book.reading_access !== 'free') ? await account() : null;
+      if (action === 'media-public' && book.reading_access !== 'free' && !(await access(book, identity)).read.allowed) {
         reject(404, 'Image not found');
       }
-      return await mediaRoute({ action, request, url, query, bucket, reject, reply, book });
+      const media = await mediaRoute({ action, request, url, query, bucket, reject, reply, book });
+      if (action !== 'media-public' || !guestSample || !media.ok) return media;
+      await allowGuestBook(book, identity);
+      if (!guestSample.cookie) return media;
+      const headers = new Headers(media.headers);
+      headers.set('Set-Cookie', guestSample.cookie);
+      return new Response(media.body, { status: media.status, headers });
     }
     if (['progress-get', 'progress-save', 'my-books'].includes(action)) {
       const identity = await account();
@@ -436,7 +459,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     if (!result.meta.changes) reject(409, 'This draft changed. Reload before trying again');
     return reply({ revision: body.revision + 1 });
   } catch (error) {
-    if (error.booksStatus) return reply({ error: error.message }, error.booksStatus);
+    if (error.booksStatus) return reply({ error: error.message, ...(error.code ? { code: error.code } : {}) }, error.booksStatus);
     if (/books_(media_refs|template_media|cover_refs)\.asset_id/.test(error.message)) return reply({ error: 'Content references a missing or retired asset' }, 422);
     console.error('BooksEngineX request failed', action, error.name);
     return reply({ error: 'Book operation failed' }, 500);

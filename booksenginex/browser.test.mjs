@@ -166,6 +166,19 @@ try {
       catalogParams = url.searchParams;
       return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ books: catalog }) });
     }
+    const guestUsed = () => request.respond({
+      status: 403, contentType: 'application/json',
+      body: JSON.stringify({ code: 'GUEST_SAMPLE_USED', error: 'Sign in to continue' }),
+    });
+    if (url.pathname === '/api/books' && url.searchParams.get('slug') === 'guest-used') return guestUsed();
+    if (url.pathname === '/api/subscriptionx' && url.searchParams.get('action') === 'file_delivery' &&
+        JSON.parse(request.postData() || '{}').id === 'guest-used') return guestUsed();
+    if (url.pathname === '/api/exam-engine' && url.searchParams.get('action') === 'catalog') {
+      const kind = url.searchParams.get('kind');
+      return request.respond({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ items: [{ id: 'guest-' + kind, slug: 'guest-' + kind, title: 'Guest ' + kind, kind, free: true }] }) });
+    }
+    if (url.pathname === '/api/exam-engine' && JSON.parse(request.postData() || '{}').action === 'start') return guestUsed();
     if (url.pathname === '/api/books') return request.respond({
       status: 200, contentType: 'application/json',
       body: JSON.stringify(url.searchParams.get('slug') === 'locked' ? { book: { slug: 'locked', title: 'Locked study book', reading_access: 'restricted',
@@ -720,6 +733,14 @@ try {
   assert.equal(progressState.bookmarks.topic, true);
   assert.equal(progressState.notes.topic, 'Offline-safe fixture note');
   assert.equal(progressState.highlights.passage[0].quote, 'Save this');
+  for (const path of ['/books/guest-used/read#chapter', '/viewer/guest-used?preview=true', '/mock-test/guest-mock', '/quiz/guest-quiz']) {
+    await page.goto(origin + path, { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('h1::-p-text(Sign in to continue)');
+    await page.click('section:has(h1) a[href="/login"]');
+    await page.waitForFunction(() => location.pathname === '/login');
+    assert.equal(await page.evaluate(() => history.state.usr.from.pathname), path);
+  }
+  console.log('Guest login gates and return URLs passed for book, PDF, mock and quiz');
   assert.deepEqual(scriptErrors, []);
   console.log('Books browser fixture passed: catalog, details, reader, reader progress and settings, rich blocks, HTML round-trip, XLSX preview, draft autosave and account sync');
 } finally {

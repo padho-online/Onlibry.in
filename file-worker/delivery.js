@@ -74,8 +74,7 @@ export default async function deliverPdf(request, env) {
   if (row.results.length !== 1 || row.results[0].show_on_website !== 1) return reply(404, cors);
   const file = row.results[0];
   if (file.is_premium !== 0 && file.is_premium !== 1) return reply(403, cors);
-  if ((file.is_premium === 1 || mode === 'download' || mode === 'preview') &&
-      !(await verifyAnyGrant(deliverySecrets(env), url.searchParams.get('grant'), file.id, mode))) {
+  if (!(await verifyAnyGrant(deliverySecrets(env), url.searchParams.get('grant'), file.id, mode))) {
     return reply(403, cors);
   }
 

@@ -11,6 +11,7 @@ import ReaderSettings, { useReaderPreferences } from './ReaderSettings';
 import ReaderToolbar from './ReaderToolbar';
 import { useBookProgress } from './progress';
 import { useAuth } from '../contexts/AuthContext';
+import GuestSampleLogin from '../components/GuestSampleLogin';
 import { requestBooks } from './client';
 import { createSubscriptionOrder, verifySubscriptionPayment } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
@@ -739,6 +740,7 @@ export default function PublicBooks({ reading = false }) {
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
   const [more, setMore] = useState(false);
+  const [guestLimit, setGuestLimit] = useState(null);
   const [refresh, setRefresh] = useState(0);
   const [payment, setPayment] = useState(null);
   const [continueReading, setContinueReading] = useState(null);
@@ -753,19 +755,23 @@ export default function PublicBooks({ reading = false }) {
     const controller = new AbortController();
     setResult(null);
     setError('');
+    setGuestLimit(null);
     if ((savedView && !user) || (bookSlug && loading)) return () => controller.abort();
     const action = bookSlug ? 'manifest' : savedView ? 'my-books' : collectionView ? collection ? 'collection-books' : 'collections' : 'catalog';
     requestBooks(action, {
-      params: bookSlug ? { slug: bookSlug } : savedView ? { view: libraryView } : collectionView ?
+      params: bookSlug ? { slug: bookSlug, ...(!reading ? { details: '1' } : {}) } : savedView ? { view: libraryView } : collectionView ?
         collection ? { collection } : {} : catalogFilters, signal: controller.signal,
       user: savedView || bookSlug ? user : undefined,
     }).then(data => {
       if (!controller.signal.aborted) setResult({ ...data, savedView, scope, filterKey });
     }).catch(error => {
-      if (!controller.signal.aborted) setError(error.message);
+      if (!controller.signal.aborted) {
+        if (error.code === 'GUEST_SAMPLE_USED') setGuestLimit(bookSlug);
+        else setError(error.message);
+      }
     });
     return () => controller.abort();
-  }, [bookSlug, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey, collectionView, collection]);
+  }, [bookSlug, reading, savedView, libraryView, scope, user, loading, refresh, catalogFilters, filterKey, collectionView, collection]);
 
   async function checkout(book) {
     const update = (busy, message = '') => setPayment({ id: book.id, uid: user.uid, busy, message });
@@ -830,6 +836,7 @@ export default function PublicBooks({ reading = false }) {
   }, [book, readExpiry]);
   const reload = () => setRefresh(value => value + 1);
   const counts = book?.counts ?? (book?.content ? contentCounts(book.content) : null);
+  if (!loading && !user && guestLimit === bookSlug && bookSlug) return <GuestSampleLogin kind="book" />;
   const listing = <>
     {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open your book library.</p>}
     {error && <p role="alert">{error}</p>}

@@ -3,6 +3,7 @@
 
 import { useEffect, useState } from 'react';
 import { auth } from '../config/firebase';
+import { guestSampleRequest } from './guestSampleRequest.js';
 
 const BASE_URL = '/api/subscriptionx';
 export const SUBSCRIPTION_FILE_CART_TYPE = 'subscriptionx-file';
@@ -33,7 +34,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
   const requestOwner = auth.currentUser?.uid;
   let response;
   try {
-    response = await fetch(`${BASE_URL}?${search.toString()}`, {
+    const send = async () => fetch(`${BASE_URL}?${search.toString()}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -42,6 +43,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
       body: ['POST', 'PUT', 'PATCH'].includes(method) ? JSON.stringify(body || {}) : undefined,
       cache: 'no-store'
     });
+    response = await (action === 'file_delivery' && !requestOwner ? guestSampleRequest(send) : send());
   } catch {
     throw new Error('Could not reach the subscription service. Check your connection.');
   }
@@ -55,7 +57,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
 
   if (auth.currentUser?.uid !== requestOwner) throw new Error('Account changed during this request');
   if (!response.ok || data.success === false) {
-    throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status:response.status, file:data.file});
+    throw Object.assign(new Error(data.error || `Request failed (${response.status})`), {status:response.status, file:data.file, code:data.code});
   }
   return data;
 }

@@ -28,7 +28,7 @@ const EXAMS={prepare,batch:async statements=>{
 }};
 const EXAM_GATEWAY_SECRET='local-smoke-test-only-secret-0000000';
 const env={EXAMS,EXAM_GATEWAY_SECRET};
-const owner='guest:'+'1'.repeat(64);
+const owner='firebase:'+'1'.repeat(64);
 const request=(path,method='GET',body,actingOwner=owner)=>{
   return worker.fetch(new Request('https://examenginex.test'+path,{
     method,headers:{Authorization:'Bearer '+EXAM_GATEWAY_SECRET,'X-Exam-Owner':actingOwner},
@@ -191,6 +191,15 @@ const reclassifiedAttempt='8f10db1b-51bc-49cd-9290-a9d6dd983013';
 assert.equal((await request('/attempts','POST',{kind:'mock',paperId:trusted.paperId,attemptId:reclassifiedAttempt})).status,404);
 assert.equal((await request('/attempts','POST',{kind:'quiz',paperId:trusted.paperId,attemptId:reclassifiedAttempt})).status,200);
 assert.equal(sql.prepare('SELECT version_id FROM exam_attempts WHERE id=?').get(reclassifiedAttempt).version_id,updated);
+const guestOwner='guest:'+'3'.repeat(64);
+const guestStart=(kind,paperId,attemptId=crypto.randomUUID())=>request('/attempts','POST',{kind,paperId,attemptId},guestOwner);
+const race=await Promise.all([guestStart('mock','demo'),guestStart('mock','demo')]);
+assert.deepEqual(race.map(response=>response.status).sort(),[200,403]);
+assert.equal((await race.find(response=>response.status===403).json()).code,'GUEST_SAMPLE_USED');
+const guestMock=await race.find(response=>response.ok).json();
+assert.equal((await guestStart('mock','demo',guestMock.id)).status,200);
+assert.equal((await guestStart('quiz',trusted.paperId)).status,200);
+assert.equal((await (await guestStart('quiz',trusted.paperId)).json()).code,'GUEST_SAMPLE_USED');
 const collision=await createTrusted({...trusted,kind:'quiz',paperId:'another-quiz'});
 assert.equal((await request('/admin/publish','POST',{versionId:collision,approved:true})).status,409);
 

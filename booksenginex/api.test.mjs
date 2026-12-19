@@ -8,6 +8,7 @@ import { bookSeoRow, bookSitemapRows, catalogBooks } from './discovery.mjs';
 import renderPage from '../lib/renderx-pages.js';
 import renderSitemap from '../api/sitemap.js';
 import { responseAdapter } from '../cloudflare/http.js';
+import { guestSamples } from '../cloudflare/guest-samples.js';
 
 test('books lifecycle, publication isolation, authorization and stale updates', async t => {
   const sql = new DatabaseSync(':memory:');
@@ -52,7 +53,7 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   let allowedPdf = 'pdf-only';
   let allowedOffline = 'offline-only';
   const offlineExpiry = Date.now() + 120000;
-  const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account } = {}) => {
+  const call = async (action, { body, params, admin = true, enabled = true, blocked = false, method, raw, account, guestCookie } = {}) => {
     const query = new URLSearchParams({ action, ...params });
     const request = new Request('https://test.invalid/api/books?' + query, {
       method: method ?? (body || raw ? 'POST' : 'GET'),
@@ -60,13 +61,15 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
       body: raw ?? (body ? JSON.stringify(body) : undefined),
     });
     const response = await routeBooks(request, { db, bucket, enabled, blocked,
+      guestSample: guestCookie === undefined ? null : guestSamples(db, guestCookie),
       verifyIdentity: async token => ({ uid: token }),
       verifyAccess: async uid => ({ version: 1, readingAccess: 'restricted', read: { allowed: uid === allowedReader },
         pdf: { allowed: uid === allowedPdf }, offline: { allowed: uid === allowedOffline, expiresAt: offlineExpiry } }),
       verifyAdmin: async () => admin ? { allowed: true, uid: 'test-admin' } : { allowed: false, status: 401 } });
     assert.equal(response.headers.get('cache-control'), 'private, no-store');
     const type = response.headers.get('content-type');
-    return [response.status, type?.startsWith('image/') || type === 'application/pdf' ? await response.text() : await response.json()];
+    return [response.status, type?.startsWith('image/') || type === 'application/pdf' ? await response.text() : await response.json(),
+      ...(guestCookie === undefined ? [] : [response.headers.get('set-cookie')])];
   };
   const metadata = { title: 'Physics', slug: 'physics', category: 'Science', description: 'Sample', sample_text: 'Public introduction.' };
   const content = { schemaVersion: 1, bookType: 'textbook', settings: {
@@ -357,6 +360,18 @@ test('books lifecycle, publication isolation, authorization and stale updates', 
   } });
   assert.equal(saveLargeStatus, 200);
   assert.equal((await call('publish', { body: { id: large.id, revision: 2 } }))[0], 200);
+  const [, guestDetails, detailCookie] = await call('manifest', { params: { slug: 'large-book', details: '1' }, guestCookie: '' });
+  assert.equal(detailCookie, null);
+  assert.equal(guestDetails.book.content.units[0].topics[0].questions, undefined);
+  const [guestStatus, , sampleCookie] = await call('manifest', { params: { slug: 'large-book' }, guestCookie: '' });
+  assert.equal(guestStatus, 200);
+  assert.match(sampleCookie, /HttpOnly/);
+  const guestCookie = sampleCookie.split(';')[0];
+  assert.equal((await call('manifest', { params: { slug: 'large-book' }, guestCookie }))[0], 200);
+  const [blockedStatus, blockedBook] = await call('book', { params: { slug: 'physics' }, guestCookie });
+  assert.equal(blockedStatus, 403);
+  assert.equal(blockedBook.code, 'GUEST_SAMPLE_USED');
+  assert.equal((await call('book', { params: { slug: 'physics' }, guestCookie, account: 'reader1' }))[0], 200);
   const [, largeManifest] = await call('manifest', { params: { slug: 'large-book' } });
   assert.equal(largeManifest.book.content.units[0].topics.length, 82);
   assert.ok(size(largeManifest) < 16 * 1024);

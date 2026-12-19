@@ -19,6 +19,7 @@ import {
 import { remainingSeconds } from '../utils/examTimer';
 import { logExamStart } from '../services/loggerService';
 import { useAuth } from '../contexts/AuthContext';
+import GuestSampleLogin from '../components/GuestSampleLogin';
 
 function QuizExamPage() {
   const { quizName } = useParams();
@@ -41,6 +42,7 @@ function QuizExamPage() {
   const [quizStartTime, setQuizStartTime] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [guestLimit, setGuestLimit] = useState(null);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
   const paperRef=useRef(null);
   const [paperInfo, setPaperInfo] = useState(null);
@@ -89,6 +91,7 @@ function QuizExamPage() {
   const loadQuiz = async (paper, decodedName) => {
     setLoading(true);
     setError(null);
+    setGuestLimit(null);
     try {
       const attemptKey = `examenginex_quiz_attempt_id_${user?.uid || 'guest'}_${decodedName}`;
       const savedAttempt = localStorage.getItem(attemptKey);
@@ -133,6 +136,7 @@ function QuizExamPage() {
         });
       }
     } catch (err) {
+      if (err.code === 'GUEST_SAMPLE_USED') setGuestLimit(decodedName);
       if (err.status === 404) localStorage.removeItem(`examenginex_quiz_attempt_id_${user?.uid || 'guest'}_${decodedName}`);
       setError(err.message || 'Failed to load quiz');
     } finally { setLoading(false); }
@@ -254,6 +258,8 @@ function QuizExamPage() {
   if (loading || checkingAccess) {
     return <div className="flex justify-center py-12"><PageSkeleton /></div>;
   }
+
+  if (!user && guestLimit && guestLimit === getDecodedQuizName()) return <GuestSampleLogin kind="quiz" />;
 
   if (error || !quizData.questions || quizData.questions.length === 0) {
     return (

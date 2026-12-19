@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## Guest book, PDF, mock and quiz access
+
+Production web routes enforce the book quota through the shared guest-sample table. Book pages expose table-of-contents data for browsing. Reading, direct content and offline package requests enforce the selected book. The API lifecycle fixture covers anonymous and signed-in access.
+
 ## 19 December 2026 — Continuous reader blank-screen fix
 
 Production reproduced the reported `PublicBooks-CsbNboei.js` stack in Economics for Management at section 1.2 and in Investment Analysis and Portfolio Management at 2.10.4 Beta Coefficient. The Chromium source stack maps `Be` to `numberedHtmlList`, `He` to `normalizeBookMarkup`, and `Ze` to `Markup` and its `useMemo` callback. The formatter removed every paragraph in a numbered run and then tried to insert its list before the first detached paragraph.
