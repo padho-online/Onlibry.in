@@ -16,6 +16,8 @@ All 48 BooksEngineX, ExamEngineX and AdsManagerX regression tests passed. Chromi
 
 Rebased the fix onto GitHub main `ecbe7fb`, retaining the upstream scoped HTML parser, localized repairs and guest access controls. The combined release passed BooksEngineX, ExamEngineX, AdsManagerX, guest access and PDF delivery regression suites. The online and offline browser fixtures and admin handbook PDF verification passed again.
 
+GitHub main commit `bb5e88b` is deployed to production `onlibry-web` as version `fbc75cef-19e1-4875-b312-0a8de7693d5c`. Both builds passed. A live check confirmed that the Books admin bundle matches the verified build, the Books and mock exam catalogs load, anonymous Books admin requests return 401, and the guest table of contents loads without claiming a sample. Migration 0031 and the matching file and ExamEngineX Workers were already live before this rollout.
+
 Production `onlibry-web` version `39829e81-7c5b-4139-a293-1b1d5bb78d9a` was deployed from the verified workspace build. Rollback version `3b88ef06-b93b-4130-bf7c-c15ce1e073a8` restores the prior Worker. The release requires no database migration.
 
 The live homepage, Books catalog, admin shell and catalog API returned 200. The live Books admin bundle matched the verified local asset byte for byte. The anonymous admin API returned 401. Authenticated save and publish were covered in disposable fixtures. Production Books records were left untouched during verification.

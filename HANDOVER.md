@@ -2,7 +2,7 @@
 
 ## Guest book, PDF, mock and quiz access
 
-The production SubscriptionX D1 ledger contains migration 0031. File delivery version `6c222373-1786-4fef-9f9e-40a92b96c387` and ExamEngineX version `38974df0-1d2f-4b4d-9773-450c65a546e1` are live from `ecbe7fb`. Keep the matching guest-aware web gateway and client together on future releases. Reverting to a web release that predates signed guest PDF delivery requires reverting the file Worker first.
+The production SubscriptionX D1 ledger contains migration 0031. File delivery version `6c222373-1786-4fef-9f9e-40a92b96c387` and ExamEngineX version `38974df0-1d2f-4b4d-9773-450c65a546e1` are live from `ecbe7fb`. The matching web gateway and client now serve 100% of production traffic with the BooksEngineX fix in version `fbc75cef-19e1-4875-b312-0a8de7693d5c`. Reverting to a web release that predates signed guest PDF delivery requires reverting the file Worker first.
 
 ## 19 December 2026 — BooksEngineX import and update
 
@@ -12,13 +12,15 @@ The shared import path retains the selected ID and matches descendant IDs before
 
 The numbered-list formatter now inserts the list while its anchor is attached. The reader has passage and topic error boundaries. See [BooksEngineX progress](docs/booksenginex/PROGRESS.md) for the stack and verification. After rollout, check the released reader bundle and scroll past Economics for Management section 1.2 and Investment Analysis and Portfolio Management section 2.10.4.
 
-## 18 December 2026 — Locked PDF preview without Browser Run (local, undeployed)
+## 18 December 2026 — Locked PDF preview without Browser Run
+
+The 19 December rollout audit confirmed that the active file delivery Worker `6c222373-1786-4fef-9f9e-40a92b96c387` includes the cached-preview release. The signed-in production preview check remains open.
 
 Implemented cached preview PDFs for locked File Library PDFs. The 3-open-2-locked policy is unchanged: `lib/file-preview-pattern.js` adds `previewPageIndex`, `previewOpenPageCount` and `PREVIEW_POLICY`. New `lib/preview-pdf.js` uses pdf-lib to build a fresh PDF with only open pages; it strips page annotations/metadata and catalog attachments, outlines, forms, structure data and original metadata, and enforces 20 MB / 500-page limits with clear `PREVIEW_TOO_LARGE` / `PREVIEW_TOO_MANY_PAGES` / `PREVIEW_ENCRYPTED` / `PREVIEW_UNREADABLE` errors. New `file-worker/preview.js` caches the generated PDF in existing R2 (`MY_BUCKET`) at `file-previews/<encoded fileId>/<source etag>/<policy>.pdf` with `totalPages`, policy and source-etag metadata, in-isolate single-flight and conditional R2 put. `file-worker/worker.js` adds secret-gated `POST /internal/preview`; `file-worker/delivery.js` adds `/preview/<key>?grant=...` with a distinct `preview` HMAC grant and reads only the cached preview object, never the original PDF. `lib/subscriptionx-core.js` calls `/internal/preview` and returns a signed preview PDF URL, without fetching the original PDF or per-page images; free-file and view/download behavior is unchanged. `src/viewer/PatternPdfPreview.jsx` now uses client PDF.js on the open-page preview PDF while keeping the original 50/whatever page positions, unlock banners, zoom/rotate/jump/mobile toolbar and progress; `src/components/FileViewer.jsx` and `src/services/subscriptionService.js` no longer call `getFilePreviewImage`. Original watermarking/page content is preserved by copying page content; locked content is never copied to the preview PDF. Changing the original PDF (new R2 etag) or preview policy changes the cache key; old preview objects are not served.
 
 Verification: `node lib/file-preview-pattern.test.mjs`, `node lib/file-preview-gateway.test.mjs`, `node file-worker/preview.test.js`, `node file-worker/delivery.test.js`, `node lib/file-sample.test.mjs`, `node lib/render-pdf.test.mjs`, `node cloudflare/render-queue.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, `npm run build`, `npm run build:cloudflare:production` passed. `node src/viewer/pattern-preview.browser.test.mjs` passed in headless Edge at 390px and 360px (50 original page positions, locked banners only, client PDF.js canvases, zoom/jump, no overflow, one preview PDF request, no API/Browser Run requests). Simulated 100 concurrent readers on a 50-page locked PDF: 100 cached deliveries, one generation and one source read in one isolate, zero original-PDF reads by delivery. Unsupported cases fail clearly without Browser Run fallback: >20 MB source, >500 pages, encrypted PDFs, unreadable PDFs. Cross-isolate cold misses can generate once per isolate before the conditional R2 put; only one cache object is kept and no Browser Run is consumed.
 
-No deployment, commit or push was done. Pre-existing dirty files `D AutoBlogX-V6.1-Source.zip` and `?? NUL` were left untouched. Next step: review and deploy the file-worker and onlibry-web Worker together, then verify a locked paid PDF in production with no Browser Run queue growth.
+During signed-in acceptance, verify a locked paid PDF in production and confirm that preview generation does not increase the Browser Run queue.
 
 ## 17 December 2026 — InstaPublishX deletion and single-platform retry deployed
 
