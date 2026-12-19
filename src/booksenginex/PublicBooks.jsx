@@ -154,6 +154,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const prependPosition = useRef(null);
   const [earlier, setEarlier] = useState(null);
   const pendingTopic = useRef(null);
+  const loadingTopicId = useRef(null);
+  const loadedTopicIds = useRef(new Set());
   const article = useRef(null);
   const searchField = useRef(null);
   const frame = useRef(null);
@@ -221,11 +223,12 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const { progress, toggle, saveHighlights, saveAnchoredNote, progressReady, progressError, retrySync } = study;
   const anchor = topic ? String(book.version) + ':' + topic.id : '';
   const appended = readingMode === 'continuous' && continuation?.anchor === anchor ? continuation.items : [];
-  const lastAppended = appended.at(-1)?.item.id;
   useEffect(() => {
     setContinuation(null);
     setEarlier(null);
     prependPosition.current = null;
+    loadedTopicIds.current.clear();
+    loadingTopicId.current = null;
     lastScroll.current = 0;
     readingMarks.current.clear();
     setToolbarHidden(false);
@@ -235,14 +238,9 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     return () => {
       pendingTopic.current?.abort();
       pendingTopic.current = null;
+      loadingTopicId.current = null;
     };
   }, [anchor, readingMode, user]);
-  useEffect(() => {
-    if (!lastAppended || continuation?.passive) return;
-    const heading = article.current?.querySelector('[data-reader-topic="' + lastAppended + '"] h2');
-    heading?.focus({ preventScroll: true });
-    heading?.scrollIntoView({ block: 'start' });
-  }, [lastAppended, continuation?.passive]);
   const question = questionId && currentTopic?.blocks.find(block => block.id === questionId && ['question', 'mcq'].includes(block.type));
   useEffect(() => {
     if (!reading || preview || !progressReady) return;
@@ -307,7 +305,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
       if (el.scrollHeight - el.scrollTop - el.clientHeight < 350) continueHere(true);
     });
     return () => cancelAnimationFrame(id);
-  }, [dedicated, readingMode, currentTopic, continuation, anchor]);
+  }, [dedicated, readingMode, currentTopic, continuation, earlier, anchor]);
   const topics = units.flatMap(group => group.topics.map(item => ({ group, item })));
   const results = offlineIndex && term.length >= 2 ? { matches: searchBookIndex(offlineIndex, term) } :
     searchResult?.term === term ? searchResult : null;
@@ -317,7 +315,11 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const more = topics[current + appended.length + 1];
   const prepended = readingMode === 'continuous' && earlier?.anchor === anchor ? earlier.items : [];
   const before = topics[current - prepended.length - 1];
-  const visibleTopics = currentTopic ? [...prepended, { group: unit, item: currentTopic }, ...appended] : [];
+  const topicOrder = new Map(topics.map(({ item }, index) => [item.id, index]));
+  const visibleTopics = currentTopic ? [...new Map([...prepended, { group: unit, item: currentTopic }, ...appended]
+    .map(entry => [entry.item.id, entry])).values()]
+    .sort((left, right) => (topicOrder.get(left.item.id) ?? Number.MAX_SAFE_INTEGER) -
+      (topicOrder.get(right.item.id) ?? Number.MAX_SAFE_INTEGER)) : [];
   const questions = topics.flatMap(({ group, item }) => (item.questions ??
     item.blocks?.filter(block => ['question', 'mcq'].includes(block.type)) ?? []).map(block => ({ group, item, block })));
   const bookmarkedQuestions = questions.filter(({ block }) => isQuestionBookmarked(progress, block.id));
@@ -367,52 +369,63 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const lastTopic = lastUnit?.topics.find(item => item.id === progress.last.topicId);
 
   async function continueHere(passive = false) {
-    if (!more || pendingTopic.current) return;
+    if (!more || pendingTopic.current || loadingTopicId.current === more.item.id || loadedTopicIds.current.has(more.item.id) || visibleTopics.some(({ item }) => item.id === more.item.id)) return;
     const controller = new AbortController();
     pendingTopic.current = controller;
+    loadingTopicId.current = more.item.id;
     setContinuation({ anchor, items: appended, loading: true });
     try {
       const item = more.item.blocks ? more.item : (await requestBooks('topic', { user, signal: controller.signal,
         params: { slug: book.slug, version: book.version, unit: more.group.id, topic: more.item.id } })).topic;
-      if (!controller.signal.aborted) {
-        setContinuation({ anchor, items: [...appended, { group: more.group, item }], passive });
+      if (!controller.signal.aborted && anchor === (topic ? String(book.version) + ':' + topic.id : '')) {
+        loadedTopicIds.current.add(item.id);
+        setContinuation(current => {
+          const existing = current?.anchor === anchor ? current.items : appended;
+          return { anchor, items: existing.some(entry => entry.item.id === item.id) ? existing : [...existing, { group: more.group, item }], passive };
+        });
         if (!passive) study.visit(more.group.id, item.id);
       }
     } catch (error) {
       if (!controller.signal.aborted) setContinuation({ anchor, items: appended, error: error.message });
     } finally {
-      if (pendingTopic.current === controller) pendingTopic.current = null;
+      if (pendingTopic.current === controller) { pendingTopic.current = null; loadingTopicId.current = null; }
     }
   }
   async function loadEarlier() {
-    if (!before || pendingTopic.current || earlier?.loading) return;
+    if (!before || pendingTopic.current || earlier?.loading || loadingTopicId.current === before.item.id || loadedTopicIds.current.has(before.item.id) || visibleTopics.some(({ item }) => item.id === before.item.id)) return;
     const controller = new AbortController();
     pendingTopic.current = controller;
+    loadingTopicId.current = before.item.id;
     setEarlier({ anchor, items: prepended, loading: true });
     try {
       const item = before.item.blocks ? before.item : (await requestBooks('topic', { user, signal: controller.signal,
         params: { slug: book.slug, version: book.version, unit: before.group.id, topic: before.item.id } })).topic;
       if (!controller.signal.aborted) {
-        const node = article.current?.querySelector('[data-reader-topic="' + visibleTopics[0].item.id + '"]');
+        const node = visibleTopics[0] && article.current?.querySelector('[data-reader-topic="' + visibleTopics[0].item.id + '"]');
         prependPosition.current = node ? { id: visibleTopics[0].item.id, top: node.getBoundingClientRect().top } : null;
-        setEarlier({ anchor, items: [{ group: before.group, item }, ...prepended] });
+        loadedTopicIds.current.add(item.id);
+        setEarlier(current => {
+          const existing = current?.anchor === anchor ? current.items : prepended;
+          return { anchor, items: existing.some(entry => entry.item.id === item.id) ? existing : [{ group: before.group, item }, ...existing] };
+        });
       }
     } catch (error) {
       if (!controller.signal.aborted) setEarlier({ anchor, items: prepended, error: error.message });
-    } finally { if (pendingTopic.current === controller) pendingTopic.current = null; }
+    } finally { if (pendingTopic.current === controller) { pendingTopic.current = null; loadingTopicId.current = null; } }
   }
   React.useLayoutEffect(() => {
     const position = prependPosition.current;
+    prependPosition.current = null;
     if (!position || !canvas.current) return;
     const node = article.current?.querySelector('[data-reader-topic="' + position.id + '"]');
-    if (node) canvas.current.scrollTop += node.getBoundingClientRect().top - position.top;
+    const shift = node ? node.getBoundingClientRect().top - position.top : 0;
+    if (Math.abs(shift) > 0.5) canvas.current.scrollTop += shift;
     lastScroll.current = canvas.current.scrollTop;
-    prependPosition.current = null;
   }, [earlier]);
   useEffect(() => {
-    if (!dedicated || readingMode !== 'continuous' || !currentTopic || !before || earlier?.error) return;
+    if (!dedicated || readingMode !== 'continuous' || !currentTopic || !before || earlier?.error || earlier?.loading || pendingTopic.current) return;
     if (canvas.current?.scrollTop < 180) loadEarlier();
-  }, [anchor, currentTopic, readingMode, dedicated]);
+  }, [anchor, currentTopic, readingMode, dedicated, earlier, continuation]);
   function measureReading(top,bottom) {
     if (!reading || preview || !progressReady || ['study','revision'].includes(readingMode)) return;
     for (const node of article.current?.querySelectorAll('[data-reader-topic]') ?? []) {

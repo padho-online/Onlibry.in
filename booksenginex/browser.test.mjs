@@ -413,12 +413,27 @@ try {
   await capture('self-study');
   await page.click('summary[aria-label="More reader options"]');
   await page.select('.books-reader-more select', 'continuous');
-  if (!await page.$('#force')) await page.locator('button::-p-text(Continue with Forces)').click().catch(async error => {
-    if (!await page.$('#force')) throw error;
-  });
+  if (!await page.$('#force')) {
+    await page.waitForFunction(() => document.querySelector('#force') ||
+      [...document.querySelectorAll('.books-actions button')].some(button => button.textContent.includes('Continue with Forces')));
+    if (!await page.$('#force')) {
+      const beforeContinue = await page.$eval('.books-canvas-scroll', node => node.scrollTop);
+      await page.evaluate(() => [...document.querySelectorAll('.books-actions button')]
+        .find(button => button.textContent.includes('Continue with Forces'))?.click());
+      await page.waitForFunction(() => document.querySelector('#force') ||
+        document.querySelector('.books-actions [role="alert"]'));
+      assert.ok(await page.$('#force'), await page.$eval('.books-actions', node => node.innerText));
+      const afterContinue = await page.$eval('.books-canvas-scroll', node => node.scrollTop);
+      assert.ok(Math.abs(afterContinue - beforeContinue) < 2,
+        `appending a topic changed the scroll position (${beforeContinue} -> ${afterContinue})`);
+    }
+  }
   await page.waitForSelector('#force');
   assert.ok(await page.$('#velocity'));
   assert.ok(await page.$('[data-reader-topic="forces"] h2'));
+  const continuousIds = await page.$$eval('[data-reader-topic]', nodes => nodes.map(node => node.dataset.readerTopic));
+  assert.deepEqual(continuousIds, ['motion', 'forces']);
+  assert.equal(new Set(continuousIds).size, continuousIds.length, 'continuous reader topic IDs must be unique');
   await page.$eval('.books-canvas-scroll', node => { node.scrollTop = 0; });
   await page.waitForSelector('.books-document-frame[data-toolbar-hidden]', { hidden: true });
   await page.click('summary[aria-label="More reader options"]');
