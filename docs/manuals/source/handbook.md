@@ -301,9 +301,28 @@ The **books catalog**, **books details**, and **books reader** switches start of
 # Home Editor, Notice & Feedback aur blog CMS
 @overview|HomeEditor,NoticeFeedback,BlogDashboard,CreatePost,EditPost,HtmlEditor,PublishPanel|/admin/home,/admin/notice-feedback,/blog/dashboard,/blog/create,/blog/edit/:id|home,home-slider,notice,blog,blog-create
 
-**Quick Access Buttons**, **Small Links**, **Categories**, **Notifications**, **Slider Cards** are the Home Editor tabs. Select a tab, add/edit form, fill label/icon/URL/category/order as applicable, use **Add/Update/Create**, **Cancel** discards form. Move buttons/card reorder affects public order. Delete confirm exact row. Slider Cards support image upload/URL or gradient preset. **Remove template** clears selection. Notifications category, content, pin/publish state need review. **Notice & Feedback** type filter, **Refresh**, **Mark as read**, **Newest notices**/**Older notices**. Mark as read does not delete messages.
+**Quick Access Buttons**, **Small Links**, **Categories**, **Notifications**, **Legacy Slider Cards** and **HomeSliderX V2.0** are the Home Editor tabs. Select a tab, fill the form and choose **Add**, **Update** or **Create**. Use **Cancel** to discard form edits. Reordering buttons and cards changes public order. Confirm the exact row before deleting. Legacy Slider Cards support image upload, URL and gradient presets. **Remove template** clears the choice. Review the notification category, content, pin and publishing state. In **Notice & Feedback**, use the type filter, **Refresh**, **Mark as read**, **Newest notices** and **Older notices**.
 
 **Blog Dashboard** is related signed-in workspace outside admin sidebar. **Create New Post**, **Edit Post**, title, metadata and asset inputs, HTML editor, preview and **Publish** panel. Save drafts and review source accuracy before publish. Status and owner permissions affect edit/unpublish/delete. **Post Not Found** check exact ID, authorization and record status. Blog CMS HTML layouts do not use Instagram JSON for article publication. Saved TemplateStudioX pack can render article as a social carousel later.
+
+# HomeSliderX V2.0
+@overview|Workspace,Studio,Canvas,Inspector,Fields,SourceEditor|/admin/home|homesliderx
+
+Open **Home Editor → HomeSliderX V2.0**. Start with **New banner**, apply one of the 22 editable templates or use **Manage Slides → Create editable draft** to upgrade a legacy card. Existing cards serve until an eligible published replacement takes over. Use **Save draft** to persist edits, and **Preview** to test them before publishing.
+
+**Visual Banner Studio** has **Elements**, **Layers**, **Media**, **Brand Kit** and **Templates**. Drag elements into place. Drag the handles to resize and rotate. Shift-select elements to group, align, distribute, copy or duplicate them. Use the layer list to lock, hide and reorder elements. **Grid**, **Snap**, **Rulers**, **Zoom** and **Fullscreen** help position elements. **Undo** and **Redo** apply to the draft. The studio saves valid edits after a short pause and offers local recovery when possible.
+
+Edit Desktop, Laptop, Tablet, Mobile or Custom. **Canvas dimensions** controls width, height, padding and the custom breakpoint. **Auto Responsive** copies proportional or stacked layouts from Desktop. **Copy layout** makes a device-specific copy. **Reset layout** restores inherited behavior. Use **Preview viewport** to inspect a chosen width. Set text, styling, image focal point, link, typography, background layers and animation independently on each device.
+
+**Template Library** previews each built-in template across devices. Import or export JSON and canonical HTML, apply a template to an existing design, save a new template, and rename, categorize or delete reusable copies. Two layered MBA free e-book promotions include the official Onlibry logo and link to Books Collections. **Media Library** uses the shared image library. **Brand Kit** inserts Onlibry colors, gradient, logo, text and button styles, and saved groups.
+
+Use **JSON** or **HTML** to validate, format, copy and preview a draft, then apply the valid source. The HTML editor accepts the canonical authoring structure. **PNG** and **WebP** export still artwork. Remote media needs export-compatible CORS. The shared renderer supports headings, paragraphs, rich runs, images, SVG and QR images, buttons, links, icons, shapes, badges, dividers, cards, countdowns, video, patterns, containers and dynamic text.
+
+In **Scheduling and Targeting**, enter ISO start and expiry timestamps with an offset. Daily hours use the selected timezone and support overnight windows. Choose an audience and eligible devices. **Publish / schedule** writes a separate immutable snapshot. Use **Version History** to save a checkpoint, restore the draft or publish a previous version. **Slider Settings** controls carousel timing, transitions, arrows, dots, progress, pause behavior, navigation, layout and ordering.
+
+**Analytics** shows aggregate impressions, estimated unique tab sessions, button and link clicks, device performance and CTR by UTC date. Export CSV or confirm a reset. **Dynamic variables** live-load published book totals, free books, visible files, catalog mock tests and quizzes. Enter a fallback for unavailable values.
+
+The repository's HomeSliderX admin manual includes the full properties reference, JSON schema, canonical HTML examples and release limitations.
 
 # IndexX SEO aur sitemap
 @overview|IndexXDashboard|/admin/seo|index

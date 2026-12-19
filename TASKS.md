@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## HomeSliderX V2.0 feature branch
+
+Implementation commit `bf93feb` is local on `feature/homesliderx-v2`. The homepage carousel and lazy admin studio share a responsive renderer. Drafts, immutable snapshots, schedules, reusable templates, Brand Kit, media selection and aggregate analytics have local implementation and regression coverage. The existing legacy slider feed is used for unconverted cards. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the file inventory, API, migration, browser widths and remaining feature limits.
+
+Release remains pending. Use a disposable D1 copy and R2 media fixture to verify the migration, signed-in Worker authoring and rollback. Obtain owner approval before a merge or production deployment.
+
 ## 20 December 2026 — Books collection layout
 
 Books Collections now has grouped horizontal rows, section grids and collection pages modeled on PDF Files. Existing book cards are reused. Commit `86f622f` is live on Cloudflare production. Live desktop and mobile checks confirmed MBA Semester 1 has six books and Semester 3 has seven. See the BooksEngineX progress log for verification and rollback.

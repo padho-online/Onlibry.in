@@ -18,3 +18,5 @@ To regenerate from the repository root, run these from the existing environment.
 3. `node docs/manuals/source/screenshots.mjs`
 4. `node docs/manuals/source/build-manual.mjs`
 5. `python docs/manuals/source/verify-manual.py`
+
+Generate and validate the HomeSliderX JSON schema and MBA examples with `node homesliderx/examples.mjs`. The [HomeSliderX admin manual](../homesliderx/ADMIN.md) explains the editable controls and import formats.

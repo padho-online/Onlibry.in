@@ -211,5 +211,12 @@
       "Admin navigation",
       "Admin Panel"
     ]
+  },
+  {
+    "id": "homesliderx",
+    "markers": [
+      "Visual Banner Studio with mobile canvas",
+      "Element properties"
+    ]
   }
 ]

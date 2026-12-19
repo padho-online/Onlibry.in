@@ -1,0 +1,517 @@
+{
+  "schemaVersion": 2,
+  "title": "MBA Semester 1 Free E-Books",
+  "layouts": {
+    "desktop": {
+      "width": 1440,
+      "height": 420,
+      "minViewport": 1280,
+      "padding": 0,
+      "backgrounds": [
+        {
+          "fill": "#103f31",
+          "gradient": "radial",
+          "gradientEnd": "#246451"
+        },
+        {
+          "fill": "#ffffff",
+          "opacity": 0.06,
+          "kind": "pattern",
+          "pattern": "checks"
+        }
+      ],
+      "elements": [
+        {
+          "id": "mba-1-desktop-0",
+          "type": "shape",
+          "x": 1051,
+          "y": 48,
+          "w": 331,
+          "h": 324,
+          "rotation": 16,
+          "opacity": 0.12,
+          "fill": "#ffffff",
+          "radius": 20,
+          "name": "Accent shape",
+          "shape": "diamond"
+        },
+        {
+          "id": "mba-1-desktop-1",
+          "type": "shape",
+          "x": 1123,
+          "y": 70,
+          "w": 331,
+          "h": 300,
+          "rotation": 12,
+          "opacity": 0.2,
+          "fill": "#059669",
+          "radius": 22,
+          "border": 2,
+          "name": "Accent outline"
+        },
+        {
+          "id": "mba-1-desktop-2",
+          "type": "image",
+          "x": 70,
+          "y": 30,
+          "w": 44,
+          "h": 44,
+          "radius": 8,
+          "src": "/favicon.png",
+          "alt": "Onlibry",
+          "fit": "contain",
+          "name": "Official Onlibry logo"
+        },
+        {
+          "id": "mba-1-desktop-3",
+          "type": "badge",
+          "x": 124,
+          "y": 38,
+          "w": 130,
+          "h": 28,
+          "fill": "#111827",
+          "radius": 12,
+          "fontSize": 16,
+          "align": "center",
+          "letterSpacing": 2,
+          "name": "Campaign label",
+          "text": "MBA"
+        },
+        {
+          "id": "mba-1-desktop-4",
+          "type": "heading",
+          "x": 70,
+          "y": 83,
+          "w": 866,
+          "h": 115,
+          "fontSize": 64,
+          "weight": 800,
+          "name": "Campaign heading",
+          "text": "MBA Semester 1"
+        },
+        {
+          "id": "mba-1-desktop-5",
+          "type": "paragraph",
+          "x": 70,
+          "y": 207,
+          "w": 866,
+          "h": 53,
+          "fontSize": 23,
+          "weight": 400,
+          "name": "Campaign description",
+          "text": "Explore free online e-books and find titles for your first-semester subjects."
+        },
+        {
+          "id": "mba-1-desktop-6",
+          "type": "button",
+          "x": 70,
+          "y": 344,
+          "w": 230,
+          "h": 52,
+          "color": "#103f31",
+          "fill": "#ffffff",
+          "radius": 10,
+          "padding": 12,
+          "fontSize": 20,
+          "align": "center",
+          "href": "/books?tab=collections&semester=MBA+Semester+1",
+          "icon": "→",
+          "iconPosition": "after",
+          "widthMode": "auto",
+          "hoverFill": "#e2f5e8",
+          "interaction": "lift",
+          "name": "Primary action",
+          "text": "Browse Semester 1"
+        }
+      ]
+    },
+    "laptop": {
+      "width": 1024,
+      "height": 380,
+      "minViewport": 1024,
+      "padding": 0,
+      "backgrounds": [
+        {
+          "fill": "#103f31",
+          "gradient": "radial",
+          "gradientEnd": "#246451"
+        },
+        {
+          "fill": "#ffffff",
+          "opacity": 0.06,
+          "kind": "pattern",
+          "pattern": "checks"
+        }
+      ],
+      "elements": [
+        {
+          "id": "mba-1-laptop-0",
+          "type": "shape",
+          "x": 748,
+          "y": 48,
+          "w": 236,
+          "h": 284,
+          "rotation": 16,
+          "opacity": 0.12,
+          "fill": "#ffffff",
+          "radius": 20,
+          "name": "Accent shape",
+          "shape": "diamond"
+        },
+        {
+          "id": "mba-1-laptop-1",
+          "type": "shape",
+          "x": 799,
+          "y": 70,
+          "w": 236,
+          "h": 260,
+          "rotation": 12,
+          "opacity": 0.2,
+          "fill": "#059669",
+          "radius": 22,
+          "border": 2,
+          "name": "Accent outline"
+        },
+        {
+          "id": "mba-1-laptop-2",
+          "type": "image",
+          "x": 70,
+          "y": 30,
+          "w": 44,
+          "h": 44,
+          "radius": 8,
+          "src": "/favicon.png",
+          "alt": "Onlibry",
+          "fit": "contain",
+          "name": "Official Onlibry logo"
+        },
+        {
+          "id": "mba-1-laptop-3",
+          "type": "badge",
+          "x": 124,
+          "y": 38,
+          "w": 130,
+          "h": 28,
+          "fill": "#111827",
+          "radius": 12,
+          "fontSize": 16,
+          "align": "center",
+          "letterSpacing": 2,
+          "name": "Campaign label",
+          "text": "MBA"
+        },
+        {
+          "id": "mba-1-laptop-4",
+          "type": "heading",
+          "x": 70,
+          "y": 83,
+          "w": 595,
+          "h": 115,
+          "fontSize": 45,
+          "weight": 800,
+          "name": "Campaign heading",
+          "text": "MBA Semester 1"
+        },
+        {
+          "id": "mba-1-laptop-5",
+          "type": "paragraph",
+          "x": 70,
+          "y": 207,
+          "w": 595,
+          "h": 53,
+          "fontSize": 23,
+          "weight": 400,
+          "name": "Campaign description",
+          "text": "Explore free online e-books and find titles for your first-semester subjects."
+        },
+        {
+          "id": "mba-1-laptop-6",
+          "type": "button",
+          "x": 70,
+          "y": 304,
+          "w": 230,
+          "h": 52,
+          "color": "#103f31",
+          "fill": "#ffffff",
+          "radius": 10,
+          "padding": 12,
+          "fontSize": 20,
+          "align": "center",
+          "href": "/books?tab=collections&semester=MBA+Semester+1",
+          "icon": "→",
+          "iconPosition": "after",
+          "widthMode": "auto",
+          "hoverFill": "#e2f5e8",
+          "interaction": "lift",
+          "name": "Primary action",
+          "text": "Browse Semester 1"
+        }
+      ]
+    },
+    "tablet": {
+      "width": 768,
+      "height": 360,
+      "minViewport": 768,
+      "padding": 0,
+      "backgrounds": [
+        {
+          "fill": "#103f31",
+          "gradient": "radial",
+          "gradientEnd": "#246451"
+        },
+        {
+          "fill": "#ffffff",
+          "opacity": 0.06,
+          "kind": "pattern",
+          "pattern": "checks"
+        }
+      ],
+      "elements": [
+        {
+          "id": "mba-1-tablet-0",
+          "type": "shape",
+          "x": 561,
+          "y": 48,
+          "w": 177,
+          "h": 264,
+          "rotation": 16,
+          "opacity": 0.12,
+          "fill": "#ffffff",
+          "radius": 20,
+          "name": "Accent shape",
+          "shape": "diamond"
+        },
+        {
+          "id": "mba-1-tablet-1",
+          "type": "shape",
+          "x": 599,
+          "y": 70,
+          "w": 177,
+          "h": 240,
+          "rotation": 12,
+          "opacity": 0.2,
+          "fill": "#059669",
+          "radius": 22,
+          "border": 2,
+          "name": "Accent outline"
+        },
+        {
+          "id": "mba-1-tablet-2",
+          "type": "image",
+          "x": 36,
+          "y": 30,
+          "w": 44,
+          "h": 44,
+          "radius": 8,
+          "src": "/favicon.png",
+          "alt": "Onlibry",
+          "fit": "contain",
+          "name": "Official Onlibry logo"
+        },
+        {
+          "id": "mba-1-tablet-3",
+          "type": "badge",
+          "x": 90,
+          "y": 38,
+          "w": 130,
+          "h": 28,
+          "fill": "#111827",
+          "radius": 12,
+          "fontSize": 16,
+          "align": "center",
+          "letterSpacing": 2,
+          "name": "Campaign label",
+          "text": "MBA"
+        },
+        {
+          "id": "mba-1-tablet-4",
+          "type": "heading",
+          "x": 36,
+          "y": 83,
+          "w": 463,
+          "h": 115,
+          "fontSize": 40,
+          "weight": 800,
+          "name": "Campaign heading",
+          "text": "MBA Semester 1"
+        },
+        {
+          "id": "mba-1-tablet-5",
+          "type": "paragraph",
+          "x": 36,
+          "y": 207,
+          "w": 463,
+          "h": 53,
+          "fontSize": 18,
+          "weight": 400,
+          "name": "Campaign description",
+          "text": "Explore free online e-books and find titles for your first-semester subjects."
+        },
+        {
+          "id": "mba-1-tablet-6",
+          "type": "button",
+          "x": 36,
+          "y": 284,
+          "w": 230,
+          "h": 52,
+          "color": "#103f31",
+          "fill": "#ffffff",
+          "radius": 10,
+          "padding": 12,
+          "fontSize": 20,
+          "align": "center",
+          "href": "/books?tab=collections&semester=MBA+Semester+1",
+          "icon": "→",
+          "iconPosition": "after",
+          "widthMode": "auto",
+          "hoverFill": "#e2f5e8",
+          "interaction": "lift",
+          "name": "Primary action",
+          "text": "Browse Semester 1"
+        }
+      ]
+    },
+    "mobile": {
+      "width": 390,
+      "height": 320,
+      "minViewport": 0,
+      "padding": 0,
+      "backgrounds": [
+        {
+          "fill": "#103f31",
+          "gradient": "radial",
+          "gradientEnd": "#246451"
+        },
+        {
+          "fill": "#ffffff",
+          "opacity": 0.06,
+          "kind": "pattern",
+          "pattern": "checks"
+        }
+      ],
+      "elements": [
+        {
+          "id": "mba-1-mobile-0",
+          "type": "shape",
+          "x": 285,
+          "y": 10,
+          "w": 90,
+          "h": 69,
+          "rotation": 16,
+          "opacity": 0.12,
+          "fill": "#ffffff",
+          "radius": 20,
+          "name": "Accent shape",
+          "shape": "diamond"
+        },
+        {
+          "id": "mba-1-mobile-1",
+          "type": "shape",
+          "x": 304,
+          "y": 6,
+          "w": 90,
+          "h": 74,
+          "rotation": 12,
+          "opacity": 0.2,
+          "fill": "#059669",
+          "radius": 22,
+          "border": 2,
+          "name": "Accent outline"
+        },
+        {
+          "id": "mba-1-mobile-2",
+          "type": "image",
+          "x": 22,
+          "y": 18,
+          "w": 34,
+          "h": 34,
+          "radius": 8,
+          "src": "/favicon.png",
+          "alt": "Onlibry",
+          "fit": "contain",
+          "name": "Official Onlibry logo"
+        },
+        {
+          "id": "mba-1-mobile-3",
+          "type": "badge",
+          "x": 66,
+          "y": 22,
+          "w": 92,
+          "h": 28,
+          "fill": "#111827",
+          "radius": 12,
+          "fontSize": 11,
+          "align": "center",
+          "letterSpacing": 2,
+          "name": "Campaign label",
+          "text": "MBA"
+        },
+        {
+          "id": "mba-1-mobile-4",
+          "type": "heading",
+          "x": 22,
+          "y": 70,
+          "w": 346,
+          "h": 84,
+          "fontSize": 32,
+          "weight": 800,
+          "name": "Campaign heading",
+          "text": "MBA Semester 1"
+        },
+        {
+          "id": "mba-1-mobile-5",
+          "type": "paragraph",
+          "x": 22,
+          "y": 156,
+          "w": 346,
+          "h": 64,
+          "fontSize": 16,
+          "weight": 400,
+          "name": "Campaign description",
+          "text": "Explore free online e-books and find titles for your first-semester subjects."
+        },
+        {
+          "id": "mba-1-mobile-6",
+          "type": "button",
+          "x": 22,
+          "y": 226,
+          "w": 187,
+          "h": 43,
+          "color": "#103f31",
+          "fill": "#ffffff",
+          "radius": 10,
+          "padding": 12,
+          "fontSize": 15,
+          "align": "center",
+          "href": "/books?tab=collections&semester=MBA+Semester+1",
+          "icon": "→",
+          "iconPosition": "after",
+          "widthMode": "auto",
+          "hoverFill": "#e2f5e8",
+          "interaction": "lift",
+          "name": "Primary action",
+          "text": "Browse Semester 1"
+        }
+      ]
+    }
+  },
+  "slide": {
+    "href": "",
+    "newTab": false,
+    "label": "",
+    "duration": 0,
+    "transitionDuration": 0,
+    "transition": "inherit"
+  },
+  "schedule": {
+    "start": "",
+    "end": "",
+    "timezone": "Asia/Kolkata",
+    "dailyStart": "",
+    "dailyEnd": "",
+    "audience": "all",
+    "priority": 0,
+    "devices": []
+  },
+  "fallbacks": {}
+}

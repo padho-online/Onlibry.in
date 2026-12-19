@@ -1,11 +1,11 @@
 {
-  "modules": 16,
+  "modules": 17,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 127,
+  "subsections": 132,
   "tabs": 65,
-  "controls": 1190,
-  "settings": 639,
+  "controls": 1309,
+  "settings": 667,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -14,10 +14,10 @@
   "examples": 23,
   "validated": 23,
   "rendered": 19,
-  "screenshots": 51,
+  "screenshots": 52,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "6012989d3995784f736db92abe20f73043be4562",
+  "revision": "bf93feb1a65157dba462885d983068b88649c6ab",
   "chapterList": [
     {
       "n": 1,
@@ -279,12 +279,32 @@
       ],
       "subsections": 11,
       "tabs": 5,
-      "controls": 77,
+      "controls": 78,
       "settings": 33
     },
     {
       "n": 16,
       "key": "chapter-16",
+      "name": "HomeSliderX V2.0",
+      "parts": [
+        "Workspace",
+        "Studio",
+        "Canvas",
+        "Inspector",
+        "Fields",
+        "SourceEditor"
+      ],
+      "routes": [
+        "/admin/home"
+      ],
+      "subsections": 5,
+      "tabs": 0,
+      "controls": 118,
+      "settings": 28
+    },
+    {
+      "n": 17,
+      "key": "chapter-17",
       "name": "IndexX SEO aur sitemap",
       "parts": [
         "IndexXDashboard"
@@ -298,8 +318,8 @@
       "settings": 2
     },
     {
-      "n": 17,
-      "key": "chapter-17",
+      "n": 18,
+      "key": "chapter-18",
       "name": "Automation schedules and operations",
       "parts": [],
       "routes": [],
@@ -309,8 +329,8 @@
       "settings": 0
     },
     {
-      "n": 18,
-      "key": "chapter-18",
+      "n": 19,
+      "key": "chapter-19",
       "name": "JSON aur template creation guide",
       "parts": [],
       "routes": [],

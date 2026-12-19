@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## HomeSliderX V2.0 candidate
+
+Implementation commit `bf93feb` on `feature/homesliderx-v2` starts at `71b8420`. See [module progress](docs/homesliderx/PROGRESS.md) for the verified feature changes and [admin manual](docs/homesliderx/ADMIN.md) for workflow and examples. The existing homepage carousel combines published V2 snapshots with legacy cards. Migration `subscriptionx/migrations/0032_homesliderx.sql` contains the draft, analytics, media-reference and version schema. The same-origin `/api/homesliderx` API runs on `onlibry-web`.
+
+Next, check out the feature branch and run `node --test homesliderx/api.test.mjs` and `node homesliderx/browser.test.mjs`. Apply migration 0032 on a disposable database first, then verify both owner and non-admin sessions, existing R2 media reuse, legacy replacement, scheduled delivery, and published rollback against the Worker in that environment. Preserve the prior web deployment for rollback. Obtain approval before merging, applying the migration remotely or deploying. No production changes were made.
+
 ## 20 December 2026 — Books collection layout
 
 Commit `86f622f` on `main` updates `src/booksenginex/PublicBooks.jsx`, `src/booksenginex/books.css` and `booksenginex/browser.test.mjs`. It shipped as `onlibry-web` version `6bef3fba-aa51-4c6a-80fc-4612a2a270e0`. Existing catalog endpoints serve the new views. This release requires no database operations.
