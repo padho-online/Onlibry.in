@@ -74,7 +74,7 @@ export default function NotificationSlider() {
   const [variables, setVariables] = useState(noVariables);
   const [width, setWidth] = useState(() => window.innerWidth);
   const [cursor, setCursor] = useState({ id: '', previous: '', direction: 1, serial: 0 });
-  const [paused, setPaused] = useState(false);
+  const [manuallyNavigated, setManuallyNavigated] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touching, setTouching] = useState(false);
@@ -174,14 +174,14 @@ export default function NotificationSlider() {
   const transitionType = transition && transition !== 'inherit' ? transition : config.transition;
   const transitionTime = current?.banner?.slide.transitionDuration || config.transitionDuration;
   const multiple = list.length > columns;
-  const playing = multiple && config.autoplay && !calm && !hidden && !paused && !(hovering && config.pauseHover)
-    && !(touching && config.pauseTouch) && !(focused && config.pauseInteraction) && (config.loop || index < range - 1);
+  const playing = multiple && config.autoplay && !calm && !hidden && !(hovering && config.pauseHover)
+    && !(touching && config.pauseTouch) && !((focused || manuallyNavigated) && config.pauseInteraction) && (config.loop || index < range - 1);
   const currentId = current?.id;
   const nextId = list[(index + 1) % range]?.id;
-  const go = (target, direction = 1, interaction = true) => {
+  const go = (target, direction = 1) => {
     const entry = list[config.loop ? (target + range) % range : Math.max(0, Math.min(range - 1, target))];
-    if (interaction && config.pauseInteraction) setPaused(true);
     if (!entry || entry === current) return;
+    if (config.pauseInteraction) setManuallyNavigated(true);
     setCursor(old => ({ id: entry.id, previous: current?.id, direction, serial: old.serial + 1 }));
   };
 
@@ -234,10 +234,9 @@ export default function NotificationSlider() {
   const previous = list.findIndex(slide => slide.id === cursor.previous);
   const position = mobile ? (config.mobileNavPosition === 'inside' ? 'inside' : 'outside') : config.navPosition;
   const nav = navVisibility(config, displayDevice);
-  const showPause = config.autoplay && !calm;
-  const navigation = multiple && (nav.arrows || nav.dots || showPause) &&
+  const navigation = multiple && (nav.arrows || nav.dots) &&
     <SliderNav config={config} position={position} arrows={nav.arrows} dots={nav.dots} list={list} range={range}
-      index={index} paused={paused} calm={calm} onGo={go} onTogglePause={multiple ? () => setPaused(value => !value) : undefined} />;
+      index={index} onGo={go} />;
   const style = { ...sliderStyle(config, { device: displayDevice, columns, mobile }),
     ...(mobile ? { '--hs-mobile-stage-height': mobileHeight, '--hs-mobile-ratio': mobileAspectRatio } : {}) };
   return <section className="hs-slider" data-mobile={mobile || undefined} data-motion={calm ? 'respect' : 'force'}

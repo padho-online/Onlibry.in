@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## HomeSliderX full-frame device layouts
+
+Baseline is GitHub main `a2d3f5a`. The production slider used a 4:1 frame with a 1440 × 360 Books Desktop canvas and 2.69:1 Laptop/Tablet canvases. Each smaller-ratio artboard was formerly centered and reduced as a unit with visible side gaps. The common Banner renderer now projects layer positions and boxes onto the entire rendered frame, with proportional type and strokes and the authored media fit. Studio and Slider Settings previews use the same renderer. Match frame ratio applies the responsive positions to the current draft. Public navigation and Settings preview show the two arrow controls and slide indicators according to the saved visibility settings.
+
+Repeat by saving a 4:1 ratio and publishing a disposable draft with distinct Desktop, Laptop and Tablet artwork. Compare preview and public at 1920, 1100, 820 and 390 px, including both arrows and the active slide indicator. For production confirmation, use the existing published Books banner and check the Books link and artwork. The rollback target for this release is Worker version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37`.
+
 ## HomeSliderX widescreen artwork and navigation
 
 GitHub main was verified at `a2d3f5a`. Cloudflare deployment `2621ecb2-75a5-453d-8e80-aed44d0955d1` has served version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100% since 20 December 2026 18:09 UTC. Chromium verified the published Sepia Books slide and carousel interactions on the apex homepage at 1920 and 1440 px and on www at 390 px. To repeat the live check, open the homepage at 1920 px, select Onlibry Books with the slide indicators, confirm the artwork and Books link, then exercise Previous, Next and Pause/Resume. Use the prior Worker version listed below for rollback if needed.

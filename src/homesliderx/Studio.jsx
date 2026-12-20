@@ -11,7 +11,7 @@ import { download } from './formats';
 import { homeSlider, variableKeys } from './client';
 import { BACKGROUND_FIELDS, DEVICES, MAX_ELEMENTS, TYPES, adaptLayout, bannerDeviceAt, defaults, emptyLayout, layoutAt, mediaIds, validateBanner } from './model';
 import { MOBILE_PRESETS, mobileGeometry, optimizeMobileLayout } from './mobile';
-import { frameFor, frameRatio, shrinkLayout } from './frame';
+import { frameFor, frameRatio, matchFrameRatio } from './frame';
 import { PALETTE, brandElements } from './templates';
 import { alignElements, cloneElements, elementName, insertElement, labelFor, movable, orderElements, selectedGroup } from './studio-tools';
 
@@ -292,13 +292,13 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
           {Object.keys(banner.layouts).map(item => <option key={item} value={item}>{labelFor(item)}</option>)}
         </select></label>
         <button type="button" disabled={sourceDevice === device} onClick={copyLayout}>Copy layout</button>
-        {device !== 'mobile' && settings && <button type="button" onClick={() => {
-          setLayout(shrinkLayout(layout, frameRatio(settings, device)));
+        {device !== 'mobile' && settings?.heightMode === 'responsive' && <button type="button" onClick={() => {
+          setLayout(matchFrameRatio(layout, frameRatio(settings, device)));
           select([]);
         }}>Match frame ratio</button>}
         <button type="button" onClick={reset}>Reset layout</button>
         <small>{layout.width} × {layout.height}{banner.layouts[device] ? '' : device === 'custom' ? ' · new layout' : ' · inherited from desktop'}</small>
-        {device !== 'mobile' && settings && <small>Frame {frameRatio(settings, device).toFixed(2)}:1</small>}
+        {device !== 'mobile' && settings?.heightMode === 'responsive' && <small>Frame {frameRatio(settings, device).toFixed(2)}:1</small>}
       </div>}
       <div className={'hs-studio-main' + (preview ? ' hs-preview' : '')}>
         {!preview && <aside className="hs-tools" aria-label="Studio tools">

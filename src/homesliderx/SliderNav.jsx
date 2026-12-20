@@ -1,5 +1,5 @@
 // Shared navigation controls for the public carousel and Slider Settings preview.
-export default function SliderNav({ config, position, arrows, dots, list, range, index, paused, calm, onGo, onTogglePause }) {
+export default function SliderNav({ config, position, arrows, dots, list, range, index, onGo }) {
   return <div className="hs-slider-nav" data-position={position}>
     <div className="hs-slider-nav-controls">
       {arrows && <button className="hs-slider-arrow" data-direction="previous" type="button" aria-label="Previous banner"
@@ -9,8 +9,6 @@ export default function SliderNav({ config, position, arrows, dots, list, range,
           aria-current={i === index ? 'true' : undefined} onClick={() => onGo(i, i < index ? -1 : 1)} />)}</div>}
       {arrows && <button className="hs-slider-arrow" data-direction="next" type="button" aria-label="Next banner"
         disabled={!config.loop && index === range - 1} onClick={() => onGo(index + 1)} />}
-      {config.autoplay && !calm && onTogglePause && <button className="hs-slider-playback" type="button"
-        aria-label={paused ? 'Resume banners' : 'Pause banners'} onClick={onTogglePause}>{paused ? 'Resume' : 'Pause'}</button>}
     </div>
   </div>;
 }

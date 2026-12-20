@@ -1,8 +1,5 @@
 .hs-banner { position: relative; isolation: isolate; overflow: hidden; container-type: inline-size; width: 100%; background: #12372d; }
-.hs-artboard { position: absolute; left: 50%; top: 50%; translate: -50% -50%; pointer-events: none;
-  width: min(100%, calc(100% * (var(--hs-art-ratio, 1) / var(--hs-frame-ratio, 1))), calc(var(--hs-max-height, 99999px) * var(--hs-art-ratio, 1)));
-  aspect-ratio: var(--hs-art-ratio, 1); container-type: inline-size; }
-.hs-banner[data-frame="fixed"] .hs-artboard { width: min(100%, calc(var(--hs-max-height, 99999px) * var(--hs-art-ratio, 1))); }
+.hs-artboard { position: absolute; inset: 0; pointer-events: none; container-type: size; }
 .hs-background, .hs-banner-link { position: absolute; inset: 0; }
 .hs-background { pointer-events: none; }
 .hs-element { position: absolute; pointer-events: none; }
@@ -59,7 +56,6 @@
 .hs-slider-arrow { width: var(--hs-control-size); height: var(--hs-control-size); }
 .hs-slider-arrow::before { content: ''; width: .49rem; height: .49rem; border-top: 2px solid; border-right: 2px solid; rotate: 45deg; }
 .hs-slider-arrow[data-direction="previous"]::before { rotate: -135deg; }
-.hs-slider-nav-controls .hs-slider-playback { height: var(--hs-control-size); padding-inline: .55rem; font-size: .72rem; font-weight: 650; }
 .hs-slider-nav[data-position="bottom"], .hs-slider-nav[data-position="top"] { position: absolute; inset-inline: 0; bottom: .4rem; }
 .hs-slider-nav[data-position="top"] { bottom: auto; top: .4rem; }
 .hs-slider-nav[data-position="outside"] { padding-top: .35rem; }

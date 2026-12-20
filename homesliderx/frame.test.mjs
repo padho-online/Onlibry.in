@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { DEVICES, adaptLayout, bannerDeviceAt, blankBanner, deviceAt, emptyLayout, newElement, validateSettings } from '../src/homesliderx/model.js';
 import {
-  DEFAULT_RATIO, RATIO_PRESETS, deviceVisible, frameFor, frameRatio, frameSize, navVisibility, shrinkLayout, sliderStyle
+  DEFAULT_RATIO, RATIO_PRESETS, deviceVisible, frameFor, frameRatio, frameSize, navVisibility, matchFrameRatio, sliderStyle
 } from '../src/homesliderx/frame.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
 
@@ -108,10 +108,17 @@ test('proportional adaptation and frame fitting keep layouts inside the shared r
   assert.equal(tablet.height, 286);
   assert.ok(Math.abs(tablet.elements[0].y / tablet.height - 100 / 535) < 0.01);
   assert.ok(tablet.elements[0].y < tablet.height);
-  const tall = { ...tablet, width: 768, height: 360, elements: [{ ...tablet.elements[0], y: 200, h: 120 }] };
-  const fitted = shrinkLayout(tall, 2.69);
-  assert.equal(fitted.height, Math.round(768 / 2.69));
-  assert.ok(fitted.elements[0].y + fitted.elements[0].h <= fitted.height + 1);
+  const tall = { ...tablet, width: 768, height: 360, padding: 15,
+    elements: [newElement('heading', { x: 20, y: 200, w: 700, h: 120, fontSize: 30 })] };
+  const fitted = matchFrameRatio(tall, 4);
+  assert.equal(fitted.height, 192);
+  assert.equal(fitted.elements[0].x, tall.elements[0].x);
+  assert.equal(fitted.elements[0].w, tall.elements[0].w);
+  assert.equal(fitted.elements[0].fontSize, 16);
+  assert.ok(Math.abs((fitted.elements[0].y + fitted.padding) / fitted.height - 215 / 360) < .001);
+  assert.ok(Math.abs(fitted.elements[0].h / fitted.height - 120 / 360) < .001);
+  assert.equal(matchFrameRatio(fitted, 4), fitted);
+  assert.equal(matchFrameRatio({ ...tall, width: 240 }, 6).height, 100);
 });
 
 test('built-in layouts keep content inside frame bounds without overlaps on every device', () => {

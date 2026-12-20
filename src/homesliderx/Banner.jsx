@@ -28,7 +28,8 @@ function assetSource(item, sources, editor) {
   return item.asset ? sources?.[item.asset] || (editor ? '' : assetPath(item.asset)) : safeUrl(item.src, true);
 }
 
-function sized(value, layout) { return (value * 100 / layout.width) + 'cqw'; }
+const percent = (value, extent) => (value * 100 / extent) + '%';
+const sized = value => 'calc(' + value + ' * var(--hs-art-unit))';
 function filter(item) {
   return 'blur(' + item.blur + 'px) brightness(' + item.brightness + '%) contrast(' + item.contrast + '%) saturate(' + item.saturation + '%)';
 }
@@ -71,8 +72,8 @@ function mediaStyle(element) {
 
 function Element({ element: item, layout, sources, editor, eager, reduced, text, click }) {
   if (item.hidden) return null;
-  const x = sized(item.x + layout.padding, layout);
-  const y = sized(item.y + layout.padding, layout);
+  const x = percent(item.x + layout.padding, layout.width);
+  const y = percent(item.y + layout.padding, layout.height);
   const href = editor ? '' : safeUrl(item.href);
   const isButton = item.type === 'button';
   const isImage = ['image', 'svg', 'qr'].includes(item.type);
@@ -80,26 +81,26 @@ function Element({ element: item, layout, sources, editor, eager, reduced, text,
   const isHeading = item.type === 'heading';
   const source = assetSource(item, sources, editor);
   const position = {
-    left: x, top: y, width: isButton && item.widthMode === 'full' ? 'calc(100% - ' + x + ' - ' + sized(layout.padding, layout) + ')' : isButton && item.widthMode === 'auto' ? 'max-content' : sized(item.w, layout),
-    maxWidth: isButton ? 'calc(100% - ' + x + ')' : undefined, height: sized(item.h, layout), transform: 'rotate(' + item.rotation + 'deg)',
+    left: x, top: y, width: isButton && item.widthMode === 'full' ? 'calc(100% - ' + x + ' - ' + percent(layout.padding, layout.width) + ')' : isButton && item.widthMode === 'auto' ? 'max-content' : percent(item.w, layout.width),
+    maxWidth: isButton ? 'calc(100% - ' + x + ')' : undefined, height: percent(item.h, layout.height), transform: 'rotate(' + item.rotation + 'deg)',
     opacity: item.opacity
   };
   const visual = {
     '--hs-normal-fill': item.type === 'pattern' ? patterns[item.pattern] : isButton && ['outline', 'ghost'].includes(item.variant) ? 'transparent' :
       isButton && item.variant === 'gradient' && item.gradient === 'none' ? 'linear-gradient(135deg,' + (item.fill || '#064e3b') + ',' + item.gradientEnd + ')' : fillOf(item),
     backgroundSize: item.type === 'pattern' ? '20px 20px' : undefined,
-    '--hs-normal-color': item.color, fontFamily: FONTS[item.font], fontSize: sized(item.fontSize, layout),
+    '--hs-normal-color': item.color, fontFamily: FONTS[item.font], fontSize: sized(item.fontSize),
     fontWeight: item.weight, fontStyle: item.italic ? 'italic' : 'normal',
     textDecoration: [item.underline && 'underline', item.strike && 'line-through'].filter(Boolean).join(' '),
-    textAlign: item.align, lineHeight: item.lineHeight, letterSpacing: sized(item.letterSpacing, layout),
-    wordSpacing: sized(item.wordSpacing, layout), textTransform: item.transform, textWrap: item.wrap === 'balance' ? 'balance' : undefined,
+    textAlign: item.align, lineHeight: item.lineHeight, letterSpacing: sized(item.letterSpacing),
+    wordSpacing: sized(item.wordSpacing), textTransform: item.transform, textWrap: item.wrap === 'balance' ? 'balance' : undefined,
     whiteSpace: item.wrap === 'nowrap' ? 'nowrap' : 'pre-wrap', textOverflow: item.overflow === 'ellipsis' ? 'ellipsis' : undefined,
     overflow: isImage || isVideo || item.overflow !== 'visible' ? 'hidden' : 'visible',
-    overflowWrap: 'anywhere', textShadow: shadows[item.textShadow], WebkitTextStroke: item.outline ? sized(item.outline, layout) + ' ' + item.outlineColor : undefined,
-    borderRadius: item.type === 'shape' && item.shape === 'ellipse' ? '50%' : sized(item.radius, layout),
+    overflowWrap: 'anywhere', textShadow: shadows[item.textShadow], WebkitTextStroke: item.outline ? sized(item.outline) + ' ' + item.outlineColor : undefined,
+    borderRadius: item.type === 'shape' && item.shape === 'ellipse' ? '50%' : sized(item.radius),
     clipPath: item.type === 'shape' ? masks[item.shape] || (item.shape === 'triangle' ? 'polygon(50% 0,100% 100%,0 100%)' : undefined) : undefined,
-    border: isButton && item.variant === 'ghost' ? 'none' : sized(item.variant === 'outline' ? Math.max(1, item.border) : item.border, layout) + ' ' + item.borderStyle + ' ' + item.borderColor,
-    boxShadow: shadows[item.shadow], padding: sized(item.padding, layout),
+    border: isButton && item.variant === 'ghost' ? 'none' : sized(item.variant === 'outline' ? Math.max(1, item.border) : item.border) + ' ' + item.borderStyle + ' ' + item.borderColor,
+    boxShadow: shadows[item.shadow], padding: sized(item.padding),
     alignContent: item.vertical === 'center' ? 'center' : item.vertical,
     '--hs-hover-color': item.hoverColor || undefined, '--hs-hover-fill': item.hoverFill || undefined,
     '--hs-focus-color': item.focusColor || undefined, '--hs-focus-fill': item.focusFill || undefined,
@@ -145,14 +146,11 @@ export function Banner({ banner, layout, sources, editor = false, eager = false,
     .some(value => value?.includes('{{countdown.remaining}}')));
   const countdown = useCountdown(usesCountdown ? banner.schedule.end : '');
   const text = value => getVariables(value, countdown ? { ...variables, 'countdown.remaining': countdown } : variables, banner.fallbacks);
-  const artRatio = layout.width / layout.height;
-  const ratio = frame?.fixed ? artRatio : frame?.ratio || artRatio;
-  return <div className="hs-banner" aria-label={banner.title} data-frame={frame ? (frame.fixed ? 'fixed' : 'ratio') : undefined}
-    style={{ aspectRatio: frame ? ratio : layout.width + ' / ' + layout.height,
+  return <div className="hs-banner" aria-label={banner.title}
+    style={{ aspectRatio: frame?.ratio || layout.width + ' / ' + layout.height,
       height: height ?? (frame?.fixed ? frame.height : undefined),
       minHeight: frame?.fixed ? undefined : frame?.minHeight || undefined,
-      maxHeight: frame?.fixed ? frame.height : frame?.maxHeight || undefined,
-      '--hs-art-ratio': artRatio, '--hs-frame-ratio': ratio }}>
+      maxHeight: frame?.maxHeight || undefined }}>
     {layout.backgrounds.map((layer, index) => {
       const source = assetSource(layer, sources, editor);
       const gradient = ['linear', 'radial', 'conic'].includes(layer.gradient);
@@ -171,7 +169,10 @@ export function Banner({ banner, layout, sources, editor = false, eager = false,
     })}
     {href && <a className="hs-banner-link" {...linkAttributes(href, banner.slide.newTab)}
       aria-label={banner.slide.label || banner.title} onClick={() => onClick?.('banner')} />}
-    <div className="hs-artboard">
+    <div className="hs-artboard" style={{
+      // Keep type, strokes and padding uniform even when the frame and layout differ.
+      '--hs-art-unit': 'min(' + 100 / layout.width + 'cqw, ' + 100 / layout.height + 'cqh)'
+    }}>
       {layout.elements.map(element => <Element key={element.id} element={element} layout={layout} sources={sources}
         editor={editor} eager={eager} reduced={reduced} text={text} click={onClick} />)}
     </div>

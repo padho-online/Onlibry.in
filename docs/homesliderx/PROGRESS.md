@@ -1,5 +1,11 @@
 # HomeSliderX progress
 
+## Full-frame rendering and navigation
+
+The published Books design showed large side margins at the 4:1 slider setting when an artboard retained its original 2.69:1 dimensions. `Banner.jsx` and `banner.css` map element positions and boxes to the actual frame. Style lengths use the smaller side's scale so fonts and strokes stay proportional. Authoring values stay available and Studio's Match frame ratio reshapes the current canvas without recentering its layer widths. The carousel and Settings preview share the arrow and dot controls in `SliderNav.jsx`. Existing autoplay, manual interaction, swipe, per-device settings and the mobile canvas ratio remain supported.
+
+The release updates the Studio, Slider Settings preview, carousel, frame helper and both HomeSliderX regression suites, plus the admin handbook text, control inventory and PDF. The 14 unit suites, ESLint, Vite build, production Cloudflare build, Wrangler dry run, and handbook PDF verification passed. The optional cover pre-render fetch was skipped during the build. For a device-specific publishing check, run `node homesliderx/browser.test.mjs`. To verify mobile and nonmobile controls in production, follow the current [handover](../../HANDOVER.md).
+
 ## Widescreen fallback and navigation controls
 
 Verified release commit `a2d3f5a` is on GitHub main. The active Cloudflare `onlibry-web` version is `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100%. The earlier version for rollback is `c4c8fd5b-1499-434f-b607-1ec131326bbe`. Live captures confirmed the full sepia artwork, readable text and the `/books` link at 1920, 1440 and 390 px. Previous and Next, the indicators, and Pause/Resume passed on each viewport with no page errors or horizontal overflow. The HomeSliderX API/frame, ExamEngineX smoke/parser, and AdsManagerX config/GPT suites passed (14 total), as did `npm run build`. The Chromium fixture passed at eleven widths and covered swipe, inside navigation, preview parity and conversion. Admin handbook and generated manual changes are already included in the release commit. The existing published banner supplied every live check.

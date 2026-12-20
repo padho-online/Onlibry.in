@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## HomeSliderX full-frame device layouts
+
+The carousel uses Previous, Next and slide indicators across device groups. The shared renderer fills the saved frame using the published device layer positions. A pre-existing publication can display with the new rendering automatically. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the reproduction and verification.
+
 ## HomeSliderX widescreen artwork and navigation
 
 Released as `a2d3f5a` on GitHub main. Production `onlibry-web` version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` serves 100% of traffic. Live Chromium verification passed for the published Onlibry Books banner at 1920, 1440 and 390 px, including artwork, the Books link, both directional buttons and Pause/Resume. The release requires no banner republish. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the verification and rollback details.

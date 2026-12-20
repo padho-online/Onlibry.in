@@ -90,7 +90,10 @@ try {
   let publicMobile;
   for (const width of widths) {
     await view(width);
-    await page.waitForFunction(expected => window.innerWidth === expected, {}, width);
+    await page.waitForFunction(expected => {
+      const slider = document.querySelector('.hs-slider');
+      return innerWidth === expected && slider?.hasAttribute('data-mobile') === (expected < 768);
+    }, {}, width);
     const geometry = await page.evaluate(() => {
       const banner = document.querySelector('.hs-banner');
       const links = [...banner.querySelectorAll('a[href="/books"], a[href="/quizzes"]')];
@@ -345,10 +348,11 @@ try {
   await page.waitForFunction(() => document.querySelectorAll('.hs-settings .hs-disclosure[open]').length === 3);
   await toggleCheck('Autoplay', true);
   const controls = '.hs-live-preview .hs-slider-nav';
-  await page.waitForSelector(controls + ' button[aria-label="Pause banners"]');
+  await page.waitForSelector(controls + ' .hs-slider-arrow');
   assert.equal(await page.$$eval(controls + ' .hs-slider-arrow', buttons => buttons.length), 2);
-  await page.click(controls + ' button[aria-label="Pause banners"]');
-  assert.equal(await page.$eval(controls + ' button[aria-label="Resume banners"]', button => button.textContent), 'Resume');
+  assert.equal(await page.$$eval(controls + ' button:not(.hs-slider-arrow, .hs-slider-dot)', buttons => buttons.length), 0);
+  await page.click(controls + ' .hs-slider-arrow[data-direction="next"]');
+  await page.waitForSelector(controls + ' .hs-slider-dot:nth-child(2)[aria-current="true"]');
   await toggleCheck('Autoplay', false);
   assert.match(await previewMeta(), /^1440 px · Desktop · rendered 1440 × [\d.]+ px · ratio 2\.69:1 \(configured 2\.69:1\)$/);
   assert.deepEqual(await page.$$eval('.hs-preview-controls button', nodes => nodes.map(node => node.textContent.trim())),
@@ -464,8 +468,58 @@ try {
   await clickAction('Restore last saved');
   await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Saved settings loaded');
   assert.equal(await getSetting('Ratio Preset'), 'custom');
+  // Save a wide frame, then publish distinct artboards with the older tall proportions.
+  await setSetting('Ratio Preset', '4:1');
+  await setSetting('Link Ratios', true);
+  await clickAction('Save slider settings');
+  await page.waitForFunction(() => document.querySelector('.hs-status')?.textContent === 'Slider settings saved.');
+  await page.locator('.hs-workspace-nav ::-p-aria(Manage Slides)').click();
+  await page.waitForSelector('.hs-record h3');
+  await page.evaluate(title => {
+    const row = [...document.querySelectorAll('.hs-record')].find(record => record.querySelector('h3')?.textContent === title);
+    const edit = [...row.querySelectorAll('button')].find(button => button.textContent === 'Edit');
+    edit.click();
+  }, design.title);
+  await page.waitForFunction(title => document.querySelector('.hs-title-input')?.value === title, {}, design.title);
+  const revised = structuredClone(design);
+  for (const device of ['desktop', 'laptop', 'tablet']) {
+    const layout = revised.layouts[device];
+    layout.elements.push(newElement('heading', { id: 'edge-' + device, text: device.toUpperCase(),
+      x: layout.width * .87, y: layout.height * .87, w: layout.width * .13, h: layout.height * .13, fontSize: 12 }));
+  }
+  await page.locator('::-p-aria(JSON)').click();
+  await page.$eval('textarea[aria-label="JSON source code"]', (input, json) => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, json);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, JSON.stringify(revised));
+  await page.locator('::-p-aria(Apply JSON to draft)').click();
+  await page.waitForFunction(() => document.querySelector('.hs-source-editor [role="status"]')?.textContent === 'Applied to the visual draft');
+  await page.locator('::-p-aria(Publish / schedule)').click();
+  await page.waitForFunction(() => document.querySelector('.hs-status')?.textContent === 'Banner published.');
+  const published = (await call('public')).data.slides.find(slide => slide.id === created.id);
+  assert.equal(published.banner.layouts.laptop.height, revised.layouts.laptop.height);
+  assert.ok(published.banner.layouts.tablet.elements.some(element => element.id === 'edge-tablet'));
+
+  for (const [width, device] of [[1920, 'desktop'], [1100, 'laptop'], [820, 'tablet']]) {
+    await view(width);
+    await page.goto(origin + '/__homesliderx', { waitUntil: 'networkidle0' });
+    const marker = '.hs-slider .hs-banner [data-hs-element="edge-' + device + '"]';
+    await page.waitForSelector(marker);
+    const sizes = await page.$eval(marker, node => {
+      const frame = node.closest('.hs-banner').getBoundingClientRect();
+      const art = node.closest('.hs-artboard').getBoundingClientRect();
+      const layer = node.getBoundingClientRect();
+      return { ratio: frame.width / frame.height, artGap: frame.width - art.width,
+        rightGap: frame.right - layer.right, bottomGap: frame.bottom - layer.bottom };
+    });
+    assert.ok(Math.abs(sizes.ratio - 4) < .02, device + ' did not use the saved ratio');
+    for (const delta of [sizes.artGap, sizes.rightGap, sizes.bottomGap]) {
+      assert.ok(Math.abs(delta) < 1, device + ' geometry drift: ' + JSON.stringify(sizes));
+    }
+    assert.equal(await page.$$eval('.hs-slider-nav-controls button:not(.hs-slider-arrow, .hs-slider-dot)', buttons => buttons.length), 0);
+  }
   assert.deepEqual(errors, []);
-  console.log('HomeSliderX Chromium passed six mobile and five larger widths, plus swipe, inside navigation, preview parity and conversion.');
+  console.log('HomeSliderX Chromium passed eleven widths, saved and published device layouts, swipe, inside navigation, preview parity and conversion.');
 } finally {
   await browser?.close();
   await server.close();

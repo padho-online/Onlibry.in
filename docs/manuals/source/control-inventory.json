@@ -3955,7 +3955,7 @@
       {
         "type": "button",
         "label": "[setPreset]",
-        "line": 81,
+        "line": 85,
         "fields": {
           "type": "button",
           "onClick": "() => setPreset(label)"
@@ -3966,7 +3966,7 @@
       {
         "type": "input",
         "label": "Custom width px",
-        "line": 84,
+        "line": 88,
         "fields": {
           "type": "number",
           "min": "240",
@@ -3981,7 +3981,7 @@
       {
         "type": "button",
         "label": "Next sample",
-        "line": 153,
+        "line": 157,
         "fields": {
           "type": "button",
           "onClick": "() => setSampleIndex(value => (value + 1) % templates.length)"
@@ -3992,7 +3992,7 @@
       {
         "type": "toggle",
         "label": "Show on",
-        "line": 183,
+        "line": 187,
         "fields": {
           "type": "checkbox",
           "checked": "settings['show' + cap(device)] !== false",
@@ -4004,7 +4004,7 @@
       {
         "type": "toggle",
         "label": "Arrows on",
-        "line": 201,
+        "line": 205,
         "fields": {
           "type": "checkbox",
           "checked": "settings['navArrows' + cap(group)] !== false",
@@ -4016,7 +4016,7 @@
       {
         "type": "toggle",
         "label": "Dots on",
-        "line": 203,
+        "line": 207,
         "fields": {
           "type": "checkbox",
           "checked": "settings['navDots' + cap(group)] !== false",
@@ -4028,7 +4028,7 @@
       {
         "type": "button",
         "label": "Save slider settings",
-        "line": 224,
+        "line": 228,
         "fields": {
           "type": "button",
           "disabled": "busy || Boolean(error) || !dirty",
@@ -4040,7 +4040,7 @@
       {
         "type": "button",
         "label": "Restore last saved",
-        "line": 228,
+        "line": 232,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4052,7 +4052,7 @@
       {
         "type": "button",
         "label": "Reset to defaults",
-        "line": 232,
+        "line": 236,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4101,18 +4101,6 @@
           "aria-label": "Next banner",
           "disabled": "!config.loop && index === range - 1",
           "onClick": "() => onGo(index + 1)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Resume / Pause",
-        "line": 12,
-        "fields": {
-          "type": "button",
-          "aria-label": "paused ? 'Resume banners' : 'Pause banners'",
-          "onClick": "onTogglePause"
         },
         "options": [],
         "confirm": ""
@@ -4541,7 +4529,7 @@
         "line": 295,
         "fields": {
           "type": "button",
-          "onClick": "() => { setLayout(shrinkLayout(layout, frameRatio(settings, device))); select([]); }"
+          "onClick": "() => { setLayout(matchFrameRatio(layout, frameRatio(settings, device))); select([]); }"
         },
         "options": [],
         "confirm": ""
