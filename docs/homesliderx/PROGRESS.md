@@ -2,6 +2,8 @@
 
 ## Widescreen fallback and navigation controls
 
+Verified release commit `a2d3f5a` is on GitHub main. The active Cloudflare `onlibry-web` version is `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100%. The earlier version for rollback is `c4c8fd5b-1499-434f-b607-1ec131326bbe`. Live captures confirmed the full sepia artwork, readable text and the `/books` link at 1920, 1440 and 390 px. Previous and Next, the indicators, and Pause/Resume passed on each viewport with no page errors or horizontal overflow. The HomeSliderX API/frame, ExamEngineX smoke/parser, and AdsManagerX config/GPT suites passed (14 total), as did `npm run build`. The Chromium fixture passed at eleven widths and covered swipe, inside navigation, preview parity and conversion. Admin handbook and generated manual changes are already included in the release commit. The existing published banner supplied every live check.
+
 The Onlibry Books banner inherited an empty Custom canvas above 1600 px despite having complete standard artwork. The public device resolver and both previews use the nearest standard layout until the custom design has visible layers or a nondefault background. That choice also controls columns and frame selection on the homepage. The smaller navigation group has two directional chevrons, slide indicators and an explicit Pause or Resume button.
 
 ## 800 KiB banner authoring

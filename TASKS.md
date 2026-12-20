@@ -2,6 +2,8 @@
 
 ## HomeSliderX widescreen artwork and navigation
 
+Released as `a2d3f5a` on GitHub main. Production `onlibry-web` version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` serves 100% of traffic. Live Chromium verification passed for the published Onlibry Books banner at 1920, 1440 and 390 px, including artwork, the Books link, both directional buttons and Pause/Resume. The release requires no banner republish. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the verification and rollback details.
+
 A saved but empty Custom canvas no longer replaces a standard banner at its breakpoint. The public carousel and live previews use the same artwork selection. Carousel controls group two directional buttons, slide indicators and a labeled playback control.
 
 ## HomeSliderX 800 KiB banner limit

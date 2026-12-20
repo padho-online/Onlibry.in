@@ -2,6 +2,8 @@
 
 ## HomeSliderX widescreen artwork and navigation
 
+GitHub main was verified at `a2d3f5a`. Cloudflare deployment `2621ecb2-75a5-453d-8e80-aed44d0955d1` has served version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100% since 20 December 2026 18:09 UTC. Chromium verified the published Sepia Books slide and carousel interactions on the apex homepage at 1920 and 1440 px and on www at 390 px. To repeat the live check, open the homepage at 1920 px, select Onlibry Books with the slide indicators, confirm the artwork and Books link, then exercise Previous, Next and Pause/Resume. Use the prior Worker version listed below for rollback if needed.
+
 The published Onlibry Books artwork was present in the standard layouts. At 1906 px its empty Custom canvas took precedence at the 1600 px breakpoint. The carousel now falls back to Desktop at that width unless the custom design has content. Viewing the Custom tab no longer persists a placeholder. The separate playback control now says Pause or Resume beside the two arrow buttons. The fix works with the existing published snapshot and requires no data migration or republishing. The prior web Worker version is `c4c8fd5b-1499-434f-b607-1ec131326bbe`.
 
 ## HomeSliderX 800 KiB banner limit
