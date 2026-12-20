@@ -50,39 +50,42 @@ function banner(value, publish) {
 function settings(value) {
   try { return validateSettings(value); } catch (error) { bad(422, error.message); }
 }
-function snapshot(row, prefix) {
-  return row[prefix + '_content'] ? {
-    version: row[prefix + '_version'], banner: JSON.parse(row[prefix + '_content'])
-  } : null;
+function currentVersion(row, now) {
+  if (row.state !== 'active') return null;
+  return row.next_version && expires(row.next_start) <= now ? row.next_version : row.live_version;
 }
 
-async function published(db) {
+async function published(db, now) {
   let cache = publicCache.get(db);
-  if (!cache || cache.until <= Date.now()) {
-    const pending = db.batch([
+  if (!cache || cache.until <= now) {
+    cache = { until: now + 30_000 };
+    cache.pending = db.batch([
       db.prepare('SELECT content FROM homeslider_settings WHERE id=1').bind(),
       db.prepare(`SELECT s.id,s.legacy_id,s.position,s.state,s.live_version,s.next_version,
-        l.content AS live_content,n.content AS next_content FROM homeslider_slides s
-        LEFT JOIN homeslider_versions l ON l.id=s.live_version LEFT JOIN homeslider_versions n ON n.id=s.next_version
+        json_extract(n.content,'$.schedule.start') AS next_start FROM homeslider_slides s
+        LEFT JOIN homeslider_versions n ON n.id=s.next_version
         WHERE s.live_version IS NOT NULL OR s.next_version IS NOT NULL ORDER BY s.position,s.id LIMIT ${MAX_SLIDES}`).bind()
-    ]).then(([config, slides]) => ({
-      settings: settings(JSON.parse(config.results[0].content)),
-      rows: slides.results.map(({ id, legacy_id, position, state, ...row }) => ({
-        id, legacyId: legacy_id, position, state, live: snapshot(row, 'live'), next: snapshot(row, 'next')
-      }))
-    })).catch(error => {
-      if (publicCache.get(db)?.pending === pending) publicCache.delete(db);
+    ]).then(async ([config, slides]) => {
+      // Query only the active snapshots. Bundling both versions for all slides can exceed D1's result limit.
+      const rows = slides.results.map(row => {
+        const nextStart = expires(row.next_start);
+        if (row.state === 'active' && row.next_version && nextStart > now) cache.until = Math.min(cache.until, nextStart);
+        return { id: row.id, legacyId: row.legacy_id, position: row.position, state: row.state, version: currentVersion(row, now) };
+      });
+      const ids = rows.map(row => row.version).filter(Boolean);
+      const versions = ids.length ? (await db.prepare('SELECT id,content FROM homeslider_versions WHERE id IN (SELECT value FROM json_each(?))')
+        .bind(JSON.stringify(ids)).all()).results : [];
+      const byId = new Map(versions.map(row => [row.id, JSON.parse(row.content)]));
+      return { settings: settings(JSON.parse(config.results[0].content)), rows: rows.map(({ version, ...row }) => ({
+        ...row, active: byId.has(version) ? { version, banner: byId.get(version) } : null
+      })) };
+    }).catch(error => {
+      if (publicCache.get(db) === cache) publicCache.delete(db);
       throw error;
     });
-    cache = { pending, until: Date.now() + 30_000 };
     publicCache.set(db, cache);
   }
   return cache.pending;
-}
-
-function selected(row, now = Date.now()) {
-  if (row.state !== 'active') return null;
-  return row.next && expires(row.next.banner.schedule.start) <= now ? row.next : row.live;
 }
 
 async function getAudience(request, auth, query, needsSubscription) {
@@ -148,25 +151,23 @@ export async function routeHomeSlider(request, { db, bucket, catalog, verifyAdmi
       return reply({ values: Object.fromEntries(keys.filter(key => Object.hasOwn(values, key)).map(key => [key, values[key]])) }, 200, 'public, max-age=60');
     }
     if (action === 'public' || action === 'audience') {
-      const data = await published(db);
+      const data = await published(db, now);
       if (action === 'audience' && !request.headers.has('Authorization')) bad(401, 'Sign in again');
-      const candidates = data.rows.map(row => ({ row, active: selected(row, now) }));
-      const needsSubscription = candidates.some(({ active }) => ['subscriber', 'non-subscriber'].includes(active?.banner.schedule.audience));
+      const needsSubscription = data.rows.some(({ active }) => ['subscriber', 'non-subscriber'].includes(active?.banner.schedule.audience));
       const audience = action === 'audience'
         ? await getAudience(request, verifyIdentity, query, needsSubscription) : 'guest';
-      const slides = candidates.filter(({ active }) => active && isEligible(active.banner.schedule, audience, now))
-        .map(({ row, active }) => ({ id: row.id, position: row.position, ...active }));
-      const replaced = data.rows.filter(row => row.legacyId && (row.state !== 'active' || selected(row, now))).map(row => row.legacyId);
-      const hasRestricted = candidates.some(({ active }) => active && active.banner.schedule.audience !== 'all');
+      const slides = data.rows.filter(({ active }) => active && isEligible(active.banner.schedule, audience, now))
+        .map(({ id, position, active }) => ({ id, position, ...active }));
+      const replaced = data.rows.filter(row => row.legacyId && (row.state !== 'active' || row.active)).map(row => row.legacyId);
+      const hasRestricted = data.rows.some(({ active }) => active && active.banner.schedule.audience !== 'all');
       return reply({ slides, replaced, settings: data.settings, hasRestricted }, 200,
         action === 'public' ? 'public, max-age=15' : 'private, no-store');
     }
     if (action === 'asset') {
       const id = url.searchParams.get('id') || '';
       if (!ASSET.test(id) || !bucket) bad(404, 'Image unavailable');
-      const data = await published(db);
-      const live = data.rows.map(row => selected(row, now))
-        .some(version => version && scheduleState(version.banner.schedule, now) === 'published' && mediaIds(version.banner).includes(id));
+      const data = await published(db, now);
+      const live = data.rows.some(({ active }) => active && scheduleState(active.banner.schedule, now) === 'published' && mediaIds(active.banner).includes(id));
       if (!live) bad(404, 'Image unavailable');
       const record = await query('SELECT mime FROM books_media WHERE id=? AND retired=0', id).first();
       const object = record && await bucket.get('books/media/' + id);
@@ -181,8 +182,8 @@ export async function routeHomeSlider(request, { db, bucket, catalog, verifyAdmi
       identifier(id);
       if (!Array.isArray(events) || !events.length || events.length > 40) bad(400, 'Send 1–40 event counters');
       const day = utcDay(now);
-      const data = await published(db);
-      const active = new Map(data.rows.map(row => [row.id, selected(row, now)]));
+      const data = await published(db, now);
+      const active = new Map(data.rows.map(row => [row.id, row.active]));
       const keys = new Set();
       const values = [];
       for (const event of events) {
@@ -227,17 +228,22 @@ export async function routeHomeSlider(request, { db, bucket, catalog, verifyAdmi
 
     if (action === 'slides') {
       const [slides, config] = await db.batch([
-        query(`SELECT s.*,l.content AS live_content,n.content AS next_content FROM homeslider_slides s
+        query(`SELECT s.*,json_extract(l.content,'$.schedule.start') AS live_start,
+          json_extract(l.content,'$.schedule.end') AS live_end,
+          json_extract(n.content,'$.schedule.start') AS next_start,
+          json_extract(n.content,'$.schedule.end') AS next_end FROM homeslider_slides s
           LEFT JOIN homeslider_versions l ON l.id=s.live_version LEFT JOIN homeslider_versions n ON n.id=s.next_version
           ORDER BY s.position,s.id LIMIT ${MAX_SLIDES}`),
         query('SELECT revision,content FROM homeslider_settings WHERE id=1')
       ]);
       return reply({ slides: slides.results.map(row => {
-        const active = selected({ state: row.state, live: snapshot(row, 'live'), next: snapshot(row, 'next') }, now);
-        const status = row.state !== 'active' ? row.state : row.next_content && expires(JSON.parse(row.next_content).schedule.start) > now
-          ? 'scheduled' : active ? scheduleState(active.banner.schedule, now) : 'draft';
+        const version = currentVersion(row, now);
+        const dates = version === row.next_version ? { start: row.next_start, end: row.next_end }
+          : { start: row.live_start, end: row.live_end };
+        const status = row.state !== 'active' ? row.state : row.next_version && expires(row.next_start) > now
+          ? 'scheduled' : version ? scheduleState(dates, now) : 'draft';
         return { id: row.id, legacyId: row.legacy_id, position: row.position, revision: row.revision, status,
-          liveVersion: active?.version, banner: JSON.parse(row.draft), updatedAt: row.updated_at };
+          liveVersion: version || undefined, banner: JSON.parse(row.draft), updatedAt: row.updated_at };
       }), settings: settings(JSON.parse(config.results[0].content)), settingsRevision: config.results[0].revision });
     }
     if (action === 'create') {

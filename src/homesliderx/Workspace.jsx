@@ -7,7 +7,7 @@ import Studio, { TemplatePreview } from './Studio';
 import SettingsPanel from './SettingsPanel';
 import { Fields } from './Fields';
 import { LinkPicker } from './Inspector';
-import { download, exportHtml, importHtml } from './formats';
+import { checkSourceSize, download, exportHtml, importHtml } from './formats';
 import { homeSlider } from './client';
 import { DEVICES, SCHEDULE_FIELDS, SLIDE_FIELDS, blankBanner, legacyToBanner, validateBanner, validateSettings } from './model';
 import { builtInTemplates } from './templates';
@@ -418,9 +418,10 @@ export default function Workspace({ legacy = [] }) {
             const file = event.currentTarget.files[0];
             if (!file) return;
             try {
-              if (file.size > 800000) throw new Error('Template exceeds 800 KB');
+              const html = /\.html$/i.test(file.name);
+              checkSourceSize(file.size, html ? 'HTML' : 'JSON');
               const text = await file.text();
-              const value = /\.html$/i.test(file.name) ? importHtml(text) : validateBanner(JSON.parse(text));
+              const value = html ? importHtml(text) : validateBanner(JSON.parse(text));
               await saveLibrary('template', value);
             } catch (error) { notify(error.message); }
           }} /></label>

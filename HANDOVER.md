@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## HomeSliderX 800 KiB banner limit
+
+The change is based on GitHub main `b631879`, which already includes the responsive settings release. No D1 migration or catalog Worker deployment is required. Run `node --test homesliderx/api.test.mjs` for exact UTF-8 boundary, save, publish, template and scheduled version checks. Run `node homesliderx/home-editor.browser.test.mjs` in Chromium for paste, autosave and publication of a 250 KiB fixture. The pre-release web Worker version is `1b3a6b27-17d9-43ea-ba23-923a911ba6e7`. Editing drafts above 192 KiB requires an 800 KiB build.
+
 ## HomeSliderX responsive frame and advanced Slider Settings
 
 Release commit `3800841` (merge of implementation `5dace1a` with Home Editor stability `3556db4`) is pushed to `origin/main` and `codex/homesliderx-mobile-layout`. Desktop, laptop and tablet banners share the default 2.69:1 frame ratio derived from rendered container width; tablet is compact; mobile stays unchanged. Slider Settings now has collapsible advanced controls and a live multi-device preview using the same renderer as the public homepage. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for measurements, files, tests, limitations and continuation steps.

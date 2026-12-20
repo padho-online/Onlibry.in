@@ -1,5 +1,9 @@
 # HomeSliderX progress
 
+## 800 KiB banner authoring
+
+The editor and Worker accept up to 819,200 UTF-8 bytes of compact and normalized banner JSON. JSON files allow extra space for indentation and HTML files for canonical markup. Autosave, publishing and the template library use the same validation. The admin slide list reads schedule metadata from the immutable versions and the public carousel loads each active snapshot only, with its cache expiring at the next scheduled start. This keeps the existing D1 layout within its row and result limits and requires no migration.
+
 ## Responsive frame and advanced Slider Settings
 
 Implementation is on `codex/homesliderx-mobile-layout` and merged with the Home Editor stability release from `origin/main`. Desktop, laptop and tablet banners now share the default **2.69:1** frame ratio, calculating height from the actual rendered container width instead of the viewport width. Desktop, laptop and tablet artboards are 1440 × 535, 1024 × 381 and 768 × 286. Mobile layout, geometry and ratio are unchanged. A contain-fitted, centred artboard sits inside the frame so existing cqw-based artwork never clips or distorts; full-bleed backgrounds cover the frame.

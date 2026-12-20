@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## HomeSliderX 800 KiB banner limit
+
+The JSON editor, autosave, publishing and reusable designs now share the 800 KiB banner limit. The legacy 192 KiB build can continue to serve existing rotations, but use the current release to edit banners above its old limit.
+
 ## HomeSliderX responsive frame and advanced Slider Settings
 
 Implemented on `codex/homesliderx-mobile-layout`, merged with the Home Editor stability and Small Links release, and pushed to `origin/main` as release commit `3800841`. Desktop, laptop and tablet banners share a 2.69:1 default frame ratio computed from rendered container width (1440 × 535, 1024 × 381, 768 × 286 artboards); mobile is unchanged. Slider Settings has collapsible advanced sections and a live device preview with real rendered dimensions/ratio, save/restore/reset, linked or per-device ratios, height/container controls, device visibility, behaviour, navigation, appearance and mobile layout options. Public carousel, studio preview and settings use shared `frame.js` geometry; templates and proportional adaptation were updated.

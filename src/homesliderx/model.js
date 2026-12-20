@@ -5,7 +5,8 @@ export const DEVICES = { desktop: [1440, 535, 1280], laptop: [1024, 381, 1024], 
   mobile: [MOBILE_PRESETS.standard.width, MOBILE_PRESETS.standard.height, 0] };
 export const MAX_SLIDES = 40;
 export const MAX_ELEMENTS = 60;
-export const MAX_BYTES = 196608;
+export const BANNER_LIMIT_KIB = 800;
+export const MAX_BYTES = BANNER_LIMIT_KIB * 1024;
 export const FONTS = { system: 'system-ui, sans-serif', sans: 'Arial, sans-serif', serif: 'Georgia, serif', mono: 'Consolas, monospace', inter: 'Inter, system-ui, sans-serif' };
 export const TYPES = ['heading', 'paragraph', 'rich', 'image', 'button', 'link', 'icon', 'svg', 'shape', 'badge', 'divider', 'card', 'countdown', 'video', 'pattern', 'container', 'variable', 'qr'];
 export const ID = /^[a-zA-Z0-9_-]{1,120}$/;
@@ -211,7 +212,8 @@ export function validateSettings(value) {
 
 export function validateBanner(input, publish = false) {
   record(input, 'banner');
-  if (new TextEncoder().encode(JSON.stringify(input)).length > MAX_BYTES) invalid('banner', 'configuration exceeds 192 KiB');
+  if (new TextEncoder().encode(JSON.stringify(input)).length > MAX_BYTES)
+    invalid('banner', 'configuration exceeds ' + BANNER_LIMIT_KIB + ' KiB');
   for (const key of Object.keys(input)) {
     if (!['schemaVersion', 'title', 'layouts', 'slide', 'schedule', 'fallbacks'].includes(key)) invalid(key, 'unknown banner field');
   }
@@ -265,7 +267,8 @@ export function validateBanner(input, publish = false) {
   if (Object.entries(fallbacks).length > 24 || Object.entries(fallbacks).some(([key, value]) => !/^[a-zA-Z]+\.[a-zA-Z]+$/.test(key) || typeof value !== 'string' || value.length > 120))
     invalid('fallbacks', 'use at most 24 variable keys with text fallbacks');
   const banner = { schemaVersion: 2, title: input.title.trim(), layouts, slide, schedule, fallbacks };
-  if (new TextEncoder().encode(JSON.stringify(banner)).length > MAX_BYTES) invalid('banner', 'normalized configuration exceeds 192 KiB');
+  if (new TextEncoder().encode(JSON.stringify(banner)).length > MAX_BYTES)
+    invalid('banner', 'normalized configuration exceeds ' + BANNER_LIMIT_KIB + ' KiB');
   return banner;
 }
 
