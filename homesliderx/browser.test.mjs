@@ -49,6 +49,7 @@ try {
   });
   const page = await browser.newPage();
   page.setDefaultTimeout(10000);
+  page.setDefaultNavigationTimeout(45000);
   const errors = [];
   const requests = [];
   const screenshotDir = process.env.ONLIBRY_HOMESLIDER_SCREENSHOTS;
