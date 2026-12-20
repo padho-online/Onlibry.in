@@ -211,7 +211,7 @@ export async function deleteNotificationFromD1(id, adminKey) {
 
 export async function getQuickAccessFromD1(forceRefresh = false) {
   const result = await getCachedData('quickAccess', async () => {
-    return await callAPI('/api/quick-access');
+    return await callAPI('/api/quick-access', { cache: 'no-store' });
   }, forceRefresh);
   return result.success ? result.buttons : [];
 }

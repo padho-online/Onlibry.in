@@ -2,15 +2,19 @@
 
 ## HomeSliderX responsive frame and advanced Slider Settings
 
-Implemented on `codex/homesliderx-mobile-layout` based on `aba2274`. Desktop, laptop and tablet banners share a 2.69:1 default frame ratio computed from rendered container width (1440 × 535, 1024 × 381, 768 × 286 artboards); mobile is unchanged. Slider Settings has collapsible advanced sections and a live device preview with real rendered dimensions/ratio, save/restore/reset, linked or per-device ratios, height/container controls, device visibility, behaviour, navigation, appearance and mobile layout options. Public carousel, studio preview and settings use shared `frame.js` geometry; templates and proportional adaptation were updated.
+Implemented on `codex/homesliderx-mobile-layout` and merged with the Home Editor stability and Small Links release. Desktop, laptop and tablet banners share a 2.69:1 default frame ratio computed from rendered container width (1440 × 535, 1024 × 381, 768 × 286 artboards); mobile is unchanged. Slider Settings has collapsible advanced sections and a live device preview with real rendered dimensions/ratio, save/restore/reset, linked or per-device ratios, height/container controls, device visibility, behaviour, navigation, appearance and mobile layout options. Public carousel, studio preview and settings use shared `frame.js` geometry; templates and proportional adaptation were updated.
 
-Checks passed: HomeSliderX API/frame tests, Edge browser suite across ten viewports plus preview/persistence/restore/ratio flows, ESLint, required ExamEngineX/AdsManagerX tests, both production builds, examples/manual regeneration and manual verification. `validate-templates.mjs` was blocked only by missing `pdftoppm`. Pending: merge current `origin/main`, push, deploy the existing frontend Worker, and verify live rendering plus authorized settings save. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md).
+Checks passed: HomeSliderX API/frame tests, Edge browser suite across ten viewports plus preview/persistence/restore/ratio flows, Home Editor browser suite, ESLint, required ExamEngineX/AdsManagerX tests, both production builds, examples/manual regeneration and manual verification. `validate-templates.mjs` was blocked only by missing `pdftoppm`. Pending: push, deploy the existing frontend and catalog Workers, and verify live rendering plus authorized settings save. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md).
+
+## Home Editor stability and Small Links
+
+The release includes HomeEditor and HomeSliderX dialogs, stable tab switching, panel-based canvas sizing and fresh Quick Access and Small Links reads. Use the isolated Chromium suites for authoring and publishing checks. Production verification can use the existing public links without creating live content. See the [release handover](HANDOVER.md) for the previous Worker versions.
 
 ## HomeSliderX mobile layout candidate
 
 Verified code `50f5e00` is on `codex/homesliderx-mobile-layout`. The 390 × 192 standard layout matches the previous mobile reference height. The mobile controls occupy a dedicated row, and the standalone legacy admin section has been retired. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) records before and after screenshots, all tested viewports and compatibility of existing artwork.
 
-Review before merging or deploying. Existing oversized layouts can be converted in a draft with **Optimize Mobile Layout**.
+Existing oversized layouts can be converted in a draft with **Optimize Mobile Layout**.
 
 ## 20 December 2026 — HomeSliderX V2.0 production
 

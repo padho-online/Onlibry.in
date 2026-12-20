@@ -1,0 +1,46 @@
+html:has(.admin-home, .home-editor-dialog[open]) { scrollbar-gutter: stable; }
+html:has(.home-editor-dialog[open]) { overflow: hidden; }
+
+.home-editor-dialog {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  width: min(42rem, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  overflow: hidden;
+  background: white;
+  color: #1f2937;
+  box-shadow: 0 18px 60px #0f172a40;
+}
+.home-editor-dialog::backdrop { background: #0f172a85; }
+.home-editor-dialog[open] { animation: none; }
+.home-editor-dialog-frame {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 24px);
+  overflow-wrap: anywhere;
+}
+.home-editor-dialog-header, .home-editor-dialog-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: .75rem;
+  padding: .75rem clamp(.75rem, 3vw, 1.5rem);
+}
+.home-editor-dialog-header { justify-content: space-between; border-bottom: 1px solid #e5e7eb; }
+.home-editor-dialog-header button { min-width: 44px; min-height: 44px; font-size: 1.5rem; }
+.home-editor-dialog-content {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 1rem clamp(.75rem, 3vw, 1.5rem);
+}
+.home-editor-dialog-actions { flex-wrap: wrap; border-top: 1px solid #e5e7eb; }
+.home-editor-dialog-actions button { min-height: 44px; padding-inline: .75rem; }
+.home-editor-dialog :focus-visible { outline: 2px solid #15803d; outline-offset: 2px; }
+@media (max-width: 600px) {
+  .home-editor-dialog :is(input:not([type=checkbox],[type=radio],[type=file]),select,textarea) { font-size: 16px; }
+}

@@ -50,6 +50,7 @@ try {
   const page = await browser.newPage();
   await page.setCacheEnabled(false);
   page.setDefaultTimeout(10000);
+  page.setDefaultNavigationTimeout(45000);
   const errors = [];
   const requests = [];
   const screenshotDir = process.env.ONLIBRY_HOMESLIDER_SCREENSHOTS;
@@ -265,8 +266,8 @@ try {
   await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 192'));
   await page.locator('::-p-aria(Undo)').click();
   await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 320'));
-  page.once('dialog', dialog => dialog.accept());
   await page.locator('::-p-aria(Reset layout)').click();
+  await page.locator('::-p-aria([name="Confirm"][role="button"])').click();
   await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 192 · inherited'));
   await page.goto(origin + '/__homesliderx?homeeditor', { waitUntil: 'networkidle0' });
   await page.waitForSelector('.admin-home .admin-tabs');

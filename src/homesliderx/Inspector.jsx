@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { requestBooks } from '../booksenginex/client';
 import { getFilesFromD1, getMockTestsFromD1, getQuizzesFromD1 } from '../services/d1Service';
 import { BACKGROUND_FIELDS, ELEMENT_FIELDS, LAYOUT_FIELDS, defaults } from './model';
@@ -18,12 +18,13 @@ export function LinkPicker({ onPick }) {
   const [kind, setKind] = useState('page');
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState('');
+  const requestVersion = useRef(0);
   const query = term.trim().toLowerCase();
   async function search(event) {
     event.preventDefault();
     if (kind === 'page') return;
+    const version = ++requestVersion.current;
     setStatus('Searching…');
-    setResult(null);
     try {
       let rows = [];
       if (kind === 'book') {
@@ -38,14 +39,20 @@ export function LinkPicker({ onPick }) {
         rows = items.map(item => [item.title || item.name, (quizzes ? '/quiz/' : '/mock-test/') + encodeURIComponent(item.name)])
           .filter(([name]) => name?.toLowerCase().includes(query));
       }
+      if (version !== requestVersion.current) return;
       setResult(rows.slice(0, 20));
       setStatus(rows.length ? '' : 'No matching destinations');
-    } catch (error) { setStatus(error.message); }
+    } catch (error) { if (version === requestVersion.current) setStatus(error.message); }
   }
   const rows = kind === 'page' ? LINK_DESTINATIONS.filter(([name, href]) => (name + href).toLowerCase().includes(query)) : result;
   return <div className="hs-picker">
     <form className="hs-actions" onSubmit={search}>
-      <select aria-label="Link category" value={kind} onChange={event => { setKind(event.target.value); setResult(null); setStatus(''); }}>
+      <select aria-label="Link category" value={kind} onChange={event => {
+        requestVersion.current++;
+        setKind(event.target.value);
+        setResult(null);
+        setStatus('');
+      }}>
         <option value="page">Pages and collections</option><option value="book">Books</option><option value="file">Files</option>
         <option value="mock">Mock tests</option><option value="quiz">Quizzes</option>
       </select>

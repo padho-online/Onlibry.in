@@ -21,7 +21,7 @@ const CACHE_TTL = {
   FILES: 300,           // 5 minutes
   CATEGORIES: 600,      // 10 minutes
   NOTIFICATIONS: 300,   // 5 minutes
-  QUICK_ACCESS: 600,    // 10 minutes
+  QUICK_ACCESS: 30,
   SLIDER_CARDS: 600,    // 10 minutes
   MOCK_TESTS: 600,      // 10 minutes
   QUIZZES: 600          // 10 minutes
@@ -300,7 +300,7 @@ export default {
     // ============================================
     
     if (method === 'GET' && url.pathname === '/api/quick-access') {
-      const cacheKey = `quick_access_all`;
+      const cacheKey = 'quick_access_v2';
       return await getCachedResponse(cacheKey, CACHE_TTL.QUICK_ACCESS, async () => {
         const result = await db.prepare(`SELECT * FROM quick_access_buttons WHERE is_active = 1 ORDER BY "order" ASC`).all();
         return { success: true, buttons: result.results };
@@ -808,7 +808,7 @@ export default {
         INSERT INTO quick_access_buttons (id, label, icon, path, "order", is_active, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       `).bind(id, body.label, body.icon || 'Folder', body.path, body.order || 0, 1, now, now).run();
-      await invalidateCache('quick_access_all');
+      await invalidateCache('quick_access_v2');
       return new Response(JSON.stringify({ success: true, id }), { headers: CORS_HEADERS });
     }
     
@@ -818,7 +818,7 @@ export default {
       const body = await request.json();
       const now = new Date().toISOString();
       await db.prepare(`UPDATE quick_access_buttons SET label = ?, icon = ?, path = ?, "order" = ?, updated_at = ? WHERE id = ?`).bind(body.label, body.icon || 'Folder', body.path, body.order || 0, now, id).run();
-      await invalidateCache('quick_access_all');
+      await invalidateCache('quick_access_v2');
       return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
     }
     
@@ -826,7 +826,7 @@ export default {
     if (method === 'DELETE' && url.pathname.startsWith('/api/admin/quick-access/')) {
       const id = url.pathname.split('/api/admin/quick-access/')[1];
       await db.prepare(`DELETE FROM quick_access_buttons WHERE id = ?`).bind(id).run();
-      await invalidateCache('quick_access_all');
+      await invalidateCache('quick_access_v2');
       return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
     }
     
@@ -837,7 +837,7 @@ export default {
       for (const btn of buttons) {
         await db.prepare(`UPDATE quick_access_buttons SET "order" = ? WHERE id = ?`).bind(btn.order, btn.id).run();
       }
-      await invalidateCache('quick_access_all');
+      await invalidateCache('quick_access_v2');
       return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
     }
     

@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import MediaLibrary from '../booksenginex/MediaLibrary';
+import { useHomeEditorConfirmation } from '../components/useHomeEditorConfirmation';
 import { useAssetSources } from './assets';
 import { Banner } from './Banner';
 import Canvas from './Canvas';
@@ -14,7 +15,7 @@ import { frameFor, frameRatio, shrinkLayout } from './frame';
 import { PALETTE, brandElements } from './templates';
 import { alignElements, cloneElements, elementName, insertElement, labelFor, movable, orderElements, selectedGroup } from './studio-tools';
 
-export default function Studio({ user, banner, settings, change, clipboard, setClipboard, notify, library, openTemplates, saveBrand, refresh, toolbar }) {
+export default function Studio({ user, banner, settings, change, clipboard, setClipboard, notify, library, openTemplates, saveBrand, toolbar }) {
   const [device, setDevice] = useState('desktop');
   const [mode, setMode] = useState('Visual');
   const [tool, setTool] = useState('Elements');
@@ -33,6 +34,7 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
   const [space, setSpace] = useState(720);
   const [variables, setVariables] = useState({});
   const [exporting, setExporting] = useState(false);
+  const [confirm, confirmation] = useHomeEditorConfirmation();
   const container = useRef(null);
   const docking = useRef(null);
   const captureRef = useRef(null);
@@ -48,16 +50,21 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
   const current = selection.length === 1 ? layout.elements.find(element => element.id === selection[0]) : null;
   const unlocked = movable(layout.elements, selection);
 
-  useEffect(() => {
-    if (!container.current) return;
-    const observer = new ResizeObserver(([entry]) => setSpace(entry.contentRect.width));
-    observer.observe(container.current);
+  useLayoutEffect(() => {
+    const node = container.current;
+    if (!node) return;
+    const measure = width => { if (width > 0) setSpace(Math.floor(width)); };
+    measure(node.clientWidth);
+    const observer = new ResizeObserver(([entry]) => measure(entry.contentRect.width));
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [mode, preview]);
+  }, [mode]);
   useEffect(() => {
     if (!keys) return;
     const controller = new AbortController();
-    homeSlider('variables', { params: { keys }, signal: controller.signal }).then(result => setVariables(result.values)).catch(() => {});
+    homeSlider('variables', { params: { keys }, signal: controller.signal }).then(result => {
+      if (!controller.signal.aborted) setVariables(result.values);
+    }).catch(() => {});
     return () => controller.abort();
   }, [keys]);
 
@@ -109,13 +116,14 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
     select([]);
   }
   function reset() {
-    if (!window.confirm('Reset this layout? You can undo it.')) return;
-    const layouts = { ...banner.layouts };
-    if (device === 'desktop') layouts.desktop = emptyLayout();
-    else delete layouts[device];
-    if (device === 'custom') setDevice('desktop');
-    change({ ...banner, layouts });
-    select([]);
+    confirm('Reset layout', 'Reset this layout? You can undo it.', () => {
+      const layouts = { ...banner.layouts };
+      if (device === 'desktop') layouts.desktop = emptyLayout();
+      else delete layouts[device];
+      if (device === 'custom') setDevice('desktop');
+      change({ ...banner, layouts });
+      select([]);
+    });
   }
   function proposeMobile() {
     try {
@@ -216,10 +224,11 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
   const previewMax = settings ? (settings.layoutMode === 'contained' ? settings.containerWidth || 1280 : settings.maxWidth || Infinity) : Infinity;
   const previewSlot = Math.max(120, Math.min(previewWidth, previewMax) -
     2 * ((settings?.padding || 0) + (settings?.border || 0)));
-  const fit = Math.max(1, Math.min(space - 34, preview ? previewSlot : Number(layout.width) || 390));
+  const fit = Math.max(1, Math.min(space - 40, preview ? previewSlot : Number(layout.width) || 390));
   const canvasWidth = preview ? fit : Math.round(fit * zoom / 100);
 
   return <section className="hs-studio" ref={docking} onKeyDown={shortcuts} aria-label="Visual Banner Studio">
+    {confirmation}
     <div className="hs-studio-toolbar">
       <div className="hs-actions">
         <button type="button" className="hs-primary" disabled={toolbar.busy} onClick={toolbar.save}>Save draft</button>
@@ -322,10 +331,8 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
               <button type="button" onClick={() => setLayout({ ...layout, backgrounds: [{ ...defaults(BACKGROUND_FIELDS), gradient: 'linear',
                 fill: '#064e3b', gradientEnd: '#059669' }, ...layout.backgrounds.slice(1)] })}>Apply emerald gradient</button>
               {library.filter(item => item.kind === 'brand').map(item => <button type="button" key={item.id} onClick={() => paste(item.content.layouts.desktop.elements)}>{item.name}</button>)}
-              <button type="button" disabled={!selection.length} onClick={async () => {
-                await saveBrand(editable.filter(item => selection.includes(item.id)));
-                refresh();
-              }}>Save selected group to Brand Kit</button>
+              <button type="button" disabled={!selection.length} onClick={() =>
+                saveBrand(editable.filter(item => selection.includes(item.id)))}>Save selected group to Brand Kit</button>
             </div>
           </>}
         </aside>}

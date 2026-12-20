@@ -1,5 +1,6 @@
 // src/components/IconPicker.jsx
-import React, { useState, useEffect, useRef } from 'react';
+import { createElement, useState, useEffect, useRef } from 'react';
+import HomeEditorDialog from './HomeEditorDialog';
 import { 
   ChevronDown, 
   Search, 
@@ -210,6 +211,7 @@ function IconPicker({
   iconColor = "text-green-600",
   pickerWidth = "w-96",
   pickerColumns = 6,
+  inDialog = false,
   iconsList = AVAILABLE_ICONS,
   className = "",
   disabled = false
@@ -226,6 +228,7 @@ function IconPicker({
 
   // Close picker when clicking outside
   useEffect(() => {
+    if (!isOpen || inDialog) return;
     const handleClickOutside = (event) => {
       if (
         pickerRef.current && 
@@ -240,7 +243,7 @@ function IconPicker({
     
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
-  }, []);
+  }, [isOpen, inDialog]);
 
   const handleSelectIcon = (iconName) => {
     onChange(iconName);
@@ -249,37 +252,16 @@ function IconPicker({
   };
 
   const SelectedIcon = getIconComponent(value, Folder);
-
-  return (
-    <div className={`relative ${className}`}>
-      <button
-        type="button"
-        ref={buttonRef}
-        onClick={() => !disabled && setIsOpen(!isOpen)}
-        className={`w-full px-3 py-2 border border-gray-300 rounded-lg bg-white flex items-center justify-between hover:bg-gray-50 transition ${
-          disabled ? 'opacity-50 cursor-not-allowed bg-gray-100' : ''
-        }`}
-        disabled={disabled}
-      >
-        <div className="flex items-center gap-2">
-          <SelectedIcon size={iconSize} className={iconColor} />
-          <span className="text-gray-600 text-sm">{value || placeholder}</span>
-        </div>
-        <ChevronDown size={16} className={`text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-      </button>
-
-      {/* Icon Picker Dropdown */}
-      {isOpen && !disabled && (
-        <div 
-          ref={pickerRef}
-          className={`absolute z-50 mt-1 ${pickerWidth} bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden`}
-        >
+  const close = () => { setIsOpen(false); setSearchTerm(''); };
+  const picker = isOpen && !disabled && (
+        <>
           {/* Search Bar */}
           <div className="p-2 border-b border-gray-200">
             <div className="relative">
               <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
               <input
                 type="text"
+                data-initial-focus={inDialog ? '' : undefined}
                 placeholder="Search icons..."
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
@@ -287,6 +269,8 @@ function IconPicker({
               />
               {searchTerm && (
                 <button
+                  type="button"
+                  aria-label="Clear icon search"
                   onClick={() => setSearchTerm("")}
                   className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
                 >
@@ -297,7 +281,7 @@ function IconPicker({
           </div>
 
           {/* Icons Grid */}
-          <div className="p-3 max-h-80 overflow-y-auto">
+          <div className={inDialog ? 'p-3' : 'p-3 max-h-80 overflow-y-auto'}>
             {filteredIcons.length === 0 ? (
               <div className="text-center py-8 text-gray-500">
                 <Search size={32} className="mx-auto mb-2 text-gray-300" />
@@ -305,7 +289,9 @@ function IconPicker({
                 <p className="text-xs">Try a different search term</p>
               </div>
             ) : (
-              <div className={`grid grid-cols-${pickerColumns} gap-2`}>
+              <div className="grid gap-2" style={{
+                gridTemplateColumns: inDialog ? 'repeat(auto-fit, minmax(54px, 1fr))' : `repeat(${pickerColumns}, minmax(0, 1fr))`
+              }}>
                 {filteredIcons.map((icon) => {
                   const IconComponent = icon.component;
                   const isSelected = value === icon.name;
@@ -334,8 +320,28 @@ function IconPicker({
               {filteredIcons.length} icons available
             </p>
           </div>
+        </>
+  );
+  return (
+    <div className={`relative ${className}`}>
+      <button type="button" ref={buttonRef} aria-expanded={isOpen}
+        aria-haspopup={inDialog ? 'dialog' : undefined}
+        onClick={() => !disabled && setIsOpen(!isOpen)}
+        className={`w-full px-3 py-2 border border-gray-300 rounded-lg bg-white flex items-center justify-between hover:bg-gray-50 transition ${
+          disabled ? 'opacity-50 cursor-not-allowed bg-gray-100' : ''
+        }`}
+        disabled={disabled}>
+        <div className="flex items-center gap-2">
+          {createElement(SelectedIcon, { size: iconSize, className: iconColor })}
+          <span className="text-gray-600 text-sm">{value || placeholder}</span>
         </div>
-      )}
+        <ChevronDown size={16} className={`text-gray-400 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+      </button>
+      {picker && (inDialog
+        ? <HomeEditorDialog title={label} onClose={close}>{picker}</HomeEditorDialog>
+        : <div ref={pickerRef} className={`absolute z-50 mt-1 ${pickerWidth} bg-white border border-gray-200 rounded-lg shadow-lg overflow-hidden`}>
+          {picker}
+        </div>)}
     </div>
   );
 }

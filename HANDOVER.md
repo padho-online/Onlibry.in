@@ -2,13 +2,17 @@
 
 ## HomeSliderX responsive frame and advanced Slider Settings
 
-Implementation is on `codex/homesliderx-mobile-layout` based on `aba2274` (awaiting merge with the three newer `origin/main` Home Editor commits and deployment). Desktop, laptop and tablet banners share the default 2.69:1 frame ratio derived from rendered container width; tablet is compact; mobile stays unchanged. Slider Settings now has collapsible advanced controls and a live multi-device preview using the same renderer as the public homepage. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for measurements, files, tests, limitations and continuation steps.
+Implementation is on `codex/homesliderx-mobile-layout`, merged with the Home Editor stability and Small Links release from `origin/main`. Desktop, laptop and tablet banners share the default 2.69:1 frame ratio derived from rendered container width; tablet is compact; mobile stays unchanged. Slider Settings now has collapsible advanced controls and a live multi-device preview using the same renderer as the public homepage. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for measurements, files, tests, limitations and continuation steps.
 
-Before releasing, merge/rebase `origin/main` into this branch, rerun `node --test homesliderx/api.test.mjs homesliderx/frame.test.mjs`, `node homesliderx/browser.test.mjs`, required ExamEngineX/AdsManagerX tests, both production builds and `git diff --check`, then push and deploy the existing frontend Worker. No migration is required. After deployment, verify the live carousel at desktop/tablet/mobile widths and save Slider Settings through Home Editor. Unrelated pre-existing dirty files (`AutoBlogX-V6.1-Source.zip` deletion and `NUL`) were left untouched.
+## Home Editor stability and Small Links
+
+The combined release carries forward the HomeSliderX mobile layout and uses viewport dialogs for Home Editor forms, icon selection and Studio confirmations. The editor preserves its active draft, selection and device when its parent tab goes out of view. The workplane responds to actual panel width, and the asset preview retains images already loaded for a draft. Small Links and Quick Access share a 30-second in-memory catalog cache. The existing catalog Worker uses a new 30-second edge cache key so old caches expire independently across Cloudflare locations.
+
+Run `node homesliderx/home-editor.browser.test.mjs` and `node homesliderx/browser.test.mjs` with `ONLIBRY_MANUAL_BROWSER` set to local Chromium. The Home Editor fixture covers the admin tabs and the public Small Links render from an old stored cache. Both Cloudflare Workers use their existing configurations. The pre-release version of `onlibry-web` is `572c253c-d953-4bd8-9a66-2540a5804341`; the pre-release version of `onlibry-main-api` is `54fa10de-37ac-46cd-97a2-449db4c5a3c8`.
 
 ## HomeSliderX mobile layout candidate
 
-Review `50f5e00` on `codex/homesliderx-mobile-layout`. The change is local. It modifies HomeSliderX rendering, schema defaults and admin tools without a database migration. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) links the 390 px before and after captures and records the desktop comparison.
+The combined release includes `50f5e00`, which modifies HomeSliderX rendering, schema defaults and admin tools without a database migration. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) links the 390 px before and after captures and records the desktop comparison.
 
 To repeat verification, run `node --test homesliderx/api.test.mjs`, `node homesliderx/browser.test.mjs` with `ONLIBRY_MANUAL_BROWSER` pointing to local Chromium, and both production builds. After release approval, check the public phone carousel and use the studio preview to review any existing oversized design before publishing a replacement.
 

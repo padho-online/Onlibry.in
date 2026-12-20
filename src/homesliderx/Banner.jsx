@@ -155,8 +155,12 @@ export function Banner({ banner, layout, sources, editor = false, eager = false,
       '--hs-art-ratio': artRatio, '--hs-frame-ratio': ratio }}>
     {layout.backgrounds.map((layer, index) => {
       const source = assetSource(layer, sources, editor);
+      const gradient = ['linear', 'radial', 'conic'].includes(layer.gradient);
+      const pattern = layer.kind === 'pattern';
       return <div className="hs-background" key={index} aria-hidden="true" style={{ opacity: layer.opacity,
-        background: layer.kind === 'pattern' ? patterns[layer.pattern] : fillOf(layer), backgroundSize: '20px 20px', color: layer.fill }}>
+        backgroundColor: !pattern && !gradient ? fillOf(layer) : undefined,
+        backgroundImage: pattern ? patterns[layer.pattern] : gradient ? fillOf(layer) : undefined,
+        backgroundSize: '20px 20px', color: layer.fill }}>
         {layer.kind === 'image' && source && <img src={source} alt="" style={{ ...mediaStyle(layer),
           objectFit: 'var(--hs-image-fit, ' + layer.fit + ')' }}
           loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} decoding="async" draggable={false} />}
