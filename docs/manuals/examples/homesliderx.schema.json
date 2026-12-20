@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HomeSliderX banner configuration",
-  "description": "HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone and publishing requirements.",
+  "description": "HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.",
   "type": "object",
   "properties": {
     "schemaVersion": {
@@ -16,19 +16,19 @@
       "type": "object",
       "properties": {
         "desktop": {
-          "$ref": "#/$defs/layout"
+          "$ref": "#/$defs/desktopLayout"
         },
         "laptop": {
-          "$ref": "#/$defs/layout"
+          "$ref": "#/$defs/laptopLayout"
         },
         "tablet": {
-          "$ref": "#/$defs/layout"
+          "$ref": "#/$defs/tabletLayout"
         },
         "mobile": {
-          "$ref": "#/$defs/layout"
+          "$ref": "#/$defs/mobileLayout"
         },
         "custom": {
-          "$ref": "#/$defs/layout"
+          "$ref": "#/$defs/customLayout"
         }
       },
       "additionalProperties": false,
@@ -62,54 +62,6 @@
     "layouts"
   ],
   "$defs": {
-    "layout": {
-      "type": "object",
-      "properties": {
-        "width": {
-          "type": "number",
-          "minimum": 240,
-          "maximum": 3200,
-          "default": 1440
-        },
-        "height": {
-          "type": "number",
-          "minimum": 100,
-          "maximum": 1600,
-          "default": 420
-        },
-        "minViewport": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 3840,
-          "default": 1600
-        },
-        "padding": {
-          "type": "number",
-          "minimum": 0,
-          "maximum": 100,
-          "default": 0
-        },
-        "backgrounds": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/background"
-          },
-          "maxItems": 6
-        },
-        "elements": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/element"
-          },
-          "maxItems": 60
-        }
-      },
-      "additionalProperties": false,
-      "required": [
-        "backgrounds",
-        "elements"
-      ]
-    },
     "slide": {
       "type": "object",
       "properties": {
@@ -138,6 +90,19 @@
           "minimum": 0,
           "maximum": 5000,
           "default": 0
+        },
+        "mobileHeight": {
+          "default": 0,
+          "oneOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 1600
+            }
+          ]
         },
         "transition": {
           "type": "string",
@@ -1011,6 +976,53 @@
           "pattern": "^$|^#[a-fA-F0-9]{6}([a-fA-F0-9]{2})?$",
           "default": "#15231dbf"
         },
+        "mobileNavPosition": {
+          "type": "string",
+          "enum": [
+            "outside",
+            "inside"
+          ],
+          "default": "outside"
+        },
+        "mobileHeight": {
+          "default": 0,
+          "oneOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 1600
+            }
+          ]
+        },
+        "mobileMinHeight": {
+          "default": 0,
+          "oneOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 1600
+            }
+          ]
+        },
+        "mobileMaxHeight": {
+          "default": 0,
+          "oneOf": [
+            {
+              "const": 0
+            },
+            {
+              "type": "number",
+              "minimum": 80,
+              "maximum": 1600
+            }
+          ]
+        },
         "desktop": {
           "type": "integer",
           "minimum": 1,
@@ -1099,6 +1111,246 @@
         }
       },
       "additionalProperties": false
+    },
+    "desktopLayout": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 3200,
+          "default": 1440
+        },
+        "height": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1600,
+          "default": 420
+        },
+        "minViewport": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3840,
+          "default": 1280
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/background"
+          },
+          "maxItems": 6
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 60
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "backgrounds",
+        "elements"
+      ]
+    },
+    "laptopLayout": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 3200,
+          "default": 1024
+        },
+        "height": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1600,
+          "default": 380
+        },
+        "minViewport": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3840,
+          "default": 1024
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/background"
+          },
+          "maxItems": 6
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 60
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "backgrounds",
+        "elements"
+      ]
+    },
+    "tabletLayout": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 3200,
+          "default": 768
+        },
+        "height": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1600,
+          "default": 360
+        },
+        "minViewport": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3840,
+          "default": 768
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/background"
+          },
+          "maxItems": 6
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 60
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "backgrounds",
+        "elements"
+      ]
+    },
+    "mobileLayout": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 3200,
+          "default": 390
+        },
+        "height": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1600,
+          "default": 192
+        },
+        "minViewport": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3840,
+          "default": 0
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/background"
+          },
+          "maxItems": 6
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 60
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "backgrounds",
+        "elements"
+      ]
+    },
+    "customLayout": {
+      "type": "object",
+      "properties": {
+        "width": {
+          "type": "number",
+          "minimum": 240,
+          "maximum": 3200,
+          "default": 1600
+        },
+        "height": {
+          "type": "number",
+          "minimum": 100,
+          "maximum": 1600,
+          "default": 460
+        },
+        "minViewport": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 3840,
+          "default": 1600
+        },
+        "padding": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 100,
+          "default": 0
+        },
+        "backgrounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/background"
+          },
+          "maxItems": 6
+        },
+        "elements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/element"
+          },
+          "maxItems": 60
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "backgrounds",
+        "elements"
+      ]
     }
   }
 }

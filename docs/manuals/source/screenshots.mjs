@@ -142,11 +142,6 @@ try{
       if(id==='activity'){await click('Delete');await screenshot('activity-confirm');}
       if(id==='exam'){await click('Create New Exam');await screenshot('exam-create');}
       if(id==='subscription'){await click('Plan Manager');await screenshot('subscription-plans');}
-      if(id==='home'){
-        await page.evaluate(()=>[...document.querySelectorAll('button')].find(el=>el.innerText.includes('Slider Cards'))?.click());
-        await click('+ Add New Slider Card');
-        await screenshot('home-slider');
-      }
       if(id==='post-centric'){await click('Automation settings');await screenshot('insta-automation');}
       if(id==='current'){
         await page.evaluate(()=>[...document.querySelectorAll('button')].find(x=>x.textContent.trim()==='automation')?.click());

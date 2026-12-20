@@ -2,10 +2,10 @@
   "modules": 17,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 132,
+  "subsections": 130,
   "tabs": 65,
-  "controls": 1309,
-  "settings": 667,
+  "controls": 1303,
+  "settings": 664,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -14,10 +14,10 @@
   "examples": 23,
   "validated": 23,
   "rendered": 19,
-  "screenshots": 52,
+  "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "bf93feb1a65157dba462885d983068b88649c6ab",
+  "revision": "50f5e00bdae49f1532a6d0ed6310e0a9112c0fd4",
   "chapterList": [
     {
       "n": 1,
@@ -277,10 +277,10 @@
         "/blog/create",
         "/blog/edit/:id"
       ],
-      "subsections": 11,
+      "subsections": 10,
       "tabs": 5,
-      "controls": 78,
-      "settings": 33
+      "controls": 67,
+      "settings": 29
     },
     {
       "n": 16,
@@ -297,10 +297,10 @@
       "routes": [
         "/admin/home"
       ],
-      "subsections": 5,
+      "subsections": 4,
       "tabs": 0,
-      "controls": 118,
-      "settings": 28
+      "controls": 123,
+      "settings": 29
     },
     {
       "n": 17,

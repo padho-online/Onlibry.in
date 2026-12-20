@@ -1,6 +1,6 @@
 # HomeSliderX V2.0 admin manual
 
-Open **Admin → Home Editor → HomeSliderX V2.0**. Use **Dashboard** to see counts and **Manage Slides** to edit, duplicate, schedule, deactivate, archive or delete unpublished slides. **Legacy Slider Cards** opens the original controls. To upgrade an existing card, choose **Create editable draft** from its row in **Manage Slides**. The original card keeps serving until the replacement becomes eligible to take over. Unpublished and scheduled replacements require no rewrite of the original record.
+Open **Admin → Home Editor → HomeSliderX V2.0**. Use **Dashboard** to see counts and **Manage Slides** to edit, duplicate, schedule, deactivate, archive or delete unpublished slides. Existing cards appear in the same list. Choose **Create editable draft** to bring one into the studio. The original card keeps serving until its published replacement becomes eligible.
 
 ## Create and arrange a banner
 
@@ -19,10 +19,16 @@ Open **Admin → Home Editor → HomeSliderX V2.0**. Use **Dashboard** to see co
 | Desktop | 1440 × 420 | 1280 px |
 | Laptop | 1024 × 380 | 1024 px |
 | Tablet | 768 × 360 | 768 px |
-| Mobile | 390 × 320 | 0 px |
+| Mobile | 390 × 192 | 0 px |
 | Custom | 1600 × 460 | 1600 px by default |
 
-Adjust each canvas in **Canvas dimensions**. All four device layouts can be authored separately. A missing layout inherits the desktop design with proportional layout for laptop and a stacked composition for tablet and mobile. **Auto Responsive** on Desktop saves three generated layouts. Use it from an individual device to regenerate only that layout. Check the stacked result and adjust visibility, grouping, text wrapping or height to fit complex campaigns. **Copy from → Copy layout** duplicates a device layout and its dimensions. **Reset layout** returns a device to inheritance and clears the desktop to a blank design when used there. **Custom → Minimum viewport** sets the breakpoint that takes precedence when reached. **Preview viewport** accepts arbitrary widths and shows the selected breakpoint composition at a size that fits the editor.
+Adjust each canvas in **Canvas dimensions**. A missing layout inherits a proportional laptop layout, a stacked tablet layout or a compact mobile composition. A dense inherited design that cannot be rearranged in the standard mobile space fits proportionally within that space. Use **Auto Responsive** on Desktop to generate the laptop and tablet layouts. **Copy layout** copies the other device's dimensions and composition. **Reset layout** returns a device to inheritance or clears the desktop canvas. **Custom → Minimum viewport** sets the breakpoint that takes precedence when reached.
+
+In **Mobile**, choose **Compact** (390 × 160), **Standard** (390 × 192, matching the former mobile card's 192 px height at the reference width), or **Custom** to use the current mobile canvas dimensions. Click **Optimize Mobile Layout**, compare **Show original** and **Show optimized**, then apply or cancel. The proposal reflows copy and artwork, shrinks text and spacing, places CTAs side by side where they fit, and hides decorative layers while keeping them in Layers. If the content cannot fit, raise the custom height and retry. Apply updates only the draft. Use **Undo** or **Reset layout** to change it, and publish when ready. Existing saved dimensions remain in effect until you edit them.
+
+**Preview viewport** shows the chosen device composition at a width the editor can display. In **Slider Settings**, **Mobile height** is the target at a 390 px banner width. Enter 0 to use each slide's aspect ratio. **Mobile min height** and **Mobile max height** set rendered pixel bounds, with 0 leaving that bound open. A nonzero **Mobile height** on a slide overrides the global target and still uses the global bounds. The artwork keeps its aspect ratio within the reserved space. For a consistent compact carousel, optimize existing tall layouts as well as new ones. The slider reserves the tallest eligible slot so navigation does not shift the page.
+
+**Mobile nav position** defaults to Outside, below the artwork. Inside puts the controls on a dedicated footer in the slider frame. Arrows, dots and autoplay controls use that row in either position, and touch swipe works on the artwork.
 
 ## Element and background controls
 

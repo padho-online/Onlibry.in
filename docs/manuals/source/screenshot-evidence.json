@@ -193,12 +193,6 @@
     ]
   },
   {
-    "id": "home-slider",
-    "markers": [
-      "Admin navigation"
-    ]
-  },
-  {
     "id": "manual",
     "markers": [
       "Admin navigation",
@@ -215,8 +209,8 @@
   {
     "id": "homesliderx",
     "markers": [
-      "Visual Banner Studio with mobile canvas",
-      "Element properties"
+      "Visual Banner Studio",
+      "Compare original and optimized mobile layout"
     ]
   }
 ]

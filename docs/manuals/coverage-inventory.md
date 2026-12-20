@@ -1,6 +1,6 @@
 # Onlibry documentation coverage
 
-Revision bf93feb1a65157dba462885d983068b88649c6ab
+Revision 50f5e00bdae49f1532a6d0ed6310e0a9112c0fd4
 
 Counts reflect unique labelled or source-mapped controls, where independently identifiable. Parent routes and aliases are counted once by URL. A field may influence the feature or be a search/filter; the complete appendix distinguishes them. A live walkthrough of every conditional control was not performed.
 
@@ -20,8 +20,8 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 | 12 | InstaPublishX aur SchedulerX | 1 | 20 | 0 | 132 | 49 |
 | 13 | TemplateStudioX | 1 | 6 | 0 | 84 | 59 |
 | 14 | AdsManagerX | 1 | 1 | 0 | 27 | 26 |
-| 15 | Home Editor, Notice & Feedback aur blog CMS | 5 | 11 | 5 | 78 | 33 |
-| 16 | HomeSliderX V2.0 | 1 | 5 | 0 | 118 | 28 |
+| 15 | Home Editor, Notice & Feedback aur blog CMS | 5 | 10 | 5 | 67 | 29 |
+| 16 | HomeSliderX V2.0 | 1 | 4 | 0 | 123 | 29 |
 | 17 | IndexX SEO aur sitemap | 1 | 1 | 8 | 6 | 2 |
 | 18 | Automation schedules and operations | 0 | 0 | 0 | 0 | 0 |
 | 19 | JSON aur template creation guide | 0 | 0 | 0 | 0 | 0 |
@@ -29,10 +29,10 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 - modules: 17
 - pages: 21
 - admin Pages: 18
-- subsections: 132
+- subsections: 130
 - tabs: 65
-- controls: 1309
-- settings: 667
+- controls: 1303
+- settings: 664
 - templates: 3
 - properties: 114
 - variables: 25
@@ -41,7 +41,7 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 - examples: 23
 - validated: 23
 - rendered: 19
-- screenshots: 52
+- screenshots: 51
 - automation: 9
 - troubleshooting: 9
 
