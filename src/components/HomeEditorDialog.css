@@ -16,6 +16,7 @@ html:has(.home-editor-dialog[open]) { overflow: hidden; }
   box-shadow: 0 18px 60px #0f172a40;
 }
 .home-editor-dialog::backdrop { background: #0f172a85; }
+.home-editor-dialog[open] { animation: none; }
 .home-editor-dialog-frame {
   display: flex;
   flex-direction: column;

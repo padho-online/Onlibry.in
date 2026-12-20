@@ -147,6 +147,7 @@ try {
         const footer = node.querySelector('footer')?.getBoundingClientRect();
         return node.parentElement === document.body && rect.top >= 0 && rect.bottom <= innerHeight &&
           rect.left >= 0 && rect.right <= innerWidth && (!footer || footer.bottom <= innerHeight) &&
+          getComputedStyle(node).opacity === '1' && getComputedStyle(node).transform === 'none' &&
           getComputedStyle(document.documentElement).overflow === 'hidden';
       }), true);
     };
@@ -169,6 +170,24 @@ try {
       for (const name of ['Laptop', 'Tablet', 'Mobile', 'Desktop']) {
         await button(name).click();
         await assertFits();
+      }
+      if (width === 1440) {
+        const target = await page.$('.hs-hit-target');
+        await target.focus();
+        await page.keyboard.press('Enter');
+        const handle = await page.waitForSelector('.hs-resize', { visible: true });
+        await handle.evaluate(node => node.scrollIntoView({ block: 'center', inline: 'center' }));
+        const beforeWidth = await target.evaluate(node => node.getBoundingClientRect().width);
+        const box = await handle.boundingBox();
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
+        assert.equal(await handle.evaluate((node, left, top) => document.elementFromPoint(left, top) === node, x, y), true);
+        await page.mouse.move(x, y);
+        await page.mouse.down();
+        await page.mouse.move(x + 24, y + 16, { steps: 5 });
+        await page.mouse.up();
+        await page.waitForFunction((node, previous) => node.getBoundingClientRect().width > previous, {}, target, beforeWidth);
+        console.log('Canvas resizing updated the selected layer width.');
       }
       await button('Mobile').click();
       const title = await page.$('input[aria-label="Banner title"]');
@@ -236,6 +255,17 @@ try {
       await button('Create').click();
       await waitClosed();
       await page.waitForFunction(label => document.body.textContent.includes(label), {}, 'Test notice ' + width);
+      if (width === 1440) {
+        await page.evaluate(() => {
+          const row = [...document.querySelectorAll('tr')].find(item => item.cells[0]?.textContent === 'Test notice 1440');
+          row.querySelector('td[data-label="Actions"] button').click();
+        });
+        await assertDialog();
+        await page.locator('input[aria-label="Title"]').fill('Edited notice 1440');
+        await button('Update').click();
+        await waitClosed();
+        await page.waitForFunction(() => document.body.textContent.includes('Edited notice 1440'));
+      }
       await page.locator('a[href="/admin/algorithmx"]').click();
       await page.waitForSelector('input[type=number]', { visible: true });
       await button('Save settings').click();
