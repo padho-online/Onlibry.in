@@ -277,6 +277,18 @@ export function deviceAt(width, customMinimum = Infinity) {
   return Object.keys(DEVICES).find(device => width >= DEVICES[device][2]) || 'mobile';
 }
 
+export function bannerDeviceAt(banner, width) {
+  const custom = banner?.layouts.custom;
+  const hasArtwork = custom?.elements.some(element => !element.hidden && (element.opacity ?? 1) > 0) ||
+    custom?.backgrounds.some(layer => {
+      if ((layer.opacity ?? 1) <= 0) return false;
+      if (layer.kind === 'image' || layer.kind === 'video') return Boolean(layer.asset || layer.src);
+      return layer.kind === 'pattern' || Boolean(layer.gradient && layer.gradient !== 'none') ||
+        Boolean(layer.fill && layer.fill !== BACKGROUND_FIELDS.fill.base);
+    });
+  return deviceAt(width, hasArtwork ? custom.minViewport : undefined);
+}
+
 export function adaptLayout(source, device, stack = true) {
   if (device === 'mobile') return optimizeMobileLayout(source) || fitInheritedMobile(source);
   const target = emptyLayout(device);

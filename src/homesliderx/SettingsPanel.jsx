@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field, Fields, Disclosure } from './Fields';
-import { DEVICES, SETTINGS_FIELDS, deviceAt, layoutAt, mediaIds, validateBanner, validateSettings } from './model';
+import { DEVICES, SETTINGS_FIELDS, bannerDeviceAt, layoutAt, mediaIds, validateBanner, validateSettings } from './model';
 import { RATIO_PRESETS, deviceVisible, frameFor, frameRatio, navVisibility, sliderStyle } from './frame';
 import { MOBILE_PRESETS, mobileGeometry } from './mobile';
 import { Banner } from './Banner';
@@ -28,7 +28,7 @@ function LivePreview({ settings, banner, user }) {
   const name = preset === 'Custom' ? 'Custom' : preset;
   const width = preset === 'Custom' ? clampWidth(Number(customWidth))
     : PREVIEWS.find(([label]) => label === name)?.[1] || 1440;
-  const device = deviceAt(width, banner.layouts.custom?.minViewport);
+  const device = bannerDeviceAt(banner, width);
   const mobile = width < DEVICES.tablet[2];
   const visible = deviceVisible(settings, device);
   const layout = layoutAt(banner, device);

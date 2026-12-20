@@ -4069,8 +4069,8 @@
     "controls": [
       {
         "type": "button",
-        "label": "‹",
-        "line": 4,
+        "label": "Previous banner",
+        "line": 5,
         "fields": {
           "type": "button",
           "aria-label": "Previous banner",
@@ -4082,8 +4082,8 @@
       },
       {
         "type": "button",
-        "label": "● / ○",
-        "line": 6,
+        "label": "'Show banner ' + (i + 1)",
+        "line": 8,
         "fields": {
           "type": "button",
           "aria-label": "'Show banner ' + (i + 1)",
@@ -4094,8 +4094,8 @@
       },
       {
         "type": "button",
-        "label": "›",
-        "line": 8,
+        "label": "Next banner",
+        "line": 10,
         "fields": {
           "type": "button",
           "aria-label": "Next banner",
@@ -4107,8 +4107,8 @@
       },
       {
         "type": "button",
-        "label": "▶ / Ⅱ",
-        "line": 9,
+        "label": "Resume / Pause",
+        "line": 12,
         "fields": {
           "type": "button",
           "aria-label": "paused ? 'Resume banners' : 'Pause banners'",

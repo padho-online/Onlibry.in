@@ -7,7 +7,7 @@ import puppeteer from 'puppeteer-core';
 import { createServer } from 'vite';
 import { fixture } from './fixture.mjs';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
-import { newElement, validateBanner } from '../src/homesliderx/model.js';
+import { emptyLayout, newElement, validateBanner } from '../src/homesliderx/model.js';
 
 const { sql, route, call } = fixture();
 const server = await createServer({ mode: 'production', server: { host: '127.0.0.1', port: 0, hmr: false },
@@ -36,6 +36,7 @@ const origin = new URL(server.resolvedUrls.local[0]).origin;
 const design = structuredClone(builtInTemplates()[16].content);
 design.title = 'Fixture campaign';
 design.slide.href = '/current-affairs';
+design.layouts.custom = emptyLayout('custom');
 design.layouts.desktop.elements.push(newElement('rich', { name: 'Rich extra', text: 'unused text', y: 2, h: 18,
   runs: [{ text: 'Browse', bold: true, href: '/files' }, { text: ' library', italic: true }] }));
 const created = (await call('create', { body: { banner: design } })).data;
@@ -342,6 +343,13 @@ try {
   await page.evaluate(() => [...document.querySelectorAll('.hs-settings summary')]
     .find(node => node.textContent.trim() === 'Slider behaviour').click());
   await page.waitForFunction(() => document.querySelectorAll('.hs-settings .hs-disclosure[open]').length === 3);
+  await toggleCheck('Autoplay', true);
+  const controls = '.hs-live-preview .hs-slider-nav';
+  await page.waitForSelector(controls + ' button[aria-label="Pause banners"]');
+  assert.equal(await page.$$eval(controls + ' .hs-slider-arrow', buttons => buttons.length), 2);
+  await page.click(controls + ' button[aria-label="Pause banners"]');
+  assert.equal(await page.$eval(controls + ' button[aria-label="Resume banners"]', button => button.textContent), 'Resume');
+  await toggleCheck('Autoplay', false);
   assert.match(await previewMeta(), /^1440 px · Desktop · rendered 1440 × [\d.]+ px · ratio 2\.69:1 \(configured 2\.69:1\)$/);
   assert.deepEqual(await page.$$eval('.hs-preview-controls button', nodes => nodes.map(node => node.textContent.trim())),
     ['Desktop', 'Laptop', 'Tablet landscape', 'Tablet portrait', 'Mobile landscape', 'Mobile']);

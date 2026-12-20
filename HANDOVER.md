@@ -1,5 +1,9 @@
 # Onlibry.in recovery and release handover
 
+## HomeSliderX widescreen artwork and navigation
+
+The published Onlibry Books artwork was present in the standard layouts. At 1906 px its empty Custom canvas took precedence at the 1600 px breakpoint. The carousel now falls back to Desktop at that width unless the custom design has content. Viewing the Custom tab no longer persists a placeholder. The separate playback control now says Pause or Resume beside the two arrow buttons. The fix works with the existing published snapshot and requires no data migration or republishing. The prior web Worker version is `c4c8fd5b-1499-434f-b607-1ec131326bbe`.
+
 ## HomeSliderX 800 KiB banner limit
 
 The change is based on GitHub main `b631879`, which already includes the responsive settings release. No D1 migration or catalog Worker deployment is required. Run `node --test homesliderx/api.test.mjs` for exact UTF-8 boundary, save, publish, template and scheduled version checks. Run `node homesliderx/home-editor.browser.test.mjs` in Chromium for paste, autosave and publication of a 250 KiB fixture. The pre-release web Worker version is `1b3a6b27-17d9-43ea-ba23-923a911ba6e7`. Editing drafts above 192 KiB requires an 800 KiB build.

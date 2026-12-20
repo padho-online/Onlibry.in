@@ -1,12 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { DEVICES, adaptLayout, deviceAt, emptyLayout, validateSettings } from '../src/homesliderx/model.js';
+import { DEVICES, adaptLayout, bannerDeviceAt, blankBanner, deviceAt, emptyLayout, newElement, validateSettings } from '../src/homesliderx/model.js';
 import {
   DEFAULT_RATIO, RATIO_PRESETS, deviceVisible, frameFor, frameRatio, frameSize, navVisibility, shrinkLayout, sliderStyle
 } from '../src/homesliderx/frame.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
 
 const decorative = new Set(['shape', 'pattern', 'divider', 'container']);
+
+test('widescreen rendering ignores an empty custom canvas but honors custom artwork', () => {
+  const banner = blankBanner();
+  const custom = emptyLayout('custom');
+  banner.layouts.custom = custom;
+  assert.equal(bannerDeviceAt(banner, 1906), 'desktop');
+  custom.elements.push(newElement('heading', { hidden: true }), newElement('heading', { opacity: 0 }));
+  assert.equal(bannerDeviceAt(banner, 1906), 'desktop');
+  custom.elements.push(newElement('heading'));
+  assert.equal(bannerDeviceAt(banner, 1599), 'desktop');
+  assert.equal(bannerDeviceAt(banner, 1600), 'custom');
+  custom.elements = [];
+  custom.backgrounds[0].fill = '#efd6ae';
+  assert.equal(bannerDeviceAt(banner, 1906), 'custom');
+});
 
 test('desktop, laptop and tablet share the 2.69:1 frame ratio and derive height from container width', () => {
   const settings = validateSettings({});

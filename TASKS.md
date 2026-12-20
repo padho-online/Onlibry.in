@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## HomeSliderX widescreen artwork and navigation
+
+A saved but empty Custom canvas no longer replaces a standard banner at its breakpoint. The public carousel and live previews use the same artwork selection. Carousel controls group two directional buttons, slide indicators and a labeled playback control.
+
 ## HomeSliderX 800 KiB banner limit
 
 The JSON editor, autosave, publishing and reusable designs now share the 800 KiB banner limit. The legacy 192 KiB build can continue to serve existing rotations, but use the current release to edit banners above its old limit.

@@ -1,5 +1,9 @@
 # HomeSliderX progress
 
+## Widescreen fallback and navigation controls
+
+The Onlibry Books banner inherited an empty Custom canvas above 1600 px despite having complete standard artwork. The public device resolver and both previews use the nearest standard layout until the custom design has visible layers or a nondefault background. That choice also controls columns and frame selection on the homepage. The smaller navigation group has two directional chevrons, slide indicators and an explicit Pause or Resume button.
+
 ## 800 KiB banner authoring
 
 The editor and Worker accept up to 819,200 UTF-8 bytes of compact and normalized banner JSON. JSON files allow extra space for indentation and HTML files for canonical markup. Autosave, publishing and the template library use the same validation. The admin slide list reads schedule metadata from the immutable versions and the public carousel loads each active snapshot only, with its cache expiring at the next scheduled start. This keeps the existing D1 layout within its row and result limits and requires no migration.

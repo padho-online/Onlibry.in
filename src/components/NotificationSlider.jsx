@@ -5,7 +5,7 @@ import { getBannerTemplate, FALLBACK_BANNER_GRADIENT } from '../utils/bannerTemp
 import { Banner } from '../homesliderx/Banner';
 import SliderNav from '../homesliderx/SliderNav';
 import { useReducedMotion } from '../homesliderx/useReducedMotion';
-import { DEVICES, deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
+import { DEVICES, bannerDeviceAt, deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
 import { MOBILE_PRESETS, mobileGeometry } from '../homesliderx/mobile';
 import { deviceVisible, frameFor, navVisibility, sliderStyle } from '../homesliderx/frame';
 import { homeSlider, variableKeys } from '../homesliderx/client';
@@ -138,10 +138,12 @@ export default function NotificationSlider() {
   const calm = reducedMotion && config.respectMotion !== false;
   const list = useMemo(() => {
     const replaced = new Set(currentData.replaced.map(String));
+    const legacyDevice = deviceAt(width);
     const merged = [
-      ...currentData.slides.filter(slide => !slide.banner.schedule.devices.length ||
-        slide.banner.schedule.devices.includes(deviceAt(width, slide.banner.layouts.custom?.minViewport))),
-      ...(legacy || []).filter(slide => !replaced.has(String(slide.id))).map(slide => ({ ...slide, id: 'legacy-' + slide.id, position: Number(slide.order) || 0 }))
+      ...currentData.slides.map(slide => ({ ...slide, renderDevice: bannerDeviceAt(slide.banner, width) }))
+        .filter(slide => !slide.banner.schedule.devices.length || slide.banner.schedule.devices.includes(slide.renderDevice)),
+      ...(legacy || []).filter(slide => !replaced.has(String(slide.id)))
+        .map(slide => ({ ...slide, id: 'legacy-' + slide.id, position: Number(slide.order) || 0, renderDevice: legacyDevice }))
     ];
     if (config.order === 'random') {
       return merged.sort((a, b) => shuffleRank(a.id, seed) - shuffleRank(b.id, seed));
@@ -157,12 +159,12 @@ export default function NotificationSlider() {
     return () => controller.abort();
   }, [keys]);
 
-  const displayDevice = deviceAt(width, Math.min(Infinity, ...list.map(slide => slide.banner?.layouts.custom?.minViewport ?? Infinity)));
+  const displayDevice = list.some(slide => slide.renderDevice === 'custom') ? 'custom' : deviceAt(width);
   const columns = Math.min(list.length || 1, config[displayDevice] || 1);
   const mobile = width < DEVICES.tablet[2];
   const layouts = useMemo(() => new Map(list.map(slide => [slide.id, slide.banner
-    ? layoutAt(slide.banner, deviceAt(width, slide.banner.layouts.custom?.minViewport))
-    : MOBILE_PRESETS.standard])), [list, width]);
+    ? layoutAt(slide.banner, slide.renderDevice)
+    : MOBILE_PRESETS.standard])), [list]);
   const range = Math.max(1, config.loop ? list.length : list.length - columns + 1);
   const found = list.findIndex(slide => slide.id === cursor.id);
   const index = Math.max(0, Math.min(range - 1, found));
@@ -210,7 +212,6 @@ export default function NotificationSlider() {
   const heights = [...new Set(geometries ? [...geometries.values()].map(geometry => geometry.height) : [])];
   const mobileHeight = heights.length === 1 ? heights[0] : 'max(' + heights.join(',') + ')';
   const animate = !calm && transitionType !== 'none';
-  const frameOf = slide => mobile ? null : frameFor(config, deviceAt(width, slide.banner?.layouts.custom?.minViewport));
   const frame = (start, leaving = false) => {
     const slides = list.slice(start, start + columns);
     if (config.loop && slides.length < columns) slides.push(...list.slice(0, columns - slides.length));
@@ -219,10 +220,10 @@ export default function NotificationSlider() {
       inert={leaving || undefined} style={{ animationDuration: transitionTime + 'ms', '--hs-slide-from': cursor.direction * 8 + '%' }}>
       {slides.map((slide, offset) => {
         const eager = !leaving && offset === 0 && cursor.serial === 0;
-        const viewportDevice = deviceAt(width, slide.banner?.layouts.custom?.minViewport);
+        const viewportDevice = slide.renderDevice;
         const content = slide.banner ? <VisibleBanner key={slide.id + slide.version} slide={slide} active={!leaving} device={viewportDevice}>
           <Banner banner={slide.banner} layout={layouts.get(slide.id)} eager={eager} variables={variables}
-            frame={frameOf(slide)} onClick={link => trackBanner(slide, viewportDevice, link)} />
+            frame={mobile ? null : frameFor(config, viewportDevice)} onClick={link => trackBanner(slide, viewportDevice, link)} />
         </VisibleBanner> : <LegacyBanner key={slide.id} slide={slide} eager={eager} />;
         return mobile ? <div className="hs-mobile-slot" key={slide.id}>
           <div className="hs-mobile-art" style={{ maxWidth: geometries.get(slide.id).maxWidth }}>{content}</div>

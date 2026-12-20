@@ -9,7 +9,7 @@ import SourceEditor from './SourceEditor';
 import { Disclosure } from './Fields';
 import { download } from './formats';
 import { homeSlider, variableKeys } from './client';
-import { BACKGROUND_FIELDS, DEVICES, MAX_ELEMENTS, TYPES, adaptLayout, defaults, emptyLayout, layoutAt, mediaIds, validateBanner, deviceAt } from './model';
+import { BACKGROUND_FIELDS, DEVICES, MAX_ELEMENTS, TYPES, adaptLayout, bannerDeviceAt, defaults, emptyLayout, layoutAt, mediaIds, validateBanner } from './model';
 import { MOBILE_PRESETS, mobileGeometry, optimizeMobileLayout } from './mobile';
 import { frameFor, frameRatio, shrinkLayout } from './frame';
 import { PALETTE, brandElements } from './templates';
@@ -40,8 +40,9 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
   const captureRef = useRef(null);
   const dragging = useRef(null);
   const previewWidth = Number(viewport) || MOBILE_PRESETS.standard.width;
-  const screen = preview ? (mobileProposal ? 'mobile' : deviceAt(previewWidth, banner.layouts.custom?.minViewport)) : device;
-  const layout = (mobileProposal && !showOriginal ? mobileProposal : null) || layoutAt(banner, screen);
+  const screen = preview ? (mobileProposal ? 'mobile' : bannerDeviceAt(banner, previewWidth)) : device;
+  const layout = (mobileProposal && !showOriginal ? mobileProposal : null) ||
+    (screen === 'custom' && !banner.layouts.custom ? emptyLayout('custom') : layoutAt(banner, screen));
   const mobilePreview = preview && (mobileProposal || previewWidth < DEVICES.tablet[2]);
   const previewGeometry = mobilePreview ? mobileGeometry(layout, settings, banner.slide) : null;
   const previewFrame = preview && !mobilePreview && settings ? frameFor(settings, screen) : null;
@@ -107,7 +108,6 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
     setDevice(at);
     select([]);
     setTarget(null);
-    if (!banner.layouts[at] && at === 'custom') setLayout(emptyLayout('custom'), at);
   }
   function copyLayout() {
     const source = layoutAt(banner, sourceDevice);
@@ -297,7 +297,7 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
           select([]);
         }}>Match frame ratio</button>}
         <button type="button" onClick={reset}>Reset layout</button>
-        <small>{layout.width} × {layout.height}{banner.layouts[device] ? '' : ' · inherited from desktop'}</small>
+        <small>{layout.width} × {layout.height}{banner.layouts[device] ? '' : device === 'custom' ? ' · new layout' : ' · inherited from desktop'}</small>
         {device !== 'mobile' && settings && <small>Frame {frameRatio(settings, device).toFixed(2)}:1</small>}
       </div>}
       <div className={'hs-studio-main' + (preview ? ' hs-preview' : '')}>

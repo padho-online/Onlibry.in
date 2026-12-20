@@ -3,11 +3,11 @@
   min-width: 0; color: var(--hs-ink); font-size: 13px;
 }
 .hs-workspace { container: homeslider-workspace / inline-size; background: var(--hs-surface); border: 1px solid var(--hs-stroke); border-radius: 12px; }
-.hs-workspace button:not(.hs-hit-target,.hs-handle), .hs-file, .hs-studio button:not(.hs-hit-target,.hs-handle) {
+.hs-workspace button:not(.hs-hit-target,.hs-handle,.hs-slider-nav button), .hs-file, .hs-studio button:not(.hs-hit-target,.hs-handle) {
   border: 1px solid var(--hs-stroke); border-radius: 6px; padding: .36rem .64rem; min-height: 32px;
   background: #fff; color: var(--hs-ink); cursor: pointer; font-weight: 600; text-align: left;
 }
-.hs-workspace button:hover:not(:disabled,.hs-hit-target,.hs-handle), .hs-studio button:hover:not(:disabled,.hs-hit-target,.hs-handle), .hs-file:hover { background: #edf5f0; border-color: #78aa92; }
+.hs-workspace button:hover:not(:disabled,.hs-hit-target,.hs-handle,.hs-slider-nav button), .hs-studio button:hover:not(:disabled,.hs-hit-target,.hs-handle), .hs-file:hover { background: #edf5f0; border-color: #78aa92; }
 .hs-workspace button:focus-visible, .hs-studio button:focus-visible, .hs-workspace input:focus-visible, .hs-workspace select:focus-visible,
 .hs-workspace textarea:focus-visible, .hs-workspace summary:focus-visible { outline: 2px solid #047857; outline-offset: 2px; }
 .hs-workspace button:disabled, .hs-studio button:disabled { opacity: .48; cursor: default; }
