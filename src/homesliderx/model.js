@@ -1,4 +1,7 @@
-export const DEVICES = { desktop: [1440, 420, 1280], laptop: [1024, 380, 1024], tablet: [768, 360, 768], mobile: [390, 320, 0] };
+import { MOBILE_PRESETS, fitInheritedMobile, optimizeMobileLayout } from './mobile.js';
+
+export const DEVICES = { desktop: [1440, 420, 1280], laptop: [1024, 380, 1024], tablet: [768, 360, 768],
+  mobile: [MOBILE_PRESETS.standard.width, MOBILE_PRESETS.standard.height, 0] };
 export const MAX_SLIDES = 40;
 export const MAX_ELEMENTS = 60;
 export const MAX_BYTES = 196608;
@@ -88,7 +91,8 @@ export const SCHEDULE_FIELDS = {
   audience: pick('all', 'all', 'guest', 'signed-in', 'subscriber', 'non-subscriber'),
   priority: num(0, -1000, 1000)
 };
-export const SLIDE_FIELDS = { ...link, duration: num(0, 0, 60000), transitionDuration: num(0, 0, 5000),
+const mobileHeight = () => num(0, 0, 1600);
+export const SLIDE_FIELDS = { ...link, duration: num(0, 0, 60000), transitionDuration: num(0, 0, 5000), mobileHeight: mobileHeight(),
   transition: pick('inherit', 'inherit', 'slide', 'fade', 'zoom', 'crossfade') };
 export const SETTINGS_FIELDS = {
   autoplay: bool(true), duration: num(5000, 1000, 60000), transitionDuration: num(500, 50, 5000),
@@ -97,6 +101,7 @@ export const SETTINGS_FIELDS = {
   pauseHover: bool(true), pauseTouch: bool(true), pauseInteraction: bool(true),
   order: pick('manual', 'manual', 'priority', 'random'),
   navPosition: pick('bottom', 'bottom', 'top', 'outside'), navColor: color('#ffffff'), navFill: color('#15231dbf'),
+  mobileNavPosition: pick('outside', 'outside', 'inside'), mobileHeight: mobileHeight(), mobileMinHeight: mobileHeight(), mobileMaxHeight: mobileHeight(),
   desktop: num(1, 1, 3), laptop: num(1, 1, 3), tablet: num(1, 1, 3), mobile: num(1, 1, 2), custom: num(1, 1, 3),
   maxWidth: num(0, 0, 3200), heightMode: pick('responsive', 'responsive', 'fixed', 'auto'),
   fixedHeight: num(320, 100, 1600), margin: num(24, 0, 100), padding: num(0, 0, 50), gap: num(12, 0, 40),
@@ -165,6 +170,12 @@ export function emptyLayout(device = 'desktop') {
   return { width, height, minViewport, padding: 0, backgrounds: [defaults(BACKGROUND_FIELDS)], elements: [] };
 }
 
+export function layoutFields(device) {
+  const { width, height, minViewport } = emptyLayout(device);
+  return { ...LAYOUT_FIELDS, width: { ...LAYOUT_FIELDS.width, base: width }, height: { ...LAYOUT_FIELDS.height, base: height },
+    minViewport: { ...LAYOUT_FIELDS.minViewport, base: minViewport } };
+}
+
 export function blankBanner(title = 'Untitled banner') {
   return { schemaVersion: 2, title, layouts: { desktop: emptyLayout() }, slide: defaults(SLIDE_FIELDS),
     schedule: { ...defaults(SCHEDULE_FIELDS), devices: [] }, fallbacks: {} };
@@ -174,6 +185,12 @@ export function validateSettings(value) {
   const settings = readFields(value, SETTINGS_FIELDS, 'settings');
   for (const device of [...Object.keys(DEVICES), 'custom']) {
     if (!Number.isInteger(settings[device])) invalid('settings.' + device, 'enter a whole number');
+  }
+  for (const field of ['mobileHeight', 'mobileMinHeight', 'mobileMaxHeight']) {
+    if (settings[field] && settings[field] < 80) invalid('settings.' + field, 'use 0 or at least 80 pixels');
+  }
+  if (settings.mobileMaxHeight && settings.mobileMinHeight > settings.mobileMaxHeight) {
+    invalid('settings.mobileMaxHeight', 'maximum must be at least the minimum');
   }
   return settings;
 }
@@ -190,7 +207,7 @@ export function validateBanner(input, publish = false) {
   for (const [device, layout] of Object.entries(record(input.layouts, 'layouts'))) {
     const path = 'layouts.' + device;
     if (!Object.hasOwn(DEVICES, device) && device !== 'custom') invalid(path, 'unknown device');
-    const normalized = readFields(layout, LAYOUT_FIELDS, path, ['backgrounds', 'elements']);
+    const normalized = readFields(layout, layoutFields(device), path, ['backgrounds', 'elements']);
     if (device === 'custom' && normalized.minViewport < 240) invalid(path + '.minViewport', 'enter a breakpoint of 240 px or wider');
     normalized.minViewport = device === 'custom' ? normalized.minViewport : DEVICES[device][2];
     if (!Array.isArray(layout.backgrounds) || layout.backgrounds.length > 6) invalid(path, 'use up to 6 backgrounds');
@@ -222,6 +239,7 @@ export function validateBanner(input, publish = false) {
   }
   if (!layouts.desktop) invalid('layouts.desktop', 'desktop is the base layout');
   const slide = readFields(input.slide ?? {}, SLIDE_FIELDS, 'slide');
+  if (slide.mobileHeight && slide.mobileHeight < 80) invalid('slide.mobileHeight', 'use 0 or at least 80 pixels');
   const schedule = readFields(input.schedule ?? {}, SCHEDULE_FIELDS, 'schedule', ['devices']);
   schedule.devices = input.schedule?.devices ?? [];
   if (!Array.isArray(schedule.devices) || schedule.devices.length > 5 || schedule.devices.some(device => !Object.hasOwn(DEVICES, device) && device !== 'custom'))
@@ -243,6 +261,7 @@ export function deviceAt(width, customMinimum = Infinity) {
 }
 
 export function adaptLayout(source, device, stack = true) {
+  if (device === 'mobile') return optimizeMobileLayout(source) || fitInheritedMobile(source);
   const target = emptyLayout(device);
   if (!stack || target.width >= 1000) {
     const sx = target.width / source.width, sy = target.height / source.height;
@@ -302,6 +321,7 @@ export function legacyToBanner(card) {
   banner.slide = { ...banner.slide, href, newTab: /^https?:/.test(href) };
   const colors = legacyColors[String(card.image_url).split('template:')[1]] || ['#1e293b', '#115e59'];
   for (const [device, [width]] of Object.entries(DEVICES)) {
+    if (device === 'mobile') continue;
     const layout = emptyLayout(device);
     const image = safeUrl(card.image_url, true);
     layout.backgrounds = [
@@ -309,15 +329,15 @@ export function legacyToBanner(card) {
       ...(image ? [{ ...defaults(BACKGROUND_FIELDS), kind: 'image', src: image }] : []),
       { ...defaults(BACKGROUND_FIELDS), fill: '#000000', gradient: 'linear', gradientEnd: '#00000019', opacity: .52 }
     ];
-    const narrow = device === 'mobile';
     const w = width - 48;
     layout.elements = [
-      newElement('heading', { text: String(card.title || '').slice(0, 3000), y: narrow ? 38 : 66, w, h: narrow ? 80 : 105, fontSize: narrow ? 29 : 46 }),
-      newElement('paragraph', { text: String(card.description || '').slice(0, 3000), y: narrow ? 124 : 168, w, h: narrow ? 110 : 90, fontSize: narrow ? 17 : 24 })
+      newElement('heading', { text: String(card.title || '').slice(0, 3000), y: 66, w, h: 105, fontSize: 46 }),
+      newElement('paragraph', { text: String(card.description || '').slice(0, 3000), y: 168, w, h: 90, fontSize: 24 })
     ];
     if (card.button_text && href) layout.elements.push(newElement('button', { text: String(card.button_text).slice(0, 3000), href,
-      newTab: banner.slide.newTab, y: narrow ? 248 : 275, widthMode: 'auto', w: w - 12 }));
+      newTab: banner.slide.newTab, y: 275, widthMode: 'auto', w: w - 12 }));
     banner.layouts[device] = layout;
   }
+  banner.layouts.mobile = adaptLayout(banner.layouts.desktop, 'mobile');
   return banner;
 }

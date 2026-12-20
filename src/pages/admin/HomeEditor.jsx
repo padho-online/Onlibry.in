@@ -16,15 +16,10 @@ import {
   createNotificationInD1,
   updateNotificationInD1,
   deleteNotificationFromD1,
-  getAllSliderCardsAdminFromD1,
-  addSliderCardToD1,
-  updateSliderCardInD1,
-  deleteSliderCardFromD1,
-  reorderSliderCardsInD1
+  getAllSliderCardsAdminFromD1
 } from '../../services/d1Service';
 import * as Icons from 'lucide-react';
 import IconPicker, { AVAILABLE_ICONS, CATEGORY_ICONS, getIconComponent } from '../../components/IconPicker';
-import { BANNER_TEMPLATES, bannerTemplateValue, getBannerTemplate } from '../../utils/bannerTemplates';
 
 const HomeSliderWorkspace = lazy(() => import('../../homesliderx/Workspace'));
 
@@ -39,7 +34,6 @@ function HomeEditor() {
   const [uploading, setUploading] = useState(false);
   const [reordering, setReordering] = useState(false);
   const fileInputRef = useRef(null);
-  const [currentUploadTarget, setCurrentUploadTarget] = useState(null);
   
   // Quick Access Buttons State
   const [buttons, setButtons] = useState([]);
@@ -56,10 +50,8 @@ function HomeEditor() {
   const [editingNotification, setEditingNotification] = useState(null);
   const [showNotifModal, setShowNotifModal] = useState(false);
   
-  // Slider Cards State
+  // Existing cards are available for conversion inside HomeSliderX.
   const [sliderCards, setSliderCards] = useState([]);
-  const [editingCard, setEditingCard] = useState(null);
-  const [showCardModal, setShowCardModal] = useState(false);
   
   // Form States
   const [buttonForm, setButtonForm] = useState({ label: '', icon: 'Folder', path: '', order: 0 });
@@ -67,12 +59,6 @@ function HomeEditor() {
   const [notificationForm, setNotificationForm] = useState({ 
     title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: 'published' 
   });
-  const [cardForm, setCardForm] = useState({ 
-  title: '', description: '', image_url: '', link: '', 
-  button_text: '',  // ✅ Empty by default
-  order: 0 
-});
-
   // Upload image to Cloudinary
   const uploadImage = async (file) => {
     setUploading(true);
@@ -105,18 +91,11 @@ function HomeEditor() {
     if (!file) return;
     
     const imageUrl = await uploadImage(file);
-    if (imageUrl) {
-      if (currentUploadTarget === 'notification') {
-        setNotificationForm({ ...notificationForm, image_url: imageUrl });
-      } else if (currentUploadTarget === 'slider') {
-        setCardForm({ ...cardForm, image_url: imageUrl });
-      }
-    }
+    if (imageUrl) setNotificationForm(current => ({ ...current, image_url: imageUrl }));
     fileInputRef.current.value = '';
   };
 
-  const openImageUpload = (target) => {
-    setCurrentUploadTarget(target);
+  const openImageUpload = () => {
     fileInputRef.current.click();
   };
 
@@ -135,18 +114,12 @@ function HomeEditor() {
     setNotifications(data);
   };
 
-  const loadSliderCards = async () => {
-    const data = await getAllSliderCardsAdminFromD1();
-    setSliderCards(data);
-  };
-
   const loadAllData = async () => {
     setLoading(true);
     await Promise.all([
       loadButtons(),
       loadCategories(),
-      loadNotifications(),
-      loadSliderCards()
+      loadNotifications()
     ]);
     setLoading(false);
   };
@@ -156,6 +129,13 @@ function HomeEditor() {
     loadAllData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useEffect(() => {
+    if (activeTab !== 'studio') return;
+    let active = true;
+    getAllSliderCardsAdminFromD1().then(cards => { if (active) setSliderCards(cards); });
+    return () => { active = false; };
+  }, [activeTab]);
 
   // ============================================
   // QUICK ACCESS BUTTONS CRUD
@@ -287,56 +267,6 @@ function HomeEditor() {
     setShowNotifModal(true);
   };
 
-  // ============================================
-  // SLIDER CARDS CRUD
-  // ============================================
-  
-  const handleSaveCard = async () => {
-    if (editingCard) {
-      await updateSliderCardInD1(editingCard.id, cardForm);
-    } else {
-      await addSliderCardToD1(cardForm);
-    }
-    setEditingCard(null);
-    setShowCardModal(false);
-    setCardForm({ title: '', description: '', image_url: '', link: '', button_text: 'View More', order: 0 });
-    await loadSliderCards();
-  };
-
-  const handleDeleteCard = async (id) => {
-    if (window.confirm('Delete this slider card?')) {
-      await deleteSliderCardFromD1(id);
-      await loadSliderCards();
-    }
-  };
-
-  const handleEditCard = (card) => {
-    setEditingCard(card);
-    setCardForm({
-      title: card.title,
-      description: card.description || '',
-      image_url: card.image_url,
-      link: card.link || '',
-      button_text: card.button_text || 'View More',
-      order: card.order
-    });
-    setShowCardModal(true);
-  };
-
-  const handleReorderCards = async (draggedId, targetId) => {
-    const draggedIndex = sliderCards.findIndex(c => c.id === draggedId);
-    const targetIndex = sliderCards.findIndex(c => c.id === targetId);
-    if (draggedIndex === targetIndex) return;
-    
-    const newCards = [...sliderCards];
-    const [removed] = newCards.splice(draggedIndex, 1);
-    newCards.splice(targetIndex, 0, removed);
-    
-    const updatedCards = newCards.map((card, idx) => ({ ...card, order: idx + 1 }));
-    setSliderCards(updatedCards);
-    await reorderSliderCardsInD1(updatedCards);
-  };
-
   // Color options for categories
   const colorOptions = [
     { value: 'red', label: '🔴 Red' },
@@ -376,9 +306,6 @@ function HomeEditor() {
         </button>
         <button onClick={() => setActiveTab('notifications')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'notifications' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           📢 Notifications
-        </button>
-        <button onClick={() => setActiveTab('slider')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'slider' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
-          🎠 Legacy Slider Cards
         </button>
         <button onClick={() => setActiveTab('studio')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'studio' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           HomeSliderX V2.0
@@ -655,51 +582,6 @@ function HomeEditor() {
         </div>
       )}
 
-      {/* ============================================ */}
-      {/* SLIDER CARDS TAB */}
-      {/* ============================================ */}
-      {activeTab === 'slider' && (
-        <div>
-          <button onClick={() => { setEditingCard(null); setCardForm({ title: '', description: '', image_url: '', link: '', button_text: 'View More', order: 0 }); setShowCardModal(true); }} className="mb-4 px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
-            + Add New Slider Card
-          </button>
-
-          <div className="space-y-3">
-            {sliderCards.map((card, idx) => (
-              <div key={card.id} className="bg-white rounded-lg p-4 border border-gray-200 admin-slider-row flex flex-wrap items-center gap-4 shadow-sm">
-                <div className="flex items-center gap-2">
-                  <span className="text-gray-400 text-sm w-8">#{idx + 1}</span>
-                  <div className="cursor-move text-gray-400 text-2xl">⋮⋮</div>
-                </div>
-                {getBannerTemplate(card.image_url) ? (
-                  <div className={`w-20 h-16 rounded-lg ${getBannerTemplate(card.image_url).gradient}`} />
-                ) : card.image_url ? (
-                  <img src={card.image_url} alt={card.title} className="w-20 h-16 object-cover rounded-lg" />
-                ) : (
-                  <div className="w-20 h-16 bg-gray-100 rounded-lg flex items-center justify-center">
-                    <Icons.Image size={24} className="text-gray-400" />
-                  </div>
-                )}
-                <div className="flex-1">
-                  <h4 className="font-semibold text-gray-800">{card.title}</h4>
-                  <p className="text-sm text-gray-500 truncate">{card.description}</p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <button onClick={() => handleEditCard(card)} className="text-blue-600 hover:text-blue-800">✏️</button>
-                  <button onClick={() => handleDeleteCard(card.id)} className="text-red-600 hover:text-red-800">🗑️</button>
-                  {idx > 0 && (
-                    <button onClick={() => handleReorderCards(card.id, sliderCards[idx-1].id)} className="text-gray-500 hover:text-gray-700">⬆️</button>
-                  )}
-                  {idx < sliderCards.length - 1 && (
-                    <button onClick={() => handleReorderCards(card.id, sliderCards[idx+1].id)} className="text-gray-500 hover:text-gray-700">⬇️</button>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
       {/* Notification Modal */}
       {showNotifModal && (
         <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
@@ -756,7 +638,7 @@ function HomeEditor() {
                   className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
                 />
                 <button
-                  onClick={() => openImageUpload('notification')}
+                  onClick={openImageUpload}
                   className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
                   disabled={uploading}
                 >
@@ -797,115 +679,7 @@ function HomeEditor() {
         </div>
       )}
 
-      {/* Slider Card Modal */}
-      {showCardModal && (
-        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-lg w-full max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">{editingCard ? '✏️ Edit Slider Card' : '➕ Add Slider Card'}</h3>
-              <button onClick={() => setShowCardModal(false)} className="text-gray-500 text-2xl hover:text-gray-700">×</button>
-            </div>
-            
-            <div className="space-y-4">
-              <input
-                type="text"
-                placeholder="Title"
-                value={cardForm.title}
-                onChange={(e) => setCardForm({ ...cardForm, title: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-              />
-              
-              <textarea
-                placeholder="Description"
-                value={cardForm.description}
-                onChange={(e) => setCardForm({ ...cardForm, description: e.target.value })}
-                rows="3"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-              />
 
-              <div>
-                <label className="block text-sm font-medium mb-1">Banner Template (optional)</label>
-                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                  {BANNER_TEMPLATES.map((template) => {
-                    const active = cardForm.image_url === bannerTemplateValue(template.key);
-                    return (
-                      <button
-                        type="button"
-                        key={template.key}
-                        onClick={() => setCardForm({ ...cardForm, image_url: bannerTemplateValue(template.key) })}
-                        className={`rounded-lg px-2 py-3 text-xs font-semibold text-white ${template.gradient} ${active ? 'ring-2 ring-green-600 ring-offset-2' : 'hover:opacity-90'}`}
-                      >
-                        {template.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  Pick a ready banner — no image upload needed. Or paste an image URL below.
-                  {getBannerTemplate(cardForm.image_url) && (
-                    <button type="button" onClick={() => setCardForm({ ...cardForm, image_url: '' })} className="ml-2 font-medium text-red-600">Remove template</button>
-                  )}
-                </p>
-              </div>
-
-              <div className="admin-inline-field flex flex-wrap gap-2 items-center">
-                <input
-                  type="text"
-                  placeholder="Image URL (overrides template)"
-                  value={getBannerTemplate(cardForm.image_url) ? '' : cardForm.image_url}
-                  onChange={(e) => setCardForm({ ...cardForm, image_url: e.target.value })}
-                  className="flex-1 px-3 py-2 border border-gray-300 rounded-lg"
-                />
-                <button
-                  onClick={() => openImageUpload('slider')}
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700"
-                  disabled={uploading}
-                >
-                  {uploading ? '⏳' : '📤 Upload'}
-                </button>
-              </div>
-              
-              {getBannerTemplate(cardForm.image_url) && (
-                <div className={`relative rounded-lg p-4 text-white overflow-hidden ${getBannerTemplate(cardForm.image_url).gradient}`}>
-                  <div className="text-base font-bold">{cardForm.title || 'Your banner title'}</div>
-                  <div className="text-xs text-white/90 mt-1">{cardForm.description || 'Short description'}</div>
-                  {cardForm.button_text && (
-                    <span className="inline-block mt-2 rounded bg-white px-2 py-1 text-xs font-medium text-green-700">{cardForm.button_text} →</span>
-                  )}
-                </div>
-              )}
-              {cardForm.image_url && !getBannerTemplate(cardForm.image_url) && (
-                <img src={cardForm.image_url} alt="Preview" className="w-full h-32 object-cover rounded-lg" />
-              )}
-              
-              <input
-                type="text"
-                placeholder="Link (e.g., /files or https://...)"
-                value={cardForm.link}
-                onChange={(e) => setCardForm({ ...cardForm, link: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-              />
-              
-              <input
-                type="text"
-                placeholder="Button Text (e.g., Explore Now)"
-                value={cardForm.button_text}
-                onChange={(e) => setCardForm({ ...cardForm, button_text: e.target.value })}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg"
-              />
-              
-              <div className="flex gap-3 pt-4">
-                <button onClick={handleSaveCard} className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
-                  {editingCard ? 'Update' : 'Create'}
-                </button>
-                <button onClick={() => setShowCardModal(false)} className="flex-1 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

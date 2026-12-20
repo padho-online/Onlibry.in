@@ -1,7 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import {
-  BACKGROUND_FIELDS, DEVICES, ELEMENT_FIELDS, LAYOUT_FIELDS, MAX_ELEMENTS, SCHEDULE_FIELDS,
-  SETTINGS_FIELDS, SLIDE_FIELDS, TYPES, validateBanner
+  BACKGROUND_FIELDS, DEVICES, ELEMENT_FIELDS, MAX_ELEMENTS, SCHEDULE_FIELDS,
+  SETTINGS_FIELDS, SLIDE_FIELDS, TYPES, layoutFields, validateBanner
 } from '../src/homesliderx/model.js';
 import { exportHtml } from '../src/homesliderx/formats.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
@@ -21,27 +21,31 @@ const object = (properties, required = []) => ({ type: 'object', properties, add
 const ref = name => ({ $ref: '#/$defs/' + name });
 const array = (items, maxItems) => ({ type: 'array', items, maxItems });
 const text = maxLength => ({ type: 'string', maxLength, default: '' });
+const height = { default: 0, oneOf: [{ const: 0 }, { type: 'number', minimum: 80, maximum: 1600 }] };
 const flag = { type: 'boolean', default: false };
 const id = { type: 'string', pattern: '^[a-zA-Z0-9_-]{1,120}$' };
 const devices = [...Object.keys(DEVICES), 'custom'];
 const fields = Object.assign({}, ...Object.values(ELEMENT_FIELDS));
 const definitions = {
-  layout: object({ ...props(LAYOUT_FIELDS), backgrounds: array(ref('background'), 6), elements: array(ref('element'), MAX_ELEMENTS) }, ['backgrounds', 'elements']),
-  slide: object(props(SLIDE_FIELDS)),
+  slide: object({ ...props(SLIDE_FIELDS), mobileHeight: height }),
   schedule: object({ ...props(SCHEDULE_FIELDS), devices: array({ enum: devices }, 5) }),
   background: object(props(BACKGROUND_FIELDS)),
   element: object({ id, type: { enum: TYPES }, ...props(fields), runs: array(ref('run'), 24) }, ['id', 'type']),
   run: object({ text: text(1000), href: property({ type: 'url' }), bold: flag, italic: flag, underline: flag,
     strike: flag, newTab: flag, color: property({ type: 'color', base: '' }) }),
-  settings: object(Object.fromEntries(Object.entries(props(SETTINGS_FIELDS)).map(([key, value]) =>
-    [key, devices.includes(key) ? { ...value, type: 'integer' } : value])))
+  settings: object({ ...Object.fromEntries(Object.entries(props(SETTINGS_FIELDS)).map(([key, value]) =>
+    [key, devices.includes(key) ? { ...value, type: 'integer' } : value])),
+  mobileHeight: height, mobileMinHeight: height, mobileMaxHeight: height }),
+  ...Object.fromEntries(devices.map(device => [device + 'Layout', object({
+    ...props(layoutFields(device)), backgrounds: array(ref('background'), 6), elements: array(ref('element'), MAX_ELEMENTS)
+  }, ['backgrounds', 'elements'])]))
 };
 const schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'HomeSliderX banner configuration',
-  description: 'HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone and publishing requirements.',
+  description: 'HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.',
   ...object({ schemaVersion: { const: 2 }, title: { type: 'string', minLength: 1, maxLength: 120 },
-    layouts: object(Object.fromEntries(devices.map(device => [device, ref('layout')])), ['desktop']),
+    layouts: object(Object.fromEntries(devices.map(device => [device, ref(device + 'Layout')])), ['desktop']),
     slide: ref('slide'), schedule: ref('schedule'), fallbacks: { type: 'object', maxProperties: 24,
       propertyNames: { pattern: '^[a-zA-Z]+\\.[a-zA-Z]+$' }, additionalProperties: text(120) }
   }, ['schemaVersion', 'title', 'layouts']),

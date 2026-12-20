@@ -1,4 +1,4 @@
-import { BACKGROUND_FIELDS, DEVICES, OFFICIAL_LOGO, blankBanner, defaults, emptyLayout, newElement } from './model.js';
+import { BACKGROUND_FIELDS, DEVICES, OFFICIAL_LOGO, adaptLayout, blankBanner, defaults, emptyLayout, newElement } from './model.js';
 
 export const LINK_DESTINATIONS = [
   ['Home', '/'], ['Read e-books', '/books'], ['Book collections', '/books?tab=collections'],
@@ -37,14 +37,14 @@ function campaign(record, index) {
   const [name, category, headline, description, link, base, accent, badge, cta] = record;
   const banner = blankBanner(name);
   for (const [device, [width, height]] of Object.entries(DEVICES)) {
+    if (device === 'mobile') continue;
     const layout = emptyLayout(device);
     banner.layouts[device] = layout;
     if (!headline) continue;
-    const mobile = device === 'mobile';
     const tablet = device === 'tablet';
-    const left = mobile ? 22 : tablet ? 36 : 70;
-    const textWidth = mobile ? width - 44 : Math.floor(width * (index === 17 ? .82 : .65)) - left;
-    const logoSize = mobile ? 34 : 44;
+    const left = tablet ? 36 : 70;
+    const textWidth = Math.floor(width * (index === 17 ? .82 : .65)) - left;
+    const logoSize = 44;
     layout.backgrounds = [
       { ...defaults(BACKGROUND_FIELDS), fill: base, gradient: index % 4 === 0 ? 'radial' : 'linear', gradientEnd: accent },
       ...(index === 18 ? [{ ...defaults(BACKGROUND_FIELDS), kind: 'image', src: OFFICIAL_LOGO, fit: 'contain', focalX: 95, opacity: .25 }] : []),
@@ -53,28 +53,29 @@ function campaign(record, index) {
     if (index !== 17 && index !== 18) {
       const decoration = index % 3;
       layout.elements.push(
-        newElement('shape', { name: 'Accent shape', x: Math.round(width * .73), y: mobile ? 10 : 48, w: Math.round(width * .23), h: mobile ? 69 : height - 96,
+        newElement('shape', { name: 'Accent shape', x: Math.round(width * .73), y: 48, w: Math.round(width * .23), h: height - 96,
           radius: decoration ? 20 : 100, fill: '#ffffff', opacity: .12, shape: ['ellipse', 'rectangle', 'diamond'][decoration], rotation: decoration * 8 }),
-        newElement('shape', { name: 'Accent outline', x: Math.round(width * .78), y: mobile ? 6 : 70, w: Math.round(width * .23), h: mobile ? 74 : height - 120,
+        newElement('shape', { name: 'Accent outline', x: Math.round(width * .78), y: 70, w: Math.round(width * .23), h: height - 120,
           radius: 22, border: 2, borderColor: '#ffffff', opacity: .2, rotation: 12 })
       );
     }
     layout.elements.push(newElement('image', { name: 'Official Onlibry logo', src: OFFICIAL_LOGO, alt: 'Onlibry', fit: 'contain',
-      x: left, y: mobile ? 18 : 30, w: logoSize, h: logoSize, radius: 8 }));
+      x: left, y: 30, w: logoSize, h: logoSize, radius: 8 }));
     if (badge) layout.elements.push(newElement('badge', { name: 'Campaign label', text: badge, x: left + logoSize + 10,
-      y: mobile ? 22 : 38, fill: '#111827', color: '#ffffff', w: mobile ? 92 : 130, fontSize: mobile ? 11 : 16, letterSpacing: 2 }));
-    layout.elements.push(newElement('heading', { name: 'Campaign heading', x: left, y: mobile ? 70 : 83, w: textWidth,
-      h: mobile ? 84 : 115, fontSize: mobile ? 32 : tablet ? 40 : device === 'laptop' ? 45 : 64, text: headline, font: index % 5 === 2 ? 'serif' : 'system', vertical: 'center' }));
-    layout.elements.push(newElement('paragraph', { name: 'Campaign description', x: left, y: mobile ? 156 : 207,
-      w: textWidth, h: mobile ? 64 : 53, fontSize: mobile ? 16 : tablet ? 18 : 23, text: description }));
-    layout.elements.push(newElement('button', { name: 'Primary action', x: left, y: mobile ? (index === 15 ? 240 : 226) : height - 76, w: mobile ? 187 : 230,
-      h: mobile ? 43 : 52, widthMode: index === 16 ? 'fixed' : 'auto', padding: 12, text: cta, href: LINK_DESTINATIONS[link][1],
-      icon: '→', iconPosition: 'after', fontSize: mobile ? 15 : 20, color: base, hoverFill: '#e2f5e8', interaction: 'lift' }));
-    if (index === 16) layout.elements.push(newElement('button', { name: 'Secondary action', x: left + (mobile ? 197 : 244), y: mobile ? 226 : height - 76,
-      w: mobile ? 125 : 170, h: mobile ? 43 : 52, text: 'Try a quiz', href: '/quizzes', color: '#ffffff', variant: 'outline', fontSize: mobile ? 14 : 18 }));
-    if (index === 15) layout.elements.push(newElement('countdown', { name: 'Campaign countdown', x: left, y: mobile ? 207 : 259,
-      w: textWidth, h: 29, font: 'mono', color: '#ffdf9c', target: '', fontSize: mobile ? 19 : 24 }));
+      y: 38, fill: '#111827', color: '#ffffff', w: 130, fontSize: 16, letterSpacing: 2 }));
+    layout.elements.push(newElement('heading', { name: 'Campaign heading', x: left, y: 83, w: textWidth,
+      h: 115, fontSize: tablet ? 40 : device === 'laptop' ? 45 : 64, text: headline, font: index % 5 === 2 ? 'serif' : 'system', vertical: 'center' }));
+    layout.elements.push(newElement('paragraph', { name: 'Campaign description', x: left, y: 207,
+      w: textWidth, h: 53, fontSize: tablet ? 18 : 23, text: description }));
+    layout.elements.push(newElement('button', { name: 'Primary action', x: left, y: height - 76, w: 230,
+      h: 52, widthMode: index === 16 ? 'fixed' : 'auto', padding: 12, text: cta, href: LINK_DESTINATIONS[link][1],
+      icon: '→', iconPosition: 'after', fontSize: 20, color: base, hoverFill: '#e2f5e8', interaction: 'lift' }));
+    if (index === 16) layout.elements.push(newElement('button', { name: 'Secondary action', x: left + 244, y: height - 76,
+      w: 170, h: 52, text: 'Try a quiz', href: '/quizzes', color: '#ffffff', variant: 'outline', fontSize: 18 }));
+    if (index === 15) layout.elements.push(newElement('countdown', { name: 'Campaign countdown', x: left, y: 259,
+      w: textWidth, h: 29, font: 'mono', color: '#ffdf9c', target: '', fontSize: 24 }));
   }
+  banner.layouts.mobile = adaptLayout(banner.layouts.desktop, 'mobile');
   return { id: 'starter-' + index, name, category, kind: 'template', content: banner };
 }
 

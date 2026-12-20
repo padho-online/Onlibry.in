@@ -4,13 +4,15 @@ import { getSliderCardsFromD1 } from '../services/d1Service';
 import { getBannerTemplate, FALLBACK_BANNER_GRADIENT } from '../utils/bannerTemplates';
 import { Banner } from '../homesliderx/Banner';
 import { useReducedMotion } from '../homesliderx/useReducedMotion';
-import { deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
+import { DEVICES, deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
+import { MOBILE_PRESETS, mobileGeometry } from '../homesliderx/mobile';
 import { homeSlider, variableKeys } from '../homesliderx/client';
 import { trackBanner } from '../homesliderx/tracking';
 
 const initialSettings = validateSettings({});
 const emptyPublic = { slides: [], replaced: [], settings: initialSettings };
 const noVariables = {};
+const mobileAspectRatio = MOBILE_PRESETS.standard.width + ' / ' + MOBILE_PRESETS.standard.height;
 
 function shuffleRank(id, seed) {
   let rank = seed;
@@ -127,7 +129,8 @@ export default function NotificationSlider() {
     return () => { controller.abort(); clearInterval(timer); document.removeEventListener('visibilitychange', refresh); };
   }, [user]);
 
-  const guestFallback = authLoading || user ? { ...guest, slides: guest.slides.filter(item => item.banner.schedule.audience === 'all') } : guest;
+  const guestFallback = useMemo(() => authLoading || user
+    ? { ...guest, slides: guest.slides.filter(item => item.banner.schedule.audience === 'all') } : guest, [authLoading, user, guest]);
   const currentData = user && audienceDelivery?.uid === user.uid ? audienceDelivery.data : guestFallback;
   const config = currentData.settings;
   const list = useMemo(() => {
@@ -152,6 +155,10 @@ export default function NotificationSlider() {
   }, [keys]);
 
   const columns = Math.min(list.length || 1, config[deviceAt(width, Math.min(Infinity, ...list.map(slide => slide.banner?.layouts.custom?.minViewport ?? Infinity)))] || 1);
+  const mobile = width < DEVICES.tablet[2];
+  const layouts = useMemo(() => new Map(list.map(slide => [slide.id, slide.banner
+    ? layoutAt(slide.banner, deviceAt(width, slide.banner.layouts.custom?.minViewport))
+    : MOBILE_PRESETS.standard])), [list, width]);
   const range = Math.max(1, config.loop ? list.length : list.length - columns + 1);
   const found = list.findIndex(slide => slide.id === cursor.id);
   const index = Math.max(0, Math.min(range - 1, found));
@@ -186,14 +193,22 @@ export default function NotificationSlider() {
     return () => clearTimeout(timer);
   }, [cursor.serial, cursor.previous, transitionTime]);
 
-  if (legacy === null && delivery === null) return <div aria-hidden="true" className="h-48 md:h-56 rounded-xl bg-gray-100 mb-6" />;
+  if ((legacy === null && delivery === null) || (mobile && (legacy === null || delivery === null))) {
+    return mobile ? <div aria-hidden="true" className="hs-mobile-loading"><div style={{ aspectRatio: mobileAspectRatio }} /><span /></div>
+      : <div aria-hidden="true" className="h-48 md:h-56 rounded-xl bg-gray-100 mb-6" />;
+  }
   if (!list.length) return null;
 
-  const ratio = Math.max(...list.map(entry => {
-    if (!entry.banner) return 0;
-    const layout = layoutAt(entry.banner, deviceAt(width, entry.banner.layouts.custom?.minViewport));
-    return layout.height / layout.width;
+  const ratio = mobile ? 0 : Math.max(...list.map(entry => {
+    const { width, height } = layouts.get(entry.id);
+    return entry.banner ? height / width : 0;
   }));
+  const column = 'calc((100cqw - ' + config.gap * (columns - 1) + 'px) / ' + columns + ')';
+  const geometries = mobile ? new Map(list.map(slide => [
+    slide.id, mobileGeometry(layouts.get(slide.id), config, slide.banner?.slide, column)
+  ])) : null;
+  const heights = [...new Set(geometries ? [...geometries.values()].map(geometry => geometry.height) : [])];
+  const mobileHeight = heights.length === 1 ? heights[0] : 'max(' + heights.join(',') + ')';
   const frame = (start, leaving = false) => {
     const slides = list.slice(start, start + columns);
     if (config.loop && slides.length < columns) slides.push(...list.slice(0, columns - slides.length));
@@ -202,19 +217,30 @@ export default function NotificationSlider() {
       inert={leaving || undefined} style={{ animationDuration: transitionTime + 'ms', '--hs-slide-from': cursor.direction * 8 + '%' }}>
       {slides.map((slide, offset) => {
         const eager = !leaving && offset === 0 && cursor.serial === 0;
-        if (!slide.banner) return <LegacyBanner key={slide.id} slide={slide} eager={eager} />;
-        const viewportDevice = deviceAt(width, slide.banner.layouts.custom?.minViewport);
-        const layout = layoutAt(slide.banner, viewportDevice);
-        return <VisibleBanner key={slide.id + slide.version} slide={slide} active={!leaving} device={viewportDevice}>
-          <Banner banner={slide.banner} layout={layout} eager={eager} variables={variables}
-            height={config.heightMode === 'fixed' ? config.fixedHeight : undefined}
+        const viewportDevice = deviceAt(width, slide.banner?.layouts.custom?.minViewport);
+        const content = slide.banner ? <VisibleBanner key={slide.id + slide.version} slide={slide} active={!leaving} device={viewportDevice}>
+          <Banner banner={slide.banner} layout={layouts.get(slide.id)} eager={eager} variables={variables}
+            height={!mobile && config.heightMode === 'fixed' ? config.fixedHeight : undefined}
             onClick={link => trackBanner(slide, viewportDevice, link)} />
-        </VisibleBanner>;
+        </VisibleBanner> : <LegacyBanner key={slide.id} slide={slide} eager={eager} />;
+        return mobile ? <div className="hs-mobile-slot" key={slide.id}>
+          <div className="hs-mobile-art" style={{ maxWidth: geometries.get(slide.id).maxWidth }}>{content}</div>
+        </div> : content;
       })}
     </div>;
   };
   const previous = list.findIndex(slide => slide.id === cursor.previous);
-  return <section className="hs-slider" aria-label="Homepage banners" aria-roledescription="carousel"
+  const position = mobile ? (config.mobileNavPosition === 'inside' ? 'inside' : 'outside') : config.navPosition;
+  const navigation = multiple && (config.arrows || config.dots || (config.autoplay && !reduced)) &&
+    <div className="hs-slider-nav" data-position={position}>
+      {config.arrows && <button type="button" aria-label="Previous banner" disabled={!config.loop && index === 0} onClick={() => go(index - 1, -1)}>‹</button>}
+      {config.dots && <div className="hs-slider-dots" aria-label="Choose a banner">{list.slice(0, range).map((slide, i) =>
+        <button type="button" key={slide.id} aria-label={'Show banner ' + (i + 1)} aria-current={i === index ? 'true' : undefined}
+          onClick={() => go(i, i < index ? -1 : 1)}>{i === index ? '●' : '○'}</button>)}</div>}
+      {config.arrows && <button type="button" aria-label="Next banner" disabled={!config.loop && index === range - 1} onClick={() => go(index + 1)}>›</button>}
+      {config.autoplay && !reduced && <button type="button" aria-label={paused ? 'Resume banners' : 'Pause banners'} onClick={() => setPaused(value => !value)}>{paused ? '▶' : 'Ⅱ'}</button>}
+    </div>;
+  return <section className="hs-slider" data-mobile={mobile || undefined} aria-label="Homepage banners" aria-roledescription="carousel"
     onMouseEnter={() => setHovering(true)} onMouseLeave={() => setHovering(false)}
     onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}
     onKeyDown={event => {
@@ -227,9 +253,11 @@ export default function NotificationSlider() {
     }}
     style={{ maxWidth: config.maxWidth || undefined, marginBottom: config.margin, padding: config.padding,
       border: config.border + 'px solid ' + config.borderColor, borderRadius: config.radius,
-      '--hs-gap': config.gap + 'px', '--hs-columns': columns, '--hs-nav-color': config.navColor, '--hs-nav-fill': config.navFill }}>
+      '--hs-gap': config.gap + 'px', '--hs-columns': columns, '--hs-nav-color': config.navColor, '--hs-nav-fill': config.navFill,
+      '--hs-mobile-stage-height': mobile ? mobileHeight : undefined, '--hs-mobile-ratio': mobile ? mobileAspectRatio : undefined }}>
+    <div className="hs-slider-window" data-inside={position === 'inside' && Boolean(navigation) || undefined}>
     <div className="hs-slider-stage" style={{ borderRadius: config.radius,
-      minHeight: config.heightMode === 'responsive' && ratio ? 'clamp(0px,' + ratio * 100 / columns + 'cqw,1600px)' : undefined }}
+      minHeight: !mobile && config.heightMode === 'responsive' && ratio ? 'clamp(0px,' + ratio * 100 / columns + 'cqw,1600px)' : undefined }}
       onTouchStart={event => { touch.current = event.touches[0]?.clientX; suppressClick.current = false; setTouching(true); }}
       onTouchEnd={event => {
         setTouching(false);
@@ -241,13 +269,8 @@ export default function NotificationSlider() {
       {frame(index)}
       {playing && config.progress && <div key={cursor.serial} className="hs-progress" aria-hidden="true" style={{ animationDuration: duration + 'ms' }} />}
     </div>
-    {multiple && (config.arrows || config.dots || (config.autoplay && !reduced)) && <div className="hs-slider-nav" data-position={config.navPosition}>
-      {config.arrows && <button type="button" aria-label="Previous banner" disabled={!config.loop && index === 0} onClick={() => go(index - 1, -1)}>‹</button>}
-      {config.dots && <div className="hs-slider-dots" aria-label="Choose a banner">{list.slice(0, range).map((slide, i) =>
-        <button type="button" key={slide.id} aria-label={'Show banner ' + (i + 1)} aria-current={i === index ? 'true' : undefined}
-          onClick={() => go(i, i < index ? -1 : 1)}>{i === index ? '●' : '○'}</button>)}</div>}
-      {config.arrows && <button type="button" aria-label="Next banner" disabled={!config.loop && index === range - 1} onClick={() => go(index + 1)}>›</button>}
-      {config.autoplay && !reduced && <button type="button" aria-label={paused ? 'Resume banners' : 'Pause banners'} onClick={() => setPaused(value => !value)}>{paused ? '▶' : 'Ⅱ'}</button>}
-    </div>}
+      {position === 'inside' && navigation}
+    </div>
+    {position !== 'inside' && navigation}
   </section>;
 }

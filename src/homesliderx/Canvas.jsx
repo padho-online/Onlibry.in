@@ -4,7 +4,7 @@ import { elementName, movable, selectedGroup } from './studio-tools';
 
 const bounded = (value, min = -4096, max = 4096) => Math.max(min, Math.min(max, Math.round(value)));
 
-export default function Canvas({ banner, layout, zoom, grid, snap, rulers, preview, selection, select, apply, sources, variables, add, captureRef }) {
+export default function Canvas({ banner, layout, zoom, grid, snap, rulers, preview, selection, select, apply, sources, variables, add, captureRef, mobileGeometry }) {
   const stage = useRef(null);
   const gesture = useRef(null);
   const [live, setLive] = useState(null);
@@ -101,7 +101,14 @@ export default function Canvas({ banner, layout, zoom, grid, snap, rulers, previ
         onDrop={drop} onPointerDown={event => { if (editing && event.button === 0) select([]); }}>
         {editing && rulers && <div className="hs-ruler vertical" aria-hidden="true">{Array.from({ length: minor }, (_, i) =>
           <span key={i} style={{ top: i * 10000 / layout.height + '%' }}>{i * 100}</span>)}</div>}
-        <div ref={captureRef}><Banner banner={banner} layout={displayed} editor={editing} sources={sources} eager variables={variables} /></div>
+        <div style={mobileGeometry ? { containerType: 'inline-size' } : undefined}>
+          <div className={mobileGeometry ? 'hs-mobile-slot' : undefined}
+            style={mobileGeometry ? { '--hs-mobile-stage-height': mobileGeometry.height } : undefined}>
+            <div ref={captureRef} className={mobileGeometry ? 'hs-mobile-art' : undefined} style={{ maxWidth: mobileGeometry?.maxWidth }}>
+              <Banner banner={banner} layout={displayed} editor={editing} sources={sources} eager variables={variables} />
+            </div>
+          </div>
+        </div>
         {editing && grid && <div className="hs-grid" style={{ backgroundSize: 800 / layout.width + '% ' + 800 / layout.height + '%' }} />}
         {editing && displayed.elements.filter(element => !element.hidden).map(element => {
           const picked = selection.includes(element.id);

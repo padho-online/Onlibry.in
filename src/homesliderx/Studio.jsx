@@ -8,6 +8,7 @@ import { Disclosure } from './Fields';
 import { download } from './formats';
 import { homeSlider, variableKeys } from './client';
 import { BACKGROUND_FIELDS, DEVICES, MAX_ELEMENTS, TYPES, adaptLayout, defaults, emptyLayout, layoutAt, mediaIds, validateBanner, deviceAt } from './model';
+import { MOBILE_PRESETS, mobileGeometry, optimizeMobileLayout } from './mobile';
 import { PALETTE, brandElements } from './templates';
 import { alignElements, cloneElements, elementName, insertElement, labelFor, movable, orderElements, selectedGroup } from './studio-tools';
 
@@ -37,7 +38,7 @@ function useAssetSources(user, ids) {
   return ids ? sources : {};
 }
 
-export default function Studio({ user, banner, change, clipboard, setClipboard, notify, library, openTemplates, saveBrand, refresh, toolbar }) {
+export default function Studio({ user, banner, settings, change, clipboard, setClipboard, notify, library, openTemplates, saveBrand, refresh, toolbar }) {
   const [device, setDevice] = useState('desktop');
   const [mode, setMode] = useState('Visual');
   const [tool, setTool] = useState('Elements');
@@ -48,6 +49,9 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
   const [rulers, setRulers] = useState(true);
   const [preview, setPreview] = useState(false);
   const [viewport, setViewport] = useState(1440);
+  const [mobilePreset, setMobilePreset] = useState('standard');
+  const [mobileProposal, setMobileProposal] = useState(null);
+  const [showOriginal, setShowOriginal] = useState(false);
   const [sourceDevice, setSourceDevice] = useState('desktop');
   const [target, setTarget] = useState(null);
   const [space, setSpace] = useState(720);
@@ -57,8 +61,11 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
   const docking = useRef(null);
   const captureRef = useRef(null);
   const dragging = useRef(null);
-  const screen = preview ? deviceAt(viewport, banner.layouts.custom?.minViewport) : device;
-  const layout = layoutAt(banner, screen);
+  const previewWidth = Number(viewport) || MOBILE_PRESETS.standard.width;
+  const screen = preview ? (mobileProposal ? 'mobile' : deviceAt(previewWidth, banner.layouts.custom?.minViewport)) : device;
+  const layout = (mobileProposal && !showOriginal ? mobileProposal : null) || layoutAt(banner, screen);
+  const mobilePreview = preview && (mobileProposal || previewWidth < DEVICES.tablet[2]);
+  const previewGeometry = mobilePreview ? mobileGeometry(layout, settings, banner.slide) : null;
   const sources = useAssetSources(user, mediaIds(banner).sort().join(','));
   const keys = variableKeys([banner]);
   const current = selection.length === 1 ? layout.elements.find(element => element.id === selection[0]) : null;
@@ -133,6 +140,35 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
     change({ ...banner, layouts });
     select([]);
   }
+  function proposeMobile() {
+    try {
+      const checked = validateBanner(banner);
+      const source = layoutAt(checked, 'mobile');
+      const dims = MOBILE_PRESETS[mobilePreset] || source;
+      const proposal = optimizeMobileLayout(checked.layouts.mobile || checked.layouts.desktop, dims);
+      if (!proposal) throw new Error('The content does not fit this mobile preset. Enter a taller custom canvas and try again.');
+      setMobileProposal(proposal);
+      setShowOriginal(false);
+      setViewport(MOBILE_PRESETS.standard.width);
+      setPreview(true);
+    } catch (error) { notify(error.message); }
+  }
+  function closeProposal() {
+    setMobileProposal(null);
+    setPreview(false);
+  }
+  function applyMobileProposal() {
+    const contents = captureRef.current?.querySelectorAll('.hs-element-content');
+    if ([...(contents || [])].some(item => !item.querySelector('img,video') &&
+      (item.scrollHeight > item.clientHeight + 2 || item.scrollWidth > item.clientWidth + 2))) {
+      notify('Some text does not fit in this preview. Choose a taller custom layout or shorten the copy before applying.');
+      return;
+    }
+    setLayout(mobileProposal, 'mobile');
+    setDevice('mobile');
+    select([]);
+    closeProposal();
+  }
   function selectAsset(asset) {
     if (target?.element) {
       setElements(editable.map(item => item.id === target.element ? { ...item, asset: asset.id, src: '', alt: item.alt || asset.name } : item));
@@ -160,7 +196,7 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
     const control = event.ctrlKey || event.metaKey;
     const key = event.key.toLowerCase();
     if (control && key === 's') { event.preventDefault(); toolbar.save(); return; }
-    if (control && (key === 'z' || key === 'y')) {
+    if (!mobileProposal && control && (key === 'z' || key === 'y')) {
       event.preventDefault();
       if (key === 'y' || event.shiftKey) toolbar.redo();
       else toolbar.undo();
@@ -200,28 +236,35 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
     finally { setExporting(false); }
   }
   function setToolTab(next) { setTool(next); setTarget(null); }
-  const fit = Math.max(160, Math.min(space - 34, preview ? (Number(viewport) || 390) : Number(layout.width) || 390));
+  const previewSlot = mobilePreview ? Math.min(previewWidth, settings?.maxWidth || Infinity) -
+    2 * ((settings?.padding || 0) + (settings?.border || 0)) : previewWidth;
+  const fit = Math.max(1, Math.min(space - 34, preview ? previewSlot : Number(layout.width) || 390));
   const canvasWidth = preview ? fit : Math.round(fit * zoom / 100);
 
   return <section className="hs-studio" ref={docking} onKeyDown={shortcuts} aria-label="Visual Banner Studio">
     <div className="hs-studio-toolbar">
       <div className="hs-actions">
         <button type="button" className="hs-primary" disabled={toolbar.busy} onClick={toolbar.save}>Save draft</button>
-        <button type="button" disabled={!toolbar.canUndo} onClick={toolbar.undo}>Undo</button>
-        <button type="button" disabled={!toolbar.canRedo} onClick={toolbar.redo}>Redo</button>
-        <button type="button" aria-pressed={preview} onClick={() => { setPreview(value => !value); setMode('Visual'); }}>Preview</button>
-        <button type="button" className="hs-primary" disabled={toolbar.busy} onClick={toolbar.publish}>Publish / schedule</button>
+        <button type="button" disabled={Boolean(mobileProposal) || !toolbar.canUndo} onClick={toolbar.undo}>Undo</button>
+        <button type="button" disabled={Boolean(mobileProposal) || !toolbar.canRedo} onClick={toolbar.redo}>Redo</button>
+        <button type="button" aria-pressed={preview} onClick={() => {
+          if (preview) closeProposal();
+          else { setViewport(DEVICES[device]?.[0] || layout.width); setPreview(true); }
+          setMode('Visual');
+        }}>Preview</button>
+        <button type="button" className="hs-primary" disabled={toolbar.busy || Boolean(mobileProposal)} onClick={toolbar.publish}>Publish / schedule</button>
         <button type="button" onClick={() => (document.fullscreenElement ? document.exitFullscreen() : docking.current.requestFullscreen()).catch(error => notify(error.message))}>Fullscreen</button>
       </div>
       <input aria-label="Banner title" className="hs-title-input" value={banner.title} maxLength={120}
         onChange={event => change({ ...banner, title: event.target.value })} />
       <div className="hs-actions" aria-label="Editor modes">{['Visual', 'JSON', 'HTML'].map(item =>
-        <button type="button" aria-pressed={mode === item} key={item} onClick={() => { setMode(item); setPreview(false); }}>{item}</button>)}</div>
+        <button type="button" aria-pressed={mode === item} key={item} onClick={() => { setMode(item); closeProposal(); }}>{item}</button>)}</div>
     </div>
     {mode !== 'Visual' ? <SourceEditor mode={mode} key={mode} banner={banner} apply={change} notify={notify}
       device={device} sources={sources} variables={variables} /> : <>
       <div className="hs-device-toolbar hs-actions">
-        {preview ? <label>Preview viewport <input type="number" min="240" max="3840" value={viewport} onChange={event => setViewport(event.target.value)} /> px · {screen}</label> :
+        {preview ? <label>Preview viewport <input type="number" min="240" max={mobileProposal ? DEVICES.tablet[2] - 1 : 3840}
+          value={viewport} onChange={event => setViewport(event.target.value)} /> px · {screen}</label> :
           <>
             <div className="hs-actions" aria-label="Editing device">{[...Object.keys(DEVICES), 'custom'].map(item =>
               <button key={item} type="button" aria-pressed={device === item} onClick={() => moveDevice(item)}>{labelFor(item)}</button>)}</div>
@@ -235,15 +278,29 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
         <button type="button" disabled={exporting} onClick={() => exportImage('png')}>PNG</button>
         <button type="button" disabled={exporting} onClick={() => exportImage('webp')}>WebP</button>
       </div>
+      {mobileProposal && <div className="hs-actions hs-layout-tools" aria-label="Mobile optimization preview">
+        <small>{showOriginal ? 'Original' : 'Optimized'} · {layout.width} × {layout.height}. Decorative layers can be restored in Layers.</small>
+        <button type="button" onClick={() => setShowOriginal(value => !value)}>{showOriginal ? 'Show optimized' : 'Show original'}</button>
+        <button type="button" className="hs-primary" disabled={showOriginal} onClick={applyMobileProposal}>Apply optimized layout</button>
+        <button type="button" onClick={closeProposal}>Cancel optimization</button>
+      </div>}
       {!preview && <div className="hs-actions hs-layout-tools">
-        <button type="button" onClick={() => {
+        {device !== 'mobile' && <button type="button" onClick={() => {
           if (device === 'desktop') {
             const layouts = { ...banner.layouts };
-            for (const at of ['laptop', 'tablet', 'mobile']) layouts[at] = adaptLayout(layout, at);
+            for (const at of ['laptop', 'tablet']) layouts[at] = adaptLayout(layout, at);
             change({ ...banner, layouts });
           } else setLayout(adaptLayout(banner.layouts.desktop, device));
           select([]);
-        }}>Auto Responsive</button>
+        }}>Auto Responsive</button>}
+        {device === 'mobile' && <>
+          <label>Mobile preset <select value={mobilePreset} onChange={event => setMobilePreset(event.target.value)}>
+            <option value="compact">Compact (390 × 160)</option>
+            <option value="standard">Standard (390 × 192)</option>
+            <option value="custom">Custom (current dimensions)</option>
+          </select></label>
+          <button type="button" onClick={proposeMobile}>Optimize Mobile Layout</button>
+        </>}
         <label>Copy from <select aria-label="Copy layout from" value={sourceDevice} onChange={event => setSourceDevice(event.target.value)}>
           {Object.keys(banner.layouts).map(item => <option key={item} value={item}>{labelFor(item)}</option>)}
         </select></label>
@@ -309,7 +366,7 @@ export default function Studio({ user, banner, change, clipboard, setClipboard, 
           </Disclosure>}
           {!preview && !selection.length && <button type="button" disabled={!clipboard.length} onClick={() => paste(clipboard)}>Paste elements</button>}
           <Canvas banner={banner} layout={layout} zoom={canvasWidth} grid={grid} snap={snap} rulers={rulers} preview={preview}
-            selection={selection} select={select} apply={setLayout} sources={sources} variables={variables}
+            selection={selection} select={select} apply={setLayout} sources={sources} variables={variables} mobileGeometry={previewGeometry}
             add={add} captureRef={captureRef} />
         </div>
         {!preview && <Inspector key={device + (current?.id || '')} banner={banner} layout={layout} device={device} selected={current}

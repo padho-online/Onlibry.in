@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture } from './fixture.mjs';
-import { blankBanner, deviceAt, isEligible, layoutAt, legacyToBanner, newElement, safeUrl, validateBanner } from '../src/homesliderx/model.js';
+import { blankBanner, deviceAt, emptyLayout, isEligible, layoutAt, legacyToBanner, newElement, safeUrl, validateBanner } from '../src/homesliderx/model.js';
+import { MOBILE_PRESETS, optimizeMobileLayout } from '../src/homesliderx/mobile.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
 import { alignElements, cloneElements, orderElements } from '../src/homesliderx/studio-tools.js';
 
@@ -10,6 +11,8 @@ test('schema, legacy defaults, responsive overrides, and templates', () => {
   for (const template of builtInTemplates()) {
     const config = validateBanner(template.content, template.name !== 'Countdown Campaign');
     assert.deepEqual(Object.keys(config.layouts), ['desktop', 'laptop', 'tablet', 'mobile']);
+    assert.equal(config.layouts.mobile.height, 192);
+    assert.ok(optimizeMobileLayout(config.layouts.desktop), 'Template should reflow without a scaled fallback: ' + template.name);
   }
   const legacy = legacyToBanner({ title: 'Legacy', description: 'Older information', image_url: 'template:blue', button_text: 'See more', link: 'https://example.org' });
   const config = validateBanner(legacy, true);
@@ -42,6 +45,56 @@ test('schema, legacy defaults, responsive overrides, and templates', () => {
   const clones = cloneElements(items.slice(0, 2).map(item => ({ ...item, group })), 2);
   assert.equal(clones[0].group, clones[1].group);
   assert.notEqual(clones[0].group, group);
+});
+
+test('mobile optimization preserves existing content and persists only the approved layout', async () => {
+  const design = blankBanner('Existing promotion');
+  design.layouts.mobile = { ...emptyLayout('mobile'), width: 420, height: 320, elements: [
+    newElement('heading', { text: 'MBA Semester 1', y: 54 }),
+    newElement('paragraph', { text: 'Get started with free e-books and study materials.', y: 142 }),
+    newElement('image', { alt: 'Onlibry logo', src: '/favicon.png', x: 280, y: 25 }),
+    newElement('shape'),
+    newElement('button', { text: 'Browse books', href: '/books', y: 240 }),
+    newElement('button', { text: 'Take a quiz', href: '/quizzes', newTab: true, y: 248 })
+  ] };
+  const existing = validateBanner(design, true);
+  assert.deepEqual([existing.layouts.mobile.width, existing.layouts.mobile.height], [420, 320]);
+  assert.equal(layoutAt(existing, 'mobile').elements.at(-1).y, 248);
+  assert.equal(validateBanner({ ...design, layouts: { ...design.layouts, mobile: { backgrounds: [], elements: [] } } }).layouts.mobile.height, 192);
+  const converted = optimizeMobileLayout(existing.layouts.mobile, MOBILE_PRESETS.compact);
+  assert.equal(converted.height, 160);
+  assert.equal(existing.layouts.mobile.height, 320);
+  assert.deepEqual(converted.elements.map(item => item.id), existing.layouts.mobile.elements.map(item => item.id));
+  assert.ok(converted.elements.find(item => item.type === 'shape').hidden);
+  assert.deepEqual(converted.elements.slice(-2).map(({ href, newTab }) => [href, newTab]), [['/books', false], ['/quizzes', true]]);
+  assert.equal(converted.elements.at(-2).y, converted.elements.at(-1).y);
+  const dense = { ...existing.layouts.mobile, elements: [newElement('paragraph', { text: 'Dense copy. '.repeat(240) })] };
+  assert.equal(optimizeMobileLayout(dense), null);
+  assert.equal(layoutAt({ ...design, layouts: { desktop: dense } }, 'mobile').height, 192);
+
+  const { call, sql } = fixture();
+  try {
+    const created = await call('create', { body: { banner: existing } });
+    const { id } = created.data;
+    assert.equal((await call('publish', { id, body: { revision: 1 } })).status, 200);
+    const replacement = { ...existing, slide: { ...existing.slide, mobileHeight: 192 },
+      layouts: { ...existing.layouts, mobile: converted } };
+    assert.equal((await call('save', { id, body: { revision: 2, banner: replacement } })).status, 200);
+    assert.equal((await call('slides')).data.slides[0].banner.slide.mobileHeight, 192);
+    const before = (await call('public')).data.slides[0];
+    assert.equal(before.id, id);
+    assert.equal(before.banner.layouts.mobile.height, 320);
+    assert.equal((await call('settings', { body: { revision: 0, settings: { mobileMinHeight: 200, mobileMaxHeight: 160 } } })).status, 422);
+    assert.equal((await call('settings', { body: { revision: 0, settings: { mobileHeight: 185, mobileMinHeight: 150, mobileMaxHeight: 200, mobileNavPosition: 'inside' } } })).status, 200);
+    assert.equal((await call('publish', { id, body: { revision: 3 } })).status, 200);
+    const after = (await call('public')).data;
+    assert.equal(after.settings.mobileHeight, 185);
+    assert.equal(after.settings.mobileNavPosition, 'inside');
+    assert.deepEqual(after.slides[0].banner.layouts.mobile, converted);
+    assert.deepEqual(after.slides[0].banner.schedule, existing.schedule);
+  } finally {
+    sql.close();
+  }
 });
 
 test('authorization, legacy replacement, draft isolation, scheduling, rollback and analytics', async () => {

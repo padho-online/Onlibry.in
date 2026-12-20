@@ -263,6 +263,8 @@ export default function Workspace({ legacy = [] }) {
   }
 
   const convertibles = legacy.filter(card => !records.some(row => row.legacyId === String(card.id)));
+  const managed = [...records, ...convertibles.map(card => ({ id: 'existing-' + card.id, card, position: Number(card.order) || 0 }))]
+    .sort((a, b) => a.position - b.position);
   const summary = new Map();
   analytics.rows.forEach(row => {
     const old = summary.get(row.slide_id) || { impressions: 0, sessions: 0, clicks: 0 };
@@ -302,7 +304,7 @@ export default function Workspace({ legacy = [] }) {
     {ready && panel === 'Dashboard' && <div className="hs-panel">
       <dl className="hs-totals">{[['Published', records.filter(row => row.status === 'published').length],
         ['Scheduled', records.filter(row => row.status === 'scheduled').length], ['Drafts', records.filter(row => row.status === 'draft').length],
-        ['Legacy cards', convertibles.length], ['Templates', templates.length]].map(([label, count]) =>
+        ['Existing cards', convertibles.length], ['Templates', templates.length]].map(([label, count]) =>
         <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
       <div className="hs-actions">
         <button type="button" onClick={() => setPanel('Manage Slides')}>Manage slides</button>
@@ -312,7 +314,10 @@ export default function Workspace({ legacy = [] }) {
     </div>}
     {ready && panel === 'Manage Slides' && <div className="hs-panel">
       {slideStrip}
-      {records.map(row => <article className="hs-record" key={row.id}>
+      {managed.map(row => row.card ? <article className="hs-record" key={row.id}><div><h3>{row.card.title}</h3>
+        <small>{row.card.is_active ? 'Active existing banner' : 'Inactive existing banner'}</small></div>
+        <button type="button" disabled={busy} onClick={() => task(() => create(legacyToBanner(row.card), row.card))}>Create editable draft</button>
+      </article> : <article className="hs-record" key={row.id}>
         <div><h3>{row.banner.title}</h3><span>{labelFor(row.status)}{row.legacyId ? ' · Legacy replacement' : ''}</span></div>
         <div className="hs-actions">
           <button type="button" disabled={busy} onClick={() => openSlide(row)}>Edit</button>
@@ -328,12 +333,7 @@ export default function Workspace({ legacy = [] }) {
           }}>Delete draft</button>}
         </div>
       </article>)}
-      {convertibles.length > 0 && <h3>Legacy cards</h3>}
-      {convertibles.map(card => <article className="hs-record" key={card.id}><div><h3>{card.title}</h3>
-        <small>{card.is_active ? 'Active legacy card' : 'Inactive legacy card'}</small></div>
-        <button type="button" disabled={busy} onClick={() => task(() => create(legacyToBanner(card), card))}>Create editable draft</button>
-      </article>)}
-      {!records.length && !convertibles.length && <p>Create a banner or start with a template.</p>}
+      {!managed.length && <p>Create a banner or start with a template.</p>}
     </div>}
     {ready && panel === 'Visual Banner Studio' && (banner ? <>
       <p className="hs-save-state" role="status">{saved}</p>
@@ -345,7 +345,7 @@ export default function Workspace({ legacy = [] }) {
           setRecovery(null);
         }}>Discard recovery</button>
       </div>}
-      <Studio key={active} user={user} banner={banner} change={change} clipboard={clipboard} setClipboard={setClipboard} notify={notify} library={library}
+      <Studio key={active} user={user} banner={banner} settings={config.settings} change={change} clipboard={clipboard} setClipboard={setClipboard} notify={notify} library={library}
         openTemplates={() => setPanel('Template Library')} saveBrand={saveBrand} refresh={() => loadLibrary().catch(error => notify(error.message))}
         toolbar={{ busy, save: () => task(save), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, publish }} />
       {slideStrip}
@@ -415,6 +415,7 @@ export default function Workspace({ legacy = [] }) {
     </div>}
     {ready && panel === 'Slider Settings' && config && <div className="hs-panel">
       <h3>Carousel settings</h3>
+      <p>Mobile height uses each canvas when set to 0. Enter a target height at 390 px or set minimum and maximum rendered heights in pixels. Mobile navigation defaults to Outside.</p>
       <Fields fields={SETTINGS_FIELDS} data={config.settings}
         onChange={(key, value) => setConfig({ ...config, settings: { ...config.settings, [key]: value } })} />
       <div className="hs-actions">
@@ -439,6 +440,7 @@ export default function Workspace({ legacy = [] }) {
           <small>Leave all devices clear for unrestricted display.</small>
         </fieldset>
         <h3>Slide playback and banner link</h3>
+        <p>Mobile height overrides the global target for this slide. Enter 0 to inherit.</p>
         <Fields fields={SLIDE_FIELDS} data={banner.slide} onChange={(key, value) => change({ ...banner, slide: { ...banner.slide, [key]: value } })} />
         <LinkPicker onPick={href => change({ ...banner, slide: { ...banner.slide, href } })} />
         <div className="hs-actions">

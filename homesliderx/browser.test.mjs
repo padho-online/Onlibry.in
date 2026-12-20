@@ -83,7 +83,8 @@ try {
   }, design);
   assert.equal(result.rejected, true);
   assert.deepEqual(result.restored, clean(validateBanner(design)));
-  const widths = [320, 360, 390, 414, 768, 1024, 1280, 1440, 1920];
+  const widths = [320, 360, 375, 390, 414, 430, 768, 1024, 1280, 1440, 1920];
+  let publicMobile;
   for (const width of widths) {
     await view(width);
     await page.waitForFunction(expected => window.innerWidth === expected, {}, width);
@@ -91,7 +92,14 @@ try {
       const banner = document.querySelector('.hs-banner');
       const links = [...banner.querySelectorAll('a[href="/books"], a[href="/quizzes"]')];
       const base = banner.getBoundingClientRect();
-      return { overflow: document.documentElement.scrollWidth - innerWidth, height: base.height,
+      const nav = document.querySelector('.hs-slider-nav');
+      const boxes = [...banner.querySelectorAll('.hs-element-content')].map(item => item.getBoundingClientRect());
+      const overlaps = boxes.some((a, index) => boxes.slice(index + 1).some(b =>
+        a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1));
+      const clippedText = [...banner.querySelectorAll('h2,p,a.hs-element-content,.hs-element-content[data-button]')]
+        .some(item => item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1);
+      return { overflow: document.documentElement.scrollWidth - innerWidth, height: base.height, width: base.width,
+        navPosition: nav.dataset.position, navSeparate: nav.getBoundingClientRect().top >= base.bottom - .5, overlaps, clippedText,
         containsLinks: links.length === 2 && links.every(link => {
           const rect = link.getBoundingClientRect();
           return rect.top >= base.top - 1 && rect.left >= base.left - 1 && rect.right <= base.right + 1 && rect.bottom <= base.bottom + 1;
@@ -99,6 +107,26 @@ try {
     });
     assert.ok(geometry.overflow <= 1, 'Public carousel overflows at ' + width);
     assert.ok(geometry.height > 100 && geometry.containsLinks, 'Device links are clipped at ' + width + ': ' + JSON.stringify(geometry));
+    if (width < 768) {
+      assert.ok(Math.abs(geometry.height - geometry.width * 192 / 390) < .7, 'Unexpected mobile ratio at ' + width);
+      assert.equal(geometry.navPosition, 'outside');
+      assert.ok(geometry.navSeparate && !geometry.overlaps && !geometry.clippedText, 'Mobile overlap or clipping at ' + width + ': ' + JSON.stringify(geometry));
+      await page.evaluate(() => {
+        window.testClicks = [];
+        document.addEventListener('click', event => {
+          const link = event.target.closest('.hs-banner a.hs-element-content');
+          if (link) { event.preventDefault(); window.testClicks.push(link.getAttribute('href')); }
+        }, { once: true });
+      });
+      await page.click('.hs-banner a[href="/books"]');
+      await page.evaluate(() => document.addEventListener('click', event => {
+        const link = event.target.closest('.hs-banner a.hs-element-content');
+        if (link) { event.preventDefault(); window.testClicks.push(link.getAttribute('href')); }
+      }, { once: true }));
+      await page.click('.hs-banner a[href="/quizzes"]');
+      assert.deepEqual(await page.evaluate(() => window.testClicks), ['/books', '/quizzes']);
+    }
+    if (width === 390) publicMobile = geometry;
     if (screenshotDir && [390, 1440].includes(width)) {
       await (await page.$('.hs-slider')).screenshot({ path: path.join(screenshotDir, 'homesliderx-public-' + width + '.png') });
     }
@@ -113,6 +141,17 @@ try {
   await page.locator('::-p-aria(Manage Slides)').click();
   await page.locator('::-p-aria(Edit)').click();
   await page.waitForSelector('.hs-canvas');
+  await page.locator('::-p-aria(Mobile)').click();
+  await page.locator('::-p-aria([name="Preview"][role="button"])').click();
+  await page.$eval('input[min="240"]', (input, width) => {
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
+    setter.call(input, String(Math.round(width)));
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  }, publicMobile.width);
+  await page.waitForFunction(height => Math.abs(document.querySelector('.hs-canvas .hs-banner').getBoundingClientRect().height - height) < 1,
+    {}, publicMobile.height);
+  await page.locator('::-p-aria([name="Preview"][role="button"])').click();
+  await page.locator('::-p-aria(Desktop)').click();
   await page.locator('::-p-aria(Heading)').click();
   await page.waitForSelector('.hs-hit.is-selected');
   const beforeDrag = await page.$eval('.hs-hit.is-selected', item => item.style.left);
@@ -161,8 +200,71 @@ try {
     assert.ok((await readdir(directory)).some(name => name.endsWith(extension)), label + ' download did not complete: ' +
       await page.evaluate(() => document.querySelector('.hs-status')?.textContent));
   }
+  const old = structuredClone(design);
+  old.title = 'An existing 320 px layout';
+  old.layouts.mobile.height = 320;
+  old.slide.mobileHeight = 196;
+  old.layouts.mobile.elements.filter(item => item.type === 'button').forEach(item => { item.y = 265; });
+  const added = (await call('create', { body: { banner: old } })).data;
+  assert.equal((await call('publish', { id: added.id, body: { revision: 1 } })).status, 200);
+  assert.equal((await call('settings', { body: { revision: 1, settings: {
+    autoplay: false, mobileNavPosition: 'inside', mobileHeight: 160, mobileMinHeight: 145, mobileMaxHeight: 190, transition: 'crossfade'
+  } } })).status, 200);
+  await page.setViewport({ width: 390, height: 900, hasTouch: true });
+  await page.goto(origin + '/__homesliderx', { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.hs-slider[data-mobile] .hs-banner');
+  const stageHeight = () => page.$eval('.hs-slider-stage', node => node.getBoundingClientRect().height);
+  const height = await stageHeight();
+  assert.ok(Math.abs(height - 184) < 1, 'Slide override must take priority and honor the bounds');
+  const swipe = await page.$eval('.hs-slider-stage', node => {
+    const bounds = node.getBoundingClientRect();
+    return { x: Math.round(bounds.right - 12), y: Math.round(bounds.top + 12) };
+  });
+  await page.touchscreen.touchStart(swipe.x, swipe.y);
+  await page.touchscreen.touchMove(swipe.x - 85, swipe.y);
+  await page.touchscreen.touchEnd();
+  await page.waitForSelector('.hs-slider-frame:not([data-leaving]) .hs-slider-legacy');
+  assert.equal(await stageHeight(), height);
+  await page.click('button[aria-label="Next banner"]');
+  await page.waitForSelector('.hs-banner[aria-label="An existing 320 px layout"]');
+  assert.equal(await stageHeight(), height);
+  assert.ok(await page.$eval('.hs-slider-window', node => {
+    const nav = node.querySelector('.hs-slider-nav');
+    const art = node.querySelector('.hs-slider-frame:not([data-leaving]) .hs-banner');
+    const cta = art.querySelector('a[href="/quizzes"]');
+    return nav.dataset.position === 'inside' && nav.getBoundingClientRect().top >= art.getBoundingClientRect().bottom - .5 &&
+      cta.getBoundingClientRect().bottom <= art.getBoundingClientRect().bottom + .5 &&
+      Math.abs(art.getBoundingClientRect().height / art.getBoundingClientRect().width - 320 / 390) < .01;
+  }), 'Inside controls and a constrained legacy artboard must keep both CTA and aspect ratio');
+
+  await view(1440);
+  await page.goto(origin + '/__homesliderx?studio', { waitUntil: 'networkidle0' });
+  await page.locator('::-p-aria(Manage Slides)').click();
+  await page.evaluate(() => [...document.querySelectorAll('.hs-record')].find(item =>
+    item.querySelector('h3')?.textContent === 'An existing 320 px layout').querySelector('button').click());
+  await page.locator('::-p-aria(Mobile)').click();
+  await page.locator('::-p-aria(Optimize Mobile Layout)').click();
+  await page.waitForSelector('[aria-label="Mobile optimization preview"]');
+  await page.locator('::-p-aria(Show original)').click();
+  assert.match(await page.$eval('[aria-label="Mobile optimization preview"]', node => node.textContent), /390 × 320/);
+  await page.locator('::-p-aria(Show optimized)').click();
+  assert.match(await page.$eval('[aria-label="Mobile optimization preview"]', node => node.textContent), /390 × 192/);
+  if (screenshotDir) await page.screenshot({ path: path.join(screenshotDir, 'homesliderx-optimization-1440.png') });
+  assert.equal((await call('slides')).data.slides.find(row => row.id === added.id).banner.layouts.mobile.height, 320);
+  await page.locator('::-p-aria(Apply optimized layout)').click();
+  await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 192'));
+  await page.locator('::-p-aria(Undo)').click();
+  await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 320'));
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('::-p-aria(Reset layout)').click();
+  await page.waitForFunction(() => document.querySelector('.hs-layout-tools small')?.textContent.includes('390 × 192 · inherited'));
+  await page.goto(origin + '/__homesliderx?homeeditor', { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.admin-home .admin-tabs');
+  assert.equal(await page.$eval('.admin-home .admin-tabs', node => node.textContent.includes('Legacy Slider Cards')), false);
+  await page.locator('::-p-aria([name="HomeSliderX V2.0"][role="button"])').click();
+  await page.waitForSelector('.hs-workspace');
   assert.deepEqual(errors, []);
-  console.log('HomeSliderX Chromium passed at all nine public widths and four studio widths.');
+  console.log('HomeSliderX Chromium passed six mobile and five larger widths, plus swipe, inside navigation, preview parity and conversion.');
 } finally {
   await browser?.close();
   await server.close();
