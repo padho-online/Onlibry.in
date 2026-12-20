@@ -22,8 +22,8 @@ const CACHE_CONFIG = {
     key: 'cache_notifications'
   },
   quickAccess: {
-    ttl: 10 * 60 * 1000,        // 10 minutes
-    storage: 'local',
+    ttl: 30 * 1000,
+    storage: 'memory',
     key: 'cache_quick_access'
   },
   sliderCards: {

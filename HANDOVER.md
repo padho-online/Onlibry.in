@@ -1,10 +1,22 @@
 # Onlibry.in recovery and release handover
 
-## HomeSliderX V2.0 candidate
+## Home Editor stability and Small Links
 
-Implementation commit `bf93feb` on `feature/homesliderx-v2` starts at `71b8420`. See [module progress](docs/homesliderx/PROGRESS.md) for the verified feature changes and [admin manual](docs/homesliderx/ADMIN.md) for workflow and examples. The existing homepage carousel combines published V2 snapshots with legacy cards. Migration `subscriptionx/migrations/0032_homesliderx.sql` contains the draft, analytics, media-reference and version schema. The same-origin `/api/homesliderx` API runs on `onlibry-web`.
+The combined release carries forward the HomeSliderX mobile layout and uses viewport dialogs for Home Editor forms, icon selection and Studio confirmations. The editor preserves its active draft, selection and device when its parent tab goes out of view. The workplane responds to actual panel width, and the asset preview retains images already loaded for a draft. Small Links and Quick Access share a 30-second in-memory catalog cache. The existing catalog Worker uses a new 30-second edge cache key so old caches expire independently across Cloudflare locations.
 
-Next, check out the feature branch and run `node --test homesliderx/api.test.mjs` and `node homesliderx/browser.test.mjs`. Apply migration 0032 on a disposable database first, then verify both owner and non-admin sessions, existing R2 media reuse, legacy replacement, scheduled delivery, and published rollback against the Worker in that environment. Preserve the prior web deployment for rollback. Obtain approval before merging, applying the migration remotely or deploying. No production changes were made.
+Run `node homesliderx/home-editor.browser.test.mjs` and `node homesliderx/browser.test.mjs` with `ONLIBRY_MANUAL_BROWSER` set to local Chromium. The Home Editor fixture covers the admin tabs and the public Small Links render from an old stored cache. Both Cloudflare Workers use their existing configurations. The pre-release version of `onlibry-web` is `572c253c-d953-4bd8-9a66-2540a5804341`; the pre-release version of `onlibry-main-api` is `54fa10de-37ac-46cd-97a2-449db4c5a3c8`.
+
+## HomeSliderX mobile layout candidate
+
+The combined release includes `50f5e00`, which modifies HomeSliderX rendering, schema defaults and admin tools without a database migration. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) links the 390 px before and after captures and records the desktop comparison.
+
+To repeat verification, run `node --test homesliderx/api.test.mjs`, `node homesliderx/browser.test.mjs` with `ONLIBRY_MANUAL_BROWSER` pointing to local Chromium, and both production builds. After release approval, check the public phone carousel and use the studio preview to review any existing oversized design before publishing a replacement.
+
+## 20 December 2026 — HomeSliderX V2.0 production
+
+Implementation `bf93feb` and the handbook commit `563ad28` were fast-forwarded to GitHub `main`. Production `onlibry-web` deployment `bee3bec8-5c07-4657-b8d4-832a6321213a` serves version `572c253c-d953-4bd8-9a66-2540a5804341` at 100%. The release ran after production D1 applied the sole pending migration, `0032_homesliderx.sql`. The duplicate Wrangler client was stopped after the build from the GitHub push passed live checks, and the active Worker version was rechecked. No production banner was created or changed during smoke testing.
+
+Both homepage hosts served the new page, the deployed Home Editor linked `Workspace-CzqSf6uf.js`, public HomeSliderX returned 200, and its anonymous admin endpoints returned 401. Chromium confirmed actual carousel navigation at 1440 px and 390 px. Books, mock-test and quiz catalog reads passed. For an authorized signed-in follow-up, open **Admin → Home Editor → HomeSliderX V2.0** and use a disposable banner to verify media selection, draft persistence, scheduling and rollback. The pre-release Worker rollback version is `a2acf86a-1607-4828-97c3-1953fe128bd1`. Its frontend can run with the additive D1 migration in place. See [module progress](docs/homesliderx/PROGRESS.md) and the [admin manual](docs/homesliderx/ADMIN.md).
 
 ## 20 December 2026 — Books collection layout
 

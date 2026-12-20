@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import MediaLibrary from '../booksenginex/MediaLibrary';
+import HomeEditorDialog from '../components/HomeEditorDialog';
+import { useHomeEditorConfirmation } from '../components/useHomeEditorConfirmation';
 import Studio, { TemplatePreview } from './Studio';
 import { Fields } from './Fields';
 import { LinkPicker } from './Inspector';
@@ -39,6 +41,8 @@ export default function Workspace({ legacy = [] }) {
   const [to, setTo] = useState(today);
   const [analytics, setAnalytics] = useState(emptyAnalytics);
   const [clipboard, setClipboard] = useState([]);
+  const [libraryDraft, setLibraryDraft] = useState(null);
+  const [confirm, confirmation] = useHomeEditorConfirmation();
   const selected = useRef(null);
   const current = useRef(null);
   const baseline = useRef(null);
@@ -233,23 +237,30 @@ export default function Workspace({ legacy = [] }) {
     else setPanel(next);
   }
 
-  async function saveLibrary(kind, value, existing, duplicate = false) {
-    const name = window.prompt(kind === 'brand' ? 'Brand asset name' : 'Template name', existing?.name || value.title);
-    if (!name?.trim()) return;
-    const category = window.prompt('Category', existing?.category || (kind === 'brand' ? 'Onlibry' : 'Custom'));
-    if (category === null) return;
+  function saveLibrary(kind, value, existing, duplicate = false) {
+    setLibraryDraft({
+      kind, value, existing, duplicate, name: existing?.name || value.title,
+      category: existing?.category || (kind === 'brand' ? 'Onlibry' : 'Custom')
+    });
+  }
+
+  async function submitLibrary(event) {
+    event.preventDefault();
+    const { kind, value, existing, duplicate, name, category } = libraryDraft;
+    if (!name.trim() || busy) return;
     await task(async () => {
-      const result = await api('library-save', { kind, name, category, content: value,
+      const result = await api('library-save', { kind, name: name.trim(), category, content: value,
         ...(!existing || duplicate ? {} : { id: existing.id, modifiedAt: existing.modified_at }) });
+      setLibraryDraft(null);
       await loadLibrary();
       if (kind === 'template') setTemplateId(result.id);
     });
   }
 
-  async function saveBrand(elements) {
+  function saveBrand(elements) {
     const value = blankBanner('Onlibry group');
     value.layouts.desktop.elements = elements;
-    await saveLibrary('brand', value);
+    saveLibrary('brand', value);
   }
 
   async function getAnalytics() {
@@ -292,6 +303,21 @@ export default function Workspace({ legacy = [] }) {
   </div>;
 
   return <section ref={root} className="hs-workspace" aria-label="HomeSliderX V2.0">
+    {confirmation}
+    {libraryDraft && <HomeEditorDialog title={libraryDraft.kind === 'brand' ? 'Save brand asset' : 'Save template'}
+      busy={busy} onClose={() => setLibraryDraft(null)}
+      actions={<>
+        <button type="button" disabled={busy} className="rounded-lg border" onClick={() => setLibraryDraft(null)}>Cancel</button>
+        <button type="submit" form="hs-library-form" disabled={busy} className="rounded-lg bg-green-700 text-white">Save</button>
+      </>}>
+      <form id="hs-library-form" className="grid gap-3" onSubmit={submitLibrary}>
+        <label>Name <input data-initial-focus required className="w-full rounded-lg border p-2" value={libraryDraft.name}
+          onChange={event => setLibraryDraft({ ...libraryDraft, name: event.target.value })} /></label>
+        <label>Category <input className="w-full rounded-lg border p-2" value={libraryDraft.category}
+          onChange={event => setLibraryDraft({ ...libraryDraft, category: event.target.value })} /></label>
+        {message && <p role="alert">{message}</p>}
+      </form>
+    </HomeEditorDialog>}
     <header className="hs-workspace-head">
       <h2>HomeSliderX V2.0</h2>
       <button className="hs-primary" type="button" disabled={busy || !ready} onClick={() => task(() => create())}>New banner</button>
@@ -326,16 +352,16 @@ export default function Workspace({ legacy = [] }) {
           <button type="button" disabled={busy} onClick={() => slideAction('state', row, { state: ['inactive', 'archived'].includes(row.status) ? 'active' : 'inactive' })}>
             {['inactive', 'archived'].includes(row.status) ? 'Activate' : 'Deactivate'}</button>
           <button type="button" disabled={busy || row.status === 'archived'} onClick={() => {
-            if (window.confirm('Archive this banner and remove it from the carousel?')) slideAction('state', row, { state: 'archived' });
+            confirm('Archive banner', 'Remove this banner from the carousel?', () => slideAction('state', row, { state: 'archived' }));
           }}>Archive</button>
           {['draft', 'inactive', 'archived'].includes(row.status) && !row.liveVersion && <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm('Delete this unpublished draft? Drafts with version history are preserved.')) slideAction('delete', row);
+            confirm('Delete draft', 'Delete this unpublished draft? Drafts with version history are preserved.', () => slideAction('delete', row));
           }}>Delete draft</button>}
         </div>
       </article>)}
       {!managed.length && <p>Create a banner or start with a template.</p>}
     </div>}
-    {ready && panel === 'Visual Banner Studio' && (banner ? <>
+    {ready && banner && <div hidden={panel !== 'Visual Banner Studio'}>
       <p className="hs-save-state" role="status">{saved}</p>
       {recovery && <div className="hs-recovery">
         <span>{recovery.revision === activeVersion?.revision ? 'An unsaved local draft is available.' : 'A local draft from an older revision is available. Inspect it before publishing.'}</span>
@@ -346,10 +372,12 @@ export default function Workspace({ legacy = [] }) {
         }}>Discard recovery</button>
       </div>}
       <Studio key={active} user={user} banner={banner} settings={config.settings} change={change} clipboard={clipboard} setClipboard={setClipboard} notify={notify} library={library}
-        openTemplates={() => setPanel('Template Library')} saveBrand={saveBrand} refresh={() => loadLibrary().catch(error => notify(error.message))}
+        openTemplates={() => setPanel('Template Library')} saveBrand={saveBrand}
         toolbar={{ busy, save: () => task(save), undo, redo, canUndo: history.past.length > 0, canRedo: history.future.length > 0, publish }} />
       {slideStrip}
-    </> : <div className="hs-panel"><button type="button" onClick={() => setPanel('Manage Slides')}>Choose a slide</button></div>)}
+    </div>}
+    {ready && panel === 'Visual Banner Studio' && !banner &&
+      <div className="hs-panel"><button type="button" onClick={() => setPanel('Manage Slides')}>Choose a slide</button></div>}
     {ready && panel === 'Template Library' && <div className="hs-panel hs-template-library">
       <div>
         <label>Filter templates <input value={filter} onChange={event => setFilter(event.target.value)} /></label>
@@ -364,21 +392,20 @@ export default function Workspace({ legacy = [] }) {
         <TemplatePreview banner={selectedTemplate.content} device={templateDevice} width={templateDevice === 'mobile' ? 340 : 720} user={user} />
         <div className="hs-actions">
           <button type="button" disabled={busy} onClick={() => task(() => create(structuredClone(selectedTemplate.content)))}>Use as new banner</button>
-          <button type="button" disabled={!banner || busy} onClick={() => {
-            if (!window.confirm('Replace the editable design on this slide? You can undo this change.')) return;
+          <button type="button" disabled={!banner || busy} onClick={() => confirm('Apply template', 'Replace the editable design on this slide? You can undo this change.', () => {
             const value = structuredClone(selectedTemplate.content);
             change({ ...value, title: banner.title, schedule: banner.schedule });
             setPanel('Visual Banner Studio');
-          }}>Apply to current draft</button>
+          })}>Apply to current draft</button>
           <button type="button" disabled={!banner || busy} onClick={() => saveLibrary('template', banner)}>Save current draft as template</button>
           <button type="button" disabled={busy} onClick={() => saveLibrary('template', selectedTemplate.content, selectedTemplate, true)}>Duplicate template</button>
           {selectedTemplate.modified_at && <>
             <button type="button" disabled={busy} onClick={() => saveLibrary('template', selectedTemplate.content, selectedTemplate)}>Rename / categorize</button>
             <button type="button" disabled={busy} onClick={() => {
-              if (window.confirm('Delete this custom template? Existing banners will keep their copied designs.')) task(async () => {
+              confirm('Delete template', 'Existing banners will keep their copied designs.', () => task(async () => {
                 await api('library-delete', { modifiedAt: selectedTemplate.modified_at }, { id: selectedTemplate.id });
                 await loadLibrary();
-              });
+              }));
             }}>Delete template</button>
           </>}
           <button type="button" onClick={() => download('banner-template.json', JSON.stringify(selectedTemplate.content, null, 2), 'application/json')}>Export JSON</button>
@@ -405,10 +432,10 @@ export default function Workspace({ legacy = [] }) {
         <div className="hs-actions">
           <button type="button" disabled={busy} onClick={() => saveLibrary('brand', item.content, item)}>Rename / categorize</button>
           <button type="button" disabled={busy} onClick={() => {
-            if (window.confirm('Delete this reusable brand asset?')) task(async () => {
+            confirm('Delete brand asset', 'Remove this reusable brand asset?', () => task(async () => {
               await api('library-delete', { modifiedAt: item.modified_at }, { id: item.id });
               await loadLibrary();
-            });
+            }));
           }}>Delete brand asset</button>
         </div>
       </article>)}
@@ -460,8 +487,8 @@ export default function Workspace({ legacy = [] }) {
           <div className="hs-actions">
             <button type="button" disabled={busy} onClick={() => slideAction('restore', activeVersion, { version: version.id })}>Restore to draft</button>
             <button type="button" disabled={busy} onClick={() => {
-              if (window.confirm('Replace the live banner with this version immediately? The start and expiry dates will be cleared.'))
-                slideAction('rollback', activeVersion, { version: version.id });
+              confirm('Publish this version', 'Replace the live banner immediately and clear its start and expiry dates?',
+                () => slideAction('rollback', activeVersion, { version: version.id }));
             }}>Publish this version</button>
           </div>
         </article>)}
@@ -476,10 +503,10 @@ export default function Workspace({ legacy = [] }) {
         <button type="button" disabled={busy} onClick={getAnalytics}>Load analytics</button>
         <button type="button" disabled={!analytics.rows.length} onClick={exportAnalytics}>Export CSV</button>
         <button type="button" disabled={busy} onClick={() => {
-          if (window.confirm('Permanently reset all HomeSliderX analytics?')) task(async () => {
+          confirm('Reset analytics', 'Permanently reset all HomeSliderX analytics?', () => task(async () => {
             await api('analytics-reset', { confirm: 'reset' });
             setAnalytics(emptyAnalytics);
-          });
+          }));
         }}>Reset analytics</button>
       </div>
       <p>Dates use UTC. Unique impressions estimate first views per tab session and device category.</p>

@@ -20,6 +20,8 @@ import {
 } from '../../services/d1Service';
 import * as Icons from 'lucide-react';
 import IconPicker, { AVAILABLE_ICONS, CATEGORY_ICONS, getIconComponent } from '../../components/IconPicker';
+import HomeEditorDialog from '../../components/HomeEditorDialog';
+import { useHomeEditorConfirmation } from '../../components/useHomeEditorConfirmation';
 
 const HomeSliderWorkspace = lazy(() => import('../../homesliderx/Workspace'));
 
@@ -32,7 +34,10 @@ function HomeEditor() {
   const [activeTab, setActiveTab] = useState('buttons');
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [savingNotification, setSavingNotification] = useState(false);
+  const [notificationError, setNotificationError] = useState('');
   const [reordering, setReordering] = useState(false);
+  const [confirm, confirmation] = useHomeEditorConfirmation();
   const fileInputRef = useRef(null);
   
   // Quick Access Buttons State
@@ -51,7 +56,8 @@ function HomeEditor() {
   const [showNotifModal, setShowNotifModal] = useState(false);
   
   // Existing cards are available for conversion inside HomeSliderX.
-  const [sliderCards, setSliderCards] = useState([]);
+  const [sliderCards, setSliderCards] = useState(null);
+  const [studioVisited, setStudioVisited] = useState(false);
   
   // Form States
   const [buttonForm, setButtonForm] = useState({ label: '', icon: 'Folder', path: '', order: 0 });
@@ -131,11 +137,11 @@ function HomeEditor() {
   }, []);
 
   useEffect(() => {
-    if (activeTab !== 'studio') return;
+    if (!studioVisited) return;
     let active = true;
     getAllSliderCardsAdminFromD1().then(cards => { if (active) setSliderCards(cards); });
     return () => { active = false; };
-  }, [activeTab]);
+  }, [studioVisited]);
 
   // ============================================
   // QUICK ACCESS BUTTONS CRUD
@@ -158,11 +164,11 @@ function HomeEditor() {
     await loadButtons();
   };
 
-  const handleDeleteButton = async (id) => {
-    if (window.confirm('Delete this button?')) {
+  const handleDeleteButton = (id) => {
+    confirm(isCompact ? 'Delete Small Link' : 'Delete Quick Access Button', 'Remove this link from the homepage?', async () => {
       await deleteQuickAccessButtonFromD1(id);
       await loadButtons();
-    }
+    });
   };
 
   const handleEditButton = (button) => {
@@ -212,11 +218,11 @@ function HomeEditor() {
     await loadCategories();
   };
 
-  const handleDeleteCategory = async (id) => {
-    if (window.confirm('Delete this category? All notifications in this category will be affected.')) {
+  const handleDeleteCategory = (id) => {
+    confirm('Delete Category', 'All notifications in this category will be affected.', async () => {
       await deleteCategoryFromD1(id);
       await loadCategories();
-    }
+    });
   };
 
   const handleEditCategory = (category) => {
@@ -235,26 +241,38 @@ function HomeEditor() {
   // ============================================
   
   const handleSaveNotification = async () => {
-    if (editingNotification) {
-      await updateNotificationInD1(editingNotification.id, notificationForm);
-    } else {
-      await createNotificationInD1(notificationForm);
+    if (savingNotification || uploading) return;
+    if (!notificationForm.title.trim() || !notificationForm.content.trim()) {
+      setNotificationError('Enter a title and content.');
+      return;
     }
-    setEditingNotification(null);
-    setShowNotifModal(false);
-    setNotificationForm({ title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: 'published' });
-    await loadNotifications();
+    setSavingNotification(true);
+    setNotificationError('');
+    try {
+      const result = editingNotification
+        ? await updateNotificationInD1(editingNotification.id, notificationForm)
+        : await createNotificationInD1(notificationForm);
+      if (!result?.success) {
+        setNotificationError(result?.error || 'Unable to save notification.');
+        return;
+      }
+      setShowNotifModal(false);
+      await loadNotifications();
+    } finally {
+      setSavingNotification(false);
+    }
   };
 
-  const handleDeleteNotification = async (id) => {
-    if (window.confirm('Delete this notification?')) {
+  const handleDeleteNotification = (id) => {
+    confirm('Delete Notification', 'Remove this notification?', async () => {
       await deleteNotificationFromD1(id);
       await loadNotifications();
-    }
+    });
   };
 
   const handleEditNotification = (notification) => {
     setEditingNotification(notification);
+    setNotificationError('');
     setNotificationForm({
       title: notification.title,
       content: notification.content,
@@ -288,9 +306,8 @@ function HomeEditor() {
   }
 
   return (
-    <div className="admin-responsive admin-home">
-      {/* Hidden file input for image upload */}
-      <input type="file" ref={fileInputRef} accept="image/*" style={{ display: 'none' }} onChange={handleImageUpload} />
+    <div className="admin-home min-w-0">
+      <div className="admin-responsive">
 
       {/* Tabs - Horizontal Scrollable for Mobile */}
       <Link className="mb-4 inline-block text-sm text-green-800 underline" to="/admin/algorithmx">AlgorithmX homepage layout settings</Link>
@@ -307,13 +324,17 @@ function HomeEditor() {
         <button onClick={() => setActiveTab('notifications')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'notifications' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           📢 Notifications
         </button>
-        <button onClick={() => setActiveTab('studio')} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'studio' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
+        <button onClick={() => { setStudioVisited(true); setActiveTab('studio'); }} className={`px-4 py-2 rounded-lg text-sm font-medium transition whitespace-nowrap ${activeTab === 'studio' ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'}`}>
           HomeSliderX V2.0
         </button>
       </div>
-      {activeTab === 'studio' && <Suspense fallback={<p>Loading HomeSliderX…</p>}>
-        <HomeSliderWorkspace legacy={sliderCards} />
-      </Suspense>}
+      </div>
+      {studioVisited && <div hidden={activeTab !== 'studio'}>
+        <Suspense fallback={<p>Loading HomeSliderX…</p>}>
+          <HomeSliderWorkspace legacy={sliderCards || undefined} />
+        </Suspense>
+      </div>}
+      {activeTab !== 'studio' && <div className="admin-responsive">
 
       {/* ============================================ */}
       {/* QUICK ACCESS BUTTONS TAB */}
@@ -339,7 +360,7 @@ function HomeEditor() {
                 className="px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-green-500"
               />
               
-              {!isCompact && <IconPicker
+              {!isCompact && <IconPicker inDialog
                 value={buttonForm.icon}
                 onChange={(iconName) => setButtonForm({ ...buttonForm, icon: iconName })}
                 placeholder="Select Icon"
@@ -467,7 +488,7 @@ function HomeEditor() {
                 ))}
               </select>
               
-              <IconPicker
+              <IconPicker inDialog
                 value={categoryForm.icon}
                 onChange={(iconName) => setCategoryForm({ ...categoryForm, icon: iconName })}
                 placeholder="Select Category Icon"
@@ -534,7 +555,7 @@ function HomeEditor() {
       {/* ============================================ */}
       {activeTab === 'notifications' && (
         <div>
-          <button onClick={() => { setEditingNotification(null); setNotificationForm({ title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: 'published' }); setShowNotifModal(true); }} className="mb-4 px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
+          <button disabled={savingNotification} onClick={() => { setEditingNotification(null); setNotificationError(''); setNotificationForm({ title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: 'published' }); setShowNotifModal(true); }} className="mb-4 px-4 py-2 bg-green-600 text-white rounded-lg text-sm hover:bg-green-700">
             + Create New Notification
           </button>
 
@@ -582,18 +603,27 @@ function HomeEditor() {
         </div>
       )}
 
+      </div>}
+      {confirmation}
       {/* Notification Modal */}
       {showNotifModal && (
-        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">{editingNotification ? '✏️ Edit Notification' : '➕ Create Notification'}</h3>
-              <button onClick={() => setShowNotifModal(false)} className="text-gray-500 text-2xl hover:text-gray-700">×</button>
-            </div>
-            
-            <div className="space-y-4">
+        <HomeEditorDialog title={editingNotification ? 'Edit Notification' : 'Create Notification'}
+          onClose={() => setShowNotifModal(false)} busy={savingNotification || uploading}
+          actions={<>
+            <button onClick={handleSaveNotification} disabled={savingNotification || uploading}
+              className="flex-1 rounded-lg bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
+              {savingNotification ? 'Saving…' : editingNotification ? 'Update' : 'Create'}
+            </button>
+            <button onClick={() => setShowNotifModal(false)} disabled={savingNotification || uploading}
+              className="flex-1 rounded-lg bg-gray-500 text-white hover:bg-gray-600 disabled:opacity-50">Cancel</button>
+          </>}>
+            <fieldset disabled={savingNotification} className="space-y-4">
+              {notificationError && <p role="alert" className="text-red-700">{notificationError}</p>}
+              <input type="file" ref={fileInputRef} accept="image/*" hidden onChange={handleImageUpload} />
               <input
                 type="text"
+                data-initial-focus
+                aria-label="Title"
                 placeholder="Title"
                 value={notificationForm.title}
                 onChange={(e) => setNotificationForm({ ...notificationForm, title: e.target.value })}
@@ -601,6 +631,7 @@ function HomeEditor() {
               />
               
               <select
+                aria-label="Category"
                 value={notificationForm.category_id}
                 onChange={(e) => setNotificationForm({ ...notificationForm, category_id: e.target.value })}
                 className="w-full px-3 py-2 border border-gray-300 rounded-lg"
@@ -614,6 +645,7 @@ function HomeEditor() {
               </select>
               
               <textarea
+                aria-label="Content"
                 placeholder="Content (in less than 12 words)"
                 value={notificationForm.content}
                 onChange={(e) => setNotificationForm({ ...notificationForm, content: e.target.value })}
@@ -623,6 +655,7 @@ function HomeEditor() {
               
               <input
                 type="text"
+                aria-label="Link"
                 placeholder="Link (optional)"
                 value={notificationForm.link}
                 onChange={(e) => setNotificationForm({ ...notificationForm, link: e.target.value })}
@@ -632,6 +665,7 @@ function HomeEditor() {
               <div className="admin-inline-field flex flex-wrap gap-2 items-center">
                 <input
                   type="text"
+                  aria-label="Image URL"
                   placeholder="Image URL"
                   value={notificationForm.image_url}
                   onChange={(e) => setNotificationForm({ ...notificationForm, image_url: e.target.value })}
@@ -666,17 +700,8 @@ function HomeEditor() {
                 </label>
               </div>
               
-              <div className="flex gap-3 pt-4">
-                <button onClick={handleSaveNotification} className="flex-1 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700">
-                  {editingNotification ? 'Update' : 'Create'}
-                </button>
-                <button onClick={() => setShowNotifModal(false)} className="flex-1 py-2 bg-gray-500 text-white rounded-lg hover:bg-gray-600">
-                  Cancel
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+            </fieldset>
+        </HomeEditorDialog>
       )}
 
 

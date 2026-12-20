@@ -1,5 +1,27 @@
 # HomeSliderX progress
 
+## Home Editor stability release
+
+The Home Editor and Studio now share a body-portaled native dialog. Notification forms and icon selection scroll inside the dialog, with actions outside the scrolling region. The workspace stays mounted after first use and restores its current panel, banner and editing device when the Home Editor tab is reopened. Studio breakpoints follow the available panel width. The workplane retains horizontal zoom and observers ignore hidden zero-width measurements. Existing object URLs remain valid while the editor loads additional assets. Media and link results from outdated requests are discarded.
+
+The homepage's Small Links and Quick Access components share a 30-second in-memory read and bypass the old persistent browser cache. The catalog Worker gives the corresponding edge data a new 30-second cache key and invalidates it after edits. The same D1 records, banner versions and Cloudflare resources are used.
+
+## Mobile layout candidate
+
+Implementation `50f5e00` is local on `codex/homesliderx-mobile-layout`, based on production source `563ad28`. Standard mobile uses 390 × 192 to match the legacy reference height. The release adds compact and custom presets, previewable optimization, shared mobile sizing, stable transitions and a dedicated mobile navigation row. Home Editor's standalone Legacy Slider Cards tab and form were removed. Existing cards can be converted in the unified slide list.
+
+See the [implementation report](MOBILE_LAYOUT_REPORT.md) for changed files, before and after captures, measured height, compatibility choices and test coverage. After owner approval, build and release the branch through the existing frontend Worker. Check representative widths and convert an oversized slide only after reviewing its draft. The change needs no migration and remains undeployed.
+
+## 20 December 2026 — Production rollout
+
+GitHub `main` was fast-forwarded from `71b8420` to `563ad28`. The implementation commit is `bf93feb`. Wrangler rehearsed the full migration chain on disposable local D1, then applied the sole pending production migration, `0032_homesliderx.sql`, to `onlibry-subscriptionx-db`. A second remote ledger check reported no pending migrations.
+
+The build triggered by the GitHub push is live at 100% on existing Worker `onlibry-web`, version `572c253c-d953-4bd8-9a66-2540a5804341`, deployment `bee3bec8-5c07-4657-b8d4-832a6321213a`. The duplicate local Wrangler client was stopped after verification, and the deployment was re-read to confirm the active version. The pre-release rollback target is `a2acf86a-1607-4828-97c3-1953fe128bd1`. Restore that Worker version if rollback is needed. The additive migration can stay in place.
+
+Production verification passed on both homepage hosts. The live Home Editor linked `Workspace-CzqSf6uf.js`, which contained the HomeSliderX workspace. Public slider delivery returned 200, the three legacy cards remained eligible, and anonymous slide and library requests returned 401. Chromium rendered the carousel and advanced to the next card at 1440 px and 390 px. Books, mock-test and quiz catalog reads also passed. Local HomeSliderX, ExamEngineX, AdsManagerX and Books migration tests and both builds passed before rollout. The local Cloudflare build skipped cover pre-rendering after an upstream fetch failed.
+
+Signed-in production authoring, R2 media upload and publishing remain pending for an authorized disposable banner. The rollout made no banner content changes.
+
 ## Feature branch candidate
 
 The verified implementation is `bf93feb` on `feature/homesliderx-v2`, based on `71b8420`. The homepage keeps one carousel and the existing D1 catalog feed. HomeSliderX draft, immutable version, settings, library and analytics records use the existing `BOOKS_DB` binding. Existing cards can be converted to editable drafts. Publication replaces the matching card in delivery, and a future replacement leaves the current live card active until its start.
@@ -28,8 +50,8 @@ Migration `0032_homesliderx.sql` creates settings, slides, versions, media-refer
 - BooksEngineX API, migration and Chrome fixtures, FileCollectionsX tests, SubscriptionX unit tests, ExamEngineX smoke/parser, AdsManagerX config/GPT, and Cloudflare API/route tests passed locally. The SubscriptionX compensation/gateway test process passed and cleaned up its data in a disposable Firestore emulator. The Firebase CLI wrapper reported an error after teardown.
 - ESLint on HomeSliderX sources, template validation, handbook PDF verification, both production builds and Git diff checks passed. Wrangler also packaged the existing Worker in dry-run mode. The Cloudflare build skipped cover pre-rendering after the existing upstream fetch failed.
 
-### Open release checks and limits
+### Authoring acceptance and feature limits
 
-Apply the additive migration first to a disposable D1 copy. Verify Firebase owner sign-in, existing R2 upload/reuse, legacy conversion against that catalog and real Worker delivery. Rehearse scheduling, publishing, rollback and the old Worker fallback. Record the outcome with the feature commit before asking for production approval. No production databases, records or deployments were modified during development.
+To complete authoring acceptance, use an owner session and a disposable banner. Verify media reuse, draft persistence, scheduled delivery and rollback. Confirm access is refused for a signed-in non-admin account.
 
 Course, university and semester audience rules need trusted account attributes. The delivered variable list covers book totals, free books, file totals, exam/quiz totals and countdown. Free-file totals, collection and plan variables are pending. Specific article or plan links can be pasted. QR supports imported artwork, video uses hosted URLs, and custom fonts use existing safe font stacks. Raster exports are stills and remain subject to browser/CORS limitations. Unique impressions estimate first visibility per tab session and device. Legacy analytics begins after conversion.

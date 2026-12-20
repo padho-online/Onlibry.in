@@ -303,6 +303,8 @@ The **books catalog**, **books details**, and **books reader** switches start of
 
 **Quick Access Buttons**, **Small Links**, **Categories**, **Notifications** and **HomeSliderX V2.0** are the Home Editor tabs. Select a tab, fill the form and choose **Add**, **Update** or **Create**. Use **Cancel** to discard form edits. Reordering buttons and cards changes public order. Confirm the exact row before deleting. Manage all banners through **HomeSliderX V2.0 → Manage Slides**. Review the notification category, content, pin and publishing state. In **Notice & Feedback**, use the type filter, **Refresh**, **Mark as read**, **Newest notices** and **Older notices**.
 
+The notification form and icon picker open in viewport dialogs. Scroll the form to reach its fields. The Create, Update and Cancel controls remain visible while scrolling. Press Escape to close an idle dialog. HomeSliderX keeps your current banner and device preview when you switch Home Editor tabs. When saving a template or Brand Kit asset, enter its name and category in the same dialog.
+
 **Blog Dashboard** is related signed-in workspace outside admin sidebar. **Create New Post**, **Edit Post**, title, metadata and asset inputs, HTML editor, preview and **Publish** panel. Save drafts and review source accuracy before publish. Status and owner permissions affect edit/unpublish/delete. **Post Not Found** check exact ID, authorization and record status. Blog CMS HTML layouts do not use Instagram JSON for article publication. Saved TemplateStudioX pack can render article as a social carousel later.
 
 # HomeSliderX V2.0

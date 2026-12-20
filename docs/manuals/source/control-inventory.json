@@ -3224,7 +3224,7 @@
       {
         "type": "input",
         "label": "Upload PNG, JPEG, WebP or SVG",
-        "line": 82,
+        "line": 83,
         "fields": {
           "type": "file",
           "accept": "image/png,image/jpeg,image/webp,image/svg+xml",
@@ -3237,7 +3237,7 @@
       {
         "type": "input",
         "label": "Image name starts with",
-        "line": 88,
+        "line": 89,
         "fields": {
           "value": "filters.q",
           "onChange": "event => setFilters({ ...filters, q: event.target.value })"
@@ -3248,7 +3248,7 @@
       {
         "type": "select",
         "label": "Format",
-        "line": 89,
+        "line": 90,
         "fields": {
           "value": "filters.mime",
           "onChange": "event => setFilters({ ...filters, mime: event.target.value })"
@@ -3265,7 +3265,7 @@
       {
         "type": "option",
         "label": "All formats",
-        "line": 90,
+        "line": 91,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -3273,7 +3273,7 @@
       {
         "type": "option",
         "label": "PNG",
-        "line": 90,
+        "line": 91,
         "fields": {
           "value": "image/png"
         },
@@ -3283,7 +3283,7 @@
       {
         "type": "option",
         "label": "JPEG",
-        "line": 90,
+        "line": 91,
         "fields": {
           "value": "image/jpeg"
         },
@@ -3293,7 +3293,7 @@
       {
         "type": "option",
         "label": "WebP",
-        "line": 91,
+        "line": 92,
         "fields": {
           "value": "image/webp"
         },
@@ -3303,7 +3303,7 @@
       {
         "type": "option",
         "label": "SVG",
-        "line": 91,
+        "line": 92,
         "fields": {
           "value": "image/svg+xml"
         },
@@ -3313,7 +3313,7 @@
       {
         "type": "button",
         "label": "Search media",
-        "line": 95,
+        "line": 96,
         "fields": {
           "type": "button",
           "onClick": "() => { setAfter(''); setError(''); setQuery({ ...filters }); }"
@@ -3324,7 +3324,7 @@
       {
         "type": "button",
         "label": "Use image",
-        "line": 103,
+        "line": 104,
         "fields": {
           "type": "button",
           "onClick": "() => select(asset)"
@@ -3335,7 +3335,7 @@
       {
         "type": "button",
         "label": "Retire image",
-        "line": 104,
+        "line": 105,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -3347,7 +3347,7 @@
       {
         "type": "button",
         "label": "Next media page",
-        "line": 107,
+        "line": 108,
         "fields": {
           "type": "button",
           "onClick": "() => setAfter(page.next)"
@@ -3358,7 +3358,7 @@
       {
         "type": "button",
         "label": "First media page",
-        "line": 108,
+        "line": 109,
         "fields": {
           "type": "button",
           "onClick": "() => setAfter('')"
@@ -3652,11 +3652,11 @@
       {
         "type": "select",
         "label": "Link category",
-        "line": 48,
+        "line": 50,
         "fields": {
           "value": "kind",
           "aria-label": "Link category",
-          "onChange": "event => { setKind(event.target.value); setResult(null); setStatus(''); }"
+          "onChange": "event => { requestVersion.current++; setKind(event.target.value); setResult(null); setStatus(''); }"
         },
         "options": [
           "Pages and collections",
@@ -3670,7 +3670,7 @@
       {
         "type": "option",
         "label": "Pages and collections",
-        "line": 49,
+        "line": 56,
         "fields": {
           "value": "page"
         },
@@ -3680,7 +3680,7 @@
       {
         "type": "option",
         "label": "Books",
-        "line": 49,
+        "line": 56,
         "fields": {
           "value": "book"
         },
@@ -3690,7 +3690,7 @@
       {
         "type": "option",
         "label": "Files",
-        "line": 49,
+        "line": 56,
         "fields": {
           "value": "file"
         },
@@ -3700,7 +3700,7 @@
       {
         "type": "option",
         "label": "Mock tests",
-        "line": 50,
+        "line": 57,
         "fields": {
           "value": "mock"
         },
@@ -3710,7 +3710,7 @@
       {
         "type": "option",
         "label": "Quizzes",
-        "line": 50,
+        "line": 57,
         "fields": {
           "value": "quiz"
         },
@@ -3720,7 +3720,7 @@
       {
         "type": "input",
         "label": "Search destinations",
-        "line": 52,
+        "line": 59,
         "fields": {
           "value": "term",
           "aria-label": "Search destinations",
@@ -3732,7 +3732,7 @@
       {
         "type": "button",
         "label": "Search",
-        "line": 53,
+        "line": 60,
         "fields": {
           "type": "submit"
         },
@@ -3742,7 +3742,7 @@
       {
         "type": "button",
         "label": "[onPick]",
-        "line": 56,
+        "line": 63,
         "fields": {
           "type": "button",
           "onClick": "() => onPick(href)"
@@ -3753,7 +3753,7 @@
       {
         "type": "input",
         "label": "Search variables",
-        "line": 63,
+        "line": 70,
         "fields": {
           "value": "term",
           "aria-label": "Search variables",
@@ -3765,7 +3765,7 @@
       {
         "type": "button",
         "label": "[insert]",
-        "line": 66,
+        "line": 73,
         "fields": {
           "type": "button",
           "onClick": "() => insert('{{' + key + '}}')"
@@ -3776,7 +3776,7 @@
       {
         "type": "input",
         "label": "'Fallback for ' + key",
-        "line": 68,
+        "line": 75,
         "fields": {
           "maxLength": "120",
           "value": "fallback[key] || ''",
@@ -3790,7 +3790,7 @@
       {
         "type": "button",
         "label": "Unlock element",
-        "line": 94,
+        "line": 101,
         "fields": {
           "type": "button",
           "onClick": "() => patchElement('locked', false)"
@@ -3801,7 +3801,7 @@
       {
         "type": "button",
         "label": "Replace library image / Choose library image",
-        "line": 108,
+        "line": 115,
         "fields": {
           "type": "button",
           "onClick": "() => mediaTarget({ element: selected.id })"
@@ -3812,7 +3812,7 @@
       {
         "type": "button",
         "label": "Clear library image",
-        "line": 109,
+        "line": 116,
         "fields": {
           "type": "button",
           "onClick": "() => patchElement('asset', '')"
@@ -3823,7 +3823,7 @@
       {
         "type": "button",
         "label": "Remove run",
-        "line": 123,
+        "line": 130,
         "fields": {
           "type": "button",
           "onClick": "() => patchElement('runs', selected.runs.filter((_, index) => at !== index))"
@@ -3834,7 +3834,7 @@
       {
         "type": "button",
         "label": "Add formatted run",
-        "line": 125,
+        "line": 132,
         "fields": {
           "type": "button",
           "disabled": "(selected.runs?.length || 0) >= 24",
@@ -3846,7 +3846,7 @@
       {
         "type": "button",
         "label": "Add background",
-        "line": 145,
+        "line": 152,
         "fields": {
           "type": "button",
           "disabled": "layout.backgrounds.length >= 6",
@@ -3858,7 +3858,7 @@
       {
         "type": "select",
         "label": "Background layer",
-        "line": 150,
+        "line": 157,
         "fields": {
           "value": "layerIndex",
           "aria-label": "Background layer",
@@ -3870,7 +3870,7 @@
       {
         "type": "option",
         "label": "Layer ·",
-        "line": 151,
+        "line": 158,
         "fields": {
           "value": "i"
         },
@@ -3880,7 +3880,7 @@
       {
         "type": "button",
         "label": "Send back",
-        "line": 153,
+        "line": 160,
         "fields": {
           "type": "button",
           "disabled": "layerIndex === 0",
@@ -3892,7 +3892,7 @@
       {
         "type": "button",
         "label": "Bring forward",
-        "line": 154,
+        "line": 161,
         "fields": {
           "type": "button",
           "disabled": "layerIndex === layout.backgrounds.length - 1",
@@ -3904,7 +3904,7 @@
       {
         "type": "button",
         "label": "Remove layer",
-        "line": 155,
+        "line": 162,
         "fields": {
           "type": "button",
           "onClick": "() => setLayout({ ...layout, backgrounds: layout.backgrounds.filter((_, i) => i !== layerIndex) })"
@@ -3915,7 +3915,7 @@
       {
         "type": "button",
         "label": "Replace background image / Choose background image",
-        "line": 162,
+        "line": 169,
         "fields": {
           "type": "button",
           "onClick": "() => mediaTarget({ background: layerIndex })"
@@ -3926,7 +3926,7 @@
       {
         "type": "button",
         "label": "Clear background image",
-        "line": 163,
+        "line": 170,
         "fields": {
           "type": "button",
           "onClick": "() => patchBackground('asset', '')"
@@ -4031,7 +4031,7 @@
       {
         "type": "button",
         "label": "Save draft",
-        "line": 247,
+        "line": 279,
         "fields": {
           "type": "button",
           "disabled": "toolbar.busy",
@@ -4043,7 +4043,7 @@
       {
         "type": "button",
         "label": "Undo",
-        "line": 248,
+        "line": 280,
         "fields": {
           "type": "button",
           "disabled": "Boolean(mobileProposal) || !toolbar.canUndo",
@@ -4055,7 +4055,7 @@
       {
         "type": "button",
         "label": "Redo",
-        "line": 249,
+        "line": 281,
         "fields": {
           "type": "button",
           "disabled": "Boolean(mobileProposal) || !toolbar.canRedo",
@@ -4067,7 +4067,7 @@
       {
         "type": "button",
         "label": "Preview",
-        "line": 250,
+        "line": 282,
         "fields": {
           "type": "button",
           "onClick": "() => { if (preview) closeProposal(); else { setViewport(DEVICES[device]?.[0] || layout.width); setPreview(true); } setMode('Visual'); }"
@@ -4078,7 +4078,7 @@
       {
         "type": "button",
         "label": "Publish / schedule",
-        "line": 255,
+        "line": 287,
         "fields": {
           "type": "button",
           "disabled": "toolbar.busy || Boolean(mobileProposal)",
@@ -4090,7 +4090,7 @@
       {
         "type": "button",
         "label": "Fullscreen",
-        "line": 256,
+        "line": 288,
         "fields": {
           "type": "button",
           "onClick": "() => (document.fullscreenElement ? document.exitFullscreen() : docking.current.requestFullscreen()).catch(error => notify(error.message))"
@@ -4101,7 +4101,7 @@
       {
         "type": "input",
         "label": "Banner title",
-        "line": 258,
+        "line": 290,
         "fields": {
           "maxLength": "120",
           "value": "banner.title",
@@ -4114,7 +4114,7 @@
       {
         "type": "button",
         "label": "[setMode, closeProposal]",
-        "line": 261,
+        "line": 293,
         "fields": {
           "type": "button",
           "onClick": "() => { setMode(item); closeProposal(); }"
@@ -4125,7 +4125,7 @@
       {
         "type": "input",
         "label": "Preview viewport px ·",
-        "line": 266,
+        "line": 298,
         "fields": {
           "type": "number",
           "min": "240",
@@ -4139,7 +4139,7 @@
       {
         "type": "button",
         "label": "[moveDevice]",
-        "line": 270,
+        "line": 302,
         "fields": {
           "type": "button",
           "onClick": "() => moveDevice(item)"
@@ -4150,7 +4150,7 @@
       {
         "type": "select",
         "label": "Zoom",
-        "line": 271,
+        "line": 303,
         "fields": {
           "value": "zoom",
           "aria-label": "Canvas zoom",
@@ -4162,7 +4162,7 @@
       {
         "type": "option",
         "label": "Fit",
-        "line": 272,
+        "line": 304,
         "fields": {
           "value": "value"
         },
@@ -4172,7 +4172,7 @@
       {
         "type": "toggle",
         "label": "Grid",
-        "line": 274,
+        "line": 306,
         "fields": {
           "type": "checkbox",
           "checked": "grid",
@@ -4184,7 +4184,7 @@
       {
         "type": "toggle",
         "label": "Snap",
-        "line": 275,
+        "line": 307,
         "fields": {
           "type": "checkbox",
           "checked": "snap",
@@ -4196,7 +4196,7 @@
       {
         "type": "toggle",
         "label": "Rulers",
-        "line": 276,
+        "line": 308,
         "fields": {
           "type": "checkbox",
           "checked": "rulers",
@@ -4208,7 +4208,7 @@
       {
         "type": "button",
         "label": "PNG",
-        "line": 278,
+        "line": 310,
         "fields": {
           "type": "button",
           "disabled": "exporting",
@@ -4220,7 +4220,7 @@
       {
         "type": "button",
         "label": "WebP",
-        "line": 279,
+        "line": 311,
         "fields": {
           "type": "button",
           "disabled": "exporting",
@@ -4232,7 +4232,7 @@
       {
         "type": "button",
         "label": "Show optimized / Show original",
-        "line": 283,
+        "line": 315,
         "fields": {
           "type": "button",
           "onClick": "() => setShowOriginal(value => !value)"
@@ -4243,7 +4243,7 @@
       {
         "type": "button",
         "label": "Apply optimized layout",
-        "line": 284,
+        "line": 316,
         "fields": {
           "type": "button",
           "disabled": "showOriginal",
@@ -4255,7 +4255,7 @@
       {
         "type": "button",
         "label": "Cancel optimization",
-        "line": 285,
+        "line": 317,
         "fields": {
           "type": "button",
           "onClick": "closeProposal"
@@ -4266,7 +4266,7 @@
       {
         "type": "button",
         "label": "Auto Responsive",
-        "line": 288,
+        "line": 320,
         "fields": {
           "type": "button",
           "onClick": "() => { if (device === 'desktop') { const layouts = { ...banner.layouts }; for (const at of ['laptop', 'tablet']) layouts[at] = adaptLayout(layout, at); change({ ...banner, la"
@@ -4277,7 +4277,7 @@
       {
         "type": "select",
         "label": "Mobile preset",
-        "line": 297,
+        "line": 329,
         "fields": {
           "value": "mobilePreset",
           "onChange": "event => setMobilePreset(event.target.value)"
@@ -4292,7 +4292,7 @@
       {
         "type": "option",
         "label": "Compact (390 × 160)",
-        "line": 298,
+        "line": 330,
         "fields": {
           "value": "compact"
         },
@@ -4302,7 +4302,7 @@
       {
         "type": "option",
         "label": "Standard (390 × 192)",
-        "line": 299,
+        "line": 331,
         "fields": {
           "value": "standard"
         },
@@ -4312,7 +4312,7 @@
       {
         "type": "option",
         "label": "Custom (current dimensions)",
-        "line": 300,
+        "line": 332,
         "fields": {
           "value": "custom"
         },
@@ -4322,7 +4322,7 @@
       {
         "type": "button",
         "label": "Optimize Mobile Layout",
-        "line": 302,
+        "line": 334,
         "fields": {
           "type": "button",
           "onClick": "proposeMobile"
@@ -4333,7 +4333,7 @@
       {
         "type": "select",
         "label": "Copy from",
-        "line": 304,
+        "line": 336,
         "fields": {
           "value": "sourceDevice",
           "aria-label": "Copy layout from",
@@ -4345,7 +4345,7 @@
       {
         "type": "option",
         "label": "item",
-        "line": 305,
+        "line": 337,
         "fields": {
           "value": "item"
         },
@@ -4355,7 +4355,7 @@
       {
         "type": "button",
         "label": "Copy layout",
-        "line": 307,
+        "line": 339,
         "fields": {
           "type": "button",
           "disabled": "sourceDevice === device",
@@ -4367,7 +4367,7 @@
       {
         "type": "button",
         "label": "Reset layout",
-        "line": 308,
+        "line": 340,
         "fields": {
           "type": "button",
           "onClick": "reset"
@@ -4378,7 +4378,7 @@
       {
         "type": "button",
         "label": "[setToolTab]",
-        "line": 314,
+        "line": 346,
         "fields": {
           "type": "button",
           "onClick": "() => setToolTab(item)"
@@ -4389,7 +4389,7 @@
       {
         "type": "button",
         "label": "Templates",
-        "line": 315,
+        "line": 347,
         "fields": {
           "type": "button",
           "onClick": "openTemplates"
@@ -4400,7 +4400,7 @@
       {
         "type": "button",
         "label": "[add]",
-        "line": 317,
+        "line": 349,
         "fields": {
           "type": "button",
           "onClick": "() => add(type, type === 'icon' ? { icon: '✦' } : undefined)"
@@ -4411,7 +4411,7 @@
       {
         "type": "button",
         "label": "[selectLayer]",
-        "line": 323,
+        "line": 355,
         "fields": {
           "type": "button",
           "onClick": "event => selectLayer(event, element)"
@@ -4422,7 +4422,7 @@
       {
         "type": "button",
         "label": "Show / Hide",
-        "line": 324,
+        "line": 356,
         "fields": {
           "type": "button",
           "aria-label": "element.hidden ? 'Show ' + elementName(element) : 'Hide ' + elementName(element)",
@@ -4435,7 +4435,7 @@
       {
         "type": "button",
         "label": "Unlock / Lock",
-        "line": 326,
+        "line": 358,
         "fields": {
           "type": "button",
           "aria-label": "(element.locked ? 'Unlock ' : 'Lock ') + elementName(element)",
@@ -4447,7 +4447,7 @@
       {
         "type": "button",
         "label": "'Apply brand color ' + color",
-        "line": 335,
+        "line": 367,
         "fields": {
           "type": "button",
           "aria-label": "'Apply brand color ' + color",
@@ -4459,7 +4459,7 @@
       {
         "type": "button",
         "label": "[paste]",
-        "line": 338,
+        "line": 370,
         "fields": {
           "type": "button",
           "onClick": "() => paste([item])"
@@ -4470,7 +4470,7 @@
       {
         "type": "button",
         "label": "Apply emerald gradient",
-        "line": 339,
+        "line": 371,
         "fields": {
           "type": "button",
           "onClick": "() => setLayout({ ...layout, backgrounds: [{ ...defaults(BACKGROUND_FIELDS), gradient: 'linear', fill: '#064e3b', gradientEnd: '#059669' }, ...layout.backgrounds.slice(1)] })"
@@ -4481,11 +4481,11 @@
       {
         "type": "button",
         "label": "Save selected group to Brand Kit",
-        "line": 342,
+        "line": 374,
         "fields": {
           "type": "button",
           "disabled": "!selection.length",
-          "onClick": "async () => { await saveBrand(editable.filter(item => selection.includes(item.id))); refresh(); }"
+          "onClick": "() => saveBrand(editable.filter(item => selection.includes(item.id)))"
         },
         "options": [],
         "confirm": ""
@@ -4493,7 +4493,7 @@
       {
         "type": "button",
         "label": "Copy",
-        "line": 352,
+        "line": 382,
         "fields": {
           "type": "button",
           "onClick": "() => { setClipboard(editable.filter(item => selection.includes(item.id))); notify('Copied selected elements'); }"
@@ -4504,7 +4504,7 @@
       {
         "type": "button",
         "label": "Paste",
-        "line": 353,
+        "line": 383,
         "fields": {
           "type": "button",
           "disabled": "!clipboard.length",
@@ -4516,7 +4516,7 @@
       {
         "type": "button",
         "label": "Duplicate",
-        "line": 354,
+        "line": 384,
         "fields": {
           "type": "button",
           "onClick": "() => paste(editable.filter(item => selection.includes(item.id)))"
@@ -4527,7 +4527,7 @@
       {
         "type": "button",
         "label": "Delete elements",
-        "line": 355,
+        "line": 385,
         "fields": {
           "type": "button",
           "disabled": "!unlocked.length",
@@ -4539,7 +4539,7 @@
       {
         "type": "button",
         "label": "Group",
-        "line": 356,
+        "line": 386,
         "fields": {
           "type": "button",
           "disabled": "unlocked.length < 2",
@@ -4551,7 +4551,7 @@
       {
         "type": "button",
         "label": "Ungroup",
-        "line": 357,
+        "line": 387,
         "fields": {
           "type": "button",
           "disabled": "!unlocked.some(item => item.group)",
@@ -4563,7 +4563,7 @@
       {
         "type": "select",
         "label": "Change layer order",
-        "line": 358,
+        "line": 388,
         "fields": {
           "aria-label": "Change layer order",
           "disabled": "!unlocked.length",
@@ -4577,7 +4577,7 @@
       {
         "type": "option",
         "label": "Layer order",
-        "line": 359,
+        "line": 389,
         "fields": {
           "disabled": "true"
         },
@@ -4587,7 +4587,7 @@
       {
         "type": "select",
         "label": "Align elements",
-        "line": 361,
+        "line": 391,
         "fields": {
           "aria-label": "Align elements",
           "disabled": "unlocked.length < 2",
@@ -4601,7 +4601,7 @@
       {
         "type": "option",
         "label": "Align / distribute",
-        "line": 362,
+        "line": 392,
         "fields": {
           "disabled": "true"
         },
@@ -4611,7 +4611,7 @@
       {
         "type": "button",
         "label": "Paste elements",
-        "line": 367,
+        "line": 397,
         "fields": {
           "type": "button",
           "disabled": "!clipboard.length",
@@ -4629,7 +4629,7 @@
       {
         "type": "button",
         "label": "[openSlide]",
-        "line": 281,
+        "line": 291,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4641,7 +4641,7 @@
       {
         "type": "button",
         "label": "↑",
-        "line": 286,
+        "line": 296,
         "fields": {
           "type": "button",
           "aria-label": "'Move ' + record.banner.title + ' earlier'",
@@ -4654,7 +4654,7 @@
       {
         "type": "button",
         "label": "↓",
-        "line": 288,
+        "line": 298,
         "fields": {
           "type": "button",
           "aria-label": "'Move ' + record.banner.title + ' later'",
@@ -4665,9 +4665,55 @@
         "confirm": ""
       },
       {
+        "type": "button",
+        "label": "Cancel",
+        "line": 309,
+        "fields": {
+          "type": "button",
+          "disabled": "busy",
+          "onClick": "() => setLibraryDraft(null)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Save",
+        "line": 310,
+        "fields": {
+          "type": "submit",
+          "disabled": "busy"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Name",
+        "line": 313,
+        "fields": {
+          "required": "true",
+          "value": "libraryDraft.name",
+          "onChange": "event => setLibraryDraft({ ...libraryDraft, name: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Category",
+        "line": 315,
+        "fields": {
+          "value": "libraryDraft.category",
+          "onChange": "event => setLibraryDraft({ ...libraryDraft, category: event.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "h2",
         "label": "HomeSliderX V2.0",
-        "line": 296,
+        "line": 321,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -4675,7 +4721,7 @@
       {
         "type": "button",
         "label": "New banner",
-        "line": 297,
+        "line": 322,
         "fields": {
           "type": "button",
           "disabled": "busy || !ready",
@@ -4687,7 +4733,7 @@
       {
         "type": "button",
         "label": "[visit]",
-        "line": 300,
+        "line": 325,
         "fields": {
           "type": "button",
           "disabled": "!ready",
@@ -4699,7 +4745,7 @@
       {
         "type": "button",
         "label": "Retry",
-        "line": 303,
+        "line": 328,
         "fields": {
           "type": "button",
           "onClick": "() => task(async () => { await Promise.all([loadRecords(), loadLibrary()]); setReady(true); })"
@@ -4710,7 +4756,7 @@
       {
         "type": "button",
         "label": "Manage slides",
-        "line": 310,
+        "line": 335,
         "fields": {
           "type": "button",
           "onClick": "() => setPanel('Manage Slides')"
@@ -4721,7 +4767,7 @@
       {
         "type": "button",
         "label": "Browse templates",
-        "line": 311,
+        "line": 336,
         "fields": {
           "type": "button",
           "onClick": "() => setPanel('Template Library')"
@@ -4732,7 +4778,7 @@
       {
         "type": "button",
         "label": "View analytics",
-        "line": 312,
+        "line": 337,
         "fields": {
           "type": "button",
           "onClick": "() => setPanel('Analytics')"
@@ -4743,7 +4789,7 @@
       {
         "type": "button",
         "label": "Create editable draft",
-        "line": 319,
+        "line": 344,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4755,7 +4801,7 @@
       {
         "type": "button",
         "label": "Edit",
-        "line": 323,
+        "line": 348,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4767,7 +4813,7 @@
       {
         "type": "button",
         "label": "Duplicate",
-        "line": 324,
+        "line": 349,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4779,7 +4825,7 @@
       {
         "type": "button",
         "label": "Schedule",
-        "line": 325,
+        "line": 350,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4791,7 +4837,7 @@
       {
         "type": "button",
         "label": "Activate / Deactivate",
-        "line": 326,
+        "line": 351,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4803,31 +4849,31 @@
       {
         "type": "button",
         "label": "Archive",
-        "line": 328,
+        "line": 353,
         "fields": {
           "type": "button",
           "disabled": "busy || row.status === 'archived'",
-          "onClick": "() => { if (window.confirm('Archive this banner and remove it from the carousel?')) slideAction('state', row, { state: 'archived' }); }"
+          "onClick": "() => { confirm('Archive banner', 'Remove this banner from the carousel?', () => slideAction('state', row, { state: 'archived' })); }"
         },
         "options": [],
-        "confirm": "Archive this banner and remove it from the carousel?"
+        "confirm": "Archive banner"
       },
       {
         "type": "button",
         "label": "Delete draft",
-        "line": 331,
+        "line": 356,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "() => { if (window.confirm('Delete this unpublished draft? Drafts with version history are preserved.')) slideAction('delete', row); }"
+          "onClick": "() => { confirm('Delete draft', 'Delete this unpublished draft? Drafts with version history are preserved.', () => slideAction('delete', row)); }"
         },
         "options": [],
-        "confirm": "Delete this unpublished draft? Drafts with version history are preserved."
+        "confirm": "Delete draft"
       },
       {
         "type": "button",
         "label": "Recover local draft",
-        "line": 342,
+        "line": 367,
         "fields": {
           "type": "button",
           "onClick": "() => { change(recovery.banner); setRecovery(null); }"
@@ -4838,7 +4884,7 @@
       {
         "type": "button",
         "label": "Discard recovery",
-        "line": 343,
+        "line": 368,
         "fields": {
           "type": "button",
           "onClick": "() => { try { localStorage.removeItem(recoverKey(active)); } catch { /* Storage is optional. */ } setRecovery(null); }"
@@ -4849,7 +4895,7 @@
       {
         "type": "button",
         "label": "Choose a slide",
-        "line": 352,
+        "line": 379,
         "fields": {
           "type": "button",
           "onClick": "() => setPanel('Manage Slides')"
@@ -4860,7 +4906,7 @@
       {
         "type": "input",
         "label": "Filter templates",
-        "line": 355,
+        "line": 382,
         "fields": {
           "value": "filter",
           "onChange": "event => setFilter(event.target.value)"
@@ -4871,7 +4917,7 @@
       {
         "type": "button",
         "label": "[setTemplateId]",
-        "line": 357,
+        "line": 384,
         "fields": {
           "type": "button",
           "onClick": "() => setTemplateId(item.id)"
@@ -4882,7 +4928,7 @@
       {
         "type": "button",
         "label": "[setTemplateDevice]",
-        "line": 363,
+        "line": 390,
         "fields": {
           "type": "button",
           "onClick": "() => setTemplateDevice(device)"
@@ -4893,7 +4939,7 @@
       {
         "type": "button",
         "label": "Use as new banner",
-        "line": 366,
+        "line": 393,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4905,19 +4951,19 @@
       {
         "type": "button",
         "label": "Apply to current draft",
-        "line": 367,
+        "line": 394,
         "fields": {
           "type": "button",
           "disabled": "!banner || busy",
-          "onClick": "() => { if (!window.confirm('Replace the editable design on this slide? You can undo this change.')) return; const value = structuredClone(selectedTemplate.content); change({ "
+          "onClick": "() => confirm('Apply template', 'Replace the editable design on this slide? You can undo this change.', () => { const value = structuredClone(selectedTemplate.content); change"
         },
         "options": [],
-        "confirm": "Replace the editable design on this slide? You can undo this change."
+        "confirm": "Apply template"
       },
       {
         "type": "button",
         "label": "Save current draft as template",
-        "line": 373,
+        "line": 399,
         "fields": {
           "type": "button",
           "disabled": "!banner || busy",
@@ -4929,7 +4975,7 @@
       {
         "type": "button",
         "label": "Duplicate template",
-        "line": 374,
+        "line": 400,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4941,7 +4987,7 @@
       {
         "type": "button",
         "label": "Rename / categorize",
-        "line": 376,
+        "line": 402,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -4953,19 +4999,19 @@
       {
         "type": "button",
         "label": "Delete template",
-        "line": 377,
+        "line": 403,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "() => { if (window.confirm('Delete this custom template? Existing banners will keep their copied designs.')) task(async () => { await api('library-delete', { modifiedAt: selec"
+          "onClick": "() => { confirm('Delete template', 'Existing banners will keep their copied designs.', () => task(async () => { await api('library-delete', { modifiedAt: selectedTemplate.modi"
         },
         "options": [],
-        "confirm": "Delete this custom template? Existing banners will keep their copied designs."
+        "confirm": "Delete template"
       },
       {
         "type": "button",
         "label": "Export JSON",
-        "line": 384,
+        "line": 410,
         "fields": {
           "type": "button",
           "onClick": "() => download('banner-template.json', JSON.stringify(selectedTemplate.content, null, 2), 'application/json')"
@@ -4976,7 +5022,7 @@
       {
         "type": "button",
         "label": "Export HTML",
-        "line": 385,
+        "line": 411,
         "fields": {
           "type": "button",
           "onClick": "() => download('banner-template.html', exportHtml(selectedTemplate.content), 'text/html')"
@@ -4987,7 +5033,7 @@
       {
         "type": "input",
         "label": "Import template",
-        "line": 386,
+        "line": 412,
         "fields": {
           "type": "file",
           "accept": ".json,.html",
@@ -4999,7 +5045,7 @@
       {
         "type": "h3",
         "label": "Onlibry brand assets",
-        "line": 402,
+        "line": 428,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5007,7 +5053,7 @@
       {
         "type": "button",
         "label": "Open studio to insert assets",
-        "line": 402,
+        "line": 428,
         "fields": {
           "type": "button",
           "onClick": "() => setPanel('Visual Banner Studio')"
@@ -5018,19 +5064,19 @@
       {
         "type": "button",
         "label": "Delete brand asset",
-        "line": 407,
+        "line": 433,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "() => { if (window.confirm('Delete this reusable brand asset?')) task(async () => { await api('library-delete', { modifiedAt: item.modified_at }, { id: item.id }); await loadL"
+          "onClick": "() => { confirm('Delete brand asset', 'Remove this reusable brand asset?', () => task(async () => { await api('library-delete', { modifiedAt: item.modified_at }, { id: item.id"
         },
         "options": [],
-        "confirm": "Delete this reusable brand asset?"
+        "confirm": "Delete brand asset"
       },
       {
         "type": "h3",
         "label": "Carousel settings",
-        "line": 417,
+        "line": 443,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5038,7 +5084,7 @@
       {
         "type": "button",
         "label": "Save slider settings",
-        "line": 422,
+        "line": 448,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5050,7 +5096,7 @@
       {
         "type": "button",
         "label": "Reload settings",
-        "line": 427,
+        "line": 453,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5062,7 +5108,7 @@
       {
         "type": "legend",
         "label": "Eligible devices",
-        "line": 436,
+        "line": 462,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5070,7 +5116,7 @@
       {
         "type": "toggle",
         "label": "banner.schedule.devices.includes(device)",
-        "line": 437,
+        "line": 463,
         "fields": {
           "type": "checkbox",
           "checked": "banner.schedule.devices.includes(device)",
@@ -5082,7 +5128,7 @@
       {
         "type": "h3",
         "label": "Slide playback and banner link",
-        "line": 442,
+        "line": 468,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -5090,7 +5136,7 @@
       {
         "type": "button",
         "label": "Save draft",
-        "line": 447,
+        "line": 473,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5102,7 +5148,7 @@
       {
         "type": "button",
         "label": "Publish / schedule",
-        "line": 448,
+        "line": 474,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5114,7 +5160,7 @@
       {
         "type": "button",
         "label": "Save current version",
-        "line": 456,
+        "line": 482,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5126,7 +5172,7 @@
       {
         "type": "button",
         "label": "Restore to draft",
-        "line": 461,
+        "line": 487,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5138,19 +5184,19 @@
       {
         "type": "button",
         "label": "Publish this version",
-        "line": 462,
+        "line": 488,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "() => { if (window.confirm('Replace the live banner with this version immediately? The start and expiry dates will be cleared.')) slideAction('rollback', activeVersion, { vers"
+          "onClick": "() => { confirm('Publish this version', 'Replace the live banner immediately and clear its start and expiry dates?', () => slideAction('rollback', activeVersion, { version: ve"
         },
         "options": [],
-        "confirm": "Replace the live banner with this version immediately? The start and expiry dates will be cleared."
+        "confirm": "Publish this version"
       },
       {
         "type": "button",
         "label": "Older versions",
-        "line": 468,
+        "line": 494,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5162,7 +5208,7 @@
       {
         "type": "input",
         "label": "From",
-        "line": 474,
+        "line": 500,
         "fields": {
           "type": "date",
           "value": "from",
@@ -5174,7 +5220,7 @@
       {
         "type": "input",
         "label": "Through",
-        "line": 475,
+        "line": 501,
         "fields": {
           "type": "date",
           "value": "to",
@@ -5186,7 +5232,7 @@
       {
         "type": "button",
         "label": "Load analytics",
-        "line": 476,
+        "line": 502,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -5198,7 +5244,7 @@
       {
         "type": "button",
         "label": "Export CSV",
-        "line": 477,
+        "line": 503,
         "fields": {
           "type": "button",
           "disabled": "!analytics.rows.length",
@@ -5210,20 +5256,20 @@
       {
         "type": "button",
         "label": "Reset analytics",
-        "line": 478,
+        "line": 504,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "() => { if (window.confirm('Permanently reset all HomeSliderX analytics?')) task(async () => { await api('analytics-reset', { confirm: 'reset' }); setAnalytics(emptyAnalytics)"
+          "onClick": "() => { confirm('Reset analytics', 'Permanently reset all HomeSliderX analytics?', () => task(async () => { await api('analytics-reset', { confirm: 'reset' }); setAnalytics(em"
         },
         "options": [],
-        "confirm": "Permanently reset all HomeSliderX analytics?"
+        "confirm": "Reset analytics"
       }
     ],
     "mappings": [
       {
         "key": "fields",
-        "line": 261,
+        "line": 271,
         "entries": [
           "slide_id",
           "device",
@@ -9691,7 +9737,7 @@
       {
         "type": "Link",
         "label": "AlgorithmX homepage layout settings",
-        "line": 296,
+        "line": 312,
         "fields": {
           "to": "/admin/algorithmx"
         },
@@ -9701,7 +9747,7 @@
       {
         "type": "button",
         "label": "🔘 Quick Access Buttons",
-        "line": 298,
+        "line": 314,
         "fields": {
           "onClick": "() => openButtonTab('buttons')"
         },
@@ -9711,7 +9757,7 @@
       {
         "type": "button",
         "label": "🔗 Small Links",
-        "line": 301,
+        "line": 317,
         "fields": {
           "onClick": "() => openButtonTab('smallLinks')"
         },
@@ -9721,7 +9767,7 @@
       {
         "type": "button",
         "label": "🏷️ Categories",
-        "line": 304,
+        "line": 320,
         "fields": {
           "onClick": "() => setActiveTab('categories')"
         },
@@ -9731,7 +9777,7 @@
       {
         "type": "button",
         "label": "📢 Notifications",
-        "line": 307,
+        "line": 323,
         "fields": {
           "onClick": "() => setActiveTab('notifications')"
         },
@@ -9741,9 +9787,9 @@
       {
         "type": "button",
         "label": "HomeSliderX V2.0",
-        "line": 310,
+        "line": 326,
         "fields": {
-          "onClick": "() => setActiveTab('studio')"
+          "onClick": "() => { setStudioVisited(true); setActiveTab('studio'); }"
         },
         "options": [],
         "confirm": ""
@@ -9751,7 +9797,7 @@
       {
         "type": "h3",
         "label": "Edit Small Link / Add Small Link / ✏️ Edit Button / ➕ Add New Button",
-        "line": 330,
+        "line": 350,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9759,7 +9805,7 @@
       {
         "type": "input",
         "label": "Label (e.g., Files)",
-        "line": 334,
+        "line": 354,
         "fields": {
           "type": "text",
           "value": "buttonForm.label",
@@ -9772,7 +9818,7 @@
       {
         "type": "input",
         "label": "Path (e.g., /files)",
-        "line": 353,
+        "line": 373,
         "fields": {
           "type": "text",
           "value": "buttonForm.path",
@@ -9785,7 +9831,7 @@
       {
         "type": "button",
         "label": "Update / Add",
-        "line": 362,
+        "line": 382,
         "fields": {
           "onClick": "handleSaveButton"
         },
@@ -9795,7 +9841,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 366,
+        "line": 386,
         "fields": {
           "onClick": "() => { setEditingButton(null); setButtonForm({ label: '', icon: 'Folder', path: '', order: 0 }); }"
         },
@@ -9805,7 +9851,7 @@
       {
         "type": "button",
         "label": "▲",
-        "line": 393,
+        "line": 413,
         "fields": {
           "disabled": "idx === 0 || reordering",
           "onClick": "() => moveButtonUp(idx)",
@@ -9817,7 +9863,7 @@
       {
         "type": "button",
         "label": "▼",
-        "line": 401,
+        "line": 421,
         "fields": {
           "disabled": "idx === visibleButtons.length - 1 || reordering",
           "onClick": "() => moveButtonDown(idx)",
@@ -9829,7 +9875,7 @@
       {
         "type": "button",
         "label": "✏️",
-        "line": 418,
+        "line": 438,
         "fields": {
           "onClick": "() => handleEditButton(btn)"
         },
@@ -9839,7 +9885,7 @@
       {
         "type": "button",
         "label": "🗑️",
-        "line": 419,
+        "line": 439,
         "fields": {
           "onClick": "() => handleDeleteButton(btn.id)"
         },
@@ -9849,7 +9895,7 @@
       {
         "type": "h3",
         "label": "✏️ Edit Category / ➕ Add New Category",
-        "line": 442,
+        "line": 462,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9857,7 +9903,7 @@
       {
         "type": "input",
         "label": "Name (e.g., Exam Notification)",
-        "line": 446,
+        "line": 466,
         "fields": {
           "type": "text",
           "value": "categoryForm.name",
@@ -9870,7 +9916,7 @@
       {
         "type": "input",
         "label": "Slug (e.g., exam)",
-        "line": 453,
+        "line": 473,
         "fields": {
           "type": "text",
           "value": "categoryForm.slug",
@@ -9883,7 +9929,7 @@
       {
         "type": "select",
         "label": "categoryForm.color",
-        "line": 460,
+        "line": 480,
         "fields": {
           "value": "categoryForm.color",
           "onChange": "(e) => setCategoryForm({ ...categoryForm, color: e.target.value })"
@@ -9894,7 +9940,7 @@
       {
         "type": "option",
         "label": "opt.value",
-        "line": 466,
+        "line": 486,
         "fields": {
           "value": "opt.value"
         },
@@ -9904,27 +9950,21 @@
       {
         "type": "button",
         "label": "+ Create New Notification",
-        "line": 537,
+        "line": 557,
         "fields": {
-          "onClick": "() => { setEditingNotification(null); setNotificationForm({ title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: 'published' }); setShowNoti"
+          "disabled": "savingNotification",
+          "onClick": "() => { setEditingNotification(null); setNotificationError(''); setNotificationForm({ title: '', content: '', category_id: '', link: '', image_url: '', is_pinned: 0, status: '"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "h3",
-        "label": "✏️ Edit Notification / ➕ Create Notification",
-        "line": 590,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
         "type": "button",
-        "label": "×",
-        "line": 591,
+        "label": "Saving… / Update / Create",
+        "line": 612,
         "fields": {
-          "onClick": "() => setShowNotifModal(false)"
+          "disabled": "savingNotification || uploading",
+          "onClick": "handleSaveNotification"
         },
         "options": [],
         "confirm": ""
@@ -9932,11 +9972,12 @@
       {
         "type": "input",
         "label": "Title",
-        "line": 595,
+        "line": 622,
         "fields": {
           "type": "text",
           "value": "notificationForm.title",
           "placeholder": "Title",
+          "aria-label": "Title",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, title: e.target.value })"
         },
         "options": [],
@@ -9944,10 +9985,11 @@
       },
       {
         "type": "select",
-        "label": "notificationForm.category_id",
-        "line": 603,
+        "label": "Category",
+        "line": 632,
         "fields": {
           "value": "notificationForm.category_id",
+          "aria-label": "Category",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, category_id: e.target.value })"
         },
         "options": [
@@ -9958,7 +10000,7 @@
       {
         "type": "option",
         "label": "Select Category",
-        "line": 608,
+        "line": 638,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9966,7 +10008,7 @@
       {
         "type": "option",
         "label": "cat.id",
-        "line": 610,
+        "line": 640,
         "fields": {
           "value": "cat.id"
         },
@@ -9975,11 +10017,12 @@
       },
       {
         "type": "textarea",
-        "label": "Content (in less than 12 words)",
-        "line": 616,
+        "label": "Content",
+        "line": 646,
         "fields": {
           "value": "notificationForm.content",
           "placeholder": "Content (in less than 12 words)",
+          "aria-label": "Content",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, content: e.target.value })"
         },
         "options": [],
@@ -9987,12 +10030,13 @@
       },
       {
         "type": "input",
-        "label": "Link (optional)",
-        "line": 624,
+        "label": "Link",
+        "line": 655,
         "fields": {
           "type": "text",
           "value": "notificationForm.link",
           "placeholder": "Link (optional)",
+          "aria-label": "Link",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, link: e.target.value })"
         },
         "options": [],
@@ -10001,11 +10045,12 @@
       {
         "type": "input",
         "label": "Image URL",
-        "line": 633,
+        "line": 665,
         "fields": {
           "type": "text",
           "value": "notificationForm.image_url",
           "placeholder": "Image URL",
+          "aria-label": "Image URL",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, image_url: e.target.value })"
         },
         "options": [],
@@ -10014,7 +10059,7 @@
       {
         "type": "button",
         "label": "⏳ Uploading... / 📤 Upload",
-        "line": 640,
+        "line": 673,
         "fields": {
           "disabled": "uploading",
           "onClick": "openImageUpload"
@@ -10025,7 +10070,7 @@
       {
         "type": "toggle",
         "label": "Pin this notification",
-        "line": 651,
+        "line": 684,
         "fields": {
           "type": "checkbox",
           "checked": "notificationForm.is_pinned === 1",
@@ -10037,21 +10082,11 @@
       {
         "type": "toggle",
         "label": "Publish now",
-        "line": 660,
+        "line": 693,
         "fields": {
           "type": "checkbox",
           "checked": "notificationForm.status === 'published'",
           "onChange": "(e) => setNotificationForm({ ...notificationForm, status: e.target.checked ? 'published' : 'draft' })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Update / Create",
-        "line": 670,
-        "fields": {
-          "onClick": "handleSaveNotification"
         },
         "options": [],
         "confirm": ""

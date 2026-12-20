@@ -21,8 +21,6 @@
 .admin-responsive .admin-slider-row > .flex-1 { min-width: 120px; }
 .admin-responsive .admin-slider-row img { flex-shrink: 0; }
 .admin-responsive .admin-inline-field > input { flex: 1 1 160px; }
-.admin-home .relative > div.absolute.z-50 { width: 100%; max-width: 100%; }
-.admin-home .relative > div.absolute.z-50 .grid { grid-template-columns: repeat(auto-fit,minmax(42px,1fr)); }
 @container admin-content (max-width: 850px) {
   .admin-responsive .admin-table-wrap { border: 0; }
   .admin-responsive table, .admin-responsive tbody { display: block; border: 0; }

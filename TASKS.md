@@ -1,10 +1,20 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
-## HomeSliderX V2.0 feature branch
+## Home Editor stability and Small Links
 
-Implementation commit `bf93feb` is local on `feature/homesliderx-v2`. The homepage carousel and lazy admin studio share a responsive renderer. Drafts, immutable snapshots, schedules, reusable templates, Brand Kit, media selection and aggregate analytics have local implementation and regression coverage. The existing legacy slider feed is used for unconverted cards. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the file inventory, API, migration, browser widths and remaining feature limits.
+The release includes HomeEditor and HomeSliderX dialogs, stable tab switching, panel-based canvas sizing and fresh Quick Access and Small Links reads. Use the isolated Chromium suites for authoring and publishing checks. Production verification can use the existing public links without creating live content. See the [release handover](HANDOVER.md) for the previous Worker versions.
 
-Release remains pending. Use a disposable D1 copy and R2 media fixture to verify the migration, signed-in Worker authoring and rollback. Obtain owner approval before a merge or production deployment.
+## HomeSliderX mobile layout candidate
+
+Verified code `50f5e00` is on `codex/homesliderx-mobile-layout`. The 390 × 192 standard layout matches the previous mobile reference height. The mobile controls occupy a dedicated row, and the standalone legacy admin section has been retired. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) records before and after screenshots, all tested viewports and compatibility of existing artwork.
+
+Existing oversized layouts can be converted in a draft with **Optimize Mobile Layout**.
+
+## 20 December 2026 — HomeSliderX V2.0 production
+
+GitHub `main` is at release commit `563ad28` and Cloudflare `onlibry-web` version `572c253c-d953-4bd8-9a66-2540a5804341` serves 100% of traffic. Migration `0032_homesliderx.sql` was applied to the existing production SubscriptionX D1 database. The two production homepages, new slider API, three existing cards and anonymous admin denial were verified. Chromium passed live carousel navigation at 1440 px and 390 px.
+
+Signed-in production authoring and publishing acceptance remains pending. Use a disposable banner for an authorized follow-up. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for verification, rollback and feature limits.
 
 ## 20 December 2026 — Books collection layout
 

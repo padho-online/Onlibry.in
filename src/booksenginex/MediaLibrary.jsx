@@ -46,7 +46,8 @@ export default function MediaLibrary({ user, select, allowRetire = true }) {
   const [after, setAfter] = useState('');
   useEffect(() => {
     const controller = new AbortController();
-    requestBooks('media-list', { params: { ...query, after }, signal: controller.signal, user }).then(setPage)
+    requestBooks('media-list', { params: { ...query, after }, signal: controller.signal, user })
+      .then(result => { if (!controller.signal.aborted) setPage(result); })
       .catch(error => { if (!controller.signal.aborted) setError(error.message); });
     return () => controller.abort();
   }, [query, user, refresh, after]);
