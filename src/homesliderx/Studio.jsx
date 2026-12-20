@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import MediaLibrary, { mediaUrl } from '../booksenginex/MediaLibrary';
+import MediaLibrary from '../booksenginex/MediaLibrary';
+import { useAssetSources } from './assets';
 import { Banner } from './Banner';
 import Canvas from './Canvas';
 import Inspector from './Inspector';
@@ -9,34 +10,9 @@ import { download } from './formats';
 import { homeSlider, variableKeys } from './client';
 import { BACKGROUND_FIELDS, DEVICES, MAX_ELEMENTS, TYPES, adaptLayout, defaults, emptyLayout, layoutAt, mediaIds, validateBanner, deviceAt } from './model';
 import { MOBILE_PRESETS, mobileGeometry, optimizeMobileLayout } from './mobile';
+import { frameFor, frameRatio, shrinkLayout } from './frame';
 import { PALETTE, brandElements } from './templates';
 import { alignElements, cloneElements, elementName, insertElement, labelFor, movable, orderElements, selectedGroup } from './studio-tools';
-
-function useAssetSources(user, ids) {
-  const [sources, setSources] = useState({});
-  useEffect(() => {
-    if (!ids || !user) return;
-    const controller = new AbortController();
-    const created = {};
-    async function load() {
-      const token = await user.getIdToken();
-      const jobs = ids.split(',').map(async id => {
-        const response = await fetch(mediaUrl(id), { signal: controller.signal, headers: { Authorization: 'Bearer ' + token } });
-        if (!response.ok) return;
-        const blob = await response.blob();
-        if (!controller.signal.aborted) created[id] = URL.createObjectURL(blob);
-      });
-      await Promise.allSettled(jobs);
-      if (!controller.signal.aborted) setSources(created);
-    }
-    load().catch(() => {});
-    return () => {
-      controller.abort();
-      Object.values(created).forEach(URL.revokeObjectURL);
-    };
-  }, [user, ids]);
-  return ids ? sources : {};
-}
 
 export default function Studio({ user, banner, settings, change, clipboard, setClipboard, notify, library, openTemplates, saveBrand, refresh, toolbar }) {
   const [device, setDevice] = useState('desktop');
@@ -66,6 +42,7 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
   const layout = (mobileProposal && !showOriginal ? mobileProposal : null) || layoutAt(banner, screen);
   const mobilePreview = preview && (mobileProposal || previewWidth < DEVICES.tablet[2]);
   const previewGeometry = mobilePreview ? mobileGeometry(layout, settings, banner.slide) : null;
+  const previewFrame = preview && !mobilePreview && settings ? frameFor(settings, screen) : null;
   const sources = useAssetSources(user, mediaIds(banner).sort().join(','));
   const keys = variableKeys([banner]);
   const current = selection.length === 1 ? layout.elements.find(element => element.id === selection[0]) : null;
@@ -236,8 +213,9 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
     finally { setExporting(false); }
   }
   function setToolTab(next) { setTool(next); setTarget(null); }
-  const previewSlot = mobilePreview ? Math.min(previewWidth, settings?.maxWidth || Infinity) -
-    2 * ((settings?.padding || 0) + (settings?.border || 0)) : previewWidth;
+  const previewMax = settings ? (settings.layoutMode === 'contained' ? settings.containerWidth || 1280 : settings.maxWidth || Infinity) : Infinity;
+  const previewSlot = Math.max(120, Math.min(previewWidth, previewMax) -
+    2 * ((settings?.padding || 0) + (settings?.border || 0)));
   const fit = Math.max(1, Math.min(space - 34, preview ? previewSlot : Number(layout.width) || 390));
   const canvasWidth = preview ? fit : Math.round(fit * zoom / 100);
 
@@ -305,8 +283,13 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
           {Object.keys(banner.layouts).map(item => <option key={item} value={item}>{labelFor(item)}</option>)}
         </select></label>
         <button type="button" disabled={sourceDevice === device} onClick={copyLayout}>Copy layout</button>
+        {device !== 'mobile' && settings && <button type="button" onClick={() => {
+          setLayout(shrinkLayout(layout, frameRatio(settings, device)));
+          select([]);
+        }}>Match frame ratio</button>}
         <button type="button" onClick={reset}>Reset layout</button>
         <small>{layout.width} × {layout.height}{banner.layouts[device] ? '' : ' · inherited from desktop'}</small>
+        {device !== 'mobile' && settings && <small>Frame {frameRatio(settings, device).toFixed(2)}:1</small>}
       </div>}
       <div className={'hs-studio-main' + (preview ? ' hs-preview' : '')}>
         {!preview && <aside className="hs-tools" aria-label="Studio tools">
@@ -367,7 +350,7 @@ export default function Studio({ user, banner, settings, change, clipboard, setC
           {!preview && !selection.length && <button type="button" disabled={!clipboard.length} onClick={() => paste(clipboard)}>Paste elements</button>}
           <Canvas banner={banner} layout={layout} zoom={canvasWidth} grid={grid} snap={snap} rulers={rulers} preview={preview}
             selection={selection} select={select} apply={setLayout} sources={sources} variables={variables} mobileGeometry={previewGeometry}
-            add={add} captureRef={captureRef} />
+            frame={previewFrame} add={add} captureRef={captureRef} />
         </div>
         {!preview && <Inspector key={device + (current?.id || '')} banner={banner} layout={layout} device={device} selected={current}
           setLayout={setLayout} patchElement={patchElement} updateBanner={change} variables={variables}

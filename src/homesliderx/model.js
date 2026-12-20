@@ -1,6 +1,7 @@
 import { MOBILE_PRESETS, fitInheritedMobile, optimizeMobileLayout } from './mobile.js';
 
-export const DEVICES = { desktop: [1440, 420, 1280], laptop: [1024, 380, 1024], tablet: [768, 360, 768],
+// Desktop, laptop and tablet share the 2.69:1 frame ratio of the laptop layout.
+export const DEVICES = { desktop: [1440, 535, 1280], laptop: [1024, 381, 1024], tablet: [768, 286, 768],
   mobile: [MOBILE_PRESETS.standard.width, MOBILE_PRESETS.standard.height, 0] };
 export const MAX_SLIDES = 40;
 export const MAX_ELEMENTS = 60;
@@ -93,18 +94,31 @@ export const SCHEDULE_FIELDS = {
 };
 const mobileHeight = () => num(0, 0, 1600);
 export const SLIDE_FIELDS = { ...link, duration: num(0, 0, 60000), transitionDuration: num(0, 0, 5000), mobileHeight: mobileHeight(),
-  transition: pick('inherit', 'inherit', 'slide', 'fade', 'zoom', 'crossfade') };
+  transition: pick('inherit', 'inherit', 'slide', 'fade', 'zoom', 'crossfade', 'none') };
 export const SETTINGS_FIELDS = {
   autoplay: bool(true), duration: num(5000, 1000, 60000), transitionDuration: num(500, 50, 5000),
-  transition: pick('slide', 'slide', 'fade', 'zoom', 'crossfade'),
-  loop: bool(true), swipe: bool(true), arrows: bool(true), dots: bool(true), progress: bool(),
+  transition: pick('slide', 'slide', 'fade', 'zoom', 'crossfade', 'none'),
+  loop: bool(true), swipe: bool(true), keyboard: bool(true), respectMotion: bool(true),
   pauseHover: bool(true), pauseTouch: bool(true), pauseInteraction: bool(true),
-  order: pick('manual', 'manual', 'priority', 'random'),
-  navPosition: pick('bottom', 'bottom', 'top', 'outside'), navColor: color('#ffffff'), navFill: color('#15231dbf'),
-  mobileNavPosition: pick('outside', 'outside', 'inside'), mobileHeight: mobileHeight(), mobileMinHeight: mobileHeight(), mobileMaxHeight: mobileHeight(),
+  progress: bool(), order: pick('manual', 'manual', 'priority', 'random'),
+  heightMode: pick('responsive', 'responsive', 'fixed', 'auto'), fixedHeight: num(320, 100, 2400),
+  linkRatios: bool(true), ratioPreset: pick('2.69:1', '16:9', '21:9', '3:1', '2.69:1', '4:1', 'custom'),
+  ratioCustom: num(2.69, 1, 6), ratioDesktop: num(2.69, 1, 6), ratioLaptop: num(2.69, 1, 6), ratioTablet: num(2.69, 1, 6),
+  minHeight: num(0, 0, 1600), maxHeight: num(0, 0, 2400),
+  layoutMode: pick('full', 'full', 'contained'), containerWidth: num(1280, 240, 3200), maxWidth: num(0, 0, 3200),
   desktop: num(1, 1, 3), laptop: num(1, 1, 3), tablet: num(1, 1, 3), mobile: num(1, 1, 2), custom: num(1, 1, 3),
-  maxWidth: num(0, 0, 3200), heightMode: pick('responsive', 'responsive', 'fixed', 'auto'),
-  fixedHeight: num(320, 100, 1600), margin: num(24, 0, 100), padding: num(0, 0, 50), gap: num(12, 0, 40),
+  showDesktop: bool(true), showLaptop: bool(true), showTablet: bool(true), showMobile: bool(true),
+  mobileNavPosition: pick('outside', 'outside', 'inside'), mobileHeight: mobileHeight(), mobileMinHeight: mobileHeight(), mobileMaxHeight: mobileHeight(),
+  arrows: bool(true), dots: bool(true),
+  navPosition: pick('bottom', 'bottom', 'top', 'outside', 'outside-top'),
+  navColor: color('#ffffff'), navFill: color('#15231dbf'), navSize: num(32, 16, 64), navOpacity: num(1, 0, 1),
+  dotSize: num(23, 8, 48), dotGap: num(2, 0, 24), dotActiveColor: color(''), dotInactiveColor: color(''),
+  navArrowsDesktop: bool(true), navArrowsTablet: bool(true), navArrowsMobile: bool(true),
+  navDotsDesktop: bool(true), navDotsTablet: bool(true), navDotsMobile: bool(true),
+  background: color(''), shadow: pick('none', 'none', 'soft', 'strong'), overflow: pick('clip', 'clip', 'visible'),
+  imageFit: pick('cover', 'cover', 'contain', 'fill'),
+  align: pick('center', 'center', 'left', 'right'),
+  margin: num(24, 0, 100), marginTop: num(0, 0, 100), padding: num(0, 0, 50), gap: num(12, 0, 40),
   border: num(0, 0, 20), borderColor: color('#cbd5e1'), radius: num(14, 0, 100)
 };
 
@@ -166,7 +180,7 @@ const runFields = { text: str('', 1000), href: url(), newTab: bool(), bold: bool
   underline: bool(), strike: bool(), color: color() };
 
 export function emptyLayout(device = 'desktop') {
-  const [width, height, minViewport] = DEVICES[device] || [1600, 460, 1600];
+  const [width, height, minViewport] = DEVICES[device] || [1600, 595, 1600];
   return { width, height, minViewport, padding: 0, backgrounds: [defaults(BACKGROUND_FIELDS)], elements: [] };
 }
 
@@ -186,11 +200,11 @@ export function validateSettings(value) {
   for (const device of [...Object.keys(DEVICES), 'custom']) {
     if (!Number.isInteger(settings[device])) invalid('settings.' + device, 'enter a whole number');
   }
-  for (const field of ['mobileHeight', 'mobileMinHeight', 'mobileMaxHeight']) {
+  for (const field of ['mobileHeight', 'mobileMinHeight', 'mobileMaxHeight', 'minHeight', 'maxHeight']) {
     if (settings[field] && settings[field] < 80) invalid('settings.' + field, 'use 0 or at least 80 pixels');
   }
-  if (settings.mobileMaxHeight && settings.mobileMinHeight > settings.mobileMaxHeight) {
-    invalid('settings.mobileMaxHeight', 'maximum must be at least the minimum');
+  for (const [low, high] of [['mobileMinHeight', 'mobileMaxHeight'], ['minHeight', 'maxHeight']]) {
+    if (settings[high] && settings[low] > settings[high]) invalid('settings.' + high, 'maximum must be at least the minimum');
   }
   return settings;
 }
@@ -263,7 +277,10 @@ export function deviceAt(width, customMinimum = Infinity) {
 export function adaptLayout(source, device, stack = true) {
   if (device === 'mobile') return optimizeMobileLayout(source) || fitInheritedMobile(source);
   const target = emptyLayout(device);
-  if (!stack || target.width >= 1000) {
+  // The laptop, tablet and desktop artboards share one ratio, so content scales
+  // proportionally instead of stacking into an overly tall banner.
+  const sameShape = Math.abs(target.width / target.height - source.width / source.height) < .02;
+  if (!stack || target.width >= 520 || sameShape) {
     const sx = target.width / source.width, sy = target.height / source.height;
     target.elements = source.elements.map(element => ({ ...element,
       x: Math.round(element.x * sx), y: Math.round(element.y * sy),
@@ -320,7 +337,7 @@ export function legacyToBanner(card) {
   const href = safeUrl(card.link);
   banner.slide = { ...banner.slide, href, newTab: /^https?:/.test(href) };
   const colors = legacyColors[String(card.image_url).split('template:')[1]] || ['#1e293b', '#115e59'];
-  for (const [device, [width]] of Object.entries(DEVICES)) {
+  for (const [device, [width, height]] of Object.entries(DEVICES)) {
     if (device === 'mobile') continue;
     const layout = emptyLayout(device);
     const image = safeUrl(card.image_url, true);
@@ -330,12 +347,18 @@ export function legacyToBanner(card) {
       { ...defaults(BACKGROUND_FIELDS), fill: '#000000', gradient: 'linear', gradientEnd: '#00000019', opacity: .52 }
     ];
     const w = width - 48;
+    const headingY = Math.round(height * .14);
+    const headingH = Math.round(height * .22);
+    const paragraphY = headingY + headingH + Math.round(height * .03);
+    const tablet = device === 'tablet';
     layout.elements = [
-      newElement('heading', { text: String(card.title || '').slice(0, 3000), y: 66, w, h: 105, fontSize: 46 }),
-      newElement('paragraph', { text: String(card.description || '').slice(0, 3000), y: 168, w, h: 90, fontSize: 24 })
+      newElement('heading', { text: String(card.title || '').slice(0, 3000), y: headingY, w, h: headingH,
+        fontSize: tablet ? 27 : device === 'laptop' ? 36 : 42 }),
+      newElement('paragraph', { text: String(card.description || '').slice(0, 3000), y: paragraphY, w,
+        h: Math.round(height * .17), fontSize: tablet ? 14 : device === 'laptop' ? 18 : 20 })
     ];
     if (card.button_text && href) layout.elements.push(newElement('button', { text: String(card.button_text).slice(0, 3000), href,
-      newTab: banner.slide.newTab, y: 275, widthMode: 'auto', w: w - 12 }));
+      newTab: banner.slide.newTab, y: height - 76, widthMode: 'auto', w: w - 12, fontSize: tablet ? 15 : 16 }));
     banner.layouts[device] = layout;
   }
   banner.layouts.mobile = adaptLayout(banner.layouts.desktop, 'mobile');

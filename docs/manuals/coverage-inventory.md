@@ -1,6 +1,6 @@
 # Onlibry documentation coverage
 
-Revision 50f5e00bdae49f1532a6d0ed6310e0a9112c0fd4
+Revision aba22742d5d4d344f90462ace141c63c99108a0e
 
 Counts reflect unique labelled or source-mapped controls, where independently identifiable. Parent routes and aliases are counted once by URL. A field may influence the feature or be a search/filter; the complete appendix distinguishes them. A live walkthrough of every conditional control was not performed.
 
@@ -21,7 +21,7 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 | 13 | TemplateStudioX | 1 | 6 | 0 | 84 | 59 |
 | 14 | AdsManagerX | 1 | 1 | 0 | 27 | 26 |
 | 15 | Home Editor, Notice & Feedback aur blog CMS | 5 | 10 | 5 | 67 | 29 |
-| 16 | HomeSliderX V2.0 | 1 | 4 | 0 | 123 | 29 |
+| 16 | HomeSliderX V2.0 | 1 | 4 | 0 | 135 | 33 |
 | 17 | IndexX SEO aur sitemap | 1 | 1 | 8 | 6 | 2 |
 | 18 | Automation schedules and operations | 0 | 0 | 0 | 0 | 0 |
 | 19 | JSON aur template creation guide | 0 | 0 | 0 | 0 | 0 |
@@ -31,8 +31,8 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 - admin Pages: 18
 - subsections: 130
 - tabs: 65
-- controls: 1303
-- settings: 664
+- controls: 1315
+- settings: 668
 - templates: 3
 - properties: 114
 - variables: 25

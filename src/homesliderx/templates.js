@@ -42,9 +42,20 @@ function campaign(record, index) {
     banner.layouts[device] = layout;
     if (!headline) continue;
     const tablet = device === 'tablet';
+    const wide = device === 'desktop';
     const left = tablet ? 36 : 70;
     const textWidth = Math.floor(width * (index === 17 ? .82 : .65)) - left;
-    const logoSize = 44;
+    const logoSize = tablet ? 35 : 44;
+    const logoY = tablet ? 20 : wide ? 38 : 30;
+    const headingY = tablet ? 60 : wide ? 106 : 83;
+    const headingH = tablet ? 88 : 115;
+    const headingSize = tablet ? 32 : device === 'laptop' ? 45 : 64;
+    const paragraphY = tablet ? 151 : wide ? 264 : 207;
+    const paragraphH = tablet ? 42 : 53;
+    const paragraphSize = tablet ? 15 : 23;
+    const buttonY = height - (tablet ? 60 : 76);
+    const buttonH = tablet ? 41 : 52;
+    const countdownH = tablet ? 23 : 29;
     layout.backgrounds = [
       { ...defaults(BACKGROUND_FIELDS), fill: base, gradient: index % 4 === 0 ? 'radial' : 'linear', gradientEnd: accent },
       ...(index === 18 ? [{ ...defaults(BACKGROUND_FIELDS), kind: 'image', src: OFFICIAL_LOGO, fit: 'contain', focalX: 95, opacity: .25 }] : []),
@@ -60,20 +71,23 @@ function campaign(record, index) {
       );
     }
     layout.elements.push(newElement('image', { name: 'Official Onlibry logo', src: OFFICIAL_LOGO, alt: 'Onlibry', fit: 'contain',
-      x: left, y: 30, w: logoSize, h: logoSize, radius: 8 }));
+      x: left, y: logoY, w: logoSize, h: logoSize, radius: 8 }));
     if (badge) layout.elements.push(newElement('badge', { name: 'Campaign label', text: badge, x: left + logoSize + 10,
-      y: 38, fill: '#111827', color: '#ffffff', w: 130, fontSize: 16, letterSpacing: 2 }));
-    layout.elements.push(newElement('heading', { name: 'Campaign heading', x: left, y: 83, w: textWidth,
-      h: 115, fontSize: tablet ? 40 : device === 'laptop' ? 45 : 64, text: headline, font: index % 5 === 2 ? 'serif' : 'system', vertical: 'center' }));
-    layout.elements.push(newElement('paragraph', { name: 'Campaign description', x: left, y: 207,
-      w: textWidth, h: 53, fontSize: tablet ? 18 : 23, text: description }));
-    layout.elements.push(newElement('button', { name: 'Primary action', x: left, y: height - 76, w: 230,
-      h: 52, widthMode: index === 16 ? 'fixed' : 'auto', padding: 12, text: cta, href: LINK_DESTINATIONS[link][1],
-      icon: '→', iconPosition: 'after', fontSize: 20, color: base, hoverFill: '#e2f5e8', interaction: 'lift' }));
-    if (index === 16) layout.elements.push(newElement('button', { name: 'Secondary action', x: left + 244, y: height - 76,
-      w: 170, h: 52, text: 'Try a quiz', href: '/quizzes', color: '#ffffff', variant: 'outline', fontSize: 18 }));
-    if (index === 15) layout.elements.push(newElement('countdown', { name: 'Campaign countdown', x: left, y: 259,
-      w: textWidth, h: 29, font: 'mono', color: '#ffdf9c', target: '', fontSize: 24 }));
+      y: tablet ? 24 : wide ? 48 : 38, h: tablet ? 22 : 28, fill: '#111827', color: '#ffffff', w: 130,
+      fontSize: tablet ? 13 : 16, letterSpacing: 2 }));
+    layout.elements.push(newElement('heading', { name: 'Campaign heading', x: left, y: headingY, w: textWidth,
+      h: headingH, fontSize: headingSize, text: headline, font: index % 5 === 2 ? 'serif' : 'system', vertical: 'center' }));
+    layout.elements.push(newElement('paragraph', { name: 'Campaign description', x: left, y: paragraphY,
+      w: textWidth, h: paragraphH, fontSize: paragraphSize, text: description }));
+    layout.elements.push(newElement('button', { name: 'Primary action', x: left, y: buttonY, w: 230,
+      h: buttonH, widthMode: index === 16 ? 'fixed' : 'auto', padding: tablet ? 10 : 12, text: cta, href: LINK_DESTINATIONS[link][1],
+      icon: '→', iconPosition: 'after', fontSize: tablet ? 16 : 20, color: base, hoverFill: '#e2f5e8', interaction: 'lift' }));
+    if (index === 16) layout.elements.push(newElement('button', { name: 'Secondary action', x: left + 244, y: buttonY,
+      w: tablet ? 150 : 170, h: buttonH, text: 'Try a quiz', href: '/quizzes', color: '#ffffff', variant: 'outline',
+      padding: tablet ? 10 : 12, fontSize: tablet ? 15 : 18 }));
+    if (index === 15) layout.elements.push(newElement('countdown', { name: 'Campaign countdown', x: left,
+      y: buttonY - 8 - countdownH, w: textWidth, h: countdownH, font: 'mono', color: '#ffdf9c', target: '',
+      fontSize: tablet ? 19 : 24 }));
   }
   banner.layouts.mobile = adaptLayout(banner.layouts.desktop, 'mobile');
   return { id: 'starter-' + index, name, category, kind: 'template', content: banner };

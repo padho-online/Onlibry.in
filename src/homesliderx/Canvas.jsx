@@ -4,7 +4,7 @@ import { elementName, movable, selectedGroup } from './studio-tools';
 
 const bounded = (value, min = -4096, max = 4096) => Math.max(min, Math.min(max, Math.round(value)));
 
-export default function Canvas({ banner, layout, zoom, grid, snap, rulers, preview, selection, select, apply, sources, variables, add, captureRef, mobileGeometry }) {
+export default function Canvas({ banner, layout, zoom, grid, snap, rulers, preview, selection, select, apply, sources, variables, add, captureRef, mobileGeometry, frame }) {
   const stage = useRef(null);
   const gesture = useRef(null);
   const [live, setLive] = useState(null);
@@ -105,7 +105,8 @@ export default function Canvas({ banner, layout, zoom, grid, snap, rulers, previ
           <div className={mobileGeometry ? 'hs-mobile-slot' : undefined}
             style={mobileGeometry ? { '--hs-mobile-stage-height': mobileGeometry.height } : undefined}>
             <div ref={captureRef} className={mobileGeometry ? 'hs-mobile-art' : undefined} style={{ maxWidth: mobileGeometry?.maxWidth }}>
-              <Banner banner={banner} layout={displayed} editor={editing} sources={sources} eager variables={variables} />
+              <Banner banner={banner} layout={displayed} editor={editing} sources={sources} eager variables={variables}
+                frame={editing ? undefined : frame} />
             </div>
           </div>
         </div>

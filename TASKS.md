@@ -1,10 +1,22 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
-## HomeSliderX V2.0 feature branch
+## HomeSliderX responsive frame and advanced Slider Settings
 
-Implementation commit `bf93feb` is local on `feature/homesliderx-v2`. The homepage carousel and lazy admin studio share a responsive renderer. Drafts, immutable snapshots, schedules, reusable templates, Brand Kit, media selection and aggregate analytics have local implementation and regression coverage. The existing legacy slider feed is used for unconverted cards. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the file inventory, API, migration, browser widths and remaining feature limits.
+Implemented on `codex/homesliderx-mobile-layout` based on `aba2274`. Desktop, laptop and tablet banners share a 2.69:1 default frame ratio computed from rendered container width (1440 × 535, 1024 × 381, 768 × 286 artboards); mobile is unchanged. Slider Settings has collapsible advanced sections and a live device preview with real rendered dimensions/ratio, save/restore/reset, linked or per-device ratios, height/container controls, device visibility, behaviour, navigation, appearance and mobile layout options. Public carousel, studio preview and settings use shared `frame.js` geometry; templates and proportional adaptation were updated.
 
-Release remains pending. Use a disposable D1 copy and R2 media fixture to verify the migration, signed-in Worker authoring and rollback. Obtain owner approval before a merge or production deployment.
+Checks passed: HomeSliderX API/frame tests, Edge browser suite across ten viewports plus preview/persistence/restore/ratio flows, ESLint, required ExamEngineX/AdsManagerX tests, both production builds, examples/manual regeneration and manual verification. `validate-templates.mjs` was blocked only by missing `pdftoppm`. Pending: merge current `origin/main`, push, deploy the existing frontend Worker, and verify live rendering plus authorized settings save. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md).
+
+## HomeSliderX mobile layout candidate
+
+Verified code `50f5e00` is on `codex/homesliderx-mobile-layout`. The 390 × 192 standard layout matches the previous mobile reference height. The mobile controls occupy a dedicated row, and the standalone legacy admin section has been retired. The [implementation report](docs/homesliderx/MOBILE_LAYOUT_REPORT.md) records before and after screenshots, all tested viewports and compatibility of existing artwork.
+
+Review before merging or deploying. Existing oversized layouts can be converted in a draft with **Optimize Mobile Layout**.
+
+## 20 December 2026 — HomeSliderX V2.0 production
+
+GitHub `main` is at release commit `563ad28` and Cloudflare `onlibry-web` version `572c253c-d953-4bd8-9a66-2540a5804341` serves 100% of traffic. Migration `0032_homesliderx.sql` was applied to the existing production SubscriptionX D1 database. The two production homepages, new slider API, three existing cards and anonymous admin denial were verified. Chromium passed live carousel navigation at 1440 px and 390 px.
+
+Signed-in production authoring and publishing acceptance remains pending. Use a disposable banner for an authorized follow-up. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for verification, rollback and feature limits.
 
 ## 20 December 2026 — Books collection layout
 

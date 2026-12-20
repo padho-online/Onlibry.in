@@ -1,5 +1,61 @@
 # HomeSliderX progress
 
+## Responsive frame and advanced Slider Settings
+
+Implementation is on `codex/homesliderx-mobile-layout` based on `aba2274`. Desktop, laptop and tablet banners now share the default **2.69:1** frame ratio, calculating height from the actual rendered container width instead of the viewport width. Desktop, laptop and tablet artboards are 1440 × 535, 1024 × 381 and 768 × 286. Mobile layout, geometry and ratio are unchanged. A contain-fitted, centred artboard sits inside the frame so existing cqw-based artwork never clips or distorts; full-bleed backgrounds cover the frame.
+
+New shared geometry lives in `src/homesliderx/frame.js` (`RATIO_PRESETS`, `frameRatio`, `frameSize`, `frameFor`, `sliderStyle`, device/navigation visibility and `shrinkLayout`). `model.js` gained ratio presets and per-device overrides, linked-ratio toggling, min/max/fixed height, container/max width, full/contained layout, device visibility and columns, keyboard and reduced-motion options, pause-on-interaction, per-group navigation visibility and styling, background/shadow/overflow/image-fit/align/margin/padding settings, and proportional `adaptLayout` for same-shape artboards. `SettingsPanel.jsx` replaces the flat settings list with collapsible sections and a live preview offering Desktop, Laptop, Tablet landscape/portrait, Mobile landscape/portrait and custom widths with real rendered dimensions/ratio, validation, Save, Restore last saved and Reset to defaults. `SliderNav.jsx` centralises public/preview controls; `NotificationSlider.jsx` uses the shared frame, visibility and keyboard/reduced-motion rules while preserving mobile behavior. `templates.js` and legacy conversion keep content inside the new artboards. Studio gained **Match frame ratio** and passes the frame into preview `Banner`.
+
+### Measurements (V2 template fixture)
+
+| Viewport | Before banner | Before ratio | After banner | After ratio |
+| --- | --- | ---: | --- | ---: |
+| 1920 × 1080 | — | — | 1316 × 489 | 2.69 |
+| 1440 × 900 | — | — | 980 × 364 | 2.69 |
+| 1366 × 768 | 928 × 271 | 3.429 | 928 × 345 | 2.69 |
+| 1100 × 800 | 742 × 275 | 2.695 | 742 × 276 | 2.69 |
+| 1024 × 768 | 689 × 256 | 2.695 | 689 × 256 | 2.69 |
+| 820 × 1180 | 796 × 373 | 2.133 | 796 × 296 | 2.69 |
+| 768 × 1024 | 744 × 349 | 2.133 | 744 × 277 | 2.69 |
+| 430 × 932 (mobile) | 406 × 200 | 2.031 | 406 × 200 | 2.031 |
+| 390 × 844 (mobile) | 366 × 180 | 2.031 | 366 × 180 | 2.031 |
+| 360 × 800 (mobile) | 336 × 165 | 2.031 | 336 × 165 | 2.031 |
+
+All ten viewports reported zero horizontal overflow, zero clipped text and zero content overlaps after the change. Tablet height dropped from 373/349 px to 296/277 px while keeping the same width.
+
+### Files and tests
+
+New files: `src/homesliderx/frame.js`, `src/homesliderx/SettingsPanel.jsx`, `src/homesliderx/SliderNav.jsx`, `src/homesliderx/assets.js`, `homesliderx/frame.test.mjs`. Modified: `src/homesliderx/model.js`, `templates.js`, `Banner.jsx`, `Canvas.jsx`, `Studio.jsx`, `Workspace.jsx`, `banner.css`, `studio.css`, `src/components/NotificationSlider.jsx`, `homesliderx/browser.test.mjs`, `docs/homesliderx/ADMIN.md`, `docs/manuals/source/handbook.md`, generated handbook examples/schema/inventory/PDF, and top-level handover/task docs. No API route, migration, dependency, Worker configuration or Cloudflare resource was added.
+
+Verification passed:
+
+- `node --test homesliderx/api.test.mjs homesliderx/frame.test.mjs` (8 tests, including frame ratio math, validation, presets/overrides, proportional adaptation, containment and built-in layout bounds/overlaps).
+- `node homesliderx/browser.test.mjs` (Edge 390/360/430 mobile and 768/1024/1100/1366/1440/1920 widths, ratio consistency, preview devices/custom width, live ratio updates, invalid ratio blocking, save/reload persistence, public tablet ratio after save, hidden-device preview, restore/reset, keyboard/reduced-motion/nav/image-fit fields, swipe, inside navigation, preview parity and conversion).
+- `npx eslint src/homesliderx src/components/NotificationSlider.jsx`; required ExamEngineX smoke/parser and AdsManagerX config/GPT suites; `node homesliderx/examples.mjs`; `node docs/manuals/source/inventory.mjs`; `node docs/manuals/source/build-manual.mjs`; `python docs/manuals/source/verify-manual.py` (226 pages, no blank pages/out-of-margin lines); `npm run build`; `npm run build:cloudflare`; `git diff --check`.
+- `node docs/manuals/source/validate-templates.mjs` could not finish because `pdftoppm` is not installed/on PATH in this environment; the failure is tooling-related after template validation began, and its temporary PDF was removed.
+
+### Pending and continuation
+
+1. Commit on `codex/homesliderx-mobile-layout`, merge/rebase onto current `origin/main` (which has three newer Home Editor commits), resolve overlaps and rerun all checks.
+2. Push the branch and deploy the existing frontend Worker from a production Cloudflare build; record the deployed version and verify live `/` and `/api/homesliderx?action=public` plus desktop/tablet/mobile rendering. No SQL migration is needed.
+3. Confirm authorized Home Editor playback after deployment using a disposable or existing test slide; settings save/publish already use the existing endpoints. Blockers: none in code; only the optional signed-in production check and template-validator tooling remain external.
+
+## Mobile layout candidate
+
+Implementation `50f5e00` is local on `codex/homesliderx-mobile-layout`, based on production source `563ad28`. Standard mobile uses 390 × 192 to match the legacy reference height. The release adds compact and custom presets, previewable optimization, shared mobile sizing, stable transitions and a dedicated mobile navigation row. Home Editor's standalone Legacy Slider Cards tab and form were removed. Existing cards can be converted in the unified slide list.
+
+See the [implementation report](MOBILE_LAYOUT_REPORT.md) for changed files, before and after captures, measured height, compatibility choices and test coverage. After owner approval, build and release the branch through the existing frontend Worker. Check representative widths and convert an oversized slide only after reviewing its draft. The change needs no migration and remains undeployed.
+
+## 20 December 2026 — Production rollout
+
+GitHub `main` was fast-forwarded from `71b8420` to `563ad28`. The implementation commit is `bf93feb`. Wrangler rehearsed the full migration chain on disposable local D1, then applied the sole pending production migration, `0032_homesliderx.sql`, to `onlibry-subscriptionx-db`. A second remote ledger check reported no pending migrations.
+
+The build triggered by the GitHub push is live at 100% on existing Worker `onlibry-web`, version `572c253c-d953-4bd8-9a66-2540a5804341`, deployment `bee3bec8-5c07-4657-b8d4-832a6321213a`. The duplicate local Wrangler client was stopped after verification, and the deployment was re-read to confirm the active version. The pre-release rollback target is `a2acf86a-1607-4828-97c3-1953fe128bd1`. Restore that Worker version if rollback is needed. The additive migration can stay in place.
+
+Production verification passed on both homepage hosts. The live Home Editor linked `Workspace-CzqSf6uf.js`, which contained the HomeSliderX workspace. Public slider delivery returned 200, the three legacy cards remained eligible, and anonymous slide and library requests returned 401. Chromium rendered the carousel and advanced to the next card at 1440 px and 390 px. Books, mock-test and quiz catalog reads also passed. Local HomeSliderX, ExamEngineX, AdsManagerX and Books migration tests and both builds passed before rollout. The local Cloudflare build skipped cover pre-rendering after an upstream fetch failed.
+
+Signed-in production authoring, R2 media upload and publishing remain pending for an authorized disposable banner. The rollout made no banner content changes.
+
 ## Feature branch candidate
 
 The verified implementation is `bf93feb` on `feature/homesliderx-v2`, based on `71b8420`. The homepage keeps one carousel and the existing D1 catalog feed. HomeSliderX draft, immutable version, settings, library and analytics records use the existing `BOOKS_DB` binding. Existing cards can be converted to editable drafts. Publication replaces the matching card in delivery, and a future replacement leaves the current live card active until its start.
@@ -28,8 +84,8 @@ Migration `0032_homesliderx.sql` creates settings, slides, versions, media-refer
 - BooksEngineX API, migration and Chrome fixtures, FileCollectionsX tests, SubscriptionX unit tests, ExamEngineX smoke/parser, AdsManagerX config/GPT, and Cloudflare API/route tests passed locally. The SubscriptionX compensation/gateway test process passed and cleaned up its data in a disposable Firestore emulator. The Firebase CLI wrapper reported an error after teardown.
 - ESLint on HomeSliderX sources, template validation, handbook PDF verification, both production builds and Git diff checks passed. Wrangler also packaged the existing Worker in dry-run mode. The Cloudflare build skipped cover pre-rendering after the existing upstream fetch failed.
 
-### Open release checks and limits
+### Authoring acceptance and feature limits
 
-Apply the additive migration first to a disposable D1 copy. Verify Firebase owner sign-in, existing R2 upload/reuse, legacy conversion against that catalog and real Worker delivery. Rehearse scheduling, publishing, rollback and the old Worker fallback. Record the outcome with the feature commit before asking for production approval. No production databases, records or deployments were modified during development.
+To complete authoring acceptance, use an owner session and a disposable banner. Verify media reuse, draft persistence, scheduled delivery and rollback. Confirm access is refused for a signed-in non-admin account.
 
 Course, university and semester audience rules need trusted account attributes. The delivered variable list covers book totals, free books, file totals, exam/quiz totals and countdown. Free-file totals, collection and plan variables are pending. Specific article or plan links can be pasted. QR supports imported artwork, video uses hosted URLs, and custom fonts use existing safe font stacks. Raster exports are stills and remain subject to browser/CORS limitations. Unique impressions estimate first visibility per tab session and device. Legacy analytics begins after conversion.

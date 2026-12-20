@@ -138,28 +138,38 @@ function Element({ element: item, layout, sources, editor, eager, reduced, text,
   </div>;
 }
 
-export function Banner({ banner, layout, sources, editor = false, eager = false, variables, onClick, height }) {
+export function Banner({ banner, layout, sources, editor = false, eager = false, variables, onClick, height, frame }) {
   const reduced = useReducedMotion();
   const href = editor ? '' : safeUrl(banner.slide.href);
   const usesCountdown = layout.elements.some(element => [element.text, ...(element.runs || []).map(run => run.text)]
     .some(value => value?.includes('{{countdown.remaining}}')));
   const countdown = useCountdown(usesCountdown ? banner.schedule.end : '');
   const text = value => getVariables(value, countdown ? { ...variables, 'countdown.remaining': countdown } : variables, banner.fallbacks);
-  return <div className="hs-banner" aria-label={banner.title}
-    style={{ aspectRatio: layout.width + ' / ' + layout.height, height }}>
+  const artRatio = layout.width / layout.height;
+  const ratio = frame?.fixed ? artRatio : frame?.ratio || artRatio;
+  return <div className="hs-banner" aria-label={banner.title} data-frame={frame ? (frame.fixed ? 'fixed' : 'ratio') : undefined}
+    style={{ aspectRatio: frame ? ratio : layout.width + ' / ' + layout.height,
+      height: height ?? (frame?.fixed ? frame.height : undefined),
+      minHeight: frame?.fixed ? undefined : frame?.minHeight || undefined,
+      maxHeight: frame?.fixed ? frame.height : frame?.maxHeight || undefined,
+      '--hs-art-ratio': artRatio, '--hs-frame-ratio': ratio }}>
     {layout.backgrounds.map((layer, index) => {
       const source = assetSource(layer, sources, editor);
       return <div className="hs-background" key={index} aria-hidden="true" style={{ opacity: layer.opacity,
         background: layer.kind === 'pattern' ? patterns[layer.pattern] : fillOf(layer), backgroundSize: '20px 20px', color: layer.fill }}>
-        {layer.kind === 'image' && source && <img src={source} alt="" style={mediaStyle(layer)}
+        {layer.kind === 'image' && source && <img src={source} alt="" style={{ ...mediaStyle(layer),
+          objectFit: 'var(--hs-image-fit, ' + layer.fit + ')' }}
           loading={eager ? 'eager' : 'lazy'} fetchPriority={eager ? 'high' : 'auto'} decoding="async" draggable={false} />}
-        {layer.kind === 'video' && source && !reduced && <video src={source} style={mediaStyle(layer)} tabIndex={-1}
+        {layer.kind === 'video' && source && !reduced && <video src={source} style={{ ...mediaStyle(layer),
+          objectFit: 'var(--hs-image-fit, ' + layer.fit + ')' }} tabIndex={-1}
           muted autoPlay loop playsInline preload={eager ? 'metadata' : 'none'} />}
       </div>;
     })}
     {href && <a className="hs-banner-link" {...linkAttributes(href, banner.slide.newTab)}
       aria-label={banner.slide.label || banner.title} onClick={() => onClick?.('banner')} />}
-    {layout.elements.map(element => <Element key={element.id} element={element} layout={layout} sources={sources}
-      editor={editor} eager={eager} reduced={reduced} text={text} click={onClick} />)}
+    <div className="hs-artboard">
+      {layout.elements.map(element => <Element key={element.id} element={element} layout={layout} sources={sources}
+        editor={editor} eager={eager} reduced={reduced} text={text} click={onClick} />)}
+    </div>
   </div>;
 }

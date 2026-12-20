@@ -48,6 +48,7 @@ try {
     headless: true, args: ['--no-sandbox', '--disable-gpu', '--disable-dev-shm-usage']
   });
   const page = await browser.newPage();
+  await page.setCacheEnabled(false);
   page.setDefaultTimeout(10000);
   const errors = [];
   const requests = [];
@@ -96,21 +97,27 @@ try {
       const boxes = [...banner.querySelectorAll('.hs-element-content')].map(item => item.getBoundingClientRect());
       const overlaps = boxes.some((a, index) => boxes.slice(index + 1).some(b =>
         a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1));
+      const contentBoxes = [...banner.querySelectorAll('.hs-element-content')].filter(item =>
+        item.textContent.trim() || item.hasAttribute('data-button')).map(item => item.getBoundingClientRect());
+      const contentOverlaps = contentBoxes.some((a, index) => contentBoxes.slice(index + 1).some(b =>
+        a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1));
       const clippedText = [...banner.querySelectorAll('h2,p,a.hs-element-content,.hs-element-content[data-button]')]
         .some(item => item.scrollHeight > item.clientHeight + 1 || item.scrollWidth > item.clientWidth + 1);
       return { overflow: document.documentElement.scrollWidth - innerWidth, height: base.height, width: base.width,
-        navPosition: nav.dataset.position, navSeparate: nav.getBoundingClientRect().top >= base.bottom - .5, overlaps, clippedText,
-        containsLinks: links.length === 2 && links.every(link => {
+        navPosition: nav.dataset.position, navSeparate: nav.getBoundingClientRect().top >= base.bottom - .5, overlaps,
+        contentOverlaps, clippedText, containsLinks: links.length === 2 && links.every(link => {
           const rect = link.getBoundingClientRect();
           return rect.top >= base.top - 1 && rect.left >= base.left - 1 && rect.right <= base.right + 1 && rect.bottom <= base.bottom + 1;
         }) };
     });
     assert.ok(geometry.overflow <= 1, 'Public carousel overflows at ' + width);
     assert.ok(geometry.height > 100 && geometry.containsLinks, 'Device links are clipped at ' + width + ': ' + JSON.stringify(geometry));
+    assert.ok(!geometry.clippedText, 'Banner text is clipped at ' + width + ': ' + JSON.stringify(geometry));
+    assert.ok(!geometry.contentOverlaps, 'Banner content overlaps at ' + width + ': ' + JSON.stringify(geometry));
     if (width < 768) {
       assert.ok(Math.abs(geometry.height - geometry.width * 192 / 390) < .7, 'Unexpected mobile ratio at ' + width);
       assert.equal(geometry.navPosition, 'outside');
-      assert.ok(geometry.navSeparate && !geometry.overlaps && !geometry.clippedText, 'Mobile overlap or clipping at ' + width + ': ' + JSON.stringify(geometry));
+      assert.ok(geometry.navSeparate && !geometry.overlaps, 'Mobile overlap or clipping at ' + width + ': ' + JSON.stringify(geometry));
       await page.evaluate(() => {
         window.testClicks = [];
         document.addEventListener('click', event => {
@@ -125,6 +132,9 @@ try {
       }, { once: true }));
       await page.click('.hs-banner a[href="/quizzes"]');
       assert.deepEqual(await page.evaluate(() => window.testClicks), ['/books', '/quizzes']);
+    } else {
+      assert.ok(Math.abs(geometry.width / geometry.height - 2.69) < .02,
+        'Desktop, laptop and tablet must share the 2.69:1 ratio at ' + width + ': ' + geometry.width + 'x' + geometry.height);
     }
     if (width === 390) publicMobile = geometry;
     if (screenshotDir && [390, 1440].includes(width)) {
@@ -263,6 +273,188 @@ try {
   assert.equal(await page.$eval('.admin-home .admin-tabs', node => node.textContent.includes('Legacy Slider Cards')), false);
   await page.locator('::-p-aria([name="HomeSliderX V2.0"][role="button"])').click();
   await page.waitForSelector('.hs-workspace');
+  const setSetting = (label, value) => page.evaluate((label, value) => {
+    const field = [...document.querySelectorAll('.hs-settings .hs-field')]
+      .find(node => node.querySelector('span')?.textContent.trim() === label);
+    if (!field) throw new Error('Setting field not found: ' + label);
+    const control = field.querySelector('select,input');
+    if (control.type === 'checkbox') {
+      if (control.checked !== Boolean(value)) control.click();
+      return;
+    }
+    const prototype = control instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(prototype, 'value').set.call(control, String(value));
+    control.dispatchEvent(new Event(control instanceof HTMLSelectElement ? 'change' : 'input', { bubbles: true }));
+  }, label, value);
+  const toggleCheck = (label, checked) => page.evaluate((label, checked) => {
+    const node = [...document.querySelectorAll('.hs-settings label')].find(item => {
+      const text = item.textContent.replace(/\s+/g, ' ').trim();
+      return text === label || text.endsWith(label);
+    });
+    if (!node) throw new Error('Setting checkbox not found: ' + label + ' — have: ' +
+      [...document.querySelectorAll('.hs-settings label')].map(item => item.textContent.replace(/\s+/g, ' ').trim()).join(' | '));
+    const control = node.querySelector('input[type="checkbox"]');
+    if (control.checked !== checked) control.click();
+  }, label, checked);
+  const getSetting = label => page.evaluate(label => {
+    const field = [...document.querySelectorAll('.hs-settings .hs-field')]
+      .find(node => node.querySelector('span')?.textContent.trim() === label);
+    if (!field) throw new Error('Setting field not found: ' + label);
+    const control = field.querySelector('select,input');
+    if (control.type === 'checkbox') return control.checked;
+    return control.type === 'number' ? Number(control.value) : control.value;
+  }, label);
+  const previewMeta = () => page.$eval('.hs-preview-meta', node => node.textContent.replace(/\s+/g, ' ').trim());
+  const previewRatio = () => page.$eval('.hs-preview-viewport .hs-banner', node => {
+    const rect = node.getBoundingClientRect();
+    return rect.width / rect.height;
+  });
+  const openSection = async title => {
+    await page.evaluate(title => {
+      const details = [...document.querySelectorAll('.hs-settings .hs-disclosure')]
+        .find(node => node.querySelector(':scope > summary')?.textContent.trim() === title);
+      if (details && !details.open) details.querySelector(':scope > summary').click();
+    }, title);
+    await page.waitForFunction(title => [...document.querySelectorAll('.hs-settings .hs-disclosure')]
+      .some(node => node.querySelector(':scope > summary')?.textContent.trim() === title && node.open), {}, title);
+  };
+  const clickAction = label => page.evaluate(label => {
+    const button = [...document.querySelectorAll('.hs-settings-actions button')]
+      .find(node => node.textContent.trim() === label);
+    if (!button) throw new Error('Setting action not found: ' + label);
+    button.click();
+  }, label);
+  const openSettings = async () => {
+    await page.waitForSelector('.hs-workspace-nav button:not([disabled])');
+    await page.locator('::-p-aria(Slider Settings)').click();
+    await page.waitForSelector('.hs-settings');
+    await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Saved settings loaded');
+  };
+  await page.goto(origin + '/__homesliderx?studio', { waitUntil: 'networkidle0' });
+  await openSettings();
+  await page.waitForSelector('.hs-settings .hs-live-preview .hs-banner');
+  await page.waitForFunction(() => /rendered 1440/.test(document.querySelector('.hs-preview-meta')?.textContent || ''));
+  assert.deepEqual(await page.$$eval('.hs-settings .hs-disclosure > summary', nodes => nodes.map(node => node.textContent.trim())),
+    ['Live device preview', 'Responsive dimensions', 'Device visibility and columns', 'Slider behaviour',
+      'Navigation controls', 'Advanced appearance', 'Mobile layout']);
+  assert.equal(await page.$$eval('.hs-settings .hs-disclosure[open]', nodes => nodes.length), 2);
+  await page.evaluate(() => [...document.querySelectorAll('.hs-settings summary')]
+    .find(node => node.textContent.trim() === 'Slider behaviour').click());
+  await page.waitForFunction(() => document.querySelectorAll('.hs-settings .hs-disclosure[open]').length === 3);
+  assert.match(await previewMeta(), /^1440 px · Desktop · rendered 1440 × [\d.]+ px · ratio 2\.69:1 \(configured 2\.69:1\)$/);
+  assert.deepEqual(await page.$$eval('.hs-preview-controls button', nodes => nodes.map(node => node.textContent.trim())),
+    ['Desktop', 'Laptop', 'Tablet landscape', 'Tablet portrait', 'Mobile landscape', 'Mobile']);
+  for (const [label, width] of [['Laptop', 1100], ['Tablet landscape', 1024], ['Tablet portrait', 820],
+    ['Mobile landscape', 430], ['Mobile', 390], ['Desktop', 1440]]) {
+    await page.locator('::-p-aria(' + label + ')').click();
+    await page.waitForFunction(expected => (document.querySelector('.hs-preview-meta')?.textContent || '').trim().startsWith(expected + ' px'), {}, width);
+  }
+  await page.$eval('input[aria-label="Custom preview width"]', input => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '1200');
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+  await page.waitForFunction(() => (document.querySelector('.hs-preview-meta')?.textContent || '').trim().startsWith('1200 px · Laptop'));
+  await page.locator('::-p-aria(Tablet portrait)').click();
+  await page.waitForFunction(() => /^820 px · Tablet · rendered 820/.test(document.querySelector('.hs-preview-meta')?.textContent || ''));
+  assert.ok(Math.abs(await previewRatio() - 2.69) < .02);
+  assert.deepEqual(await page.evaluate(() => [...[...document.querySelectorAll('.hs-settings .hs-field')]
+    .find(node => node.querySelector('span')?.textContent.trim() === 'Ratio Preset').querySelectorAll('option')]
+    .map(option => option.value)), ['16:9', '21:9', '3:1', '2.69:1', '4:1', 'custom']);
+  await setSetting('Ratio Preset', '16:9');
+  await page.waitForFunction(() => /configured 1\.78:1/.test(document.querySelector('.hs-preview-meta')?.textContent || ''));
+  assert.ok(Math.abs(await previewRatio() - 16 / 9) < .02);
+  assert.match(await previewMeta(), /ratio 1\.78:1 \(configured 1\.78:1\)/);
+  await setSetting('Link Ratios', false);
+  await page.waitForFunction(() => [...document.querySelectorAll('.hs-settings .hs-field span')]
+    .some(node => node.textContent.trim() === 'Ratio Tablet'));
+  assert.equal(await getSetting('Ratio Laptop'), 1.778);
+  await setSetting('Ratio Tablet', 3);
+  await page.waitForFunction(() => /configured 3\.00:1/.test(document.querySelector('.hs-preview-meta')?.textContent || ''));
+  assert.ok(Math.abs(await previewRatio() - 3) < .02);
+  await setSetting('Ratio Preset', 'custom');
+  await page.waitForFunction(() => [...document.querySelectorAll('.hs-settings .hs-field span')]
+    .some(node => node.textContent.trim() === 'Ratio Custom'));
+  await setSetting('Ratio Custom', 0.5);
+  await page.waitForSelector('.hs-settings [role="alert"]');
+  assert.match(await page.$eval('.hs-settings [role="alert"]', node => node.textContent), /ratioCustom/);
+  assert.equal(await page.$eval('.hs-settings-actions .hs-primary', node => node.disabled), true);
+  await setSetting('Ratio Custom', 2.5);
+  await page.waitForFunction(() => !document.querySelector('.hs-settings [role="alert"]'));
+  assert.equal(await page.$eval('.hs-settings-actions .hs-primary', node => node.disabled), false);
+  assert.match(await previewMeta(), /ratio 3\.00:1 \(configured 3\.00:1\)/);
+  await clickAction('Save slider settings');
+  await page.waitForFunction(() => document.querySelector('.hs-status')?.textContent === 'Slider settings saved.');
+  const stored = (await call('slides')).data.settings;
+  assert.equal(stored.ratioPreset, 'custom');
+  assert.equal(stored.ratioCustom, 2.5);
+  assert.equal(stored.linkRatios, false);
+  assert.equal(stored.ratioTablet, 3);
+  assert.equal(stored.ratioDesktop, 1.778);
+  assert.equal(stored.autoplay, false);
+
+  await page.reload({ waitUntil: 'networkidle0' });
+  await openSettings();
+  assert.equal(await getSetting('Ratio Preset'), 'custom');
+  assert.equal(await getSetting('Ratio Custom'), 2.5);
+  assert.equal(await getSetting('Link Ratios'), false);
+  assert.equal(await getSetting('Ratio Tablet'), 3);
+  assert.equal(await getSetting('Ratio Laptop'), 1.778);
+
+  await page.locator('::-p-aria(Laptop)').click();
+  await page.waitForFunction(() => (document.querySelector('.hs-preview-meta')?.textContent || '').trim().startsWith('1100 px · Laptop'));
+  await openSection('Device visibility and columns');
+  await toggleCheck('Show on Laptop', false);
+  await page.waitForSelector('.hs-preview-empty');
+  assert.equal(await page.$('.hs-preview-viewport .hs-banner'), null);
+  assert.match(await previewMeta(), /hidden on this device/);
+  await toggleCheck('Show on Laptop', true);
+  await page.waitForSelector('.hs-preview-viewport .hs-banner');
+  await openSection('Advanced appearance');
+  await setSetting('Image Fit', 'contain');
+  await openSection('Navigation controls');
+  await setSetting('Nav Size', 40);
+  await openSection('Slider behaviour');
+  await setSetting('Respect Motion', false);
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Unsaved changes');
+  assert.equal(await page.$eval('.hs-settings .hs-live-preview', node => node.style.getPropertyValue('--hs-image-fit')), 'contain');
+  assert.equal(await page.$eval('.hs-settings .hs-live-preview', node => node.style.getPropertyValue('--hs-nav-size')), '40px');
+  page.once('dialog', dialog => dialog.accept());
+  await clickAction('Restore last saved');
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Saved settings loaded');
+  assert.equal(await getSetting('Image Fit'), 'cover');
+  assert.equal(await getSetting('Nav Size'), 32);
+  assert.equal(await getSetting('Respect Motion'), true);
+
+  await page.setViewport({ width: 820, height: 1180 });
+  await page.goto(origin + '/__homesliderx', { waitUntil: 'networkidle0' });
+  await page.waitForSelector('.hs-slider-frame .hs-banner');
+  const publicTabletRatio = await page.$eval('.hs-slider-frame .hs-banner', node => {
+    const rect = node.getBoundingClientRect();
+    return rect.width / rect.height;
+  });
+  assert.ok(Math.abs(publicTabletRatio - 3) < .03, 'Saved tablet ratio should apply on the public homepage: ' + publicTabletRatio);
+
+  await page.setViewport({ width: 1440, height: 900 });
+  await page.goto(origin + '/__homesliderx?studio', { waitUntil: 'networkidle0' });
+  await openSettings();
+  await setSetting('Ratio Preset', '4:1');
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Unsaved changes');
+  page.once('dialog', dialog => dialog.accept());
+  await clickAction('Restore last saved');
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Saved settings loaded');
+  assert.equal(await getSetting('Ratio Preset'), 'custom');
+  assert.equal(await getSetting('Ratio Tablet'), 3);
+  page.once('dialog', dialog => dialog.accept());
+  await clickAction('Reset to defaults');
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Unsaved changes');
+  assert.equal(await getSetting('Ratio Preset'), '2.69:1');
+  assert.equal(await getSetting('Link Ratios'), true);
+  assert.equal(await page.$eval('.hs-settings-actions .hs-primary', node => node.disabled), false);
+  await page.waitForFunction(() => /configured 2\.69:1/.test(document.querySelector('.hs-preview-meta')?.textContent || ''));
+  page.once('dialog', dialog => dialog.accept());
+  await clickAction('Restore last saved');
+  await page.waitForFunction(() => document.querySelector('.hs-settings-state')?.textContent === 'Saved settings loaded');
+  assert.equal(await getSetting('Ratio Preset'), 'custom');
   assert.deepEqual(errors, []);
   console.log('HomeSliderX Chromium passed six mobile and five larger widths, plus swipe, inside navigation, preview parity and conversion.');
 } finally {

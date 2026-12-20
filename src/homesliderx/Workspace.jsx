@@ -2,11 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAuth } from '../contexts/AuthContext';
 import MediaLibrary from '../booksenginex/MediaLibrary';
 import Studio, { TemplatePreview } from './Studio';
+import SettingsPanel from './SettingsPanel';
 import { Fields } from './Fields';
 import { LinkPicker } from './Inspector';
 import { download, exportHtml, importHtml } from './formats';
 import { homeSlider } from './client';
-import { DEVICES, SCHEDULE_FIELDS, SETTINGS_FIELDS, SLIDE_FIELDS, blankBanner, legacyToBanner, validateBanner } from './model';
+import { DEVICES, SCHEDULE_FIELDS, SLIDE_FIELDS, blankBanner, legacyToBanner, validateBanner, validateSettings } from './model';
 import { builtInTemplates } from './templates';
 import { labelFor } from './studio-tools';
 import './studio.css';
@@ -27,6 +28,7 @@ export default function Workspace({ legacy = [] }) {
   const [versions, setVersions] = useState([]);
   const [nextVersionPage, setNextVersionPage] = useState(null);
   const [config, setConfig] = useState(null);
+  const [savedSettings, setSavedSettings] = useState(null);
   const [busy, setBusy] = useState(false);
   const [ready, setReady] = useState(false);
   const [message, notify] = useState('');
@@ -56,6 +58,7 @@ export default function Workspace({ legacy = [] }) {
     const data = await api('slides');
     setRecords(data.slides);
     setConfig(data);
+    setSavedSettings(data.settings);
     return data.slides;
   }
 
@@ -72,6 +75,7 @@ export default function Workspace({ legacy = [] }) {
       if (signal.aborted) return;
       setRecords(data.slides);
       setConfig(data);
+      setSavedSettings(data.settings);
       setLibrary(items.items);
       setReady(true);
       notify('');
@@ -413,19 +417,22 @@ export default function Workspace({ legacy = [] }) {
         </div>
       </article>)}
     </div>}
-    {ready && panel === 'Slider Settings' && config && <div className="hs-panel">
-      <h3>Carousel settings</h3>
-      <p>Mobile height uses each canvas when set to 0. Enter a target height at 390 px or set minimum and maximum rendered heights in pixels. Mobile navigation defaults to Outside.</p>
-      <Fields fields={SETTINGS_FIELDS} data={config.settings}
-        onChange={(key, value) => setConfig({ ...config, settings: { ...config.settings, [key]: value } })} />
-      <div className="hs-actions">
-        <button className="hs-primary" type="button" disabled={busy} onClick={() => task(async () => {
-          await api('settings', { revision: config.settingsRevision, settings: config.settings });
-          await loadRecords();
+    {ready && panel === 'Slider Settings' && config && <div className="hs-panel hs-settings-panel">
+      <h3>Slider settings</h3>
+      <SettingsPanel settings={config.settings} saved={savedSettings || config.settings} banner={banner} user={user} busy={busy}
+        onChange={values => setConfig(current => current ? { ...current, settings: { ...current.settings, ...values } } : current)}
+        onSave={() => task(async () => {
+          const settings = validateSettings(config.settings);
+          const result = await api('settings', { revision: config.settingsRevision, settings });
+          setConfig(current => current ? { ...current, settings, settingsRevision: result.revision } : current);
+          setSavedSettings(settings);
           notify('Slider settings saved.');
-        })}>Save slider settings</button>
-        <button type="button" disabled={busy} onClick={() => task(loadRecords)}>Reload settings</button>
-      </div>
+        })}
+        onReload={() => task(async () => {
+          await loadRecords();
+          notify('Last saved slider settings restored.');
+        })}
+        notify={notify} />
     </div>}
     {ready && panel === 'Scheduling and Targeting' && <div className="hs-panel">
       {banner ? <>
