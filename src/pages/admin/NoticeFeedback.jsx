@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bell, Check, MessageSquare, RefreshCw } from 'lucide-react';
 import { adminFetchInbox, adminMarkInboxRead } from '../../services/subscriptionService';
+import ExamNoticeMirrorPanel from '../../components/admin/ExamNoticeMirrorPanel';
 
 const labels = {file:'PDF request', mock:'Mock test request', quiz:'Quiz request', feedback:'Feedback',explanation_review:'Explanation review',book_issue:'Book issue'};
 const dateTime = new Intl.DateTimeFormat('en-IN', {dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'});
@@ -75,6 +76,8 @@ export default function NoticeFeedback() {
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-sm text-red-800">{error}</p>}
       {!result && !error && <p role="status" className="text-sm text-slate-600">Loading notices…</p>}
       {result?.items.length === 0 && <p className="rounded-lg border border-dashed p-4 text-sm text-slate-600">No notices here yet.</p>}
+
+      <ExamNoticeMirrorPanel />
 
       {result?.items.map(item => (
         <article key={item.id} className={"rounded-xl border p-3 sm:p-4 " + (item.read_at ? 'border-slate-200' : 'border-emerald-200 bg-emerald-50')}>

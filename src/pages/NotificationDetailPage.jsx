@@ -2,20 +2,23 @@ import { sendToLoggerX } from '../services/loggerService';
 import { useMeaningfulArticle } from '../algorithmx/activity';
 import PageSkeleton from '../components/PageSkeleton';
 // src/pages/NotificationDetailPage.jsx
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { getExamUpdates } from '../services/examFetchService';
-import ExamUpdateCard from '../components/ExamUpdateCard';
+import ExamNoticePdfViewer from '../components/ExamNoticePdfViewer';
+import { downloadOriginalPdf } from '../utils/examNoticePdf';
 import { getNotificationByIdFromD1 } from '../services/d1Service';
 import { getCategoryColorClass } from '../services/categoryService';
+import { ArrowLeft, Calendar, Download, ExternalLink, FileText, GraduationCap, Building2, Tag } from 'lucide-react';
 
 
 function NotificationDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [notification, setNotification] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const [state, setState] = useState({ loadedId: null, notification: null, error: null });
+  const loading = state.loadedId !== id;
+  const notification = loading ? null : state.notification;
+  const error = loading ? null : state.error;
   const resourceId=notification?.id==null?null:String(notification.id);
   useMeaningfulArticle('notice',resourceId);
   useEffect(()=>{
@@ -24,13 +27,15 @@ function NotificationDetailPage() {
 
   useEffect(() => {
     let active = true;
-    setLoading(true); setError(null); setNotification(null);
     (async () => {
       try {
         const data = id.startsWith('examfetch:') ? (await getExamUpdates()).find(r => String(r.id) === id.slice(10)) : await getNotificationByIdFromD1(id);
-        if (active) { setNotification(data || null); if (!data) setError('Notification not found'); }
-      } catch { if (active) setError('Unable to load notification'); }
-      finally { if (active) setLoading(false); }
+        if (active) {
+          setState({ loadedId: id, notification: data || null, error: data ? null : 'Notification not found' });
+        }
+      } catch {
+        if (active) setState({ loadedId: id, notification: null, error: 'Unable to load notification' });
+      }
     })();
     return () => { active = false; };
   }, [id]);
@@ -79,7 +84,105 @@ function NotificationDetailPage() {
     );
   }
 
-  if (id.startsWith('examfetch:')) return <div className="bg-white rounded-xl p-4 md:p-6 max-w-3xl mx-auto space-y-4"><button onClick={() => navigate('/notifications')} className="text-green-700 text-sm">← Back to Notifications</button><ExamUpdateCard record={notification} detail /></div>;
+  if (id.startsWith('examfetch:')) {
+    const publishedLabel = notification.published
+      ? `Published: ${notification.published}`
+      : notification.examPeriod
+        ? `Exam period (inferred): ${notification.examPeriod}`
+        : 'Date unavailable';
+    const courseLabel = [
+      notification.courses,
+      notification.semester ? `Semester ${notification.semester}` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    const categoryLabel = notification.type || 'Exam Notice';
+
+    return (
+      <div className="w-full min-w-0 space-y-4">
+        <header className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+            <button
+              type="button"
+              onClick={() => navigate('/notifications')}
+              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-green-700 hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 rounded"
+            >
+              <ArrowLeft size={15} />
+              Back to Notifications
+            </button>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {notification.url && (
+                <a
+                  href={notification.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-green-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-green-800 hover:bg-green-50 transition"
+                >
+                  <FileText size={14} />
+                  Notice
+                </a>
+              )}
+              {notification.source && (
+                <a
+                  href={notification.source}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                >
+                  <ExternalLink size={14} />
+                  Source
+                </a>
+              )}
+              {(notification.mirroredUrl || notification.url) && (
+                <button
+                  type="button"
+                  onClick={() => downloadOriginalPdf(notification.mirroredUrl || notification.url, notification.title)}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs sm:text-sm font-medium text-white hover:bg-green-700 transition"
+                >
+                  <Download size={14} />
+                  Download PDF
+                </button>
+              )}
+            </div>
+          </div>
+
+          <h1 className="!text-slate-900 text-lg sm:text-xl lg:text-2xl font-bold leading-snug break-words">
+            {notification.title}
+          </h1>
+
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-600">
+            {notification.university && (
+              <span className="inline-flex items-center gap-1.5 font-semibold text-green-700">
+                <Building2 size={14} className="shrink-0" />
+                <span>{notification.university}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <Calendar size={14} className="shrink-0 text-slate-400" />
+              <span>{publishedLabel}</span>
+            </span>
+            {courseLabel && (
+              <span className="inline-flex items-center gap-1.5">
+                <GraduationCap size={14} className="shrink-0 text-slate-400" />
+                <span>{courseLabel}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-800">
+              <Tag size={12} className="shrink-0" />
+              <span>{categoryLabel}</span>
+            </span>
+          </div>
+        </header>
+
+        <ExamNoticePdfViewer
+          pdfUrl={notification.mirroredUrl || notification.url}
+          title={notification.title}
+          sourceUrl={notification.source}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="bg-white rounded-xl p-4 md:p-6 max-w-3xl mx-auto">

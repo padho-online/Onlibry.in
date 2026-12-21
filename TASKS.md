@@ -1,5 +1,17 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## ExamFetchX R2 PDF Mirroring & Automatic Ingestion V1
+
+Implemented server-side PDF mirroring into existing R2 bucket `RENDER_JOBS` (`buck`) and D1 table `exam_notice_mirrors` (`subscriptionx/migrations/0033_exam_notice_mirrors.sql`) via `lib/exam-notice-mirror.js`, `lib/exam-notice-mirror-service.js`, and `cloudflare/worker.js` (`/api/exam-updates`). Includes SSRF/redirect/size/`%PDF-` validation, SHA-256 deduplication, Google Drive `/file/d/<id>` resolution, HTTP Range + CORS R2 delivery (`?mirror=<id>`), automatic background mirroring for new notices, resumable batch backfill (`batchSize=10`), and admin diagnostics in `src/components/admin/ExamNoticeMirrorPanel.jsx` inside `NoticeFeedback.jsx`. `src/services/examFetchService.js` and `NotificationDetailPage.jsx` prefer `mirroredUrl || url` while preserving original `url` and `source`.
+
+Checks passed: `node lib/exam-notice-mirror.test.mjs`, `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, ESLint, and `npm run build:cloudflare:production`.
+
+## Exam Notice Detail Page V2 (Full-Width Layout + Custom PDF.js Viewer)
+
+Implemented the full-width Exam Notice Detail Page V2 for `examfetch:` notifications in [NotificationDetailPage.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/pages/NotificationDetailPage.jsx), [MainLayout.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/layouts/MainLayout.jsx), [ExamNoticePdfViewer.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/components/ExamNoticePdfViewer.jsx), [ExamNoticePdfViewer.css](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/components/ExamNoticePdfViewer.css), [examNoticePdf.js](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/utils/examNoticePdf.js), and [examNoticePdf.test.mjs](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/utils/examNoticePdf.test.mjs).
+
+Checks passed: ESLint (`0` errors, `0` warnings on changed/new files), `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`. Live browser/viewport verification against live university PDF URLs (including CORS-restricted upstream hosts) remains pending.
+
 ## HomeSliderX responsive frame and advanced Slider Settings
 
 Implemented on `codex/homesliderx-mobile-layout`, merged with the Home Editor stability and Small Links release, and pushed to `origin/main` as release commit `3800841`. Desktop, laptop and tablet banners share a 2.69:1 default frame ratio computed from rendered container width (1440 × 535, 1024 × 381, 768 × 286 artboards); mobile is unchanged. Slider Settings has collapsible advanced sections and a live device preview with real rendered dimensions/ratio, save/restore/reset, linked or per-device ratios, height/container controls, device visibility, behaviour, navigation, appearance and mobile layout options. Public carousel, studio preview and settings use shared `frame.js` geometry; templates and proportional adaptation were updated.

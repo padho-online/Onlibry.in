@@ -165,6 +165,93 @@ async function handler(request, env, context) {
         if (error?.code === 'BROWSER_CAPACITY') return res.status(202).json({ deferred: true, retryAt: error.retryAt });
         return res.status(503).json({ error: 'Queue unavailable' });
       }
+    } else if (path === '/api/exam-updates') {
+      if (query.mirror) {
+        if (!env.BOOKS_DB || !env.RENDER_JOBS) {
+          return new Response(JSON.stringify({ error: 'Mirror storage unavailable' }), {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        const { serveMirroredPdf } = await import('../lib/exam-notice-mirror-service.js');
+        return serveMirroredPdf(env.BOOKS_DB, env.RENDER_JOBS, query.mirror, request);
+      }
+      if (query.admin) {
+        res.setHeader('Cache-Control', 'private, no-store');
+        if (staging) return unavailable();
+        const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+        const authResult = await verifyIndexXAdmin(req);
+        if (!authResult.allowed) return res.status(authResult.status).json({ error: 'Admin access required' });
+        if (!env.BOOKS_DB || !env.RENDER_JOBS) return res.status(503).json({ error: 'Mirror storage unavailable' });
+        const svc = await import('../lib/exam-notice-mirror-service.js');
+        if (request.method === 'GET' && query.admin === 'stats') {
+          return res.status(200).json(await svc.getMirrorStats(env.BOOKS_DB, query));
+        }
+        if (request.method === 'POST') {
+          const text = hasRequestBody(request.method) ? await readRequestBodyText(request) : '';
+          let body = {};
+          try { body = text ? JSON.parse(text) : {}; } catch { return res.status(400).json({ error: 'Invalid JSON body' }); }
+          if (query.admin === 'sync_catalog') {
+            const { readUniversityExamUpdates } = await import('../api/exam-updates.js');
+            const records = await readUniversityExamUpdates();
+            return res.status(200).json(await svc.syncMirrorCatalog(env.BOOKS_DB, records));
+          }
+          if (query.admin === 'backfill') {
+            return res.status(200).json(await svc.runMirrorBackfillBatch(env.BOOKS_DB, env.RENDER_JOBS, {
+              batchSize: body.batchSize,
+              ignorePause: Boolean(body.ignorePause),
+            }));
+          }
+          if (query.admin === 'pause' || query.admin === 'resume') {
+            const paused = query.admin === 'pause' ? 1 : 0;
+            await env.BOOKS_DB
+              .prepare('UPDATE exam_notice_mirror_state SET paused = ?, updated_at = ? WHERE id = 1')
+              .bind(paused, Date.now())
+              .run();
+            return res.status(200).json({ paused: Boolean(paused) });
+          }
+          if (query.admin === 'retry_failed') {
+            if (body.notificationId) {
+              await env.BOOKS_DB
+                .prepare("UPDATE exam_notice_mirrors SET status = 'pending', next_retry_at = 0, updated_at = ? WHERE notification_id = ? AND status IN ('failed', 'unsupported')")
+                .bind(Date.now(), String(body.notificationId))
+                .run();
+            } else {
+              await env.BOOKS_DB
+                .prepare("UPDATE exam_notice_mirrors SET status = 'pending', next_retry_at = 0, updated_at = ? WHERE status = 'failed'")
+                .bind(Date.now())
+                .run();
+            }
+            return res.status(200).json({ reset: true });
+          }
+        }
+        return res.status(400).json({ error: 'Unsupported mirror admin action' });
+      }
+      if (query.feed === 'recruit' || request.method !== 'GET') {
+        await examUpdates(req, res);
+      } else {
+        try {
+          const { readUniversityExamUpdates } = await import('../api/exam-updates.js');
+          const rawRecords = await readUniversityExamUpdates();
+          const svc = env.BOOKS_DB ? await import('../lib/exam-notice-mirror-service.js') : null;
+          const records = svc ? await svc.attachMirroredUrls(env.BOOKS_DB, rawRecords) : rawRecords;
+          if (!staging && svc && env.RENDER_JOBS && context?.waitUntil) {
+            context.waitUntil((async () => {
+              const syncRes = await svc.syncMirrorCatalog(env.BOOKS_DB, rawRecords);
+              if (syncRes.inserted > 0 && syncRes.inserted <= 10) {
+                await svc.runMirrorBackfillBatch(env.BOOKS_DB, env.RENDER_JOBS, {
+                  batchSize: Math.min(syncRes.inserted, 3),
+                });
+              }
+            })().catch(() => {}));
+          }
+          res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
+          return res.status(200).json({ records });
+        } catch {
+          res.setHeader('Cache-Control', 'no-store');
+          return res.status(502).json({ error: 'Exam updates temporarily unavailable' });
+        }
+      }
     } else if (Object.hasOwn(handlers, path)) {
       await handlers[path](req, res);
     } else if (path === '/api/razorpay-webhook') {

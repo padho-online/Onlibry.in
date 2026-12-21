@@ -1,0 +1,119 @@
+.exam-notice-viewer {
+  --scale-factor: 1;
+  color-scheme: light;
+}
+
+.exam-notice-scroll {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+  padding: 12px;
+  background-color: #f1f5f9;
+  overflow-x: hidden;
+  overflow-y: visible;
+  -webkit-overflow-scrolling: touch;
+}
+
+.exam-notice-viewer:fullscreen {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  background-color: #f8fafc;
+}
+
+.exam-notice-viewer:fullscreen .exam-notice-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto;
+  overflow-y: auto;
+}
+
+@media (min-width: 768px) {
+  .exam-notice-scroll {
+    flex-direction: row;
+    align-items: flex-start;
+    gap: 20px;
+    padding: 20px 24px;
+    height: clamp(500px, 74vh, 920px);
+    overflow-x: auto;
+    overflow-y: auto;
+    scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+  }
+
+  .exam-notice-viewer:fullscreen .exam-notice-scroll {
+    height: auto;
+    overflow-x: auto;
+    overflow-y: auto;
+  }
+}
+
+.exam-notice-page {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.exam-notice-page-surface {
+  position: relative;
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+  overflow: hidden;
+}
+
+/* Scoped PDF.js TextLayer styles for accurate selectable text */
+.exam-notice-viewer .textLayer {
+  position: absolute;
+  text-align: initial;
+  inset: 0;
+  overflow: clip;
+  opacity: 1;
+  line-height: 1;
+  -webkit-text-size-adjust: none;
+  -moz-text-size-adjust: none;
+  text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+  caret-color: CanvasText;
+  z-index: 2;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.exam-notice-viewer .textLayer.highlighting {
+  touch-action: none;
+}
+
+.exam-notice-viewer .textLayer :is(span, br) {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+
+.exam-notice-viewer .textLayer > :not(.markedContent),
+.exam-notice-viewer .textLayer .markedContent span:not(.markedContent) {
+  z-index: 1;
+}
+
+.exam-notice-viewer .textLayer span.markedContent {
+  top: 0;
+  height: 0;
+}
+
+.exam-notice-viewer .textLayer span[role="img"] {
+  -webkit-user-select: none;
+  -moz-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+.exam-notice-viewer .textLayer ::selection {
+  background: rgba(22, 163, 74, 0.28);
+  color: transparent;
+}

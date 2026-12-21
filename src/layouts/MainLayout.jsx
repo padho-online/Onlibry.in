@@ -7,11 +7,12 @@ function MainLayout({ children }) {
   const fullReading = /^\/books\/[^/]+\/read(?:\/|$)/.test(pathname);
   if (fullReading) return <main className="onlibry-reading-layout">{children}</main>;
   const fullBooks = /^\/(?:admin\/)?books(?:\/|$)/.test(pathname);
+  const isNotificationDetail = pathname.startsWith('/notification/');
   const isHome = pathname.startsWith('/current-affairs') || ['/exam-updates','/notifications'].includes(pathname) || pathname === '/' || pathname === '/blog' || pathname.startsWith('/blog/');
   return (
     <div className="flex flex-col min-h-screen w-full min-w-0">
       <Header />
-      <main className={isHome || fullBooks ? "flex-1 w-full min-w-0 px-3 lg:px-3 py-6" : "flex-1 w-full min-w-0 container mx-auto px-4 py-6 max-w-7xl"}>
+      <main className={isHome || fullBooks || isNotificationDetail ? "flex-1 w-full min-w-0 px-3 lg:px-4 py-4 md:py-6" : "flex-1 w-full min-w-0 container mx-auto px-4 py-6 max-w-7xl"}>
         {children}
       </main>
       <Footer />

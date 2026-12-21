@@ -1,5 +1,17 @@
 # Onlibry.in recovery and release handover
 
+## ExamFetchX R2 PDF Mirroring & Automatic Ingestion V1
+
+Added `subscriptionx/migrations/0033_exam_notice_mirrors.sql`, `lib/exam-notice-mirror.js`, `lib/exam-notice-mirror-service.js`, `lib/exam-notice-mirror.test.mjs`, `src/components/admin/ExamNoticeMirrorPanel.jsx`, and `/api/exam-updates` mirroring/delivery/admin routes in `cloudflare/worker.js`. Frontend `examFetchService.js` and `NotificationDetailPage.jsx` load `mirroredUrl || url` in `ExamNoticePdfViewer.jsx` while preserving original `url` and `source`.
+
+Checks passed: `node lib/exam-notice-mirror.test.mjs`, `node src/utils/examNoticePdf.test.mjs`, required ExamEngineX/AdsManagerX tests, ESLint, and `npm run build:cloudflare:production`.
+
+## Exam Notice Detail Page V2 (Full-Width Layout + Custom PDF.js Viewer)
+
+Updated `/notification/:id` in `src/layouts/MainLayout.jsx` and `src/pages/NotificationDetailPage.jsx` to use full viewport width for `examfetch:` exam notices with a compact academic header and client-side Mozilla PDF.js viewer (`src/components/ExamNoticePdfViewer.jsx`, `src/components/ExamNoticePdfViewer.css`, `src/utils/examNoticePdf.js`). Desktop (`>= 768px`) arranges PDF pages horizontally with `IntersectionObserver` lazy rendering, `TextLayer` text selection, zoom/fit-width/fullscreen controls, and Shift+wheel horizontal scroll; mobile (`< 768px`) arranges pages vertically with natural document scrolling. Zero Cloudflare Browser Rendering calls and zero PDF-to-image conversions were added.
+
+Checks passed: ESLint, `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`. Not deployed. Next: verify in a live browser at desktop (1920/1440/1366/1280), tablet (1024/768), and mobile (390/375/360) viewports with real exam notice PDFs and confirm CORS headers on any R2-hosted notice PDFs.
+
 ## HomeSliderX responsive frame and advanced Slider Settings
 
 Release commit `3800841` (merge of implementation `5dace1a` with Home Editor stability `3556db4`) is pushed to `origin/main` and `codex/homesliderx-mobile-layout`. Desktop, laptop and tablet banners share the default 2.69:1 frame ratio derived from rendered container width; tablet is compact; mobile stays unchanged. Slider Settings now has collapsible advanced controls and a live multi-device preview using the same renderer as the public homepage. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for measurements, files, tests, limitations and continuation steps.
