@@ -1,5 +1,18 @@
 /* src/blogger/styles/blogger.css */
 
+#onlibry-article-body svg,
+.blog-content svg {
+  max-width: 100%;
+  height: auto;
+}
+
+#onlibry-article-body .katex-display,
+.blog-content .katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
 /* TipTap Editor Styles */
 .ProseMirror {
   min-height: 400px;

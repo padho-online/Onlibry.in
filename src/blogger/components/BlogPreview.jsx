@@ -3,6 +3,7 @@
 import React from 'react';
 import { sanitizeHtml } from '../utils/sanitizeHtml';
 import '../styles/blogger.css';
+import 'katex/dist/katex.min.css';
 
 const BlogPreview = ({ title, content }) => {
   return (
