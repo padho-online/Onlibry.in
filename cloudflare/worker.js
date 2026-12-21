@@ -188,7 +188,13 @@ async function handler(request, env, context) {
           });
         }
         const { serveMirroredPdf } = await import('../lib/exam-notice-mirror-service.js');
-        return serveMirroredPdf(env.BOOKS_DB, env.RENDER_JOBS, query.mirror, request);
+        return serveMirroredPdf(env.BOOKS_DB, env.RENDER_JOBS, query.mirror, request, {
+          async lookupRecord(targetId) {
+            const { readUniversityExamUpdates } = await import('../api/exam-updates.js');
+            const all = await readUniversityExamUpdates();
+            return all.find((r) => String(r.id) === String(targetId)) || null;
+          },
+        });
       }
       if (query.admin) {
         res.setHeader('Cache-Control', 'private, no-store');

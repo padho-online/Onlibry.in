@@ -98,6 +98,8 @@ function NotificationDetailPage() {
       .filter(Boolean)
       .join(' · ');
     const categoryLabel = notification.type || 'Exam Notice';
+    const viewerPdfUrl = notification.mirroredUrl
+      || (notification.url ? `/api/exam-updates?mirror=${encodeURIComponent(String(notification.id))}` : '');
 
     return (
       <>
@@ -139,10 +141,10 @@ function NotificationDetailPage() {
                     Source
                   </a>
                 )}
-                {(notification.mirroredUrl || notification.url) && (
+                {viewerPdfUrl && (
                   <button
                     type="button"
-                    onClick={() => downloadOriginalPdf(notification.mirroredUrl || notification.url, notification.title)}
+                    onClick={() => downloadOriginalPdf(viewerPdfUrl, notification.title)}
                     className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs sm:text-sm font-medium text-white hover:bg-green-700 transition"
                   >
                     <Download size={14} />
@@ -181,7 +183,8 @@ function NotificationDetailPage() {
           </header>
 
           <ExamNoticePdfViewer
-            pdfUrl={notification.mirroredUrl || notification.url}
+            pdfUrl={viewerPdfUrl}
+            originalUrl={notification.url}
             title={notification.title}
             sourceUrl={notification.source}
           />

@@ -207,7 +207,7 @@ function PdfPageItem({
   );
 }
 
-export default function ExamNoticePdfViewer({ pdfUrl, title, sourceUrl }) {
+export default function ExamNoticePdfViewer({ pdfUrl, originalUrl, title, sourceUrl }) {
   const rootRef = useRef(null);
   const scrollRef = useRef(null);
   const programmaticScrollUntilRef = useRef(0);
@@ -715,7 +715,7 @@ export default function ExamNoticePdfViewer({ pdfUrl, title, sourceUrl }) {
               Retry
             </button>
             <a
-              href={pdfUrl}
+              href={originalUrl || pdfUrl}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
