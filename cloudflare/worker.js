@@ -1,7 +1,8 @@
 import renderPage from '../lib/renderx-pages.js';
 import renderCurrentAffairs from '../lib/currentaffairs-public.js';
 import renderSitemap from '../api/sitemap.js';
-import examUpdates from '../api/exam-updates.js';
+import examUpdates, { readUniversityExamUpdates } from '../api/exam-updates.js';
+import { isExamNoticePath } from '../src/services/examFetchService.js';
 import retiredOrder from '../api/create-order.js';
 import { hasRequestBody, parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
 import { publicOrigins } from './public-origins.js';
@@ -22,7 +23,7 @@ const handlers = {
   '/api/create-order': retiredOrder,
   '/api/exam-updates': examUpdates,
 };
-const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories|books))?\.xml$/;
+const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories|books|exam-updates))?\.xml$/;
 const bookSeoPath = /^\/books(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
 
@@ -49,6 +50,19 @@ async function handler(request, env, context) {
       blogOrigin: origins.blogOrigin,
       currentAffairsOrigin: origins.currentAffairsOrigin,
       fetchPublic: origins.fetchPublic,
+      async universityNotices() {
+        if (origins.fixtures) return [];
+        const cache = globalThis.caches?.default;
+        const key = new Request(new URL('/__cache/university-notice-seo-v1', url.origin));
+        const cached = await cache?.match(key);
+        if (cached) return cached.json();
+
+        const records = await readUniversityExamUpdates();
+        if (cache) context.waitUntil(cache.put(key, Response.json(records, {
+          headers: { 'Cache-Control': 'public, max-age=300' },
+        })).catch(console.warn));
+        return records;
+      },
       async loadRenderTemplate() {
         const template = await env.ASSETS.fetch(new URL('/renderx-template.html', url));
         if (!template.ok) throw new Error('RenderX template is missing');
@@ -266,6 +280,9 @@ async function handler(request, env, context) {
       query.path = path;
       if (path === '/books' && query.view === 'saved') res.setHeader('X-Robots-Tag', 'noindex, follow');
       req.bookSeo = async slug => (await import('../booksenginex/discovery.mjs')).bookSeoRow(env.BOOKS_DB, slug);
+      await renderPage(req, res);
+    } else if (path === '/exam-updates' || isExamNoticePath(path)) {
+      query.path = path;
       await renderPage(req, res);
     } else if (isSpaRoute(path)) {
       // Static Asset _redirects rules do not run when this Worker handles an

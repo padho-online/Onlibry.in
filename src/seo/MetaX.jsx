@@ -2,6 +2,7 @@
 // MetaX V1.0 — Onlibry SEO Engine
 
 import { useLocation } from "react-router-dom";
+import { isExamNoticePath } from "../services/examFetchService";
 
 const DOMAIN = "https://onlibry.in";
 
@@ -114,7 +115,7 @@ export default function MetaX({ post = null }) {
   const { pathname } = useLocation();
 
   const path = pathname.replace(/\/+$/, "") || "/";
-  if (path.startsWith("/current-affairs") || path.startsWith("/files/collections/") ||
+  if (isExamNoticePath(path) || path.startsWith("/current-affairs") || path.startsWith("/files/collections/") ||
       /^\/books(?:\/|$)/.test(path) || path === "/search") return null;
 
   const isArticle =

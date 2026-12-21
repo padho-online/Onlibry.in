@@ -4,7 +4,7 @@ import PageSkeleton from '../components/PageSkeleton';
 // src/pages/NotificationDetailPage.jsx
 import React, { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getExamUpdates } from '../services/examFetchService';
+import { examNoticeMetadata, getExamUpdates } from '../services/examFetchService';
 import ExamUpdateCard from '../components/ExamUpdateCard';
 import { getNotificationByIdFromD1 } from '../services/d1Service';
 import { getCategoryColorClass } from '../services/categoryService';
@@ -79,7 +79,18 @@ function NotificationDetailPage() {
     );
   }
 
-  if (id.startsWith('examfetch:')) return <div className="bg-white rounded-xl p-4 md:p-6 max-w-3xl mx-auto space-y-4"><button onClick={() => navigate('/notifications')} className="text-green-700 text-sm">← Back to Notifications</button><ExamUpdateCard record={notification} detail /></div>;
+  if (id.startsWith('examfetch:')) {
+    const { title, description, canonical } = examNoticeMetadata(notification);
+    return <>
+      <title>{title}</title>
+      <meta name="description" content={description} />
+      <link rel="canonical" href={canonical} />
+      <div className="bg-white rounded-xl p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+        <button onClick={() => navigate('/notifications')} className="text-green-700 text-sm">← Back to Notifications</button>
+        <ExamUpdateCard record={notification} detail />
+      </div>
+    </>;
+  }
 
   return (
     <div className="bg-white rounded-xl p-4 md:p-6 max-w-3xl mx-auto">
