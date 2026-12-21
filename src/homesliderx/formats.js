@@ -1,5 +1,13 @@
 import { MAX_BYTES, validateBanner } from './model.js';
 
+// Leave room for JSON indentation and for canonical HTML's escaped attributes.
+const MAX_JSON_SOURCE_BYTES = MAX_BYTES * 2;
+const MAX_HTML_BYTES = MAX_BYTES * 4;
+export function checkSourceSize(bytes, mode) {
+  const limit = mode === 'HTML' ? MAX_HTML_BYTES : MAX_JSON_SOURCE_BYTES;
+  if (bytes > limit) throw new Error(mode + ' source exceeds ' + limit / 1024 + ' KiB.');
+}
+
 const escape = value => String(value).replace(/[&<>"']/g, char =>
   ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const attr = (key, value) => ' data-' + key + '="' + escape(JSON.stringify(value)) + '"';
@@ -40,7 +48,7 @@ function payload(node, key) {
 }
 
 export function importHtml(text) {
-  if (new TextEncoder().encode(text).length > MAX_BYTES * 4) throw new Error('HTML exceeds the import limit.');
+  checkSourceSize(new TextEncoder().encode(text).length, 'HTML');
   const template = document.createElement('template');
   template.innerHTML = text;
   const root = template.content;

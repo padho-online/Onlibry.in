@@ -10,7 +10,21 @@ Checks passed: `node lib/exam-notice-mirror.test.mjs`, `node src/utils/examNotic
 
 Implemented the full-width Exam Notice Detail Page V2 for `examfetch:` notifications in [NotificationDetailPage.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/pages/NotificationDetailPage.jsx), [MainLayout.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/layouts/MainLayout.jsx), [ExamNoticePdfViewer.jsx](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/components/ExamNoticePdfViewer.jsx), [ExamNoticePdfViewer.css](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/components/ExamNoticePdfViewer.css), [examNoticePdf.js](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/utils/examNoticePdf.js), and [examNoticePdf.test.mjs](file:///c:/Users/mdhab/HABIBUL/PROJECT%20HUB/Onlibry.in/src/utils/examNoticePdf.test.mjs).
 
-Checks passed: ESLint (`0` errors, `0` warnings on changed/new files), `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`. Live browser/viewport verification against live university PDF URLs (including CORS-restricted upstream hosts) remains pending.
+Checks passed: ESLint (`0` errors, `0` warnings on changed/new files), `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`.
+
+## HomeSliderX full-frame device layouts
+
+The carousel uses Previous, Next and slide indicators across device groups. The shared renderer fills the saved frame using the published device layer positions. A pre-existing publication can display with the new rendering automatically. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the reproduction and verification.
+
+## HomeSliderX widescreen artwork and navigation
+
+Released as `a2d3f5a` on GitHub main. Production `onlibry-web` version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` serves 100% of traffic. Live Chromium verification passed for the published Onlibry Books banner at 1920, 1440 and 390 px, including artwork, the Books link, both directional buttons and Pause/Resume. The release requires no banner republish. See [HomeSliderX progress](docs/homesliderx/PROGRESS.md) for the verification and rollback details.
+
+A saved but empty Custom canvas no longer replaces a standard banner at its breakpoint. The public carousel and live previews use the same artwork selection. Carousel controls group two directional buttons, slide indicators and a labeled playback control.
+
+## HomeSliderX 800 KiB banner limit
+
+The JSON editor, autosave, publishing and reusable designs now share the 800 KiB banner limit. The legacy 192 KiB build can continue to serve existing rotations, but use the current release to edit banners above its old limit.
 
 ## HomeSliderX responsive frame and advanced Slider Settings
 

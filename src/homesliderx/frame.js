@@ -55,17 +55,16 @@ export function navVisibility(settings = {}, device) {
   };
 }
 
-// Fit an authoring canvas to the frame ratio, shrinking and centring content
-// when the current artboard is taller than the target ratio.
-export function shrinkLayout(layout, ratio) {
-  const height = Math.round(layout.width / ratio);
-  const scale = Math.min(1, height / layout.height);
-  const dx = layout.width * (1 - scale) / 2;
-  const dy = (height - layout.height * scale) / 2;
+// Persist the same vertical proportions used by the responsive renderer.
+export function matchFrameRatio(layout, ratio) {
+  const height = Math.min(1600, Math.max(100, Math.round(layout.width / ratio)));
+  if (height === layout.height) return layout;
+  const scaleY = height / layout.height;
+  const scale = Math.min(1, scaleY);
   const round = value => Math.round(value * 100) / 100;
   return { ...layout, height, elements: layout.elements.map(element => ({
-    ...element, x: round(element.x * scale + dx), y: round(element.y * scale + dy),
-    w: round(element.w * scale), h: round(element.h * scale),
+    ...element, y: Math.min(4096, Math.max(-4096, round((element.y + layout.padding) * scaleY - layout.padding))),
+    h: Math.min(2400, Math.max(1, round(element.h * scaleY))),
     fontSize: Math.max(6, round(element.fontSize * scale)), radius: round(element.radius * scale),
     padding: round(element.padding * scale), border: round(element.border * scale),
     letterSpacing: round(element.letterSpacing * scale), wordSpacing: round(element.wordSpacing * scale),

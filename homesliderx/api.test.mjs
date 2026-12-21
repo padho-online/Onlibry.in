@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fixture } from './fixture.mjs';
-import { blankBanner, deviceAt, emptyLayout, isEligible, layoutAt, legacyToBanner, newElement, safeUrl, validateBanner } from '../src/homesliderx/model.js';
+import { fixture, sizedBanner } from './fixture.mjs';
+import { MAX_BYTES, blankBanner, deviceAt, emptyLayout, isEligible, layoutAt, legacyToBanner, newElement, safeUrl, validateBanner } from '../src/homesliderx/model.js';
+import { checkSourceSize } from '../src/homesliderx/formats.js';
 import { MOBILE_PRESETS, optimizeMobileLayout } from '../src/homesliderx/mobile.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
 import { alignElements, cloneElements, orderElements } from '../src/homesliderx/studio-tools.js';
@@ -45,6 +46,47 @@ test('schema, legacy defaults, responsive overrides, and templates', () => {
   const clones = cloneElements(items.slice(0, 2).map(item => ({ ...item, group })), 2);
   assert.equal(clones[0].group, clones[1].group);
   assert.notEqual(clones[0].group, group);
+});
+
+test('800 KiB designs save, publish and schedule at the exact UTF-8 byte limit', async t => {
+  const { call, sql } = fixture();
+  let now = Date.parse('2030-01-01T12:00:00Z');
+  t.mock.method(Date, 'now', () => now);
+  const atLimit = sizedBanner(MAX_BYTES);
+  const overLimit = sizedBanner(MAX_BYTES + 1);
+  const current = blankBanner('Create first, then paste');
+  try {
+    assert.equal(MAX_BYTES, 819200);
+    assert.equal(Buffer.byteLength(JSON.stringify(atLimit)), MAX_BYTES);
+    assert.doesNotThrow(() => checkSourceSize(Buffer.byteLength(JSON.stringify(atLimit, null, 2)), 'JSON'));
+    assert.throws(() => checkSourceSize(2 * MAX_BYTES + 1, 'JSON'), /1600 KiB/);
+    assert.throws(() => validateBanner(overLimit), /800 KiB/);
+
+    const created = await call('create', { body: { banner: current } });
+    const { id } = created.data;
+    assert.equal(created.status, 201);
+    assert.equal((await call('save', { id, body: { banner: overLimit, revision: 1 } })).status, 422);
+    assert.equal((await call('save', { id, body: { banner: atLimit, revision: 1 } })).status, 200);
+    assert.equal((await call('publish', { id, body: { revision: 2 } })).status, 200);
+    assert.equal((await call('library-save', { body: { kind: 'template', name: 'At limit', content: atLimit } })).status, 200);
+    assert.equal(Buffer.byteLength(JSON.stringify((await call('library')).data.items[0].content)), MAX_BYTES);
+
+    const start = '2030-01-01T12:00:03.000Z';
+    const future = sizedBanner(MAX_BYTES - start.length);
+    future.schedule.start = start;
+    assert.equal((await call('save', { id, body: { banner: future, revision: 3 } })).status, 200);
+    assert.equal((await call('publish', { id, body: { revision: 4 } })).data.scheduled, true);
+    const managed = (await call('slides')).data.slides[0];
+    assert.equal(managed.status, 'scheduled');
+    assert.equal(Buffer.byteLength(JSON.stringify(managed.banner)), MAX_BYTES);
+    const before = (await call('public')).data.slides[0];
+    assert.equal(before.banner.schedule.start, '');
+    now = Date.parse(start);
+    const after = (await call('public')).data.slides[0];
+    assert.equal(after.banner.schedule.start, start);
+    assert.notEqual(after.version, before.version);
+    assert.equal(Buffer.byteLength(JSON.stringify(after.banner)), MAX_BYTES);
+  } finally { sql.close(); }
 });
 
 test('mobile optimization preserves existing content and persists only the approved layout', async () => {

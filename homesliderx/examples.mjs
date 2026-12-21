@@ -1,6 +1,6 @@
 import { writeFileSync } from 'node:fs';
 import {
-  BACKGROUND_FIELDS, DEVICES, ELEMENT_FIELDS, MAX_ELEMENTS, SCHEDULE_FIELDS,
+  BACKGROUND_FIELDS, BANNER_LIMIT_KIB, DEVICES, ELEMENT_FIELDS, MAX_ELEMENTS, SCHEDULE_FIELDS,
   SETTINGS_FIELDS, SLIDE_FIELDS, TYPES, layoutFields, validateBanner
 } from '../src/homesliderx/model.js';
 import { exportHtml } from '../src/homesliderx/formats.js';
@@ -43,7 +43,7 @@ const definitions = {
 const schema = {
   $schema: 'https://json-schema.org/draft/2020-12/schema',
   title: 'HomeSliderX banner configuration',
-  description: 'HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.',
+  description: 'HomeSliderX also checks the ' + BANNER_LIMIT_KIB + ' KiB normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.',
   ...object({ schemaVersion: { const: 2 }, title: { type: 'string', minLength: 1, maxLength: 120 },
     layouts: object(Object.fromEntries(devices.map(device => [device, ref(device + 'Layout')])), ['desktop']),
     slide: ref('slide'), schedule: ref('schedule'), fallbacks: { type: 'object', maxProperties: 24,

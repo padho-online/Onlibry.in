@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Field, Fields, Disclosure } from './Fields';
-import { DEVICES, SETTINGS_FIELDS, deviceAt, layoutAt, mediaIds, validateBanner, validateSettings } from './model';
+import { DEVICES, SETTINGS_FIELDS, bannerDeviceAt, layoutAt, mediaIds, validateBanner, validateSettings } from './model';
 import { RATIO_PRESETS, deviceVisible, frameFor, frameRatio, navVisibility, sliderStyle } from './frame';
 import { MOBILE_PRESETS, mobileGeometry } from './mobile';
 import { Banner } from './Banner';
@@ -28,7 +28,7 @@ function LivePreview({ settings, banner, user }) {
   const name = preset === 'Custom' ? 'Custom' : preset;
   const width = preset === 'Custom' ? clampWidth(Number(customWidth))
     : PREVIEWS.find(([label]) => label === name)?.[1] || 1440;
-  const device = deviceAt(width, banner.layouts.custom?.minViewport);
+  const device = bannerDeviceAt(banner, width);
   const mobile = width < DEVICES.tablet[2];
   const visible = deviceVisible(settings, device);
   const layout = layoutAt(banner, device);
@@ -38,10 +38,10 @@ function LivePreview({ settings, banner, user }) {
     id: 'preview-' + position, banner
   }));
   const multiple = slides.length > columns;
+  const range = settings.loop ? slides.length : slides.length - columns + 1;
   const position = mobile ? (settings.mobileNavPosition === 'inside' ? 'inside' : 'outside') : settings.navPosition;
   const nav = navVisibility(settings, device);
-  const showPause = settings.autoplay;
-  const showNav = multiple && (nav.arrows || nav.dots || showPause);
+  const showNav = multiple && (nav.arrows || nav.dots);
   const geometry = mobile ? mobileGeometry(layout, settings, banner.slide,
     'calc((100cqw - ' + settings.gap * (columns - 1) + 'px) / ' + columns + ')') : null;
   const style = {
@@ -50,10 +50,10 @@ function LivePreview({ settings, banner, user }) {
   };
 
   useEffect(() => {
-    if (!settings.autoplay || paused || !multiple) return;
-    const timer = setInterval(() => setIndex(value => (value + 1) % slides.length), Math.max(1000, settings.duration));
-    return () => clearInterval(timer);
-  }, [settings.autoplay, settings.duration, paused, multiple, slides.length]);
+    if (!settings.autoplay || (paused && settings.pauseInteraction) || !multiple || (!settings.loop && index >= range - 1)) return;
+    const timer = setTimeout(() => setIndex(value => (value + 1) % range), Math.max(1000, settings.duration));
+    return () => clearTimeout(timer);
+  }, [settings.autoplay, settings.duration, settings.pauseInteraction, settings.loop, paused, index, multiple, range]);
   useEffect(() => {
     const node = host.current;
     if (!node) return;
@@ -69,12 +69,16 @@ function LivePreview({ settings, banner, user }) {
     return () => observer.disconnect();
   }, [width, device, mobile, settings, visible]);
 
-  const current = ((index % slides.length) + slides.length) % slides.length;
+  const current = Math.min(index, range - 1);
   const shown = Array.from({ length: columns }, (_, offset) => slides[(current + offset) % slides.length]);
   const navElement = showNav && <SliderNav config={settings} position={position} arrows={nav.arrows} dots={nav.dots}
-    list={slides} range={slides.length} index={current} paused={paused} calm={false}
-    onGo={value => setIndex(((value % slides.length) + slides.length) % slides.length)}
-    onTogglePause={() => setPaused(value => !value)} />;
+    list={slides} range={range} index={current}
+    onGo={value => {
+      const target = settings.loop ? (value + range) % range : value;
+      if (target === current) return;
+      if (settings.pauseInteraction) setPaused(true);
+      setIndex(target);
+    }} />;
   const hidden = !visible;
   return <div className="hs-settings-preview">
     <div className="hs-actions hs-preview-controls" role="group" aria-label="Preview viewport">
@@ -157,7 +161,7 @@ export default function SettingsPanel({ settings, saved, banner, user, busy, onC
     </Disclosure>
 
     <Disclosure title="Responsive dimensions" initial>
-      <p><small>Desktop, laptop and tablet share the same frame ratio and derive height from the rendered container width. Mobile keeps its own layout and ratio.</small></p>
+      <p><small>Desktop, laptop and tablet layers adapt to the rendered frame. Link their ratios or set each device separately. Mobile uses its own canvas ratio.</small></p>
       <div className="hs-ratio-row">
         <Field name="ratioPreset" field={SETTINGS_FIELDS.ratioPreset} value={settings.ratioPreset} onChange={setRatioPreset} />
         {settings.ratioPreset === 'custom' && <Field name="ratioCustom" field={SETTINGS_FIELDS.ratioCustom}

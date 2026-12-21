@@ -5,7 +5,7 @@ import { getBannerTemplate, FALLBACK_BANNER_GRADIENT } from '../utils/bannerTemp
 import { Banner } from '../homesliderx/Banner';
 import SliderNav from '../homesliderx/SliderNav';
 import { useReducedMotion } from '../homesliderx/useReducedMotion';
-import { DEVICES, deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
+import { DEVICES, bannerDeviceAt, deviceAt, layoutAt, safeUrl, validateSettings } from '../homesliderx/model';
 import { MOBILE_PRESETS, mobileGeometry } from '../homesliderx/mobile';
 import { deviceVisible, frameFor, navVisibility, sliderStyle } from '../homesliderx/frame';
 import { homeSlider, variableKeys } from '../homesliderx/client';
@@ -74,7 +74,7 @@ export default function NotificationSlider() {
   const [variables, setVariables] = useState(noVariables);
   const [width, setWidth] = useState(() => window.innerWidth);
   const [cursor, setCursor] = useState({ id: '', previous: '', direction: 1, serial: 0 });
-  const [paused, setPaused] = useState(false);
+  const [manuallyNavigated, setManuallyNavigated] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [focused, setFocused] = useState(false);
   const [touching, setTouching] = useState(false);
@@ -138,10 +138,12 @@ export default function NotificationSlider() {
   const calm = reducedMotion && config.respectMotion !== false;
   const list = useMemo(() => {
     const replaced = new Set(currentData.replaced.map(String));
+    const legacyDevice = deviceAt(width);
     const merged = [
-      ...currentData.slides.filter(slide => !slide.banner.schedule.devices.length ||
-        slide.banner.schedule.devices.includes(deviceAt(width, slide.banner.layouts.custom?.minViewport))),
-      ...(legacy || []).filter(slide => !replaced.has(String(slide.id))).map(slide => ({ ...slide, id: 'legacy-' + slide.id, position: Number(slide.order) || 0 }))
+      ...currentData.slides.map(slide => ({ ...slide, renderDevice: bannerDeviceAt(slide.banner, width) }))
+        .filter(slide => !slide.banner.schedule.devices.length || slide.banner.schedule.devices.includes(slide.renderDevice)),
+      ...(legacy || []).filter(slide => !replaced.has(String(slide.id)))
+        .map(slide => ({ ...slide, id: 'legacy-' + slide.id, position: Number(slide.order) || 0, renderDevice: legacyDevice }))
     ];
     if (config.order === 'random') {
       return merged.sort((a, b) => shuffleRank(a.id, seed) - shuffleRank(b.id, seed));
@@ -157,12 +159,12 @@ export default function NotificationSlider() {
     return () => controller.abort();
   }, [keys]);
 
-  const displayDevice = deviceAt(width, Math.min(Infinity, ...list.map(slide => slide.banner?.layouts.custom?.minViewport ?? Infinity)));
+  const displayDevice = list.some(slide => slide.renderDevice === 'custom') ? 'custom' : deviceAt(width);
   const columns = Math.min(list.length || 1, config[displayDevice] || 1);
   const mobile = width < DEVICES.tablet[2];
   const layouts = useMemo(() => new Map(list.map(slide => [slide.id, slide.banner
-    ? layoutAt(slide.banner, deviceAt(width, slide.banner.layouts.custom?.minViewport))
-    : MOBILE_PRESETS.standard])), [list, width]);
+    ? layoutAt(slide.banner, slide.renderDevice)
+    : MOBILE_PRESETS.standard])), [list]);
   const range = Math.max(1, config.loop ? list.length : list.length - columns + 1);
   const found = list.findIndex(slide => slide.id === cursor.id);
   const index = Math.max(0, Math.min(range - 1, found));
@@ -172,14 +174,14 @@ export default function NotificationSlider() {
   const transitionType = transition && transition !== 'inherit' ? transition : config.transition;
   const transitionTime = current?.banner?.slide.transitionDuration || config.transitionDuration;
   const multiple = list.length > columns;
-  const playing = multiple && config.autoplay && !calm && !hidden && !paused && !(hovering && config.pauseHover)
-    && !(touching && config.pauseTouch) && !(focused && config.pauseInteraction) && (config.loop || index < range - 1);
+  const playing = multiple && config.autoplay && !calm && !hidden && !(hovering && config.pauseHover)
+    && !(touching && config.pauseTouch) && !((focused || manuallyNavigated) && config.pauseInteraction) && (config.loop || index < range - 1);
   const currentId = current?.id;
   const nextId = list[(index + 1) % range]?.id;
-  const go = (target, direction = 1, interaction = true) => {
+  const go = (target, direction = 1) => {
     const entry = list[config.loop ? (target + range) % range : Math.max(0, Math.min(range - 1, target))];
-    if (interaction && config.pauseInteraction) setPaused(true);
     if (!entry || entry === current) return;
+    if (config.pauseInteraction) setManuallyNavigated(true);
     setCursor(old => ({ id: entry.id, previous: current?.id, direction, serial: old.serial + 1 }));
   };
 
@@ -210,7 +212,6 @@ export default function NotificationSlider() {
   const heights = [...new Set(geometries ? [...geometries.values()].map(geometry => geometry.height) : [])];
   const mobileHeight = heights.length === 1 ? heights[0] : 'max(' + heights.join(',') + ')';
   const animate = !calm && transitionType !== 'none';
-  const frameOf = slide => mobile ? null : frameFor(config, deviceAt(width, slide.banner?.layouts.custom?.minViewport));
   const frame = (start, leaving = false) => {
     const slides = list.slice(start, start + columns);
     if (config.loop && slides.length < columns) slides.push(...list.slice(0, columns - slides.length));
@@ -219,10 +220,10 @@ export default function NotificationSlider() {
       inert={leaving || undefined} style={{ animationDuration: transitionTime + 'ms', '--hs-slide-from': cursor.direction * 8 + '%' }}>
       {slides.map((slide, offset) => {
         const eager = !leaving && offset === 0 && cursor.serial === 0;
-        const viewportDevice = deviceAt(width, slide.banner?.layouts.custom?.minViewport);
+        const viewportDevice = slide.renderDevice;
         const content = slide.banner ? <VisibleBanner key={slide.id + slide.version} slide={slide} active={!leaving} device={viewportDevice}>
           <Banner banner={slide.banner} layout={layouts.get(slide.id)} eager={eager} variables={variables}
-            frame={frameOf(slide)} onClick={link => trackBanner(slide, viewportDevice, link)} />
+            frame={mobile ? null : frameFor(config, viewportDevice)} onClick={link => trackBanner(slide, viewportDevice, link)} />
         </VisibleBanner> : <LegacyBanner key={slide.id} slide={slide} eager={eager} />;
         return mobile ? <div className="hs-mobile-slot" key={slide.id}>
           <div className="hs-mobile-art" style={{ maxWidth: geometries.get(slide.id).maxWidth }}>{content}</div>
@@ -233,10 +234,9 @@ export default function NotificationSlider() {
   const previous = list.findIndex(slide => slide.id === cursor.previous);
   const position = mobile ? (config.mobileNavPosition === 'inside' ? 'inside' : 'outside') : config.navPosition;
   const nav = navVisibility(config, displayDevice);
-  const showPause = config.autoplay && !calm;
-  const navigation = multiple && (nav.arrows || nav.dots || showPause) &&
+  const navigation = multiple && (nav.arrows || nav.dots) &&
     <SliderNav config={config} position={position} arrows={nav.arrows} dots={nav.dots} list={list} range={range}
-      index={index} paused={paused} calm={calm} onGo={go} onTogglePause={multiple ? () => setPaused(value => !value) : undefined} />;
+      index={index} onGo={go} />;
   const style = { ...sliderStyle(config, { device: displayDevice, columns, mobile }),
     ...(mobile ? { '--hs-mobile-stage-height': mobileHeight, '--hs-mobile-ratio': mobileAspectRatio } : {}) };
   return <section className="hs-slider" data-mobile={mobile || undefined} data-motion={calm ? 'respect' : 'force'}

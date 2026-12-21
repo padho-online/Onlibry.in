@@ -1,5 +1,7 @@
 import { catalogCategories, publicCollections, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
 import { categories } from '../lib/currentaffairs-categories.js';
+import { examDetailUrl, recentExamUpdates } from '../src/services/examFetchService.js';
+import { universityNoticeRecords } from '../lib/university-notice-seo.js';
 const DOMAIN='https://onlibry.in';
 const namespace='http://www.sitemaps.org/schemas/sitemap/0.9';
 const pages=['/','/pricing','/files','/folders','/mock-tests','/quizzes','/blog','/exam-updates','/notifications','/info','/current-affairs'];
@@ -78,10 +80,16 @@ export default async function handler(req,res){
     const fetchPublic=req.fetchPublic || fetch;
     let xml;
     if(!section){
-      const available = req.bookSitemap ? [...sections,'books'] : sections;
+      const available = [...sections];
+      if (req.bookSitemap) available.push('books');
+      if (req.universityNotices) available.push('exam-updates');
       xml='<sitemapindex xmlns="'+namespace+'">'+available.map(name=>'<sitemap><loc>'+DOMAIN+'/sitemap-'+name+'.xml</loc></sitemap>').join('')+'</sitemapindex>';
     }else if(section==='pages')xml=urlset((req.bookSitemap ? [...pages,'/books'] : pages).map(path=>({path})),false);
     else if(section==='books' && req.bookSitemap) xml=urlset((await req.bookSitemap()).map(row=>({path:row.path,modified:date(row.updated)})),false);
+    else if(section==='exam-updates' && req.universityNotices) {
+      const notices = recentExamUpdates(universityNoticeRecords(await req.universityNotices()));
+      xml=urlset(notices.map(notice=>({path:examDetailUrl(notice)})),false);
+    }
     else if(section==='blogs')xml=urlset(await blog(req,fetchPublic),false);
     else if(section==='current-affairs')xml=urlset(await currentAffairs(req,fetchPublic),false);
     else if(section==='images')xml=urlset((await Promise.all([blog(req,fetchPublic),currentAffairs(req,fetchPublic)])).flat().filter(row=>row.images.length),true);

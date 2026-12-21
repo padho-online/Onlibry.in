@@ -4,7 +4,7 @@ import PageSkeleton from '../components/PageSkeleton';
 // src/pages/NotificationDetailPage.jsx
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { getExamUpdates } from '../services/examFetchService';
+import { examNoticeMetadata, getExamUpdates } from '../services/examFetchService';
 import ExamNoticePdfViewer from '../components/ExamNoticePdfViewer';
 import { downloadOriginalPdf } from '../utils/examNoticePdf';
 import { getNotificationByIdFromD1 } from '../services/d1Service';
@@ -85,6 +85,7 @@ function NotificationDetailPage() {
   }
 
   if (id.startsWith('examfetch:')) {
+    const { title: metaTitle, description: metaDescription, canonical } = examNoticeMetadata(notification);
     const publishedLabel = notification.published
       ? `Published: ${notification.published}`
       : notification.examPeriod
@@ -99,88 +100,93 @@ function NotificationDetailPage() {
     const categoryLabel = notification.type || 'Exam Notice';
 
     return (
-      <div className="w-full min-w-0 space-y-4">
-        <header className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4 shadow-sm">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <button
-              type="button"
-              onClick={() => navigate('/notifications')}
-              className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-green-700 hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 rounded"
-            >
-              <ArrowLeft size={15} />
-              Back to Notifications
-            </button>
+      <>
+        <title>{metaTitle}</title>
+        <meta name="description" content={metaDescription} />
+        <link rel="canonical" href={canonical} />
+        <div className="w-full min-w-0 space-y-4">
+          <header className="rounded-xl border border-slate-200 bg-white px-4 py-3.5 sm:px-5 sm:py-4 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+              <button
+                type="button"
+                onClick={() => navigate('/notifications')}
+                className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-medium text-green-700 hover:text-green-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-green-600 rounded"
+              >
+                <ArrowLeft size={15} />
+                Back to Notifications
+              </button>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {notification.url && (
-                <a
-                  href={notification.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-green-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-green-800 hover:bg-green-50 transition"
-                >
-                  <FileText size={14} />
-                  Notice
-                </a>
-              )}
-              {notification.source && (
-                <a
-                  href={notification.source}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
-                >
-                  <ExternalLink size={14} />
-                  Source
-                </a>
-              )}
-              {(notification.mirroredUrl || notification.url) && (
-                <button
-                  type="button"
-                  onClick={() => downloadOriginalPdf(notification.mirroredUrl || notification.url, notification.title)}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs sm:text-sm font-medium text-white hover:bg-green-700 transition"
-                >
-                  <Download size={14} />
-                  Download PDF
-                </button>
-              )}
+              <div className="flex flex-wrap items-center gap-2">
+                {notification.url && (
+                  <a
+                    href={notification.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-green-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-green-800 hover:bg-green-50 transition"
+                  >
+                    <FileText size={14} />
+                    Notice
+                  </a>
+                )}
+                {notification.source && (
+                  <a
+                    href={notification.source}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+                  >
+                    <ExternalLink size={14} />
+                    Source
+                  </a>
+                )}
+                {(notification.mirroredUrl || notification.url) && (
+                  <button
+                    type="button"
+                    onClick={() => downloadOriginalPdf(notification.mirroredUrl || notification.url, notification.title)}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-3 py-1.5 text-xs sm:text-sm font-medium text-white hover:bg-green-700 transition"
+                  >
+                    <Download size={14} />
+                    Download PDF
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
 
-          <h1 className="!text-slate-900 text-lg sm:text-xl lg:text-2xl font-bold leading-snug break-words">
-            {notification.title}
-          </h1>
+            <h1 className="!text-slate-900 text-lg sm:text-xl lg:text-2xl font-bold leading-snug break-words">
+              {notification.title}
+            </h1>
 
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-600">
-            {notification.university && (
-              <span className="inline-flex items-center gap-1.5 font-semibold text-green-700">
-                <Building2 size={14} className="shrink-0" />
-                <span>{notification.university}</span>
-              </span>
-            )}
-            <span className="inline-flex items-center gap-1.5">
-              <Calendar size={14} className="shrink-0 text-slate-400" />
-              <span>{publishedLabel}</span>
-            </span>
-            {courseLabel && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs sm:text-sm text-slate-600">
+              {notification.university && (
+                <span className="inline-flex items-center gap-1.5 font-semibold text-green-700">
+                  <Building2 size={14} className="shrink-0" />
+                  <span>{notification.university}</span>
+                </span>
+              )}
               <span className="inline-flex items-center gap-1.5">
-                <GraduationCap size={14} className="shrink-0 text-slate-400" />
-                <span>{courseLabel}</span>
+                <Calendar size={14} className="shrink-0 text-slate-400" />
+                <span>{publishedLabel}</span>
               </span>
-            )}
-            <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-800">
-              <Tag size={12} className="shrink-0" />
-              <span>{categoryLabel}</span>
-            </span>
-          </div>
-        </header>
+              {courseLabel && (
+                <span className="inline-flex items-center gap-1.5">
+                  <GraduationCap size={14} className="shrink-0 text-slate-400" />
+                  <span>{courseLabel}</span>
+                </span>
+              )}
+              <span className="inline-flex items-center gap-1 rounded-full border border-green-200 bg-green-50 px-2.5 py-0.5 text-xs font-medium text-green-800">
+                <Tag size={12} className="shrink-0" />
+                <span>{categoryLabel}</span>
+              </span>
+            </div>
+          </header>
 
-        <ExamNoticePdfViewer
-          pdfUrl={notification.mirroredUrl || notification.url}
-          title={notification.title}
-          sourceUrl={notification.source}
-        />
-      </div>
+          <ExamNoticePdfViewer
+            pdfUrl={notification.mirroredUrl || notification.url}
+            title={notification.title}
+            sourceUrl={notification.source}
+          />
+        </div>
+      </>
     );
   }
 

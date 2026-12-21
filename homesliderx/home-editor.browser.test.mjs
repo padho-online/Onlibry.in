@@ -4,7 +4,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { createServer } from 'vite';
 import puppeteer from 'puppeteer-core';
-import { fixture } from './fixture.mjs';
+import { fixture, sizedBanner } from './fixture.mjs';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
 import { defaults } from '../algorithmx/rank.js';
 
@@ -214,12 +214,22 @@ try {
         await button('Save').click();
         await page.waitForFunction(() => document.querySelector('.hs-template-library h3')?.textContent === 'Browser test template');
         await button('Visual Banner Studio').click();
-        await page.locator('input[aria-label="Banner title"]').fill('Autosaved browser test');
+        await button('JSON').click();
+        const source = sizedBanner(250 * 1024);
+        await page.waitForSelector('textarea[aria-label="JSON source code"]');
+        await page.$eval('textarea[aria-label="JSON source code"]', (input, value) => {
+          Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(input, value);
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+        }, JSON.stringify(source));
+        await page.waitForFunction(() => document.querySelector('.hs-source-editor [role="status"]')?.textContent === 'Source is valid');
+        await button('Apply JSON to draft').click();
         await page.waitForFunction(() => document.querySelector('.hs-save-state')?.textContent === 'Draft saved');
         await button('Publish / schedule').click();
         await page.waitForFunction(() => document.querySelector('.hs-status')?.textContent === 'Banner published.');
         const lists = (await call('slides')).data.slides;
-        assert.ok(lists.some(row => row.banner.title === 'Autosaved browser test' && row.status === 'published'));
+        const large = lists.find(row => row.banner.title === source.title && row.status === 'published');
+        assert.equal(Buffer.byteLength(JSON.stringify(large.banner)), 250 * 1024);
+        console.log('Pasted, autosaved and published a 250 KiB banner.');
       } else await button('Cancel').click();
       await waitClosed();
       await button('🔘 Quick Access Buttons').click();
@@ -261,7 +271,9 @@ try {
           row.querySelector('td[data-label="Actions"] button').click();
         });
         await assertDialog();
-        await page.locator('input[aria-label="Title"]').fill('Edited notice 1440');
+        await page.focus(dialog + ' input[aria-label="Title"]');
+        await page.$eval(dialog + ' input[aria-label="Title"]', input => input.select());
+        await page.keyboard.type('Edited notice 1440');
         await button('Update').click();
         await waitClosed();
         await page.waitForFunction(() => document.body.textContent.includes('Edited notice 1440'));

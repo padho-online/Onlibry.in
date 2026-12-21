@@ -74,6 +74,8 @@
       "/robots.txt",
       "/sitemap.xml",
       "/sitemap-pages.xml",
+      "/exam-updates",
+      "/notification/examfetch*",
       "/books",
       "/books/*"
     ]

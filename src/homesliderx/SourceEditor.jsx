@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { layoutAt, validateBanner } from './model';
-import { download, exportHtml, importHtml } from './formats';
+import { checkSourceSize, download, exportHtml, importHtml } from './formats';
 import { Banner } from './Banner';
 
 function highlighted(text, mode) {
@@ -27,9 +27,11 @@ export default function SourceEditor({ mode, banner, apply, notify, device, sour
       <label className="hs-file">Import {mode}<input type="file" accept={mode === 'JSON' ? '.json,application/json' : '.html,text/html'} onChange={async event => {
         const file = event.currentTarget.files[0];
         if (!file) return;
-        if (file.size > 800000) { setDiagnostic('Source file exceeds 800 KB'); return; }
-        setCode(await file.text());
-        setDiagnostic('');
+        try {
+          checkSourceSize(file.size, mode);
+          setCode(await file.text());
+          setDiagnostic('');
+        } catch (error) { setDiagnostic(error.message); }
       }} /></label>
     </div>
     {mode === 'HTML' && <p>Use the exported article structure. Only supported elements, attributes and rich-text runs can be converted.</p>}

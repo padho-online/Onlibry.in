@@ -1,6 +1,28 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { routeHomeSlider } from './api.js';
+import { blankBanner, newElement, validateBanner } from '../src/homesliderx/model.js';
+
+export function sizedBanner(bytes) {
+  const draft = blankBanner('Large HomeSliderX fixture');
+  draft.layouts.desktop.elements = Array.from({ length: 36 }, () =>
+    newElement('rich', { runs: Array.from({ length: 24 }, () => ({ text: '' })) }));
+  const banner = validateBanner(draft);
+  let remaining = bytes - Buffer.byteLength(JSON.stringify(banner));
+  for (const { runs } of banner.layouts.desktop.elements) {
+    for (const run of runs) {
+      const count = Math.min(1000, Math.floor(remaining / 2));
+      run.text = 'é'.repeat(count);
+      remaining -= count * 2;
+      if (remaining === 1 && count < 1000) {
+        run.text += 'a';
+        remaining = 0;
+      }
+    }
+  }
+  if (remaining !== 0) throw new Error('Unable to build a fixture with exactly ' + bytes + ' bytes');
+  return banner;
+}
 
 export function fixture() {
   const sql = new DatabaseSync(':memory:');

@@ -10,7 +10,23 @@ Checks passed: `node lib/exam-notice-mirror.test.mjs`, `node src/utils/examNotic
 
 Updated `/notification/:id` in `src/layouts/MainLayout.jsx` and `src/pages/NotificationDetailPage.jsx` to use full viewport width for `examfetch:` exam notices with a compact academic header and client-side Mozilla PDF.js viewer (`src/components/ExamNoticePdfViewer.jsx`, `src/components/ExamNoticePdfViewer.css`, `src/utils/examNoticePdf.js`). Desktop (`>= 768px`) arranges PDF pages horizontally with `IntersectionObserver` lazy rendering, `TextLayer` text selection, zoom/fit-width/fullscreen controls, and Shift+wheel horizontal scroll; mobile (`< 768px`) arranges pages vertically with natural document scrolling. Zero Cloudflare Browser Rendering calls and zero PDF-to-image conversions were added.
 
-Checks passed: ESLint, `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`. Not deployed. Next: verify in a live browser at desktop (1920/1440/1366/1280), tablet (1024/768), and mobile (390/375/360) viewports with real exam notice PDFs and confirm CORS headers on any R2-hosted notice PDFs.
+Checks passed: ESLint, `node src/utils/examNoticePdf.test.mjs`, `node examenginex/smoke.test.js`, `node examenginex/parser.test.js`, `node src/adsmanagerx/config.test.mjs`, `node src/adsmanagerx/services/gptService.test.mjs`, and `npm run build`.
+
+## HomeSliderX full-frame device layouts
+
+Baseline is GitHub main `a2d3f5a`. The production slider used a 4:1 frame with a 1440 × 360 Books Desktop canvas and 2.69:1 Laptop/Tablet canvases. Each smaller-ratio artboard was formerly centered and reduced as a unit with visible side gaps. The common Banner renderer now projects layer positions and boxes onto the entire rendered frame, with proportional type and strokes and the authored media fit. Studio and Slider Settings previews use the same renderer. Match frame ratio applies the responsive positions to the current draft. Public navigation and Settings preview show the two arrow controls and slide indicators according to the saved visibility settings.
+
+Repeat by saving a 4:1 ratio and publishing a disposable draft with distinct Desktop, Laptop and Tablet artwork. Compare preview and public at 1920, 1100, 820 and 390 px, including both arrows and the active slide indicator. For production confirmation, use the existing published Books banner and check the Books link and artwork. The rollback target for this release is Worker version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37`.
+
+## HomeSliderX widescreen artwork and navigation
+
+GitHub main was verified at `a2d3f5a`. Cloudflare deployment `2621ecb2-75a5-453d-8e80-aed44d0955d1` has served version `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100% since 20 December 2026 18:09 UTC. Chromium verified the published Sepia Books slide and carousel interactions on the apex homepage at 1920 and 1440 px and on www at 390 px. To repeat the live check, open the homepage at 1920 px, select Onlibry Books with the slide indicators, confirm the artwork and Books link, then exercise Previous, Next and Pause/Resume. Use the prior Worker version listed below for rollback if needed.
+
+The published Onlibry Books artwork was present in the standard layouts. At 1906 px its empty Custom canvas took precedence at the 1600 px breakpoint. The carousel now falls back to Desktop at that width unless the custom design has content. Viewing the Custom tab no longer persists a placeholder. The separate playback control now says Pause or Resume beside the two arrow buttons. The fix works with the existing published snapshot and requires no data migration or republishing. The prior web Worker version is `c4c8fd5b-1499-434f-b607-1ec131326bbe`.
+
+## HomeSliderX 800 KiB banner limit
+
+The change is based on GitHub main `b631879`, which already includes the responsive settings release. No D1 migration or catalog Worker deployment is required. Run `node --test homesliderx/api.test.mjs` for exact UTF-8 boundary, save, publish, template and scheduled version checks. Run `node homesliderx/home-editor.browser.test.mjs` in Chromium for paste, autosave and publication of a 250 KiB fixture. The pre-release web Worker version is `1b3a6b27-17d9-43ea-ba23-923a911ba6e7`. Editing drafts above 192 KiB requires an 800 KiB build.
 
 ## HomeSliderX responsive frame and advanced Slider Settings
 

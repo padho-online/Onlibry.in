@@ -1,5 +1,21 @@
 # HomeSliderX progress
 
+## Full-frame rendering and navigation
+
+The published Books design showed large side margins at the 4:1 slider setting when an artboard retained its original 2.69:1 dimensions. `Banner.jsx` and `banner.css` map element positions and boxes to the actual frame. Style lengths use the smaller side's scale so fonts and strokes stay proportional. Authoring values stay available and Studio's Match frame ratio reshapes the current canvas without recentering its layer widths. The carousel and Settings preview share the arrow and dot controls in `SliderNav.jsx`. Existing autoplay, manual interaction, swipe, per-device settings and the mobile canvas ratio remain supported.
+
+The release updates the Studio, Slider Settings preview, carousel, frame helper and both HomeSliderX regression suites, plus the admin handbook text, control inventory and PDF. The 14 unit suites, ESLint, Vite build, production Cloudflare build, Wrangler dry run, and handbook PDF verification passed. The optional cover pre-render fetch was skipped during the build. For a device-specific publishing check, run `node homesliderx/browser.test.mjs`. To verify mobile and nonmobile controls in production, follow the current [handover](../../HANDOVER.md).
+
+## Widescreen fallback and navigation controls
+
+Verified release commit `a2d3f5a` is on GitHub main. The active Cloudflare `onlibry-web` version is `cc65bfbf-51e4-4b5f-9a0c-5eed2653ee37` at 100%. The earlier version for rollback is `c4c8fd5b-1499-434f-b607-1ec131326bbe`. Live captures confirmed the full sepia artwork, readable text and the `/books` link at 1920, 1440 and 390 px. Previous and Next, the indicators, and Pause/Resume passed on each viewport with no page errors or horizontal overflow. The HomeSliderX API/frame, ExamEngineX smoke/parser, and AdsManagerX config/GPT suites passed (14 total), as did `npm run build`. The Chromium fixture passed at eleven widths and covered swipe, inside navigation, preview parity and conversion. Admin handbook and generated manual changes are already included in the release commit. The existing published banner supplied every live check.
+
+The Onlibry Books banner inherited an empty Custom canvas above 1600 px despite having complete standard artwork. The public device resolver and both previews use the nearest standard layout until the custom design has visible layers or a nondefault background. That choice also controls columns and frame selection on the homepage. The smaller navigation group has two directional chevrons, slide indicators and an explicit Pause or Resume button.
+
+## 800 KiB banner authoring
+
+The editor and Worker accept up to 819,200 UTF-8 bytes of compact and normalized banner JSON. JSON files allow extra space for indentation and HTML files for canonical markup. Autosave, publishing and the template library use the same validation. The admin slide list reads schedule metadata from the immutable versions and the public carousel loads each active snapshot only, with its cache expiring at the next scheduled start. This keeps the existing D1 layout within its row and result limits and requires no migration.
+
 ## Responsive frame and advanced Slider Settings
 
 Implementation is on `codex/homesliderx-mobile-layout` and merged with the Home Editor stability release from `origin/main`. Desktop, laptop and tablet banners now share the default **2.69:1** frame ratio, calculating height from the actual rendered container width instead of the viewport width. Desktop, laptop and tablet artboards are 1440 × 535, 1024 × 381 and 768 × 286. Mobile layout, geometry and ratio are unchanged. A contain-fitted, centred artboard sits inside the frame so existing cqw-based artwork never clips or distorts; full-bleed backgrounds cover the frame.

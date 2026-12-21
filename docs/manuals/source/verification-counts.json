@@ -4,7 +4,7 @@
   "adminPages": 18,
   "subsections": 129,
   "tabs": 65,
-  "controls": 1318,
+  "controls": 1317,
   "settings": 670,
   "templates": 3,
   "properties": 114,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "5dace1a6064692441ac91a1983be3d2292947bf6",
+  "revision": "a1b790f384049152b52d40924dd1b78bc01300ed",
   "chapterList": [
     {
       "n": 1,
@@ -301,7 +301,7 @@
       ],
       "subsections": 4,
       "tabs": 0,
-      "controls": 139,
+      "controls": 138,
       "settings": 35
     },
     {

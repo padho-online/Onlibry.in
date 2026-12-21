@@ -9,6 +9,15 @@ export function confirmedPublished(r) {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === r.published ? r.published : '';
 }
 export const examDetailUrl = r => `/notification/${encodeURIComponent('examfetch:' + r.id)}`;
+export const isExamNoticePath = path => /^\/notification\/examfetch(?::|%3[Aa])[^/]*\/?$/.test(path);
+
+export function examNoticeMetadata(record) {
+  return {
+    title: record.title + ' | Onlibry',
+    description: [record.university, record.title, record.type].filter(Boolean).join(' · ').slice(0, 160),
+    canonical: 'https://onlibry.in' + examDetailUrl(record),
+  };
+}
 export function rankExamUpdates(data, query) {
   const normalize = v => String(v || '').toLowerCase().replace(/\b(?:[a-z]\.){2,}[a-z]?\.?/g, x => x.replace(/\./g, '')).replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
   const tokens = [...new Set(normalize(query).split(/\s+/).filter(Boolean))];

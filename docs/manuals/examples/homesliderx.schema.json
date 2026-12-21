@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "HomeSliderX banner configuration",
-  "description": "HomeSliderX also checks the normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.",
+  "description": "HomeSliderX also checks the 800 KiB normalized byte limit, unique element IDs per layout, link protocols, date windows, timezone, ordered mobile height limits and publishing requirements.",
   "type": "object",
   "properties": {
     "schemaVersion": {
