@@ -6,10 +6,10 @@ import {
   ChevronRight,
   Download,
   ExternalLink,
+  FileText,
   FileWarning,
   Maximize2,
   Minimize2,
-  RefreshCw,
   RotateCcw,
   ZoomIn,
   ZoomOut,
@@ -217,8 +217,8 @@ export default function ExamNoticePdfViewer({ pdfUrl, originalUrl, title, source
     setScrollNode(node);
   }, []);
 
-  const [retryCount, setRetryCount] = useState(0);
-  const [pageRetryKey, setPageRetryKey] = useState(0);
+  const [retryCount] = useState(0);
+  const [pageRetryKey] = useState(0);
   const fetchUrl = useMemo(() => resolvePdfFetchUrl(pdfUrl), [pdfUrl]);
   const loadKey = `${fetchUrl}|${retryCount}`;
 
@@ -699,30 +699,23 @@ export default function ExamNoticePdfViewer({ pdfUrl, originalUrl, title, source
       )}
 
       {!loading && error && (
-        <div role="alert" className="flex flex-col items-center justify-center gap-3 bg-slate-50 px-4 py-14 text-center">
-          <FileWarning size={32} className="text-amber-600" />
-          <p className="max-w-lg text-sm font-medium text-slate-800">{error}</p>
+        <div className="flex flex-col items-center justify-center gap-3 bg-slate-50 px-4 py-12 text-center">
+          <FileText size={28} className="text-slate-400" />
+          <p className="max-w-md text-sm font-medium text-slate-700">
+            Notice document preview is not available.
+          </p>
           <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                setRetryCount((c) => c + 1);
-                setPageRetryKey((k) => k + 1);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition"
-            >
-              <RefreshCw size={15} />
-              Retry
-            </button>
-            <a
-              href={originalUrl || pdfUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
-            >
-              <ExternalLink size={15} />
-              Open Original Document
-            </a>
+            {(originalUrl || pdfUrl) && (
+              <a
+                href={originalUrl || pdfUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-green-600 bg-white px-4 py-2 text-sm font-medium text-green-700 hover:bg-green-50 transition"
+              >
+                <FileText size={15} />
+                Notice
+              </a>
+            )}
             {sourceUrl && (
               <a
                 href={sourceUrl}
