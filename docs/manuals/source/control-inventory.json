@@ -5488,361 +5488,676 @@
     "file": "src/pages/admin/AdsManagerX.jsx",
     "controls": [
       {
-        "type": "Field",
-        "label": "Start (ISO UTC, optional)",
-        "line": 86,
+        "type": "Panel",
+        "label": "AdsManagerX V3",
+        "line": 277,
         "fields": {
-          "label": "Start (ISO UTC, optional)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "2026-01-01T00:00:00Z",
-        "line": 87,
-        "fields": {
-          "value": "value.startAt || ''",
-          "placeholder": "2026-01-01T00:00:00Z",
-          "disabled": "disabled",
-          "onChange": "event => patch('startAt', event.target.value.trim() || null)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "End (ISO UTC, optional)",
-        "line": 90,
-        "fields": {
-          "label": "End (ISO UTC, optional)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "2026-12-31T23:59:59Z",
-        "line": 91,
-        "fields": {
-          "value": "value.endAt || ''",
-          "placeholder": "2026-12-31T23:59:59Z",
-          "disabled": "disabled",
-          "onChange": "event => patch('endAt', event.target.value.trim() || null)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Start hour (0-23, optional)",
-        "line": 94,
-        "fields": {
-          "label": "Start hour (0-23, optional)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "value.startHour ?? ''",
-        "line": 95,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "23",
-          "value": "value.startHour ?? ''",
-          "disabled": "disabled",
-          "onChange": "event => patch('startHour', hourValue(event))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "End hour (0-23, optional)",
-        "line": 98,
-        "fields": {
-          "label": "End hour (0-23, optional)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "value.endHour ?? ''",
-        "line": 99,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "23",
-          "value": "value.endHour ?? ''",
-          "disabled": "disabled",
-          "onChange": "event => patch('endHour', hourValue(event))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Timezone",
-        "line": 102,
-        "fields": {
-          "label": "Timezone"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "UTC",
-        "line": 103,
-        "fields": {
-          "value": "value.timezone || 'UTC'",
-          "placeholder": "UTC",
-          "disabled": "disabled",
-          "onChange": "event => patch('timezone', event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "(value.days || []).includes(day)",
-        "line": 111,
-        "fields": {
-          "type": "checkbox",
-          "checked": "(value.days || []).includes(day)",
-          "disabled": "disabled",
-          "onChange": "() => toggleDay(day)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "label",
-        "line": 131,
-        "fields": {
-          "label": "label"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "value[key] ?? 0",
-        "line": 132,
-        "fields": {
-          "type": "number",
-          "min": "min",
-          "max": "max",
-          "value": "value[key] ?? 0",
-          "disabled": "disabled",
-          "onChange": "event => onChange({ ...value, [key]: Math.max(min, Math.min(max, Number(event.target.value) || 0)) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "value[key] !== false",
-        "line": 147,
-        "fields": {
-          "type": "checkbox",
-          "checked": "value[key] !== false",
-          "disabled": "disabled",
-          "onChange": "event => onChange({ ...value, [key]: event.target.checked })"
+          "title": "AdsManagerX V3"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "h1",
-        "label": "AdsManagerX V2",
-        "line": 609,
+        "label": "AdsManagerX",
+        "line": 295,
         "fields": {},
         "options": [],
         "confirm": ""
       },
       {
-        "type": "button",
-        "label": "Reload saved",
-        "line": 652,
+        "type": "Button",
+        "label": "Reload",
+        "line": 306,
         "fields": {
           "disabled": "busy",
-          "onClick": "reloadConfig"
+          "onClick": "loadAll"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "button",
-        "label": "Saving... / Save settings",
-        "line": 653,
+        "type": "Button",
+        "label": "Saving… / Save Changes",
+        "line": 309,
         "fields": {
           "disabled": "busy || profileErrors.length > 0",
-          "onClick": "save"
+          "onClick": "handleSave"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "h2",
-        "label": "Global controls",
-        "line": 659,
-        "fields": {},
+        "type": "button",
+        "label": "[setTab]",
+        "line": 320,
+        "fields": {
+          "type": "button",
+          "onClick": "() => setTab(entry.id)"
+        },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "toggle",
-        "label": "Master advertisements",
-        "line": 663,
+        "type": "Panel",
+        "label": "Adsterra (Primary Network) Domain: · Publisher ID: Enabled / Disabled Personal Ads (Fallback & Promo Cards) creatives · active campaigns Enabled / Disabled Google Ad Manager (",
+        "line": 348,
         "fields": {
-          "type": "checkbox",
-          "checked": "config.enabled === true",
-          "disabled": "busy",
-          "onChange": "event => patchConfig({ enabled: event.target.checked })"
+          "title": "Advertising Provider Status"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Publisher Reporting API Token Configured ( [...]) / Not Configured Zero-Empty-Space Protection Active Manage Pages & Placements Open Creative Studio Test Subscription Rules",
+        "line": 382,
+        "fields": {
+          "title": "Configuration Health & Quick Actions"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Manage Pages & Placements",
+        "line": 400,
+        "fields": {
+          "onClick": "() => setTab('pages')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Open Creative Studio",
+        "line": 401,
+        "fields": {
+          "onClick": "() => setTab('studio')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Test Subscription Rules",
+        "line": 402,
+        "fields": {
+          "onClick": "() => setTab('subscription')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Enable Adsterra Network Enable Personal Ads Enable Legacy Google GPT Sync Adsterra Load Adsterra Report Clear Stored Token",
+        "line": 413,
+        "fields": {
+          "title": "Adsterra Account & Reporting"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "toggle",
-        "label": "Kill switch (force collapse all ads)",
-        "line": 668,
+        "label": "Enable Adsterra Network",
+        "line": 416,
         "fields": {
           "type": "checkbox",
-          "checked": "config.killSwitch === true",
+          "checked": "config.providers.adsterra.enabled",
           "disabled": "busy",
-          "onChange": "event => patchConfig({ killSwitch: event.target.checked })"
+          "onChange": "e => patchAdsterra({ enabled: e.target.checked })"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "toggle",
-        "label": "Preview mode (Adsterra host approval bypass; use only while testing)",
-        "line": 673,
+        "label": "Enable Personal Ads",
+        "line": 421,
         "fields": {
           "type": "checkbox",
-          "checked": "config.previewMode === true",
+          "checked": "config.providers.personal.enabled",
           "disabled": "busy",
-          "onChange": "event => patchConfig({ previewMode: event.target.checked })"
+          "onChange": "e => patchConfig({ providers: { ...config.providers, personal: { enabled: e.target.checked } } })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Enable Legacy Google GPT",
+        "line": 426,
+        "fields": {
+          "type": "checkbox",
+          "checked": "config.providers.google.enabled",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ providers: { ...config.providers, google: { ...config.providers.google, enabled: e.target.checked } } })"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Field",
-        "label": "PDF interval (pages)",
-        "line": 677,
+        "label": "Publisher ID (Account ID)",
+        "line": 433,
         "fields": {
-          "label": "PDF interval (pages)"
+          "label": "Publisher ID (Account ID)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "config.providers.adsterra.publisherId || ''",
+        "line": 434,
+        "fields": {
+          "value": "config.providers.adsterra.publisherId || ''",
+          "disabled": "busy",
+          "onChange": "e => patchAdsterra({ publisherId: e.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Approved Domain",
+        "line": 437,
+        "fields": {
+          "label": "Approved Domain"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "config.providers.adsterra.domain || ''",
+        "line": 438,
+        "fields": {
+          "value": "config.providers.adsterra.domain || ''",
+          "disabled": "busy",
+          "onChange": "e => patchAdsterra({ domain: e.target.value })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Allowed Script Hosts (comma-separated)",
+        "line": 441,
+        "fields": {
+          "label": "Allowed Script Hosts (comma-separated)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "(config.providers.adsterra.allowedScriptHosts || []).join(', ')",
+        "line": 442,
+        "fields": {
+          "value": "(config.providers.adsterra.allowedScriptHosts || []).join(', ')",
+          "disabled": "busy",
+          "onChange": "e => patchAdsterra({ allowedScriptHosts: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Publisher API Token (write-only)",
+        "line": 449,
+        "fields": {
+          "label": "Publisher API Token (write-only)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Paste new token to update…",
+        "line": 455,
+        "fields": {
+          "type": "password",
+          "value": "apiTokenInput",
+          "placeholder": "Paste new token to update…",
+          "disabled": "busy",
+          "onChange": "e => setApiTokenInput(e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Sync Adsterra",
+        "line": 459,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "async () => { setBusy(true); setError(''); try { const res = await syncAdsterra(user); setAdsterraStatus(res.status || res); setMessage('Adsterra domain sync completed.'); } c"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Load Adsterra Report",
+        "line": 464,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "async () => { setBusy(true); setError(''); try { const res = await fetchAdsterraStats(user, { days: 7 }); setAdsterraReport(res); setMessage('Adsterra report loaded.'); } catc"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Clear Stored Token",
+        "line": 469,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "async () => { if (!window.confirm('Clear stored Adsterra API token from Firestore?')) return; setBusy(true); try { await clearAdsterraToken(user); await loadAll(); setMessage("
+        },
+        "options": [],
+        "confirm": "Clear stored Adsterra API token from Firestore?"
+      },
+      {
+        "type": "Panel",
+        "label": "Add Unit Quarantined Entries ( ) Unverified or intrusive URLs (Smartlink / Popunder) are quarantined and never executed.",
+        "line": 490,
+        "fields": {
+          "title": "`Adsterra Units (${unitsList.length})`"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Active",
+        "line": 503,
+        "fields": {
+          "type": "checkbox",
+          "checked": "unit.status === 'active'",
+          "disabled": "busy || unit.verificationStatus !== 'verified'",
+          "onChange": "e => patchAdsterra({ units: { ...config.providers.adsterra.units, [id]: { ...unit, status: e.target.checked ? 'active' : 'inactive' } } })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Remove",
+        "line": 513,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => { if (!window.confirm(`Remove unit \"${id}\"?`)) return; const next = { ...config.providers.adsterra.units }; delete next[id]; patchAdsterra({ units: next }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Verify GET CODE / Edit Devices & Placements",
+        "line": 525,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Paste exact Adsterra GET CODE to verify match…",
+        "line": 531,
+        "fields": {
+          "value": "unitVerifyDrafts[id] || ''",
+          "placeholder": "Paste exact Adsterra GET CODE to verify match…",
+          "onChange": "e => setUnitVerifyDrafts(p => ({ ...p, [id]: e.target.value }))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Verify Match",
+        "line": 534,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => handleVerifyUnit(id)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "textarea",
+        "label": "Paste replacement GET CODE (resets to pending)…",
+        "line": 537,
+        "fields": {
+          "value": "unitCodeDrafts[id] || ''",
+          "placeholder": "Paste replacement GET CODE (resets to pending)…",
+          "onChange": "e => setUnitCodeDrafts(p => ({ ...p, [id]: e.target.value }))"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Replace",
+        "line": 540,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => handleAddOrUpdateUnit(id, unitCodeDrafts[id] || '')"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "New Unit ID (e.g. banner_top)",
+        "line": 549,
+        "fields": {
+          "value": "newUnitId",
+          "placeholder": "New Unit ID (e.g. banner_top)",
+          "onChange": "e => setNewUnitId(e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Paste exact Adsterra GET CODE…",
+        "line": 550,
+        "fields": {
+          "value": "newUnitCode",
+          "placeholder": "Paste exact Adsterra GET CODE…",
+          "onChange": "e => setNewUnitCode(e.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Add Unit",
+        "line": 551,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => handleAddOrUpdateUnit(newUnitId, newUnitCode)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Campaign Manager",
+        "line": 592,
+        "fields": {
+          "title": "Campaign Manager"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "New Campaign",
+        "line": 596,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => { const id = `campaign_${Date.now().toString(36)}`; patchConfig({ campaigns: [...(config.campaigns || []), { id, name: `Campaign ${(config.campaigns || []).length + 1}`,"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Delete",
+        "line": 630,
+        "fields": {
+          "disabled": "busy",
+          "onClick": "() => { if (!window.confirm(`Delete campaign \"${campaign.name}\"?`)) return; patchConfig({ campaigns: config.campaigns.filter((_, i) => i !== idx) }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Campaign Name",
+        "line": 637,
+        "fields": {
+          "label": "Campaign Name"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "campaign.name",
+        "line": 638,
+        "fields": {
+          "value": "campaign.name",
+          "disabled": "busy",
+          "onChange": "e => { const next = [...config.campaigns]; next[idx] = { ...campaign, name: e.target.value }; patchConfig({ campaigns: next }); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Status",
+        "line": 645,
+        "fields": {
+          "label": "Status"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "select",
-        "label": "config.pdfInterval",
-        "line": 678,
+        "label": "campaign.status || (campaign.enabled ? 'active' : 'paused')",
+        "line": 646,
         "fields": {
-          "value": "config.pdfInterval",
+          "value": "campaign.status || (campaign.enabled ? 'active' : 'paused')",
           "disabled": "busy",
-          "onChange": "event => patchConfig({ pdfInterval: Number(event.target.value) })"
+          "onChange": "e => { const next = [...config.campaigns]; next[idx] = { ...campaign, status: e.target.value, enabled: e.target.value === 'active' }; patchConfig({ campaigns: next }); }"
+        },
+        "options": [
+          "Active",
+          "Paused",
+          "Draft",
+          "Archived"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Active",
+        "line": 652,
+        "fields": {
+          "value": "active"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "option",
-        "label": "value",
-        "line": 680,
+        "label": "Paused",
+        "line": 653,
         "fields": {
-          "value": "value"
+          "value": "paused"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Draft",
+        "line": 654,
+        "fields": {
+          "value": "draft"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Archived",
+        "line": 655,
+        "fields": {
+          "value": "archived"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Field",
-        "label": "Provider timeout (ms)",
-        "line": 683,
+        "label": "Priority (1–100)",
+        "line": 658,
         "fields": {
-          "label": "Provider timeout (ms)"
+          "label": "Priority (1–100)"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "input",
-        "label": "config.settings?.providerTimeoutMs ?? 8000",
-        "line": 684,
+        "label": "campaign.priority ?? 50",
+        "line": 659,
         "fields": {
           "type": "number",
-          "min": "1000",
-          "max": "15000",
-          "value": "config.settings?.providerTimeoutMs ?? 8000",
+          "min": "1",
+          "max": "100",
+          "value": "campaign.priority ?? 50",
           "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, settings: { ...previous.settings, providerTimeoutMs: Number(event.target.value) || 8000 } }))"
+          "onChange": "e => { const next = [...config.campaigns]; next[idx] = { ...campaign, priority: Number(e.target.value) || 50 }; patchConfig({ campaigns: next }); }"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "h2",
-        "label": "Responsive device profiles & preview simulator",
-        "line": 699,
+        "type": "Field",
+        "label": "Visitor Eligibility",
+        "line": 666,
+        "fields": {
+          "label": "Visitor Eligibility"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "campaign.subscriptionEligibility || 'all'",
+        "line": 667,
+        "fields": {
+          "value": "campaign.subscriptionEligibility || 'all'",
+          "disabled": "busy",
+          "onChange": "e => { const next = [...config.campaigns]; next[idx] = { ...campaign, subscriptionEligibility: e.target.value }; patchConfig({ campaigns: next }); }"
+        },
+        "options": [
+          "All Eligible Visitors",
+          "Free Visitors Only",
+          "Non-Ad-Free Users"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "All Eligible Visitors",
+        "line": 673,
+        "fields": {
+          "value": "all"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Free Visitors Only",
+        "line": 674,
+        "fields": {
+          "value": "free_only"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Non-Ad-Free Users",
+        "line": 675,
+        "fields": {
+          "value": "non_ad_free"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "summary",
+        "label": "Target Placements, Schedule & Frequency",
+        "line": 687,
         "fields": {},
         "options": [],
         "confirm": ""
       },
       {
         "type": "toggle",
+        "label": "(campaign.placements || []).includes(pid)",
+        "line": 692,
+        "fields": {
+          "type": "checkbox",
+          "checked": "(campaign.placements || []).includes(pid)",
+          "disabled": "busy",
+          "onChange": "e => { const next = [...config.campaigns]; const set = new Set(campaign.placements || []); if (e.target.checked) set.add(pid); else set.delete(pid); next[idx] = { ...campaign,"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Responsive Device Profiles",
+        "line": 730,
+        "fields": {
+          "title": "Responsive Device Profiles"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
         "label": "Enabled",
-        "line": 716,
+        "line": 740,
         "fields": {
           "type": "checkbox",
           "checked": "profile.enabled !== false",
           "disabled": "busy",
-          "onChange": "event => patchDeviceProfile(key, { enabled: event.target.checked })"
+          "onChange": "e => patchDeviceProfile(key, { enabled: e.target.checked })"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Field",
-        "label": "Min viewport width (px)",
-        "line": 722,
+        "label": "Min Viewport Width (px)",
+        "line": 746,
         "fields": {
-          "label": "Min viewport width (px)"
+          "label": "Min Viewport Width (px)"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "input",
-        "label": "profile.minWidth ?? ''",
-        "line": 723,
+        "label": "profile.minWidth ?? 0",
+        "line": 747,
         "fields": {
           "type": "number",
-          "min": "0",
-          "max": "10000",
-          "value": "profile.minWidth ?? ''",
+          "value": "profile.minWidth ?? 0",
           "disabled": "busy",
-          "onChange": "event => patchDeviceProfile(key, { minWidth: event.target.value === '' ? 0 : Number(event.target.value) })"
+          "onChange": "e => patchDeviceProfile(key, { minWidth: Number(e.target.value) || 0 })"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Field",
-        "label": "Max viewport width (blank = none)",
-        "line": 729,
+        "label": "Max Viewport Width (blank = ∞)",
+        "line": 750,
         "fields": {
-          "label": "Max viewport width (blank = none)"
+          "label": "Max Viewport Width (blank = ∞)"
         },
         "options": [],
         "confirm": ""
@@ -5850,40 +6165,31 @@
       {
         "type": "input",
         "label": "profile.maxWidth ?? ''",
-        "line": 730,
+        "line": 751,
         "fields": {
           "type": "number",
-          "min": "0",
-          "max": "10000",
           "value": "profile.maxWidth ?? ''",
           "disabled": "busy",
-          "onChange": "event => patchDeviceProfile(key, { maxWidth: event.target.value === '' ? null : Number(event.target.value) })"
+          "onChange": "e => patchDeviceProfile(key, { maxWidth: e.target.value === '' ? null : Number(e.target.value) })"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "summary",
-        "label": "Device schedule & frequency caps",
-        "line": 738,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h3",
-        "label": "Breakpoint simulator & per-placement preview",
-        "line": 752,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "( × )",
-        "line": 755,
+        "type": "Panel",
+        "label": "Resolved Profile: ( )",
+        "line": 761,
         "fields": {
-          "disabled": "busy",
+          "title": "Breakpoint Simulator"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "( × )",
+        "line": 764,
+        "fields": {
           "onClick": "() => { setSimWidth(preset.width); setSimHeight(preset.height); }"
         },
         "options": [],
@@ -5891,10 +6197,10 @@
       },
       {
         "type": "Field",
-        "label": "Viewport width (px)",
-        "line": 762,
+        "label": "Viewport Width (px)",
+        "line": 770,
         "fields": {
-          "label": "Viewport width (px)"
+          "label": "Viewport Width (px)"
         },
         "options": [],
         "confirm": ""
@@ -5902,24 +6208,21 @@
       {
         "type": "input",
         "label": "simWidth",
-        "line": 763,
+        "line": 771,
         "fields": {
           "type": "number",
-          "min": "0",
-          "max": "10000",
           "value": "simWidth",
-          "disabled": "busy",
-          "onChange": "event => setSimWidth(Math.max(0, Number(event.target.value) || 0))"
+          "onChange": "e => setSimWidth(Number(e.target.value) || 320)"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "Field",
-        "label": "Viewport height (px)",
-        "line": 767,
+        "label": "Viewport Height (px)",
+        "line": 773,
         "fields": {
-          "label": "Viewport height (px)"
+          "label": "Viewport Height (px)"
         },
         "options": [],
         "confirm": ""
@@ -5927,14 +6230,11 @@
       {
         "type": "input",
         "label": "simHeight",
-        "line": 768,
+        "line": 774,
         "fields": {
           "type": "number",
-          "min": "0",
-          "max": "10000",
           "value": "simHeight",
-          "disabled": "busy",
-          "onChange": "event => setSimHeight(Math.max(0, Number(event.target.value) || 0))"
+          "onChange": "e => setSimHeight(Number(e.target.value) || 568)"
         },
         "options": [],
         "confirm": ""
@@ -5942,7 +6242,7 @@
       {
         "type": "Field",
         "label": "Placement",
-        "line": 772,
+        "line": 776,
         "fields": {
           "label": "Placement"
         },
@@ -5952,1075 +6252,243 @@
       {
         "type": "select",
         "label": "simPlacement",
-        "line": 773,
+        "line": 777,
         "fields": {
           "value": "simPlacement",
-          "disabled": "busy",
-          "onChange": "event => setSimPlacement(event.target.value)"
+          "onChange": "e => setSimPlacement(e.target.value)"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "option",
-        "label": "placement",
-        "line": 775,
+        "label": "p",
+        "line": 778,
         "fields": {
-          "value": "placement"
+          "value": "p"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "h2",
-        "label": "Providers & Adsterra account",
-        "line": 791,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Google Ad Manager",
-        "line": 796,
-        "fields": {
-          "type": "checkbox",
-          "checked": "config.providers?.google?.enabled !== false",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, google: { ...previous.providers.google, enabled: event.target.checked } } }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Network code",
-        "line": 802,
-        "fields": {
-          "label": "Network code"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "config.providers?.google?.networkCode || ''",
+        "type": "Panel",
+        "label": "Analytics & Reports (LoggerX)",
         "line": 803,
         "fields": {
-          "value": "config.providers?.google?.networkCode || ''",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, google: { ...previous.providers.google, networkCode: event.target.value.trim() } } }))"
+          "title": "Analytics & Reports (LoggerX)"
         },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Adsterra",
-        "line": 814,
-        "fields": {
-          "type": "checkbox",
-          "checked": "adsterra.enabled === true",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, enabled: event.target.checked } } }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Publisher ID",
-        "line": 820,
-        "fields": {
-          "label": "Publisher ID"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "adsterra.publisherId || ''",
-        "line": 821,
-        "fields": {
-          "value": "adsterra.publisherId || ''",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, publisherId: event.target.value } } }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Approved domain",
-        "line": 827,
-        "fields": {
-          "label": "Approved domain"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "onlibry.in",
-        "line": 828,
-        "fields": {
-          "value": "adsterra.domain || ''",
-          "placeholder": "onlibry.in",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, domain: event.target.value } } }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Allowed delivery script hosts",
-        "line": 834,
-        "fields": {
-          "label": "Allowed delivery script hosts"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "bauval.org",
-        "line": 835,
-        "fields": {
-          "value": "(adsterra.allowedScriptHosts || []).join(', ')",
-          "placeholder": "bauval.org",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, allowedScriptHosts: event.target.value.split('"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Publisher API token (write-only)",
-        "line": 848,
-        "fields": {
-          "label": "Publisher API token (write-only)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "tokenConfigured ? '•••••••• (stored)' : 'ADSTERRA_PUBLISHER_API_TOKEN'",
-        "line": 849,
-        "fields": {
-          "type": "password",
-          "value": "tokenInput",
-          "placeholder": "tokenConfigured ? '•••••••• (stored)' : 'ADSTERRA_PUBLISHER_API_TOKEN'",
-          "disabled": "busy",
-          "onChange": "event => setTokenInput(event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Sync Adsterra",
-        "line": 854,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "syncAdsterraNow"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Load Adsterra report",
-        "line": 855,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "loadAdsterraStats"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Clear stored token",
-        "line": 856,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "clearToken"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Personal Ads",
-        "line": 862,
-        "fields": {
-          "type": "checkbox",
-          "checked": "config.providers?.personal?.enabled !== false",
-          "disabled": "busy",
-          "onChange": "event => patchConfig(previous => ({ ...previous, providers: { ...previous.providers, personal: { ...previous.providers.personal, enabled: event.target.checked } } }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h3",
-        "label": "Adsterra units ( )",
-        "line": 885,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove",
-        "line": 905,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => { patchConfig(previous => { const nextUnits = { ...previous.providers.adsterra.units }; delete nextUnits[id]; return { ...previous, providers: { ...previous.providers, a"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Active / Inactive (verify first)",
-        "line": 918,
-        "fields": {
-          "label": "Provider status"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "Active / Inactive (verify first)",
-        "line": 920,
-        "fields": {
-          "type": "checkbox",
-          "checked": "unit.status === 'active'",
-          "disabled": "busy || unit.verificationStatus !== 'verified'",
-          "onChange": "event => patchUnit(id, { status: event.target.checked ? 'active' : 'inactive' })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Allow multiple concurrent placements",
-        "line": 926,
-        "fields": {
-          "label": "Allow multiple concurrent placements"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "unit.allowMultiple === true",
-        "line": 927,
-        "fields": {
-          "type": "checkbox",
-          "checked": "unit.allowMultiple === true",
-          "disabled": "busy",
-          "onChange": "event => patchUnit(id, { allowMultiple: event.target.checked })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Device eligibility",
-        "line": 931,
-        "fields": {
-          "label": "Device eligibility"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Assigned placements",
-        "line": 935,
-        "fields": {
-          "label": "Assigned placements"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "unit.placements || []",
-        "line": 936,
-        "fields": {
-          "multiple": "true",
-          "value": "unit.placements || []",
-          "disabled": "busy",
-          "onChange": "event => patchUnit(id, { placements: Array.from(event.target.selectedOptions, option => option.value) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Verify against Adsterra dashboard GET CODE",
-        "line": 943,
-        "fields": {
-          "label": "Verify against Adsterra dashboard GET CODE"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Paste exact dashboard GET CODE output...",
-        "line": 944,
-        "fields": {
-          "value": "unitVerifyDrafts[id] || ''",
-          "placeholder": "Paste exact dashboard GET CODE output...",
-          "disabled": "busy",
-          "onChange": "event => setUnitVerifyDrafts(previous => ({ ...previous, [id]: event.target.value }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Verify match",
-        "line": 950,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => verifyUnitAgainstDashboardCode(id)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Reject",
-        "line": 951,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => patchUnit(id, { verificationStatus: 'rejected', status: 'inactive', verifiedAt: null, verifiedBy: null })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Invalidate verification",
-        "line": 959,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => patchUnit(id, { verificationStatus: 'pending', status: 'inactive', verifiedAt: null, verifiedBy: null })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Original script configuration",
-        "line": 965,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "Paste replacement Adsterra ad-unit code (resets verification/pending)",
-        "line": 968,
-        "fields": {
-          "value": "unitDrafts[id] || ''",
-          "placeholder": "Paste replacement Adsterra ad-unit code (resets verification/pending)",
-          "disabled": "busy",
-          "onChange": "event => setUnitDrafts(previous => ({ ...previous, [id]: event.target.value }))"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h4",
-        "label": "Quarantined supplied entries ( ) — never delivered",
-        "line": 976,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "New unit ID",
-        "line": 987,
-        "fields": {
-          "label": "New unit ID"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "home_banner_300x250",
-        "line": 988,
-        "fields": {
-          "value": "newUnitId",
-          "placeholder": "home_banner_300x250",
-          "disabled": "busy",
-          "onChange": "event => setNewUnitId(event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Ad-unit code",
-        "line": 992,
-        "fields": {
-          "label": "Ad-unit code"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "textarea",
-        "label": "<script ...>...",
-        "line": 993,
-        "fields": {
-          "value": "newUnitCode",
-          "placeholder": "<script ...>...",
-          "disabled": "busy",
-          "onChange": "event => setNewUnitCode(event.target.value)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Adsterra report response ( , → )",
-        "line": 1004,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h2",
-        "label": "Placements",
-        "line": 1011,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "entry.enabled === true",
-        "line": 1024,
-        "fields": {
-          "type": "checkbox",
-          "checked": "entry.enabled === true",
-          "disabled": "busy",
-          "onChange": "event => patchPlacement(placement, { enabled: event.target.checked })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Placement max width (0 = actual container width)",
-        "line": 1034,
-        "fields": {
-          "label": "Placement max width (0 = actual container width)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "entry.dimensions?.width || 0",
-        "line": 1035,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "3000",
-          "value": "entry.dimensions?.width || 0",
-          "disabled": "busy",
-          "onChange": "event => patchPlacement(placement, { dimensions: { ...(entry.dimensions || emptyDimensions()), width: Math.max(0, Number(event.target.value) || 0) } })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Placement max height (0 = unrestricted)",
-        "line": 1041,
-        "fields": {
-          "label": "Placement max height (0 = unrestricted)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "entry.dimensions?.height || 0",
-        "line": 1042,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "3000",
-          "value": "entry.dimensions?.height || 0",
-          "disabled": "busy",
-          "onChange": "event => patchPlacement(placement, { dimensions: { ...(entry.dimensions || emptyDimensions()), height: Math.max(0, Number(event.target.value) || 0) } })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "candidate.provider",
-        "line": 1054,
-        "fields": {
-          "value": "candidate.provider",
-          "disabled": "busy",
-          "onChange": "event => { const provider = event.target.value; const next = provider === 'adsterra' ? { provider, unitId: unitIds[0] || '' } : provider === 'personal' ? { provider, campaignI"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "provider",
-        "line": 1064,
-        "fields": {
-          "value": "provider"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "candidate.unitId || ''",
-        "line": 1067,
-        "fields": {
-          "value": "candidate.unitId || ''",
-          "disabled": "busy",
-          "onChange": "event => patchChain(placement, current => current.map((item, position) => position === index ? { ...item, unitId: event.target.value } : item))"
-        },
-        "options": [
-          "Select unit…",
-          "Auto - best compatible verified unit"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Select unit…",
-        "line": 1070,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Auto - best compatible verified unit",
-        "line": 1071,
-        "fields": {
-          "value": "auto"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "( ) [...]x [...] · active / inactive / [...] (not deliverable)",
-        "line": 1075,
-        "fields": {
-          "value": "id"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "candidate.campaignId || ''",
-        "line": 1083,
-        "fields": {
-          "value": "candidate.campaignId || ''",
-          "disabled": "busy",
-          "onChange": "event => patchChain(placement, current => current.map((item, position) => position === index ? { ...item, campaignId: event.target.value } : item))"
-        },
-        "options": [
-          "Any active campaign"
-        ],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "Any active campaign",
-        "line": 1086,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "( )",
-        "line": 1087,
-        "fields": {
-          "value": "campaign.id"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Up",
-        "line": 1090,
-        "fields": {
-          "disabled": "busy || index === 0",
-          "onClick": "() => patchChain(placement, current => { if (index === 0) return current; const next = [...current]; [next[index - 1], next[index]] = [next[index], next[index - 1]]; return ne"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Down",
-        "line": 1097,
-        "fields": {
-          "disabled": "busy || index === chain.length - 1",
-          "onClick": "() => patchChain(placement, current => { if (index === current.length - 1) return current; const next = [...current]; [next[index + 1], next[index]] = [next[index], next[index"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add fallback provider",
-        "line": 1108,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => patchChain(placement, current => [...current, { provider: 'google' }])"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Schedule & frequency caps",
-        "line": 1112,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h2",
-        "label": "Personal Ads creatives & campaigns",
-        "line": 1128,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add creative",
-        "line": 1130,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "addCreative"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Add campaign",
-        "line": 1131,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "addCampaign"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h3",
-        "label": "Creatives",
-        "line": 1134,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "toggle",
-        "label": "creative.enabled === true",
-        "line": 1140,
-        "fields": {
-          "type": "checkbox",
-          "checked": "creative.enabled === true",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { enabled: event.target.checked })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Remove creative",
-        "line": 1144,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => removeCreative(creative.id)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Name",
-        "line": 1147,
-        "fields": {
-          "label": "Name"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.name || ''",
-        "line": 1147,
-        "fields": {
-          "value": "creative.name || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { name: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Image HTTPS URL",
-        "line": 1149,
-        "fields": {
-          "label": "Image HTTPS URL"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.imageUrl || ''",
-        "line": 1149,
-        "fields": {
-          "value": "creative.imageUrl || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { imageUrl: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Target URL (optional)",
-        "line": 1151,
-        "fields": {
-          "label": "Target URL (optional)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.targetUrl || ''",
-        "line": 1151,
-        "fields": {
-          "value": "creative.targetUrl || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { targetUrl: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Alt text",
-        "line": 1153,
-        "fields": {
-          "label": "Alt text"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.alt || ''",
-        "line": 1153,
-        "fields": {
-          "value": "creative.alt || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { alt: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Width (0 = natural)",
-        "line": 1155,
-        "fields": {
-          "label": "Width (0 = natural)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.width || 0",
-        "line": 1155,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "3000",
-          "value": "creative.width || 0",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { width: Number(event.target.value) || 0 })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Height (0 = natural)",
-        "line": 1157,
-        "fields": {
-          "label": "Height (0 = natural)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.height || 0",
-        "line": 1157,
-        "fields": {
-          "type": "number",
-          "min": "0",
-          "max": "3000",
-          "value": "creative.height || 0",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { height: Number(event.target.value) || 0 })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Starts at (ISO UTC)",
-        "line": 1159,
-        "fields": {
-          "label": "Starts at (ISO UTC)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.startsAt || ''",
-        "line": 1159,
-        "fields": {
-          "value": "creative.startsAt || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { startsAt: event.target.value.trim() || null })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Ends at (ISO UTC)",
-        "line": 1161,
-        "fields": {
-          "label": "Ends at (ISO UTC)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "creative.endsAt || ''",
-        "line": 1161,
-        "fields": {
-          "value": "creative.endsAt || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCreative(creative.id, { endsAt: event.target.value.trim() || null })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h3",
-        "label": "Campaigns",
-        "line": 1166,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "`Campaign (${campaign.id})`",
-        "line": 1177,
-        "fields": {
-          "label": "`Campaign (${campaign.id})`"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "input",
-        "label": "campaign.name || ''",
-        "line": 1178,
-        "fields": {
-          "value": "campaign.name || ''",
-          "disabled": "busy",
-          "onChange": "event => patchCampaign(campaign.id, { name: event.target.value })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Placements",
-        "line": 1182,
-        "fields": {
-          "label": "Placements"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "campaign.placements || []",
-        "line": 1183,
-        "fields": {
-          "multiple": "true",
-          "value": "campaign.placements || []",
-          "disabled": "busy",
-          "onChange": "event => patchCampaign(campaign.id, { placements: Array.from(event.target.selectedOptions, option => option.value) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "Field",
-        "label": "Creatives",
-        "line": 1188,
-        "fields": {
-          "label": "Creatives"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "select",
-        "label": "campaign.creativeIds || []",
-        "line": 1189,
-        "fields": {
-          "multiple": "true",
-          "value": "campaign.creativeIds || []",
-          "disabled": "busy",
-          "onChange": "event => patchCampaign(campaign.id, { creativeIds: Array.from(event.target.selectedOptions, option => option.value) })"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "option",
-        "label": "( )",
-        "line": 1191,
-        "fields": {
-          "value": "creative.id"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "summary",
-        "label": "Campaign schedule & frequency caps",
-        "line": 1198,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h2",
-        "label": "Configuration history",
-        "line": 1213,
-        "fields": {},
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Load history",
-        "line": 1214,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "loadHistory"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "button",
-        "label": "Rollback",
-        "line": 1223,
-        "fields": {
-          "disabled": "busy",
-          "onClick": "() => rollback(entry.version)"
-        },
-        "options": [],
-        "confirm": ""
-      },
-      {
-        "type": "h2",
-        "label": "Ad analytics (LoggerX)",
-        "line": 1230,
-        "fields": {},
         "options": [],
         "confirm": ""
       },
       {
         "type": "select",
         "label": "analyticsDays",
-        "line": 1232,
+        "line": 808,
         "fields": {
           "value": "analyticsDays",
-          "onChange": "event => setAnalyticsDays(Number(event.target.value))"
+          "onChange": "e => setAnalyticsDays(Number(e.target.value) || 7)"
+        },
+        "options": [
+          "Last 7 days",
+          "Last 30 days",
+          "Last 90 days"
+        ],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Last 7 days",
+        "line": 810,
+        "fields": {
+          "value": "7"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "option",
-        "label": "days",
-        "line": 1233,
+        "label": "Last 30 days",
+        "line": 811,
         "fields": {
-          "value": "days"
+          "value": "30"
         },
         "options": [],
         "confirm": ""
       },
       {
-        "type": "button",
-        "label": "Load analytics",
-        "line": 1235,
+        "type": "option",
+        "label": "Last 90 days",
+        "line": 812,
+        "fields": {
+          "value": "90"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Export CSV",
+        "line": 814,
+        "fields": {
+          "onClick": "() => downloadAnalyticsCsv(analytics?.byPlacement || [])"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Master Advertisements Enabled Emergency Kill Switch (Force Collapse All Ads Immediately) Preview Mode (Bypass Adsterra domain check for testing only)",
+        "line": 869,
+        "fields": {
+          "title": "Global Delivery & Emergency Controls"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Master Advertisements Enabled",
+        "line": 872,
+        "fields": {
+          "type": "checkbox",
+          "checked": "config.enabled === true",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ enabled: e.target.checked })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Emergency Kill Switch (Force Collapse All Ads Immediately)",
+        "line": 877,
+        "fields": {
+          "type": "checkbox",
+          "checked": "config.killSwitch === true",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ killSwitch: e.target.checked })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "toggle",
+        "label": "Preview Mode (Bypass Adsterra domain check for testing only)",
+        "line": 882,
+        "fields": {
+          "type": "checkbox",
+          "checked": "config.previewMode === true",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ previewMode: e.target.checked })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "PDF Reader Page Interval",
+        "line": 887,
+        "fields": {
+          "label": "PDF Reader Page Interval"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "select",
+        "label": "config.pdfInterval",
+        "line": 888,
+        "fields": {
+          "value": "config.pdfInterval",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ pdfInterval: Number(e.target.value) })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "option",
+        "label": "Every pages",
+        "line": 890,
+        "fields": {
+          "value": "n"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Field",
+        "label": "Provider Timeout (ms)",
+        "line": 893,
+        "fields": {
+          "label": "Provider Timeout (ms)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "config.settings?.providerTimeoutMs ?? 8000",
+        "line": 894,
+        "fields": {
+          "type": "number",
+          "min": "1000",
+          "max": "15000",
+          "value": "config.settings?.providerTimeoutMs ?? 8000",
+          "disabled": "busy",
+          "onChange": "e => patchConfig({ settings: { providerTimeoutMs: Number(e.target.value) || 8000 } })"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Panel",
+        "label": "Configuration Version History & Rollback",
+        "line": 902,
+        "fields": {
+          "title": "Configuration Version History & Rollback"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "Button",
+        "label": "Rollback",
+        "line": 912,
         "fields": {
           "disabled": "busy",
-          "onClick": "loadAnalytics"
+          "onClick": "async () => { if (!window.confirm(`Rollback to Version ${item.version}?`)) return; setBusy(true); setError(''); try { const restored = await rollbackAdConfig(user, item.versio"
         },
         "options": [],
         "confirm": ""
       }
     ],
-    "mappings": []
+    "mappings": [
+      {
+        "key": "TABS",
+        "line": 55,
+        "entries": [
+          "overview",
+          "Overview",
+          "providers",
+          "Ad Providers",
+          "pages",
+          "Pages & Placements",
+          "studio",
+          "Creative Studio",
+          "campaigns",
+          "Campaign Manager",
+          "devices",
+          "Device & Responsive",
+          "subscription",
+          "Subscription & Ad-Free",
+          "analytics",
+          "Analytics & Reports",
+          "settings",
+          "Settings & Diagnostics"
+        ]
+      }
+    ]
   },
   "AlgorithmX": {
     "file": "src/pages/admin/AlgorithmX.jsx",

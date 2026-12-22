@@ -480,6 +480,18 @@ function defaultChain() {
   return [{ provider: 'google' }];
 }
 
+const CREATIVE_STATUSES = ['draft', 'active', 'paused', 'archived'];
+const CREATIVE_TYPES = ['image', 'banner_card'];
+const LAYOUT_VARIANTS = ['card', 'split', 'overlay', 'compact'];
+const CAMPAIGN_STATUSES = ['draft', 'scheduled', 'active', 'paused', 'completed', 'archived'];
+const CAMPAIGN_ROTATIONS = ['sequential', 'random', 'weighted'];
+const SUBSCRIPTION_ELIGIBILITY = ['all', 'free_only', 'non_ad_free'];
+const safeColor = (value, fallback = '') => {
+  const raw = text(value, 32);
+  if (!raw) return fallback;
+  return /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(raw) || raw === 'transparent' ? raw : fallback;
+};
+
 function normalizeCreations(raw, { strict = false } = {}) {
   if (raw === undefined) return [];
   if (!Array.isArray(raw)) {
@@ -499,14 +511,42 @@ function normalizeCreations(raw, { strict = false } = {}) {
       continue;
     }
     seen.add(id);
+    const status = CREATIVE_STATUSES.includes(entry.status) ? entry.status : (bool(entry.enabled, true) ? 'active' : 'paused');
+    const enabled = status === 'active' && bool(entry.enabled, true);
+    const creativeType = CREATIVE_TYPES.includes(entry.creativeType)
+      ? entry.creativeType
+      : (text(entry.headline, 160) || text(entry.ctaText, 60) ? 'banner_card' : 'image');
     creatives.push({
       id,
       name: text(entry.name, 120) || id,
-      enabled: bool(entry.enabled, true),
+      status,
+      enabled,
       type: 'image',
+      creativeType,
       imageUrl: safeUrl(entry.imageUrl, { allowRelative: true }),
+      mobileImageUrl: safeUrl(entry.mobileImageUrl, { allowRelative: true }),
       targetUrl: safeUrl(entry.targetUrl, { allowRelative: true }),
       alt: text(entry.alt, 160),
+      headline: text(entry.headline, 140),
+      description: text(entry.description, 320),
+      ctaText: text(entry.ctaText, 48),
+      bgColor: safeColor(entry.bgColor, '#ffffff'),
+      gradientEnd: safeColor(entry.gradientEnd, ''),
+      gradientAngle: integer(entry.gradientAngle, 0, 360, 135),
+      textColor: safeColor(entry.textColor, '#111827'),
+      ctaBgColor: safeColor(entry.ctaBgColor, '#16a34a'),
+      ctaTextColor: safeColor(entry.ctaTextColor, '#ffffff'),
+      fontFamily: text(entry.fontFamily, 60) || 'inherit',
+      textAlign: ['left', 'center', 'right'].includes(entry.textAlign) ? entry.textAlign : 'left',
+      contentPosition: ['left', 'center', 'right'].includes(entry.contentPosition) ? entry.contentPosition : 'left',
+      imageFit: ['cover', 'contain'].includes(entry.imageFit) ? entry.imageFit : 'cover',
+      focalX: integer(entry.focalX, 0, 100, 50),
+      focalY: integer(entry.focalY, 0, 100, 50),
+      borderRadius: integer(entry.borderRadius, 0, 48, 12),
+      borderColor: safeColor(entry.borderColor, '#e5e7eb'),
+      borderWidth: integer(entry.borderWidth, 0, 8, 1),
+      overlayOpacity: integer(entry.overlayOpacity, 0, 90, 0),
+      layoutVariant: LAYOUT_VARIANTS.includes(entry.layoutVariant) ? entry.layoutVariant : 'card',
       width: integer(entry.width, 0, 3000, 0),
       height: integer(entry.height, 0, 3000, 0),
       startsAt: isoOrNull(entry.startsAt),
@@ -535,10 +575,17 @@ function normalizeCampaigns(raw, { strict = false } = {}) {
       continue;
     }
     seen.add(id);
+    const status = CAMPAIGN_STATUSES.includes(entry.status) ? entry.status : (bool(entry.enabled, true) ? 'active' : 'paused');
     campaigns.push({
       id,
       name: text(entry.name, 120) || id,
-      enabled: bool(entry.enabled, true),
+      status,
+      enabled: status === 'active' && bool(entry.enabled, true),
+      priority: integer(entry.priority, 1, 100, 50),
+      rotation: CAMPAIGN_ROTATIONS.includes(entry.rotation) ? entry.rotation : 'sequential',
+      subscriptionEligibility: SUBSCRIPTION_ELIGIBILITY.includes(entry.subscriptionEligibility)
+        ? entry.subscriptionEligibility
+        : 'all',
       placements: Array.isArray(entry.placements)
         ? [...new Set(entry.placements.filter(p => typeof p === 'string' && PLACEMENTS.includes(p)))]
         : [],
@@ -551,6 +598,40 @@ function normalizeCampaigns(raw, { strict = false } = {}) {
     });
   }
   return campaigns;
+}
+
+export function defaultSubscriptionRules() {
+  return {
+    hideAllAdsForAdFree: true,
+    hidePersonalAdsForAdFree: true,
+    treatPromotionalNoticesSeparately: true,
+    fallbackPolicy: 'fail_closed',
+    planRules: {}
+  };
+}
+
+function normalizeSubscriptionRules(raw) {
+  const source = isObject(raw) ? raw : {};
+  const defaults = defaultSubscriptionRules();
+  const planRules = {};
+  if (isObject(source.planRules)) {
+    for (const [planId, rule] of Object.entries(source.planRules).slice(0, 100)) {
+      const id = safeId(planId);
+      if (!id || !isObject(rule)) continue;
+      planRules[id] = {
+        adFree: bool(rule.adFree, true),
+        hideThirdPartyAds: bool(rule.hideThirdPartyAds, true),
+        hidePersonalAds: bool(rule.hidePersonalAds, true)
+      };
+    }
+  }
+  return {
+    hideAllAdsForAdFree: bool(source.hideAllAdsForAdFree, defaults.hideAllAdsForAdFree),
+    hidePersonalAdsForAdFree: bool(source.hidePersonalAdsForAdFree, defaults.hidePersonalAdsForAdFree),
+    treatPromotionalNoticesSeparately: bool(source.treatPromotionalNoticesSeparately, defaults.treatPromotionalNoticesSeparately),
+    fallbackPolicy: ['fail_closed', 'show_free_only'].includes(source.fallbackPolicy) ? source.fallbackPolicy : defaults.fallbackPolicy,
+    planRules
+  };
 }
 
 function normalizeDimensions(raw, { strict = false } = {}) {
@@ -672,6 +753,7 @@ export function normalizeConfig(raw, { strict = false } = {}) {
       unifiedPlacements,
       creatives: [],
       campaigns: [],
+      subscriptionRules: defaultSubscriptionRules(),
       settings: { providerTimeoutMs: 8000 }
     };
   }
@@ -723,6 +805,7 @@ export function normalizeConfig(raw, { strict = false } = {}) {
     unifiedPlacements,
     creatives: normalizeCreations(raw.creatives, { strict }),
     campaigns: normalizeCampaigns(raw.campaigns, { strict }),
+    subscriptionRules: normalizeSubscriptionRules(raw.subscriptionRules),
     settings: { providerTimeoutMs: integer(settingsSource.providerTimeoutMs, 1000, 15000, 8000) }
   };
   if (text(raw.updatedAt, 40)) normalized.updatedAt = isoOrNull(raw.updatedAt);

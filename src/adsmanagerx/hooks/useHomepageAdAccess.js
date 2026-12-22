@@ -1,4 +1,4 @@
-import {useEffect,useState} from 'react';
+import { useEffect, useState } from 'react';
 import {
   evaluateAccess,
   useCommercialAccessVersion
@@ -8,12 +8,12 @@ export function useHomepageAdAccess({
   user,
   loading,
   enabled,
-  resourceType='ad_free',
-  resourceId='*'
+  resourceType = 'ad_free',
+  resourceId = '*'
 }) {
   const version = useCommercialAccessVersion();
   const uid = user?.uid ?? null;
-  const [grant,setGrant] = useState(null);
+  const [grant, setGrant] = useState(null);
 
   useEffect(() => {
     if (!enabled || loading || !uid) return;
@@ -25,7 +25,7 @@ export function useHomepageAdAccess({
       const decision = await evaluateAccess({
         resourceType,
         resourceId,
-        isFreeResource:true
+        isFreeResource: true
       });
 
       if (!live) return;
@@ -44,7 +44,8 @@ export function useHomepageAdAccess({
         checked,
         expiresAt,
         checkedAt: Date.now(),
-        adFree:checked && decision.adFree === true
+        adFree: checked && decision.adFree === true,
+        activePlanIds: checked && Array.isArray(decision.activePlanIds) ? decision.activePlanIds : []
       });
 
       const remaining = expiresAt == null
@@ -65,7 +66,7 @@ export function useHomepageAdAccess({
       live = false;
       clearTimeout(timer);
     };
-  },[uid,loading,enabled,resourceType,resourceId,version]);
+  }, [uid, loading, enabled, resourceType, resourceId, version]);
 
   const current =
     grant?.uid === uid &&
@@ -85,6 +86,7 @@ export function useHomepageAdAccess({
       loading ||
       !enabled ||
       (!!uid && (!current || !grant?.checked)),
-    isSubscribed:adFree
+    isSubscribed: adFree,
+    activePlanIds: !!uid && current && valid ? (grant.activePlanIds || []) : []
   };
 }

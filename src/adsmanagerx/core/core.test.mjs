@@ -6,7 +6,8 @@ import {
   parseAdsterraCode,
   validateDeviceProfiles
 } from '../config.js';
-import { evaluateEligibility } from './eligibilityEngine.js';
+import { getPlacementMeta, listPageGroups } from './placementRegistry.js';
+import { evaluateEligibility, evaluateSubscriptionPolicy } from './eligibilityEngine.js';
 import { scheduleAllows } from './schedule.js';
 import {
   resolveDeviceProfile,
@@ -756,4 +757,58 @@ try {
 }
 assert.equal(consoleErrorCalls, 0);
 
-console.log('AdsManagerX V2 core tests passed');
+// ---------------------------------------------------------------------------
+// V3: Page-centric registry, Creative Studio banner_card, SubscriptionX rules
+// ---------------------------------------------------------------------------
+const pageGroups = listPageGroups();
+const groupedPlacements = pageGroups.flatMap(g => g.placements);
+assert.equal(new Set(groupedPlacements).size, groupedPlacements.length);
+assert.equal(getPlacementMeta('homepage_top').pageId, 'home');
+assert.equal(getPlacementMeta('pdf_reader_inline').pageId, 'pdf_reader');
+
+// SubscriptionX plan-to-ad-eligibility mapping:
+// 1) Ad-free subscriber with default rules hides both third-party and personal ads.
+const subBaseConfig = normalizeConfig({
+  ...config,
+  creatives: [{
+    id: 'card_1',
+    name: 'Promo Card',
+    status: 'active',
+    creativeType: 'banner_card',
+    headline: 'Go Ad-Free',
+    description: 'Unlimited mock tests',
+    ctaText: 'Upgrade',
+    targetUrl: 'https://onlibry.in/subscriptionx'
+  }],
+  campaigns: [
+    { id: 'camp_low', name: 'Low Priority', status: 'active', priority: 10, placements: ['homepage_top'], creativeIds: ['card_1'] },
+    { id: 'camp_high', name: 'High Priority', status: 'active', priority: 90, placements: ['homepage_top'], creativeIds: ['card_1'] }
+  ],
+  subscriptionRules: {
+    hideAllAdsForAdFree: true,
+    hidePersonalAdsForAdFree: true,
+    planRules: {
+      plan_pro: { adFree: true, hideThirdPartyAds: true, hidePersonalAds: true },
+      plan_basic_promo: { adFree: false, hideThirdPartyAds: true, hidePersonalAds: false }
+    }
+  }
+});
+assert.equal(evaluateEligibility(subBaseConfig, 'homepage_top', { ...okContext, isSubscribed: true }).eligible, false);
+// 2) Plan hiding third-party ads while allowing internal Personal Ads promos:
+const basicPromoContext = { ...okContext, isSubscribed: false, activePlanIds: ['plan_basic_promo'] };
+assert.equal(evaluateEligibility(subBaseConfig, 'homepage_top', basicPromoContext).eligible, true);
+const basicPromoCandidates = selectCandidates({ rawConfig: subBaseConfig, placement: 'homepage_top', context: basicPromoContext, frequency: null });
+assert.equal(basicPromoCandidates.some(c => c.provider === 'adsterra'), false);
+assert.equal(basicPromoCandidates[0].provider, 'personal');
+assert.equal(basicPromoCandidates[0].campaignId, 'camp_high');
+
+// 3) Loading entitlement fails closed to prevent ad flicker.
+assert.equal(evaluateEligibility(subBaseConfig, 'homepage_top', { ...okContext, loading: true }).eligible, false);
+
+// 4) evaluateSubscriptionPolicy exposes exact boolean flags.
+const policyCheck = evaluateSubscriptionPolicy(subBaseConfig, { isSubscribed: true, activePlanIds: ['plan_pro'] });
+assert.equal(policyCheck.hideAll, true);
+assert.equal(policyCheck.hideThirdPartyAds, true);
+assert.equal(policyCheck.hidePersonalAds, true);
+
+console.log('AdsManagerX V2/V3 core tests passed');

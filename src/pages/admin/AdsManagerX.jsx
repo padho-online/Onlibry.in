@@ -1,4 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Activity, BarChart3, Check, Download, Globe, LayoutDashboard, Layers,
+  Monitor, Paintbrush, RefreshCw, RotateCcw, Settings, Shield, Tag, Trash2
+} from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import {
   PDF_INTERVALS,
@@ -7,13 +11,7 @@ import {
   parseAdsterraCode,
   validateDeviceProfiles
 } from '../../adsmanagerx/config.js';
-import { listPlacementMeta } from '../../adsmanagerx/core/placementRegistry.js';
-import {
-  resolveDeviceProfile,
-  resolveSlotContext
-} from '../../adsmanagerx/core/deviceResolver.js';
-import { evaluateEligibility } from '../../adsmanagerx/core/eligibilityEngine.js';
-import { selectCandidates } from '../../adsmanagerx/core/adSelector.js';
+import { resolveDeviceProfile } from '../../adsmanagerx/core/deviceResolver.js';
 import {
   QUARANTINED_ADSTERRA_ENTRIES,
   adsterraCodeMatchesUnit
@@ -29,1240 +27,832 @@ import {
   fetchAdsterraStats,
   fetchAdAnalytics
 } from '../../adsmanagerx/services/adConfigService.js';
+import {
+  AdPreviewCard,
+  Badge,
+  Button,
+  DeviceChecks,
+  ErrorBox,
+  Field,
+  FrequencyFields,
+  Panel,
+  ScheduleFields,
+  Stat,
+  SuccessBox
+} from '../../adsmanagerx/admin/ui.jsx';
+import {
+  DEVICES,
+  PREVIEW_PRESETS,
+  emptyDevices,
+  emptyFrequency,
+  emptySchedule,
+  inputCls
+} from '../../adsmanagerx/admin/constants.js';
+import CreativeStudio from '../../adsmanagerx/admin/CreativeStudio.jsx';
+import PagesPlacementsTab from '../../adsmanagerx/admin/PagesPlacementsTab.jsx';
+import SubscriptionRulesTab from '../../adsmanagerx/admin/SubscriptionRulesTab.jsx';
 
-const PROVIDERS = ['google', 'adsterra', 'personal'];
-const DEVICES = [
-  ['mobile', 'Mobile'],
-  ['tablet', 'Tablet'],
-  ['laptop', 'Laptop'],
-  ['desktop', 'Desktop']
+const TABS = [
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard },
+  { id: 'providers', label: 'Ad Providers', icon: Globe },
+  { id: 'pages', label: 'Pages & Placements', icon: Layers },
+  { id: 'studio', label: 'Creative Studio', icon: Paintbrush },
+  { id: 'campaigns', label: 'Campaign Manager', icon: Tag },
+  { id: 'devices', label: 'Device & Responsive', icon: Monitor },
+  { id: 'subscription', label: 'Subscription & Ad-Free', icon: Shield },
+  { id: 'analytics', label: 'Analytics & Reports', icon: BarChart3 },
+  { id: 'settings', label: 'Settings & Diagnostics', icon: Settings }
 ];
-const PREVIEW_PRESETS = [
-  { id: 'mobile', label: 'Mobile portrait', width: 390, height: 844 },
-  { id: 'tablet_portrait', label: 'Tablet portrait', width: 768, height: 1024 },
-  { id: 'tablet_landscape', label: 'Tablet landscape', width: 1024, height: 768 },
-  { id: 'laptop', label: 'Laptop', width: 1280, height: 800 },
-  { id: 'desktop', label: 'Desktop', width: 1440, height: 900 },
-  { id: 'desktop_wide', label: 'Desktop wide', width: 1920, height: 1080 }
-];
-const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const inputCls = 'border rounded px-2 py-1 text-sm bg-white';
-const cardCls = 'border rounded-lg p-4 space-y-3 bg-white';
-const btnCls = 'border rounded px-3 py-1.5 text-sm disabled:opacity-50';
 
-function emptySchedule() {
-  return { startAt: null, endAt: null, days: [], startHour: null, endHour: null, timezone: 'UTC' };
-}
-function emptyFrequency() {
-  return { maxPerPage: 0, minIntervalSeconds: 0, cooldownMinutes: 0 };
-}
-function emptyDevices() {
-  return { mobile: true, tablet: true, laptop: true, desktop: true };
-}
-function emptyDimensions() {
-  return { width: 0, height: 0 };
-}
-
-function Field({ label, children, hint }) {
-  return (
-    <label className="flex flex-col gap-1 text-sm">
-      <span className="font-medium text-gray-700">{label}</span>
-      {children}
-      {hint && <span className="text-xs text-gray-500">{hint}</span>}
-    </label>
-  );
-}
-
-function ScheduleFields({ schedule, onChange, disabled }) {
-  const value = schedule || emptySchedule();
-  const patch = (key, next) => onChange({ ...value, [key]: next });
-  const toggleDay = day => {
-    const days = Array.isArray(value.days) ? value.days : [];
-    patch('days', days.includes(day) ? days.filter(item => item !== day) : [...days, day].sort((a, b) => a - b));
-  };
-  const hourValue = input => input.target.value === '' ? null : Number(input.target.value);
-  return (
-    <div className="grid gap-2 md:grid-cols-2">
-      <Field label="Start (ISO UTC, optional)">
-        <input className={inputCls} disabled={disabled} placeholder="2026-01-01T00:00:00Z"
-          value={value.startAt || ''} onChange={event => patch('startAt', event.target.value.trim() || null)} />
-      </Field>
-      <Field label="End (ISO UTC, optional)">
-        <input className={inputCls} disabled={disabled} placeholder="2026-12-31T23:59:59Z"
-          value={value.endAt || ''} onChange={event => patch('endAt', event.target.value.trim() || null)} />
-      </Field>
-      <Field label="Start hour (0-23, optional)">
-        <input className={inputCls} disabled={disabled} type="number" min="0" max="23"
-          value={value.startHour ?? ''} onChange={event => patch('startHour', hourValue(event))} />
-      </Field>
-      <Field label="End hour (0-23, optional)">
-        <input className={inputCls} disabled={disabled} type="number" min="0" max="23"
-          value={value.endHour ?? ''} onChange={event => patch('endHour', hourValue(event))} />
-      </Field>
-      <Field label="Timezone">
-        <input className={inputCls} disabled={disabled} placeholder="UTC"
-          value={value.timezone || 'UTC'} onChange={event => patch('timezone', event.target.value)} />
-      </Field>
-      <div className="flex flex-col gap-1 text-sm">
-        <span className="font-medium text-gray-700">Days</span>
-        <div className="flex flex-wrap gap-2">
-          {WEEKDAYS.map((label, day) => (
-            <label key={day} className="inline-flex items-center gap-1 text-xs border rounded px-2 py-1">
-              <input type="checkbox" disabled={disabled} checked={(value.days || []).includes(day)}
-                onChange={() => toggleDay(day)} />
-              {label}
-            </label>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function FrequencyFields({ frequency, onChange, disabled }) {
-  const value = frequency || emptyFrequency();
-  return (
-    <div className="grid gap-2 md:grid-cols-3">
-      {[
-        ['maxPerPage', 'Max per page', 0, 20],
-        ['minIntervalSeconds', 'Min interval (seconds)', 0, 3600],
-        ['cooldownMinutes', 'Cooldown (minutes)', 0, 10080]
-      ].map(([key, label, min, max]) => (
-        <Field key={key} label={label}>
-          <input className={inputCls} disabled={disabled} type="number" min={min} max={max}
-            value={value[key] ?? 0}
-            onChange={event => onChange({ ...value, [key]: Math.max(min, Math.min(max, Number(event.target.value) || 0)) })} />
-        </Field>
-      ))}
-    </div>
-  );
-}
-
-function DeviceChecks({ devices, onChange, disabled }) {
-  const value = devices || emptyDevices();
-  return (
-    <div className="flex flex-wrap gap-3 text-sm">
-      {DEVICES.map(([key, label]) => (
-        <label key={key} className="inline-flex items-center gap-1">
-          <input type="checkbox" disabled={disabled} checked={value[key] !== false}
-            onChange={event => onChange({ ...value, [key]: event.target.checked })} />
-          {label}
-        </label>
-      ))}
-    </div>
-  );
-}
-
-function AdPreviewCard({ config, placement, width, height, title }) {
-  const normalized = useMemo(() => normalizeConfig(config), [config]);
-  const slot = useMemo(() => resolveSlotContext({
-    width, height, pathname: '/preview', search: '', config: normalized
-  }), [normalized, width, height]);
-  const preview = useMemo(() => {
-    const context = {
-      loading: false,
-      device: slot.device,
-      orientation: slot.orientation,
-      width,
-      viewportWidth: width,
-      viewportHeight: height,
-      hostname: 'onlibry.in',
-      pathname: '/preview'
-    };
-    const eligibility = evaluateEligibility(normalized, placement, context);
-    if (!eligibility.eligible) return { eligibility, candidates: [] };
-    const candidates = selectCandidates({
-      rawConfig: normalized,
-      placement,
-      context,
-      frequency: null
-    });
-    return { eligibility, candidates };
-  }, [normalized, placement, slot, width, height]);
-  const candidate = preview.candidates[0] || null;
-  const profile = slot.device ? normalized.deviceProfiles?.[slot.device] : null;
-  const status = preview.eligibility.eligible
-    ? (candidate ? `Selected: ${candidate.provider}${candidate.unitId ? ` / ${candidate.unitId}` : ''}` : 'Collapsed — no compatible provider/unit')
-    : `Collapsed — ${preview.eligibility.reasons.join(', ')}`;
-  let domainWarning = '';
-  if (candidate?.provider === 'adsterra' && normalized.previewMode !== true) {
-    const domain = String(normalized.providers?.adsterra?.domain || '').toLowerCase().replace(/^www\./, '');
-    if (!domain || domain !== 'onlibry.in') domainWarning = 'Adsterra domain gate would reject on production onlibry.in.';
-  }
-  return (
-    <div className="border rounded p-3 space-y-2 min-w-0" data-preview-placement={placement} data-preview-device={slot.device || 'unmatched'}>
-      <div className="flex flex-wrap items-center justify-between gap-1">
-        <strong className="text-sm">{title || `${width}×${height}`}</strong>
-        <span className="text-xs text-gray-500">
-          {slot.device || 'No matching profile'} · {slot.orientation} · {width}×{height}
-          {profile && profile.enabled === false ? ' · profile disabled' : ''}
-        </span>
-      </div>
-      {!candidate ? (
-        <p role="status" className="text-xs text-gray-600">{status}</p>
-      ) : (
-        <div className="space-y-1">
-          <p className="text-xs text-gray-600">{status}</p>
-          {domainWarning && <p className="text-xs text-amber-700">{domainWarning}</p>}
-          <div className="overflow-auto max-w-full border border-dashed rounded p-1">
-            {candidate.provider === 'adsterra' && candidate.unit?.kind === 'iframe' && (
-              <div
-                className="mx-auto flex items-center justify-center bg-slate-50 text-center text-xs text-slate-600"
-                style={{ width: candidate.unit.width, height: candidate.unit.height, maxWidth: '100%' }}
-              >
-                <span>Adsterra iframe preview<br />{candidate.unit.width}×{candidate.unit.height}<br />{candidate.unit.key}</span>
-              </div>
-            )}
-            {candidate.provider === 'adsterra' && candidate.unit?.kind === 'native' && (
-              <div className="border rounded p-2 text-xs text-slate-600">
-                Adsterra native preview · container {candidate.unit.containerId}
-              </div>
-            )}
-            {candidate.provider === 'personal' && (
-              <img
-                src={candidate.creative.imageUrl}
-                alt={candidate.creative.alt || candidate.creative.name || 'Personal ad preview'}
-                style={{ display: 'block', maxWidth: '100%', width: candidate.creative.width || undefined, height: 'auto', margin: '0 auto' }}
-              />
-            )}
-            {candidate.provider === 'google' && (
-              <div className="mx-auto flex h-[250px] w-[300px] max-w-full items-center justify-center bg-slate-50 text-center text-xs text-slate-600">
-                Google GPT preview · {candidate.placement}
-              </div>
-            )}
-          </div>
-          <p className="text-xs text-gray-500">
-            {candidate.provider === 'adsterra'
-              ? `format ${candidate.unit.kind}${candidate.unit.width ? ` · ${candidate.unit.width}×${candidate.unit.height}` : ''} · script host ${candidate.unit.scriptUrl}`
-              : candidate.provider === 'personal'
-                ? `creative ${candidate.creative.id}${candidate.creative.width ? ` · ${candidate.creative.width}×${candidate.creative.height || 'auto'}` : ''}`
-                : 'legacy Google GPT candidate'}
-          </p>
-          <p className="text-[11px] text-gray-400">Preview only — third-party scripts are not executed here.</p>
-        </div>
-      )}
-    </div>
-  );
+function downloadAnalyticsCsv(rows) {
+  if (!rows?.length) return;
+  const escape = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const headers = ['Placement', 'Requests', 'Impressions', 'Clicks', 'No-Fill', 'Timeouts', 'Fill Rate %', 'CTR %'];
+  const lines = [
+    headers.map(escape).join(','),
+    ...rows.map(r => [r.placement, r.requests, r.impressions, r.clicks, r.noFill, r.timeouts, r.fillRate, r.ctr].map(escape).join(','))
+  ];
+  const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'adsmanagerx-analytics.csv';
+  link.click();
+  URL.revokeObjectURL(url);
 }
 
 export default function AdsManagerX() {
   const { user } = useAuth();
+  const [tab, setTab] = useState('overview');
   const [config, setConfig] = useState(null);
-  const [message, setMessage] = useState('Loading settings...');
+  const [savedSnapshot, setSavedSnapshot] = useState('');
   const [busy, setBusy] = useState(false);
-  const [tokenInput, setTokenInput] = useState('');
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  const [apiTokenInput, setApiTokenInput] = useState('');
   const [adsterraStatus, setAdsterraStatus] = useState(null);
-  const [syncResult, setSyncResult] = useState(null);
-  const [adsterraStats, setAdsterraStats] = useState(null);
-  const [unitDrafts, setUnitDrafts] = useState({});
-  const [unitVerifyDrafts, setUnitVerifyDrafts] = useState({});
+  const [adsterraReport, setAdsterraReport] = useState(null);
   const [newUnitId, setNewUnitId] = useState('');
   const [newUnitCode, setNewUnitCode] = useState('');
-  const [simWidth, setSimWidth] = useState(1280);
-  const [simHeight, setSimHeight] = useState(800);
-  const [simPlacement, setSimPlacement] = useState('homepage_top');
+  const [unitCodeDrafts, setUnitCodeDrafts] = useState({});
+  const [unitVerifyDrafts, setUnitVerifyDrafts] = useState({});
+
+  const [selectedCreativeId, setSelectedCreativeId] = useState(null);
   const [history, setHistory] = useState([]);
   const [analytics, setAnalytics] = useState(null);
   const [analyticsDays, setAnalyticsDays] = useState(7);
-  const [sectionError, setSectionError] = useState('');
-  const placementMeta = useMemo(() => listPlacementMeta(), []);
 
-  useEffect(() => {
-    const controller = new AbortController();
-    fetchAdConfig(controller.signal)
-      .then(value => { setConfig(value); setMessage(''); })
-      .catch(() => { if (!controller.signal.aborted) setMessage('Settings unavailable. Reload after deployment.'); });
-    return () => controller.abort();
-  }, []);
+  const [simWidth, setSimWidth] = useState(1440);
+  const [simHeight, setSimHeight] = useState(900);
+  const [simPlacement, setSimPlacement] = useState('homepage_top');
 
-  const refreshAdsterraStatus = useCallback(async () => {
-    if (!user) return;
-    try {
-      setAdsterraStatus(await fetchAdsterraStatus(user));
-    } catch (error) {
-      setSectionError(error.message);
-    }
-  }, [user]);
+  const dirty = useMemo(
+    () => Boolean(config && savedSnapshot && JSON.stringify(config) !== savedSnapshot),
+    [config, savedSnapshot]
+  );
 
-  useEffect(() => {
-    if (!user) return undefined;
-    const controller = new AbortController();
-    fetchAdsterraStatus(user, controller.signal)
-      .then(setAdsterraStatus)
-      .catch(error => { if (!controller.signal.aborted) setSectionError(error.message); });
-    return () => controller.abort();
-  }, [user]);
-
-  const patchConfig = useCallback(updater => {
-    setConfig(previous => {
-      if (!previous) return previous;
-      return typeof updater === 'function' ? updater(previous) : { ...previous, ...updater };
-    });
+  const patchConfig = useCallback(patch => {
+    setConfig(prev => (prev ? normalizeConfig({ ...prev, ...patch }) : prev));
   }, []);
 
   const patchPlacement = useCallback((placement, patch) => {
-    patchConfig(previous => {
-      const current = previous.unifiedPlacements?.[placement] || {
-        enabled: false,
-        providers: [{ provider: 'google' }],
-        devices: emptyDevices(),
-        dimensions: emptyDimensions(),
-        schedule: emptySchedule(),
-        frequency: emptyFrequency()
-      };
-      return {
-        ...previous,
-        unifiedPlacements: {
-          ...previous.unifiedPlacements,
-          [placement]: { ...current, ...patch }
-        }
-      };
+    setConfig(prev => {
+      if (!prev) return prev;
+      const current = prev.unifiedPlacements?.[placement] || {};
+      const nextUnified = { ...prev.unifiedPlacements, [placement]: { ...current, ...patch } };
+      return normalizeConfig({
+        ...prev,
+        unifiedPlacements: nextUnified,
+        placements: Object.fromEntries(PLACEMENTS.map(p => [p, nextUnified[p]?.enabled === true]))
+      });
     });
-  }, [patchConfig]);
+  }, []);
 
-  const patchUnit = useCallback((id, patch) => {
-    patchConfig(previous => {
-      const current = previous.providers?.adsterra?.units?.[id];
-      if (!current) return previous;
-      return {
-        ...previous,
-        providers: {
-          ...previous.providers,
-          adsterra: {
-            ...previous.providers.adsterra,
-            units: {
-              ...previous.providers.adsterra.units,
-              [id]: { ...current, ...patch }
-            }
-          }
-        }
-      };
-    });
-  }, [patchConfig]);
+  const patchAdsterra = useCallback(patch => {
+    setConfig(prev => (prev ? normalizeConfig({
+      ...prev,
+      providers: { ...prev.providers, adsterra: { ...prev.providers.adsterra, ...patch } }
+    }) : prev));
+  }, []);
 
   const patchDeviceProfile = useCallback((key, patch) => {
-    patchConfig(previous => ({
-      ...previous,
+    setConfig(prev => (prev ? normalizeConfig({
+      ...prev,
       deviceProfiles: {
-        ...previous.deviceProfiles,
-        [key]: {
-          ...(previous.deviceProfiles?.[key] || {
-            enabled: true,
-            minWidth: 0,
-            maxWidth: null,
-            schedule: emptySchedule(),
-            frequency: emptyFrequency()
-          }),
-          ...patch
-        }
+        ...prev.deviceProfiles,
+        [key]: { ...(prev.deviceProfiles?.[key] || {}), ...patch }
       }
-    }));
-  }, [patchConfig]);
+    }) : prev));
+  }, []);
 
-  const patchChain = useCallback((placement, updater) => {
-    patchConfig(previous => {
-      const current = previous.unifiedPlacements?.[placement];
-      if (!current) return previous;
-      return {
-        ...previous,
-        unifiedPlacements: {
-          ...previous.unifiedPlacements,
-          [placement]: { ...current, providers: updater(current.providers || []) }
-        }
-      };
-    });
-  }, [patchConfig]);
-
-  const units = config?.providers?.adsterra?.units || {};
-  const unitIds = Object.keys(units);
-  const campaigns = config?.campaigns || [];
-  const creatives = config?.creatives || [];
-
-  const patchCreative = (id, patch) => {
-    patchConfig(previous => ({
-      ...previous,
-      creatives: previous.creatives.map(creative => creative.id === id ? { ...creative, ...patch } : creative)
-    }));
-  };
-  const removeCreative = id => {
-    patchConfig(previous => ({
-      ...previous,
-      creatives: previous.creatives.filter(creative => creative.id !== id),
-      campaigns: previous.campaigns.map(campaign => ({
-        ...campaign,
-        creativeIds: (campaign.creativeIds || []).filter(creativeId => creativeId !== id)
-      }))
-    }));
-  };
-  const addCreative = () => {
-    patchConfig(previous => {
-      let index = previous.creatives.length + 1;
-      let id = `creative_${index}`;
-      const used = new Set(previous.creatives.map(item => item.id));
-      while (used.has(id)) { index += 1; id = `creative_${index}`; }
-      return {
-        ...previous,
-        creatives: [...previous.creatives, {
-          id, name: 'New creative', enabled: true, type: 'image', imageUrl: '', targetUrl: '',
-          alt: '', width: 300, height: 250, startsAt: null, endsAt: null
-        }]
-      };
-    });
-  };
-
-  const patchCampaign = (id, patch) => {
-    patchConfig(previous => ({
-      ...previous,
-      campaigns: previous.campaigns.map(campaign => campaign.id === id ? { ...campaign, ...patch } : campaign)
-    }));
-  };
-  const addCampaign = () => {
-    patchConfig(previous => {
-      let index = previous.campaigns.length + 1;
-      let id = `campaign_${index}`;
-      const used = new Set(previous.campaigns.map(item => item.id));
-      while (used.has(id)) { index += 1; id = `campaign_${index}`; }
-      return {
-        ...previous,
-        campaigns: [...previous.campaigns, {
-          id, name: 'New campaign', enabled: true, placements: [], creativeIds: [],
-          devices: emptyDevices(), schedule: emptySchedule(), frequency: emptyFrequency()
-        }]
-      };
-    });
-  };
-
-  function configToSave() {
-    const nextUnits = { ...(config.providers?.adsterra?.units || {}) };
-    for (const [id, code] of Object.entries(unitDrafts)) {
-      if (code && code.trim()) {
-        const previous = nextUnits[id] || {};
-        const preserved = {};
-        for (const field of ['label', 'devices', 'placements', 'allowMultiple']) {
-          if (previous[field] !== undefined) preserved[field] = previous[field];
-        }
-        nextUnits[id] = {
-          ...preserved,
-          code: code.trim(),
-          verificationStatus: 'pending',
-          status: 'inactive',
-          verifiedAt: null,
-          verifiedBy: null,
-          source: 'repasted_admin_code'
-        };
-      }
-    }
-    if (newUnitId.trim() && newUnitCode.trim()) {
-      nextUnits[newUnitId.trim()] = {
-        ...(nextUnits[newUnitId.trim()] || {}),
-        code: newUnitCode.trim(),
-        label: newUnitId.trim(),
-        verificationStatus: 'pending',
-        status: 'inactive',
-        verifiedAt: null,
-        verifiedBy: null,
-        source: 'pasted_admin_code'
-      };
-    }
-    return {
-      ...config,
-      providers: {
-        ...config.providers,
-        adsterra: {
-          ...config.providers.adsterra,
-          units: nextUnits
-        }
-      }
-    };
-  }
-
-  const save = async () => {
-    if (!user || !config) return;
+  const loadAll = useCallback(async () => {
     setBusy(true);
+    setError('');
+    try {
+      const cfg = await fetchAdConfig();
+      setConfig(cfg);
+      setSavedSnapshot(JSON.stringify(cfg));
+      if (user) {
+        const [hist, status, stats] = await Promise.all([
+          fetchAdConfigHistory(user).catch(() => []),
+          fetchAdsterraStatus(user).catch(() => null),
+          fetchAdAnalytics(user, analyticsDays).catch(() => null)
+        ]);
+        setHistory(hist);
+        setAdsterraStatus(status?.status || null);
+        setAnalytics(stats);
+      }
+    } catch (e) {
+      setError(e?.message || 'Unable to load AdsManagerX settings.');
+    } finally {
+      setBusy(false);
+    }
+  }, [user, analyticsDays]);
+
+  useEffect(() => {
+    let cancelled = false;
+    Promise.resolve().then(() => {
+      if (!cancelled) loadAll();
+    });
+    return () => { cancelled = true; };
+  }, [loadAll]);
+
+  const handleSave = async () => {
+    if (!config) return;
+    const profileErrors = validateDeviceProfiles(config.deviceProfiles);
+    if (profileErrors.length) {
+      setError(profileErrors.join(' '));
+      return;
+    }
+    setBusy(true);
+    setError('');
     setMessage('');
     try {
-      const secrets = tokenInput.trim() ? { adsterraApiToken: tokenInput.trim() } : undefined;
-      const saved = await saveAdConfig(user, configToSave(), secrets);
+      const secrets = apiTokenInput.trim() ? { adsterraApiToken: apiTokenInput.trim() } : undefined;
+      const saved = await saveAdConfig(user, config, secrets);
       setConfig(saved);
-      setTokenInput('');
-      setUnitDrafts({});
-      setUnitVerifyDrafts({});
-      setNewUnitId('');
-      setNewUnitCode('');
-      setMessage('Settings saved. Changes propagate within about one minute.');
-      await refreshAdsterraStatus();
-    } catch (error) {
-      setMessage(error.message);
+      setSavedSnapshot(JSON.stringify(saved));
+      setApiTokenInput('');
+      setMessage('Settings saved and published. Changes propagate within ~1 minute.');
+      const hist = await fetchAdConfigHistory(user).catch(() => []);
+      setHistory(hist);
+    } catch (e) {
+      setError(e?.message || 'Could not save settings.');
     } finally {
       setBusy(false);
     }
   };
 
-  const reloadConfig = async () => {
-    setBusy(true);
-    try {
-      setConfig(await fetchAdConfig());
-      setMessage('Settings reloaded.');
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setBusy(false);
+  const handleVerifyUnit = (unitId) => {
+    const unit = config?.providers?.adsterra?.units?.[unitId];
+    if (!unit) return;
+    const raw = (unitVerifyDrafts[unitId] || '').trim();
+    const parsed = parseAdsterraCode(raw);
+    if (!parsed) {
+      setError('Could not parse Adsterra GET CODE snippet. Paste the exact HTTPS banner or native code.');
+      return;
     }
+    if (!adsterraCodeMatchesUnit(parsed, unit)) {
+      setError(`Dashboard GET CODE does not match unit "${unitId}" (URL, key/container ID, or dimensions differ).`);
+      return;
+    }
+    patchAdsterra({
+      units: {
+        ...config.providers.adsterra.units,
+        [unitId]: {
+          ...unit,
+          verificationStatus: 'verified',
+          verifiedAt: new Date().toISOString(),
+          verifiedBy: user?.email || user?.uid || 'admin',
+          source: 'dashboard_match'
+        }
+      }
+    });
+    setUnitVerifyDrafts(prev => ({ ...prev, [unitId]: '' }));
+    setMessage(`Unit "${unitId}" verified against dashboard GET CODE. Enable it and click Save Changes.`);
+    setError('');
   };
 
-  const clearToken = async () => {
-    if (!user) return;
-    if (!window.confirm('Clear the stored Adsterra Publisher API token?')) return;
-    setBusy(true);
-    try {
-      await clearAdsterraToken(user);
-      setConfig(await fetchAdConfig());
-      setMessage('Stored Adsterra token cleared.');
-      await refreshAdsterraStatus();
-    } catch (error) {
-      setMessage(error.message);
-    } finally {
-      setBusy(false);
+  const handleAddOrUpdateUnit = (unitId, rawCode) => {
+    const id = unitId.trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    const parsed = parseAdsterraCode(rawCode);
+    if (!id || !parsed) {
+      setError('Provide a valid Unit ID and exact HTTPS Adsterra GET CODE.');
+      return;
     }
-  };
-
-  const syncAdsterraNow = async () => {
-    if (!user) return;
-    setBusy(true);
-    setSectionError('');
-    setSyncResult(null);
-    try {
-      const result = await syncAdsterra(user);
-      setSyncResult(result);
-      await refreshAdsterraStatus();
-    } catch (error) {
-      setSectionError(error.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadAdsterraStats = async () => {
-    if (!user) return;
-    setBusy(true);
-    setSectionError('');
-    setAdsterraStats(null);
-    try {
-      setAdsterraStats(await fetchAdsterraStats(user, { days: analyticsDays }));
-    } catch (error) {
-      setSectionError(error.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadHistory = async () => {
-    if (!user) return;
-    setBusy(true);
-    setSectionError('');
-    try {
-      setHistory(await fetchAdConfigHistory(user));
-    } catch (error) {
-      setSectionError(error.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const rollback = async version => {
-    if (!user) return;
-    if (!window.confirm(`Restore configuration version ${version}?`)) return;
-    setBusy(true);
-    setSectionError('');
-    try {
-      const restored = await rollbackAdConfig(user, version);
-      setConfig(restored);
-      setUnitDrafts({});
-      setUnitVerifyDrafts({});
-      setMessage(`Restored version ${version} as a new saved version.`);
-      await loadHistory();
-      await refreshAdsterraStatus();
-    } catch (error) {
-      setSectionError(error.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const loadAnalytics = async () => {
-    if (!user) return;
-    setBusy(true);
-    setSectionError('');
-    try {
-      const result = await fetchAdAnalytics(user, analyticsDays);
-      setAnalytics(result?.data || null);
-    } catch (error) {
-      setSectionError(error.message);
-    } finally {
-      setBusy(false);
-    }
+    const existing = config.providers.adsterra.units?.[id] || {};
+    patchAdsterra({
+      units: {
+        ...config.providers.adsterra.units,
+        [id]: {
+          ...existing,
+          id,
+          label: existing.label || id,
+          kind: parsed.kind,
+          format: parsed.kind,
+          key: parsed.key || '',
+          width: parsed.width || 0,
+          height: parsed.height || 0,
+          scriptUrl: parsed.scriptUrl,
+          containerId: parsed.containerId || '',
+          status: 'inactive',
+          verificationStatus: 'pending',
+          devices: existing.devices || emptyDevices(),
+          placements: existing.placements || []
+        }
+      }
+    });
+    setNewUnitId('');
+    setNewUnitCode('');
+    setUnitCodeDrafts(prev => ({ ...prev, [id]: '' }));
+    setMessage(`Unit "${id}" registered as pending. Verify and activate it, then Save Changes.`);
+    setError('');
   };
 
   if (!config) {
     return (
-      <section className="space-y-4">
-        <h1 className="text-xl font-bold">AdsManagerX V2</h1>
-        <p role="status">{message}</p>
-      </section>
+      <div className="space-y-4">
+        <ErrorBox message={error} />
+        <Panel title="AdsManagerX V3" description="Loading advertising configuration…" />
+      </div>
     );
   }
 
-  const adsterra = config.providers?.adsterra || {};
-  const tokenConfigured = Boolean(adsterra.apiTokenConfigured);
+  const unitsList = Object.entries(config.providers?.adsterra?.units || {});
+  const activeUnitsCount = unitsList.filter(([, u]) => u.status === 'active').length;
+  const verifiedUnitsCount = unitsList.filter(([, u]) => u.verificationStatus === 'verified').length;
+  const enabledPlacementsCount = PLACEMENTS.filter(p => config.unifiedPlacements?.[p]?.enabled).length;
+  const activeCampaignsCount = (config.campaigns || []).filter(c => c.enabled).length;
   const profileErrors = validateDeviceProfiles(config.deviceProfiles);
   const simResolved = resolveDeviceProfile(Number(simWidth), Number(simHeight), config.deviceProfiles);
-  const simProfileEnabled = simResolved.id ? config.deviceProfiles?.[simResolved.id]?.enabled !== false : false;
-  const verifyUnitAgainstDashboardCode = unitId => {
-    const unit = config.providers?.adsterra?.units?.[unitId];
-    const draft = unitVerifyDrafts[unitId] || '';
-    if (!unit) return;
-    const parsed = parseAdsterraCode(draft);
-    if (!parsed) {
-      setSectionError('Paste the exact parseable Adsterra dashboard GET CODE snippet (banner iframe or container/native) before matching.');
-      return;
-    }
-    if (!adsterraCodeMatchesUnit(parsed, unit)) {
-      setSectionError(`Pasted dashboard code does not match unit ${unitId}. Check script URL, key/container ID, format and dimensions.`);
-      return;
-    }
-    patchUnit(unitId, {
-      verificationStatus: 'verified',
-      verifiedAt: new Date().toISOString(),
-      verifiedBy: user?.email || user?.uid || 'admin',
-      source: 'dashboard_match'
-    });
-    setUnitVerifyDrafts(previous => ({ ...previous, [unitId]: '' }));
-    setSectionError('');
-    setMessage(`Unit ${unitId} matched the pasted dashboard code. Use its Active toggle to enable delivery.`);
-  };
 
   return (
-    <section className="space-y-5 max-w-6xl">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="space-y-4">
+      {/* SubscriptionX-style Header */}
+      <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">AdsManagerX V2</h1>
-          <p className="text-sm text-gray-600">Provider-independent ad control with universal empty-space collapse. Changes propagate within about one minute.</p>
+          <h1 className="text-xl font-extrabold text-gray-900">AdsManagerX</h1>
+          <p className="mt-1 text-xs text-gray-500">
+            Page-centric ad management, Adsterra & Personal Ads Creative Studio, responsive rules, and SubscriptionX ad-free controls.
+          </p>
         </div>
-        <div className="flex gap-2">
-          <button className={btnCls} disabled={busy} onClick={reloadConfig}>Reload saved</button>
-          <button disabled={busy || profileErrors.length > 0} onClick={save} className="bg-green-700 text-white rounded px-4 py-2 disabled:opacity-50">{busy ? 'Saving...' : 'Save settings'}</button>
-        </div>
-      </div>
-      {message && <p role="status" className="text-sm border rounded p-2 bg-slate-50">{message}</p>}
-
-      <div className={cardCls}>
-        <h2 className="font-semibold text-lg">Global controls</h2>
-        <div className="grid gap-3 md:grid-cols-2">
-          <label className="flex justify-between items-center border rounded p-3">
-            <span>Master advertisements</span>
-            <input type="checkbox" checked={config.enabled === true} disabled={busy}
-              onChange={event => patchConfig({ enabled: event.target.checked })} />
-          </label>
-          <label className="flex justify-between items-center border rounded p-3">
-            <span>Kill switch (force collapse all ads)</span>
-            <input type="checkbox" checked={config.killSwitch === true} disabled={busy}
-              onChange={event => patchConfig({ killSwitch: event.target.checked })} />
-          </label>
-          <label className="flex justify-between items-center border rounded p-3">
-            <span>Preview mode (Adsterra host approval bypass; use only while testing)</span>
-            <input type="checkbox" checked={config.previewMode === true} disabled={busy}
-              onChange={event => patchConfig({ previewMode: event.target.checked })} />
-          </label>
-          <div className="grid gap-2 md:grid-cols-2">
-            <Field label="PDF interval (pages)">
-              <select className={inputCls} disabled={busy} value={config.pdfInterval}
-                onChange={event => patchConfig({ pdfInterval: Number(event.target.value) })}>
-                {PDF_INTERVALS.map(value => <option key={value} value={value}>{value}</option>)}
-              </select>
-            </Field>
-            <Field label="Provider timeout (ms)">
-              <input className={inputCls} type="number" min="1000" max="15000" disabled={busy}
-                value={config.settings?.providerTimeoutMs ?? 8000}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  settings: { ...previous.settings, providerTimeoutMs: Number(event.target.value) || 8000 }
-                }))} />
-            </Field>
-          </div>
-        </div>
-        {config.version && (
-          <p className="text-xs text-gray-500">Version {config.version}{config.updatedAt ? ` · updated ${config.updatedAt}` : ''}{config.updatedBy ? ` by ${config.updatedBy}` : ''}</p>
-        )}
-      </div>
-
-      <div className={cardCls}>
-        <h2 className="font-semibold text-lg">Responsive device profiles & preview simulator</h2>
-        <p className="text-sm text-gray-600">
-          Four independently configurable profiles are resolved from the actual viewport width and orientation. Breakpoints use inclusive min/max ranges and must not overlap, and a profile can be disabled or restricted by its own schedule/frequency caps. Placement preview selects the best compatible verified unit from the measured container width.
-        </p>
-        {profileErrors.length > 0 && (
-          <div role="alert" className="border border-red-300 bg-red-50 text-red-700 rounded p-2 text-sm space-y-1">
-            {profileErrors.map(error => <div key={error}>{error}</div>)}
-          </div>
-        )}
-        <div className="grid gap-3 md:grid-cols-2">
-          {DEVICES.map(([key, label]) => {
-            const profile = config.deviceProfiles?.[key] || {};
-            return (
-              <div key={key} className="border rounded p-3 space-y-2" data-device-profile={key}>
-                <div className="flex items-center justify-between gap-2">
-                  <strong>{label} profile</strong>
-                  <label className="inline-flex items-center gap-2 text-sm">
-                    <input type="checkbox" disabled={busy} checked={profile.enabled !== false}
-                      onChange={event => patchDeviceProfile(key, { enabled: event.target.checked })} />
-                    Enabled
-                  </label>
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="Min viewport width (px)">
-                    <input className={inputCls} type="number" min="0" max="10000" disabled={busy}
-                      value={profile.minWidth ?? ''}
-                      onChange={event => patchDeviceProfile(key, {
-                        minWidth: event.target.value === '' ? 0 : Number(event.target.value)
-                      })} />
-                  </Field>
-                  <Field label="Max viewport width (blank = none)">
-                    <input className={inputCls} type="number" min="0" max="10000" disabled={busy}
-                      value={profile.maxWidth ?? ''}
-                      onChange={event => patchDeviceProfile(key, {
-                        maxWidth: event.target.value === '' ? null : Number(event.target.value)
-                      })} />
-                  </Field>
-                </div>
-                <details className="border-t pt-2">
-                  <summary className="cursor-pointer text-sm">Device schedule & frequency caps</summary>
-                  <div className="space-y-3 pt-2">
-                    <ScheduleFields schedule={profile.schedule} disabled={busy}
-                      onChange={schedule => patchDeviceProfile(key, { schedule })} />
-                    <FrequencyFields frequency={profile.frequency} disabled={busy}
-                      onChange={frequency => patchDeviceProfile(key, { frequency })} />
-                  </div>
-                </details>
-              </div>
-            );
-          })}
-        </div>
-
-        <div className="border-t pt-3 space-y-3">
-          <h3 className="font-semibold">Breakpoint simulator & per-placement preview</h3>
-          <div className="flex flex-wrap gap-2">
-            {PREVIEW_PRESETS.map(preset => (
-              <button key={preset.id} className={btnCls} disabled={busy}
-                onClick={() => { setSimWidth(preset.width); setSimHeight(preset.height); }}>
-                {preset.label} ({preset.width}×{preset.height})
-              </button>
-            ))}
-          </div>
-          <div className="grid gap-2 md:grid-cols-4">
-            <Field label="Viewport width (px)">
-              <input className={inputCls} type="number" min="0" max="10000" disabled={busy}
-                value={simWidth}
-                onChange={event => setSimWidth(Math.max(0, Number(event.target.value) || 0))} />
-            </Field>
-            <Field label="Viewport height (px)">
-              <input className={inputCls} type="number" min="0" max="10000" disabled={busy}
-                value={simHeight}
-                onChange={event => setSimHeight(Math.max(0, Number(event.target.value) || 0))} />
-            </Field>
-            <Field label="Placement">
-              <select className={inputCls} disabled={busy} value={simPlacement}
-                onChange={event => setSimPlacement(event.target.value)}>
-                {PLACEMENTS.map(placement => <option key={placement} value={placement}>{placement}</option>)}
-              </select>
-            </Field>
-            <div className="text-xs text-gray-600 self-end border rounded p-2">
-              Resolved profile: <strong>{simResolved.id || 'none (no matching range)'}</strong>
-              {simResolved.id ? ` · ${simResolved.orientation} · ${simProfileEnabled ? 'enabled' : 'disabled'}` : ''}
-              <div>Actual available width drives Adsterra auto unit selection at runtime.</div>
-            </div>
-          </div>
-          <AdPreviewCard config={config} placement={simPlacement}
-            width={Number(simWidth) || 0} height={Number(simHeight) || 0}
-            title={`${simPlacement} @ ${simWidth}×${simHeight}`} />
+        <div className="flex flex-wrap items-center gap-2">
+          {config.killSwitch && <Badge tone="red">Kill Switch Active</Badge>}
+          {dirty && <Badge tone="amber">Unsaved Changes</Badge>}
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-green-50 px-3 py-1 text-[10px] font-bold uppercase text-green-700">
+            <Activity size={12} /> {config.enabled ? 'Ads Live' : 'Ads Paused'}
+          </span>
+          <Button variant="secondary" icon={RefreshCw} disabled={busy} onClick={loadAll}>
+            Reload
+          </Button>
+          <Button icon={Check} disabled={busy || profileErrors.length > 0} onClick={handleSave}>
+            {busy ? 'Saving…' : 'Save Changes'}
+          </Button>
         </div>
       </div>
 
-      <div className={cardCls}>
-        <h2 className="font-semibold text-lg">Providers & Adsterra account</h2>
-        <div className="grid gap-4 md:grid-cols-3">
-          <div className="border rounded p-3 space-y-2">
-            <label className="flex justify-between items-center">
-              <strong>Google Ad Manager</strong>
-              <input type="checkbox" checked={config.providers?.google?.enabled !== false} disabled={busy}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, google: { ...previous.providers.google, enabled: event.target.checked } }
-                }))} />
-            </label>
-            <Field label="Network code">
-              <input className={inputCls} disabled={busy} value={config.providers?.google?.networkCode || ''}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, google: { ...previous.providers.google, networkCode: event.target.value.trim() } }
-                }))} />
-            </Field>
-            <p className="text-xs text-gray-500">Legacy GPT adapter remains available for rollback and fallback.</p>
-          </div>
-          <div className="border rounded p-3 space-y-2">
-            <label className="flex justify-between items-center">
-              <strong>Adsterra</strong>
-              <input type="checkbox" checked={adsterra.enabled === true} disabled={busy}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, enabled: event.target.checked } }
-                }))} />
-            </label>
-            <Field label="Publisher ID">
-              <input className={inputCls} disabled={busy} value={adsterra.publisherId || ''}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, publisherId: event.target.value } }
-                }))} />
-            </Field>
-            <Field label="Approved domain">
-              <input className={inputCls} disabled={busy} placeholder="onlibry.in" value={adsterra.domain || ''}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, domain: event.target.value } }
-                }))} />
-            </Field>
-            <Field label="Allowed delivery script hosts" hint="Comma-separated hostnames from verified account codes; unlisted hosts are rejected.">
-              <input className={inputCls} disabled={busy} placeholder="bauval.org"
-                value={(adsterra.allowedScriptHosts || []).join(', ')}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: {
-                    ...previous.providers,
-                    adsterra: {
-                      ...previous.providers.adsterra,
-                      allowedScriptHosts: event.target.value.split(',').map(host => host.trim()).filter(Boolean)
-                    }
-                  }
-                }))} />
-            </Field>
-            <Field label="Publisher API token (write-only)" hint={tokenConfigured ? `Configured via ${adsterra.apiTokenSource || 'stored'} secret. Leave blank to keep.` : 'Enter token to store it server-side only.'}>
-              <input className={inputCls} type="password" autoComplete="new-password" disabled={busy}
-                placeholder={tokenConfigured ? '•••••••• (stored)' : 'ADSTERRA_PUBLISHER_API_TOKEN'}
-                value={tokenInput} onChange={event => setTokenInput(event.target.value)} />
-            </Field>
-            <div className="flex flex-wrap gap-2">
-              <button className={btnCls} disabled={busy} onClick={syncAdsterraNow}>Sync Adsterra</button>
-              <button className={btnCls} disabled={busy} onClick={loadAdsterraStats}>Load Adsterra report</button>
-              {tokenConfigured && <button className={btnCls} disabled={busy} onClick={clearToken}>Clear stored token</button>}
-            </div>
-          </div>
-          <div className="border rounded p-3 space-y-2">
-            <label className="flex justify-between items-center">
-              <strong>Personal Ads</strong>
-              <input type="checkbox" checked={config.providers?.personal?.enabled !== false} disabled={busy}
-                onChange={event => patchConfig(previous => ({
-                  ...previous,
-                  providers: { ...previous.providers, personal: { ...previous.providers.personal, enabled: event.target.checked } }
-                }))} />
-            </label>
-            <p className="text-xs text-gray-600">Campaigns and image creatives below are used as fallback or primary ads. Invalid or failed creatives collapse completely.</p>
-            <div className="text-xs text-gray-600">
-              Adsterra verification: {adsterraStatus?.configured ? `token configured (${adsterraStatus.source})` : 'token not configured'}
-              {adsterraStatus?.missing?.length ? <div>Missing: {adsterraStatus.missing.join(', ')}</div> : null}
-            </div>
-            {syncResult && (
-              <div className="text-xs border rounded p-2 bg-slate-50">
-                Synced {syncResult.domainCount} domain(s). Configured domain matched: {syncResult.domainMatched ? 'yes' : 'no'}.
-              </div>
-            )}
-            {adsterraStatus?.lastSync && !syncResult && (
-              <div className="text-xs text-gray-500">Last sync: {adsterraStatus.lastSync.lastSyncAt} · {adsterraStatus.lastSync.domainCount} domain(s) · match: {adsterraStatus.lastSync.domainMatched ? 'yes' : 'no'}</div>
-            )}
-          </div>
-        </div>
+      {/* Pill Navigation */}
+      <div className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {TABS.map(entry => {
+          const Icon = entry.icon;
+          return (
+            <button
+              key={entry.id}
+              type="button"
+              onClick={() => setTab(entry.id)}
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-semibold transition ${
+                tab === entry.id ? 'bg-green-600 text-white' : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              <Icon size={13} /> {entry.label}
+            </button>
+          );
+        })}
+      </div>
 
-        <div className="border rounded p-3 space-y-2">
-          <h3 className="font-semibold">Adsterra units ({unitIds.length})</h3>
-          <p className="text-xs text-gray-600">Central registry of Adsterra delivery units. Supplied units start inactive and pending dashboard verification; activate only after pasting the exact dashboard GET CODE and confirming an exact match. Raw HTML/JS is parsed into structured fields and never stored or injected directly. Publisher API credentials stay server-side only.</p>
-          <p className="text-xs text-gray-500">Verified active: {unitIds.filter(id => units[id].verificationStatus === 'verified' && units[id].status === 'active').length} · Pending verification: {unitIds.filter(id => units[id].verificationStatus === 'pending').length}</p>
-          {unitIds.length === 0 && <p className="text-sm text-gray-500">No Adsterra units configured.</p>}
-          {unitIds.map(id => {
-            const unit = units[id];
-            return (
-              <div key={id} className="border rounded p-3 space-y-2">
-                <div className="flex flex-wrap justify-between gap-2">
+      <ErrorBox message={error} />
+      <SuccessBox message={message} />
+
+      {/* 1. OVERVIEW */}
+      {tab === 'overview' && (
+        <div className="space-y-4">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <Stat label="Registered Ad Units" value={unitsList.length} hint={`${verifiedUnitsCount} verified · ${activeUnitsCount} active`} tone="green" />
+            <Stat label="Enabled Placements" value={`${enabledPlacementsCount} / ${PLACEMENTS.length}`} hint="Page anchors active" tone="blue" />
+            <Stat label="Personal Campaigns" value={activeCampaignsCount} hint={`${(config.creatives || []).length} creatives in Studio`} tone="purple" />
+            <Stat label="Ad-Free Subscribers" value={config.subscriptionRules?.hideAllAdsForAdFree !== false ? 'Protected' : 'Custom'} hint="Server-verified via SubscriptionX" tone="amber" />
+          </div>
+
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Panel title="Advertising Provider Status" description="Active delivery networks and fallback readiness.">
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
                   <div>
-                    <strong>{unit.label || id}</strong> <span className="text-xs text-gray-500">({id})</span>{' '}
-                    <span className="text-xs text-gray-600">
-                      {unit.kind} · {unit.kind === 'iframe' ? `${unit.width}×${unit.height} key ${unit.key}` : unit.containerId}
-                    </span>
-                    <div className="text-xs text-gray-500 break-all">{unit.scriptUrl}</div>
-                    <div className="text-xs text-gray-600">
-                      Verification: {unit.verificationStatus || 'pending'} · Status: {unit.status || 'inactive'}
-                      {unit.verifiedAt ? ` · Last verified ${unit.verifiedAt}${unit.verifiedBy ? ` by ${unit.verifiedBy}` : ''}` : ''}
+                    <div className="font-bold text-gray-900">Adsterra (Primary Network)</div>
+                    <div className="text-gray-500">
+                      Domain: {config.providers.adsterra.domain || 'Not set'} · Publisher ID: {config.providers.adsterra.publisherId || 'Not set'}
                     </div>
                   </div>
-                  <button className={btnCls} disabled={busy} onClick={() => {
-                    patchConfig(previous => {
-                      const nextUnits = { ...previous.providers.adsterra.units };
-                      delete nextUnits[id];
-                      return {
-                        ...previous,
-                        providers: { ...previous.providers, adsterra: { ...previous.providers.adsterra, units: nextUnits } }
-                      };
-                    });
-                    setUnitDrafts(previous => { const next = { ...previous }; delete next[id]; return next; });
-                  }}>Remove</button>
+                  <Badge tone={config.providers.adsterra.enabled ? 'green' : 'gray'}>
+                    {config.providers.adsterra.enabled ? 'Enabled' : 'Disabled'}
+                  </Badge>
                 </div>
-                <div className="grid gap-2 md:grid-cols-2">
-                  <Field label="Provider status">
-                    <label className="inline-flex items-center gap-2 text-sm">
-                      <input type="checkbox" disabled={busy || unit.verificationStatus !== 'verified'} checked={unit.status === 'active'}
-                        onChange={event => patchUnit(id, { status: event.target.checked ? 'active' : 'inactive' })} />
-                      {unit.status === 'active' ? 'Active' : 'Inactive'}
-                      {unit.verificationStatus !== 'verified' ? ' (verify first)' : ''}
-                    </label>
-                  </Field>
-                  <Field label="Allow multiple concurrent placements" hint="Only when Adsterra terms and format permit unit reuse.">
-                    <input type="checkbox" disabled={busy} checked={unit.allowMultiple === true}
-                      onChange={event => patchUnit(id, { allowMultiple: event.target.checked })} />
-                  </Field>
-                </div>
-                <Field label="Device eligibility">
-                  <DeviceChecks devices={unit.devices} disabled={busy}
-                    onChange={devices => patchUnit(id, { devices })} />
-                </Field>
-                <Field label="Assigned placements">
-                  <select multiple size={4} className={inputCls} disabled={busy} value={unit.placements || []}
-                    onChange={event => patchUnit(id, { placements: Array.from(event.target.selectedOptions, option => option.value) })}>
-                    {PLACEMENTS.map(placement => <option key={placement} value={placement}>{placement}</option>)}
-                  </select>
-                </Field>
-                {unit.verificationStatus !== 'verified' ? (
-                  <div className="space-y-1 border-t pt-2">
-                    <Field label="Verify against Adsterra dashboard GET CODE" hint="Paste the exact dashboard code. Matching succeeds only when URL, kind, key/container and dimensions match; activation remains a separate step.">
-                      <textarea className={inputCls + ' w-full font-mono'} rows={2} disabled={busy}
-                        placeholder="Paste exact dashboard GET CODE output..."
-                        value={unitVerifyDrafts[id] || ''}
-                        onChange={event => setUnitVerifyDrafts(previous => ({ ...previous, [id]: event.target.value }))} />
-                    </Field>
-                    <div className="flex flex-wrap gap-2">
-                      <button className={btnCls} disabled={busy} onClick={() => verifyUnitAgainstDashboardCode(id)}>Verify match</button>
-                      <button className={btnCls} disabled={busy} onClick={() => patchUnit(id, {
-                        verificationStatus: 'rejected', status: 'inactive', verifiedAt: null, verifiedBy: null
-                      })}>Reject</button>
-                    </div>
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
+                  <div>
+                    <div className="font-bold text-gray-900">Personal Ads (Fallback & Promo Cards)</div>
+                    <div className="text-gray-500">{(config.creatives || []).length} creatives · {activeCampaignsCount} active campaigns</div>
                   </div>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-2 border-t pt-2 text-xs text-green-700">
-                    <span>Dashboard code matched.</span>
-                    <button className={btnCls} disabled={busy} onClick={() => patchUnit(id, {
-                      verificationStatus: 'pending', status: 'inactive', verifiedAt: null, verifiedBy: null
-                    })}>Invalidate verification</button>
+                  <Badge tone={config.providers.personal.enabled ? 'green' : 'gray'}>
+                    {config.providers.personal.enabled ? 'Enabled' : 'Disabled'}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
+                  <div>
+                    <div className="font-bold text-gray-900">Google Ad Manager (Legacy GPT)</div>
+                    <div className="text-gray-500">Network Code: {config.providers.google.networkCode}</div>
+                  </div>
+                  <Badge tone={config.providers.google.enabled ? 'amber' : 'gray'}>
+                    {config.providers.google.enabled ? 'Legacy Active' : 'Disabled'}
+                  </Badge>
+                </div>
+              </div>
+            </Panel>
+
+            <Panel title="Configuration Health & Quick Actions" description="Checks derived from your live configuration.">
+              <div className="space-y-2 text-xs">
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
+                  <span>Publisher Reporting API Token</span>
+                  <Badge tone={config.providers.adsterra.apiTokenConfigured ? 'green' : 'amber'}>
+                    {config.providers.adsterra.apiTokenConfigured ? `Configured (${config.providers.adsterra.apiTokenSource})` : 'Not Configured'}
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-between rounded-xl border border-gray-200 p-3">
+                  <span>Zero-Empty-Space Protection</span>
+                  <Badge tone="green">Active</Badge>
+                </div>
+                {config.previewMode && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-800">
+                    <strong>Preview Mode is ON:</strong> Adsterra domain verification is bypassed for testing. Turn off in Settings before production traffic.
                   </div>
                 )}
-                <details>
-                  <summary className="cursor-pointer text-xs">Original script configuration</summary>
-                  <pre className="text-xs overflow-auto max-h-40 mt-1">{JSON.stringify(unit.scriptConfig || {}, null, 2)}</pre>
-                </details>
-                <textarea className={inputCls + ' w-full font-mono'} rows={2} disabled={busy}
-                  placeholder="Paste replacement Adsterra ad-unit code (resets verification/pending)"
-                  value={unitDrafts[id] || ''}
-                  onChange={event => setUnitDrafts(previous => ({ ...previous, [id]: event.target.value }))} />
+                <div className="flex flex-wrap gap-2 pt-2">
+                  <Button variant="secondary" onClick={() => setTab('pages')}>Manage Pages & Placements</Button>
+                  <Button variant="secondary" onClick={() => setTab('studio')}>Open Creative Studio</Button>
+                  <Button variant="secondary" onClick={() => setTab('subscription')}>Test Subscription Rules</Button>
+                </div>
               </div>
-            );
-          })}
-          <div className="border rounded p-2 space-y-1 text-xs">
-            <h4 className="font-semibold text-sm">Quarantined supplied entries ({QUARANTINED_ADSTERRA_ENTRIES.length}) — never delivered</h4>
-            <p className="text-gray-600">These additional URLs were supplied without a verified format, account association, or approved placement. They are quarantined outside the executable registry and are never injected. Any accompanying unverified key is treated as a server-side credential, not public unit metadata.</p>
-            {QUARANTINED_ADSTERRA_ENTRIES.map(entry => (
-              <div key={entry.id} className="border-t pt-1">
-                <div className="text-amber-800">{entry.verificationStatus} · {entry.id}</div>
-                <div className="break-all text-gray-500">{entry.url}</div>
-                <div className="text-gray-600">{entry.reason}</div>
-              </div>
-            ))}
-          </div>
-          <div className="grid gap-2 md:grid-cols-3">
-            <Field label="New unit ID">
-              <input className={inputCls} disabled={busy} placeholder="home_banner_300x250"
-                value={newUnitId} onChange={event => setNewUnitId(event.target.value)} />
-            </Field>
-            <div className="md:col-span-2">
-              <Field label="Ad-unit code">
-                <textarea className={inputCls + ' w-full font-mono'} rows={2} disabled={busy}
-                  placeholder="<script ...>..." value={newUnitCode}
-                  onChange={event => setNewUnitCode(event.target.value)} />
-              </Field>
-            </div>
+            </Panel>
           </div>
         </div>
+      )}
 
-        {sectionError && <p role="alert" className="text-sm text-red-700">{sectionError}</p>}
-        {adsterraStats && (
-          <details className="border rounded p-3">
-            <summary className="cursor-pointer text-sm font-medium">Adsterra report response ({adsterraStats.domain}, {adsterraStats.start_date} → {adsterraStats.finish_date})</summary>
-            <pre className="text-xs overflow-auto max-h-80 mt-2">{JSON.stringify(adsterraStats.data, null, 2)}</pre>
-          </details>
-        )}
-      </div>
-
-      <div className={cardCls}>
-        <h2 className="font-semibold text-lg">Placements</h2>
-        <p className="text-sm text-gray-600">Every placement collapses with no DOM, height, gap, border or background when disabled, ineligible, outside schedule, over frequency cap, no-fill, blocked or timed out.</p>
-        <div className="space-y-3">
-          {PLACEMENTS.map(placement => {
-            const entry = config.unifiedPlacements?.[placement];
-            if (!entry) return null;
-            const meta = placementMeta.find(item => item.id === placement);
-            const chain = entry.providers || [];
-            return (
-              <div key={placement} className="border rounded-lg p-3 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <label className="inline-flex items-center gap-2 font-medium">
-                      <input type="checkbox" checked={entry.enabled === true} disabled={busy}
-                        onChange={event => patchPlacement(placement, { enabled: event.target.checked })} />
-                      {meta?.label || placement}
-                    </label>
-                    <div className="text-xs text-gray-500">{placement} · {meta?.kind || 'display'}</div>
-                  </div>
-                  <DeviceChecks devices={entry.devices} disabled={busy}
-                    onChange={devices => patchPlacement(placement, { devices })} />
-                </div>
-                <div className="grid gap-2 md:grid-cols-2">
-                  <Field label="Placement max width (0 = actual container width)" hint="Combined with the measured container width; fixed units that overflow collapse.">
-                    <input className={inputCls} type="number" min="0" max="3000" disabled={busy}
-                      value={entry.dimensions?.width || 0}
-                      onChange={event => patchPlacement(placement, {
-                        dimensions: { ...(entry.dimensions || emptyDimensions()), width: Math.max(0, Number(event.target.value) || 0) }
-                      })} />
-                  </Field>
-                  <Field label="Placement max height (0 = unrestricted)" hint="Fixed ad frames taller than the available height are rejected.">
-                    <input className={inputCls} type="number" min="0" max="3000" disabled={busy}
-                      value={entry.dimensions?.height || 0}
-                      onChange={event => patchPlacement(placement, {
-                        dimensions: { ...(entry.dimensions || emptyDimensions()), height: Math.max(0, Number(event.target.value) || 0) }
-                      })} />
-                  </Field>
-                </div>
-                <div className="space-y-2">
-                  <div className="text-sm font-medium">Provider fallback chain</div>
-                  {chain.map((candidate, index) => (
-                    <div key={`${placement}-${index}`} className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs text-gray-500 w-5">{index + 1}.</span>
-                      <select className={inputCls} disabled={busy} value={candidate.provider}
-                        onChange={event => {
-                          const provider = event.target.value;
-                          const next = provider === 'adsterra'
-                            ? { provider, unitId: unitIds[0] || '' }
-                            : provider === 'personal'
-                              ? { provider, campaignId: '' }
-                              : { provider: 'google' };
-                          patchChain(placement, current => current.map((item, position) => position === index ? next : item));
-                        }}>
-                        {PROVIDERS.map(provider => <option key={provider} value={provider}>{provider}</option>)}
-                      </select>
-                      {candidate.provider === 'adsterra' && (
-                        <select className={inputCls} disabled={busy} value={candidate.unitId || ''}
-                          onChange={event => patchChain(placement, current => current.map((item, position) =>
-                            position === index ? { ...item, unitId: event.target.value } : item))}>
-                          <option value="">Select unit…</option>
-                          <option value="auto">Auto - best compatible verified unit</option>
-                          {unitIds.map(id => {
-                            const unit = units[id];
-                            return (
-                              <option key={id} value={id}>
-                                {unit.label || id} ({id}) {unit.kind}{unit.width ? ` ${unit.width}x${unit.height}` : ''} · {unit.verificationStatus === 'verified' ? (unit.status === 'active' ? 'active' : 'inactive') : `${unit.verificationStatus || 'pending'} (not deliverable)`}
-                              </option>
-                            );
-                          })}
-                        </select>
-                      )}
-                      {candidate.provider === 'personal' && (
-                        <select className={inputCls} disabled={busy} value={candidate.campaignId || ''}
-                          onChange={event => patchChain(placement, current => current.map((item, position) =>
-                            position === index ? { ...item, campaignId: event.target.value } : item))}>
-                          <option value="">Any active campaign</option>
-                          {campaigns.map(campaign => <option key={campaign.id} value={campaign.id}>{campaign.name} ({campaign.id})</option>)}
-                        </select>
-                      )}
-                      <button className={btnCls} disabled={busy || index === 0}
-                        onClick={() => patchChain(placement, current => {
-                          if (index === 0) return current;
-                          const next = [...current];
-                          [next[index - 1], next[index]] = [next[index], next[index - 1]];
-                          return next;
-                        })}>Up</button>
-                      <button className={btnCls} disabled={busy || index === chain.length - 1}
-                        onClick={() => patchChain(placement, current => {
-                          if (index === current.length - 1) return current;
-                          const next = [...current];
-                          [next[index + 1], next[index]] = [next[index], next[index + 1]];
-                          return next;
-                        })}>Down</button>
-                      <button className={btnCls} disabled={busy || chain.length <= 1}
-                        onClick={() => patchChain(placement, current => current.filter((_, position) => position !== index))}>Remove</button>
-                    </div>
-                  ))}
-                  <button className={btnCls} disabled={busy}
-                    onClick={() => patchChain(placement, current => [...current, { provider: 'google' }])}>Add fallback provider</button>
-                </div>
-                <details className="border-t pt-2">
-                  <summary className="cursor-pointer text-sm">Schedule & frequency caps</summary>
-                  <div className="space-y-3 pt-2">
-                    <ScheduleFields schedule={entry.schedule} disabled={busy}
-                      onChange={schedule => patchPlacement(placement, { schedule })} />
-                    <FrequencyFields frequency={entry.frequency} disabled={busy}
-                      onChange={frequency => patchPlacement(placement, { frequency })} />
-                  </div>
-                </details>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
-      <div className={cardCls}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="font-semibold text-lg">Personal Ads creatives & campaigns</h2>
-          <div className="flex gap-2">
-            <button className={btnCls} disabled={busy} onClick={addCreative}>Add creative</button>
-            <button className={btnCls} disabled={busy} onClick={addCampaign}>Add campaign</button>
-          </div>
-        </div>
-        <h3 className="font-medium">Creatives</h3>
-        {creatives.length === 0 && <p className="text-sm text-gray-500">No personal creatives.</p>}
-        {creatives.map(creative => (
-          <div key={creative.id} className="border rounded p-3 space-y-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label className="inline-flex items-center gap-2 font-medium">
-                <input type="checkbox" disabled={busy} checked={creative.enabled === true}
-                  onChange={event => patchCreative(creative.id, { enabled: event.target.checked })} />
-                {creative.id}
+      {/* 2. AD PROVIDERS */}
+      {tab === 'providers' && (
+        <div className="space-y-4">
+          <Panel title="Adsterra Account & Reporting" description="Configure your approved domain, Publisher ID, allowed script hosts, and server-side reporting sync.">
+            <div className="grid gap-3 md:grid-cols-3">
+              <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs font-semibold">
+                <input type="checkbox" disabled={busy} checked={config.providers.adsterra.enabled}
+                  onChange={e => patchAdsterra({ enabled: e.target.checked })} />
+                Enable Adsterra Network
               </label>
-              <button className={btnCls} disabled={busy} onClick={() => removeCreative(creative.id)}>Remove creative</button>
+              <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs font-semibold">
+                <input type="checkbox" disabled={busy} checked={config.providers.personal.enabled}
+                  onChange={e => patchConfig({ providers: { ...config.providers, personal: { enabled: e.target.checked } } })} />
+                Enable Personal Ads
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs font-semibold">
+                <input type="checkbox" disabled={busy} checked={config.providers.google.enabled}
+                  onChange={e => patchConfig({ providers: { ...config.providers, google: { ...config.providers.google, enabled: e.target.checked } } })} />
+                Enable Legacy Google GPT
+              </label>
             </div>
-            <div className="grid gap-2 md:grid-cols-3">
-              <Field label="Name"><input className={inputCls} disabled={busy} value={creative.name || ''}
-                onChange={event => patchCreative(creative.id, { name: event.target.value })} /></Field>
-              <Field label="Image HTTPS URL"><input className={inputCls} disabled={busy} value={creative.imageUrl || ''}
-                onChange={event => patchCreative(creative.id, { imageUrl: event.target.value })} /></Field>
-              <Field label="Target URL (optional)"><input className={inputCls} disabled={busy} value={creative.targetUrl || ''}
-                onChange={event => patchCreative(creative.id, { targetUrl: event.target.value })} /></Field>
-              <Field label="Alt text"><input className={inputCls} disabled={busy} value={creative.alt || ''}
-                onChange={event => patchCreative(creative.id, { alt: event.target.value })} /></Field>
-              <Field label="Width (0 = natural)"><input className={inputCls} type="number" min="0" max="3000" disabled={busy} value={creative.width || 0}
-                onChange={event => patchCreative(creative.id, { width: Number(event.target.value) || 0 })} /></Field>
-              <Field label="Height (0 = natural)"><input className={inputCls} type="number" min="0" max="3000" disabled={busy} value={creative.height || 0}
-                onChange={event => patchCreative(creative.id, { height: Number(event.target.value) || 0 })} /></Field>
-              <Field label="Starts at (ISO UTC)"><input className={inputCls} disabled={busy} value={creative.startsAt || ''}
-                onChange={event => patchCreative(creative.id, { startsAt: event.target.value.trim() || null })} /></Field>
-              <Field label="Ends at (ISO UTC)"><input className={inputCls} disabled={busy} value={creative.endsAt || ''}
-                onChange={event => patchCreative(creative.id, { endsAt: event.target.value.trim() || null })} /></Field>
-            </div>
-          </div>
-        ))}
-        <h3 className="font-medium pt-2">Campaigns</h3>
-        {campaigns.length === 0 && <p className="text-sm text-gray-500">No personal campaigns.</p>}
-        {campaigns.map(campaign => (
-          <div key={campaign.id} className="border rounded p-3 space-y-3">
-            <div className="grid gap-2 md:grid-cols-3">
-              <div className="flex items-end gap-2">
-                <label className="inline-flex items-center gap-2 text-sm pb-1">
-                  <input type="checkbox" disabled={busy} checked={campaign.enabled === true}
-                    onChange={event => patchCampaign(campaign.id, { enabled: event.target.checked })} />
-                  Enabled
-                </label>
-                <Field label={`Campaign (${campaign.id})`}>
-                  <input className={inputCls} disabled={busy} value={campaign.name || ''}
-                    onChange={event => patchCampaign(campaign.id, { name: event.target.value })} />
-                </Field>
-              </div>
-              <Field label="Placements">
-                <select multiple size={4} className={inputCls} disabled={busy} value={campaign.placements || []}
-                  onChange={event => patchCampaign(campaign.id, { placements: Array.from(event.target.selectedOptions, option => option.value) })}>
-                  {PLACEMENTS.map(placement => <option key={placement} value={placement}>{placement}</option>)}
-                </select>
+
+            <div className="mt-3 grid gap-3 md:grid-cols-3">
+              <Field label="Publisher ID (Account ID)">
+                <input className={inputCls} disabled={busy} value={config.providers.adsterra.publisherId || ''}
+                  onChange={e => patchAdsterra({ publisherId: e.target.value })} />
               </Field>
-              <Field label="Creatives">
-                <select multiple size={4} className={inputCls} disabled={busy} value={campaign.creativeIds || []}
-                  onChange={event => patchCampaign(campaign.id, { creativeIds: Array.from(event.target.selectedOptions, option => option.value) })}>
-                  {creatives.map(creative => <option key={creative.id} value={creative.id}>{creative.name} ({creative.id})</option>)}
-                </select>
+              <Field label="Approved Domain">
+                <input className={inputCls} disabled={busy} value={config.providers.adsterra.domain || ''}
+                  onChange={e => patchAdsterra({ domain: e.target.value })} />
+              </Field>
+              <Field label="Allowed Script Hosts (comma-separated)">
+                <input className={inputCls} disabled={busy}
+                  value={(config.providers.adsterra.allowedScriptHosts || []).join(', ')}
+                  onChange={e => patchAdsterra({ allowedScriptHosts: e.target.value.split(',').map(s => s.trim()).filter(Boolean) })} />
               </Field>
             </div>
-            <DeviceChecks devices={campaign.devices} disabled={busy}
-              onChange={devices => patchCampaign(campaign.id, { devices })} />
-            <details className="border-t pt-2">
-              <summary className="cursor-pointer text-sm">Campaign schedule & frequency caps</summary>
-              <div className="space-y-3 pt-2">
-                <ScheduleFields schedule={campaign.schedule} disabled={busy}
-                  onChange={schedule => patchCampaign(campaign.id, { schedule })} />
-                <FrequencyFields frequency={campaign.frequency} disabled={busy}
-                  onChange={frequency => patchCampaign(campaign.id, { frequency })} />
-              </div>
-            </details>
-          </div>
-        ))}
-      </div>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <div className={cardCls}>
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold text-lg">Configuration history</h2>
-            <button className={btnCls} disabled={busy} onClick={loadHistory}>Load history</button>
-          </div>
-          {history.length === 0 && <p className="text-sm text-gray-500">Save or load history to inspect versions.</p>}
-          {history.map(entry => (
-            <div key={entry.version} className="flex flex-wrap items-center justify-between gap-2 border rounded p-2 text-sm">
-              <div>
-                <strong>Version {entry.version}</strong>
-                <div className="text-xs text-gray-500">{entry.savedAt || 'unknown time'}{entry.savedBy ? ` · ${entry.savedBy}` : ''}{entry.rolledBackFrom ? ` · rollback of v${entry.rolledBackFrom}` : ''}</div>
+            <div className="mt-3 grid gap-3 md:grid-cols-2">
+              <Field
+                label="Publisher API Token (write-only)"
+                hint={config.providers.adsterra.apiTokenConfigured
+                  ? `Token configured via ${config.providers.adsterra.apiTokenSource}. Leave blank to keep existing.`
+                  : 'Enter your Adsterra Publisher API token (stored server-side only).'}
+              >
+                <input type="password" className={inputCls} disabled={busy} placeholder="Paste new token to update…"
+                  value={apiTokenInput} onChange={e => setApiTokenInput(e.target.value)} />
+              </Field>
+              <div className="flex flex-wrap items-end gap-2">
+                <Button variant="secondary" disabled={busy} onClick={async () => {
+                  setBusy(true); setError('');
+                  try { const res = await syncAdsterra(user); setAdsterraStatus(res.status || res); setMessage('Adsterra domain sync completed.'); }
+                  catch (e) { setError(e.message); } finally { setBusy(false); }
+                }}>Sync Adsterra</Button>
+                <Button variant="secondary" disabled={busy} onClick={async () => {
+                  setBusy(true); setError('');
+                  try { const res = await fetchAdsterraStats(user, { days: 7 }); setAdsterraReport(res); setMessage('Adsterra report loaded.'); }
+                  catch (e) { setError(e.message); } finally { setBusy(false); }
+                }}>Load Adsterra Report</Button>
+                <Button variant="danger" disabled={busy} onClick={async () => {
+                  if (!window.confirm('Clear stored Adsterra API token from Firestore?')) return;
+                  setBusy(true);
+                  try { await clearAdsterraToken(user); await loadAll(); setMessage('Stored token cleared.'); }
+                  catch (e) { setError(e.message); } finally { setBusy(false); }
+                }}>Clear Stored Token</Button>
               </div>
-              <button className={btnCls} disabled={busy} onClick={() => rollback(entry.version)}>Rollback</button>
             </div>
-          ))}
-        </div>
 
-        <div className={cardCls}>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="font-semibold text-lg">Ad analytics (LoggerX)</h2>
-            <div className="flex items-center gap-2">
-              <select className={inputCls} value={analyticsDays} onChange={event => setAnalyticsDays(Number(event.target.value))}>
-                {[7, 14, 30, 60, 90].map(days => <option key={days} value={days}>{days} days</option>)}
-              </select>
-              <button className={btnCls} disabled={busy} onClick={loadAnalytics}>Load analytics</button>
-            </div>
-          </div>
-          {!analytics && <p className="text-sm text-gray-500">Load request, impression, click and no-fill totals from LoggerX ads events.</p>}
-          {analytics && (
-            <div className="space-y-3 text-sm">
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                {[
-                  ['Requests', analytics.totals?.requests],
-                  ['Impressions', analytics.totals?.impressions],
-                  ['Clicks', analytics.totals?.clicks],
-                  ['No-fill', analytics.totals?.noFill],
-                  ['Fill rate %', analytics.totals?.fillRate],
-                  ['CTR %', analytics.totals?.ctr],
-                  ['Timeouts', analytics.totals?.timeouts]
-                ].map(([label, value]) => (
-                  <div key={label} className="border rounded p-2">
-                    <div className="text-xs text-gray-500">{label}</div>
-                    <strong>{value ?? 0}</strong>
+            {adsterraStatus && (
+              <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs">
+                <strong>Sync Status:</strong> {adsterraStatus.lastSyncOk ? 'Connected' : 'Error'} · Domains: {(adsterraStatus.domains || []).join(', ') || 'None'}
+              </div>
+            )}
+            {adsterraReport && (
+              <div className="mt-3 rounded-xl border border-gray-200 bg-gray-50 p-3 text-xs">
+                <strong>Adsterra 7-Day Report:</strong> {JSON.stringify(adsterraReport.summary || adsterraReport.totals || 'Loaded')}
+              </div>
+            )}
+          </Panel>
+
+          <Panel title={`Adsterra Units (${unitsList.length})`} description="Verify units against Adsterra dashboard GET CODE before activating.">
+            <div className="space-y-3">
+              {unitsList.map(([id, unit]) => (
+                <div key={id} className="rounded-xl border border-gray-200 p-3 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <strong className="text-sm text-gray-900">{unit.label || id}</strong>
+                      <code className="rounded bg-gray-100 px-1.5 py-0.5 text-[10px]">{id}</code>
+                      <Badge tone={unit.verificationStatus === 'verified' ? 'green' : 'amber'}>{unit.verificationStatus}</Badge>
+                      <Badge tone={unit.status === 'active' ? 'green' : 'gray'}>{unit.status}</Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <label className="inline-flex items-center gap-1.5 font-semibold">
+                        <input
+                          type="checkbox"
+                          disabled={busy || unit.verificationStatus !== 'verified'}
+                          checked={unit.status === 'active'}
+                          onChange={e => patchAdsterra({
+                            units: { ...config.providers.adsterra.units, [id]: { ...unit, status: e.target.checked ? 'active' : 'inactive' } }
+                          })}
+                        />
+                        Active
+                      </label>
+                      <Button variant="danger" icon={Trash2} disabled={busy} onClick={() => {
+                        if (!window.confirm(`Remove unit "${id}"?`)) return;
+                        const next = { ...config.providers.adsterra.units };
+                        delete next[id];
+                        patchAdsterra({ units: next });
+                      }}>Remove</Button>
+                    </div>
                   </div>
-                ))}
+                  <div className="mt-1 text-gray-500">
+                    Format: {unit.kind} {unit.width ? `(${unit.width}×${unit.height})` : ''} · Script: {unit.scriptUrl}
+                  </div>
+                  <details className="mt-2">
+                    <summary className="cursor-pointer font-semibold text-gray-700">Verify GET CODE / Edit Devices & Placements</summary>
+                    <div className="mt-2 space-y-2">
+                      <DeviceChecks devices={unit.devices} disabled={busy} onChange={devices => patchAdsterra({
+                        units: { ...config.providers.adsterra.units, [id]: { ...unit, devices } }
+                      })} />
+                      <div className="flex gap-2">
+                        <textarea className={inputCls} rows={2} placeholder="Paste exact Adsterra GET CODE to verify match…"
+                          value={unitVerifyDrafts[id] || ''}
+                          onChange={e => setUnitVerifyDrafts(p => ({ ...p, [id]: e.target.value }))} />
+                        <Button variant="secondary" disabled={busy} onClick={() => handleVerifyUnit(id)}>Verify Match</Button>
+                      </div>
+                      <div className="flex gap-2">
+                        <textarea className={inputCls} rows={2} placeholder="Paste replacement GET CODE (resets to pending)…"
+                          value={unitCodeDrafts[id] || ''}
+                          onChange={e => setUnitCodeDrafts(p => ({ ...p, [id]: e.target.value }))} />
+                        <Button variant="secondary" disabled={busy} onClick={() => handleAddOrUpdateUnit(id, unitCodeDrafts[id] || '')}>Replace</Button>
+                      </div>
+                    </div>
+                  </details>
+                </div>
+              ))}
+            </div>
+
+            <div className="mt-4 grid gap-2 rounded-xl border border-dashed border-gray-300 p-3 md:grid-cols-[200px_1fr_auto]">
+              <input className={inputCls} placeholder="New Unit ID (e.g. banner_top)" value={newUnitId} onChange={e => setNewUnitId(e.target.value)} />
+              <input className={inputCls} placeholder="Paste exact Adsterra GET CODE…" value={newUnitCode} onChange={e => setNewUnitCode(e.target.value)} />
+              <Button variant="secondary" disabled={busy} onClick={() => handleAddOrUpdateUnit(newUnitId, newUnitCode)}>Add Unit</Button>
+            </div>
+
+            <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-xs">
+              <strong className="text-amber-900">Quarantined Entries ({QUARANTINED_ADSTERRA_ENTRIES.length})</strong>
+              <p className="text-amber-800">Unverified or intrusive URLs (Smartlink / Popunder) are quarantined and never executed.</p>
+              <ul className="mt-1 list-disc pl-5 text-amber-800">
+                {QUARANTINED_ADSTERRA_ENTRIES.map(q => <li key={q.id}><code>{q.url}</code> — {q.reason}</li>)}
+              </ul>
+            </div>
+          </Panel>
+        </div>
+      )}
+
+      {/* 3. PAGES & PLACEMENTS */}
+      {tab === 'pages' && (
+        <PagesPlacementsTab
+          config={config}
+          busy={busy}
+          onPatchPlacement={patchPlacement}
+          onOpenCreativeStudio={creativeId => {
+            if (creativeId) setSelectedCreativeId(creativeId);
+            setTab('studio');
+          }}
+        />
+      )}
+
+      {/* 4. CREATIVE STUDIO */}
+      {tab === 'studio' && (
+        <CreativeStudio
+          config={config}
+          busy={busy}
+          selectedCreativeId={selectedCreativeId}
+          onSelectCreative={setSelectedCreativeId}
+          onChangeCreatives={creatives => patchConfig({ creatives })}
+          onChangeCampaigns={campaigns => patchConfig({ campaigns })}
+        />
+      )}
+
+      {/* 5. CAMPAIGN MANAGER */}
+      {tab === 'campaigns' && (
+        <Panel
+          title="Campaign Manager"
+          description="Group creatives, target pages/placements, set priority, rotation, schedules, and frequency caps."
+          actions={
+            <Button disabled={busy} onClick={() => {
+              const id = `campaign_${Date.now().toString(36)}`;
+              patchConfig({
+                campaigns: [...(config.campaigns || []), {
+                  id,
+                  name: `Campaign ${(config.campaigns || []).length + 1}`,
+                  status: 'active',
+                  enabled: true,
+                  priority: 50,
+                  rotation: 'sequential',
+                  subscriptionEligibility: 'all',
+                  placements: ['homepage_top'],
+                  creativeIds: [],
+                  devices: emptyDevices(),
+                  schedule: emptySchedule(),
+                  frequency: emptyFrequency()
+                }]
+              });
+            }}>New Campaign</Button>
+          }
+        >
+          {(config.campaigns || []).length === 0 ? (
+            <p className="text-xs text-gray-500">No Personal Ads campaigns yet. Click <strong>New Campaign</strong> to create one.</p>
+          ) : (
+            <div className="space-y-3">
+              {(config.campaigns || []).map((campaign, idx) => (
+                <div key={campaign.id} className="space-y-3 rounded-xl border border-gray-200 p-4 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <strong className="text-sm text-gray-900">{campaign.name}</strong>
+                      <Badge tone={campaign.status === 'active' || campaign.enabled ? 'green' : 'gray'}>
+                        {campaign.status || (campaign.enabled ? 'active' : 'paused')}
+                      </Badge>
+                    </div>
+                    <Button variant="danger" icon={Trash2} disabled={busy} onClick={() => {
+                      if (!window.confirm(`Delete campaign "${campaign.name}"?`)) return;
+                      patchConfig({ campaigns: config.campaigns.filter((_, i) => i !== idx) });
+                    }}>Delete</Button>
+                  </div>
+
+                  <div className="grid gap-3 md:grid-cols-4">
+                    <Field label="Campaign Name">
+                      <input className={inputCls} disabled={busy} value={campaign.name}
+                        onChange={e => {
+                          const next = [...config.campaigns];
+                          next[idx] = { ...campaign, name: e.target.value };
+                          patchConfig({ campaigns: next });
+                        }} />
+                    </Field>
+                    <Field label="Status">
+                      <select className={inputCls} disabled={busy} value={campaign.status || (campaign.enabled ? 'active' : 'paused')}
+                        onChange={e => {
+                          const next = [...config.campaigns];
+                          next[idx] = { ...campaign, status: e.target.value, enabled: e.target.value === 'active' };
+                          patchConfig({ campaigns: next });
+                        }}>
+                        <option value="active">Active</option>
+                        <option value="paused">Paused</option>
+                        <option value="draft">Draft</option>
+                        <option value="archived">Archived</option>
+                      </select>
+                    </Field>
+                    <Field label="Priority (1–100)">
+                      <input type="number" min="1" max="100" className={inputCls} disabled={busy} value={campaign.priority ?? 50}
+                        onChange={e => {
+                          const next = [...config.campaigns];
+                          next[idx] = { ...campaign, priority: Number(e.target.value) || 50 };
+                          patchConfig({ campaigns: next });
+                        }} />
+                    </Field>
+                    <Field label="Visitor Eligibility">
+                      <select className={inputCls} disabled={busy} value={campaign.subscriptionEligibility || 'all'}
+                        onChange={e => {
+                          const next = [...config.campaigns];
+                          next[idx] = { ...campaign, subscriptionEligibility: e.target.value };
+                          patchConfig({ campaigns: next });
+                        }}>
+                        <option value="all">All Eligible Visitors</option>
+                        <option value="free_only">Free Visitors Only</option>
+                        <option value="non_ad_free">Non-Ad-Free Users</option>
+                      </select>
+                    </Field>
+                  </div>
+
+                  <DeviceChecks devices={campaign.devices} disabled={busy} onChange={devices => {
+                    const next = [...config.campaigns];
+                    next[idx] = { ...campaign, devices };
+                    patchConfig({ campaigns: next });
+                  }} />
+
+                  <details className="rounded-lg border border-gray-200 p-2.5">
+                    <summary className="cursor-pointer font-semibold text-gray-700">Target Placements, Schedule & Frequency</summary>
+                    <div className="mt-3 space-y-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {PLACEMENTS.map(pid => (
+                          <label key={pid} className="inline-flex items-center gap-1 rounded border border-gray-200 px-2 py-1 text-[11px]">
+                            <input
+                              type="checkbox"
+                              disabled={busy}
+                              checked={(campaign.placements || []).includes(pid)}
+                              onChange={e => {
+                                const next = [...config.campaigns];
+                                const set = new Set(campaign.placements || []);
+                                if (e.target.checked) set.add(pid); else set.delete(pid);
+                                next[idx] = { ...campaign, placements: [...set] };
+                                patchConfig({ campaigns: next });
+                              }}
+                            />
+                            {pid}
+                          </label>
+                        ))}
+                      </div>
+                      <FrequencyFields frequency={campaign.frequency} disabled={busy} onChange={frequency => {
+                        const next = [...config.campaigns];
+                        next[idx] = { ...campaign, frequency };
+                        patchConfig({ campaigns: next });
+                      }} />
+                      <ScheduleFields schedule={campaign.schedule} disabled={busy} onChange={schedule => {
+                        const next = [...config.campaigns];
+                        next[idx] = { ...campaign, schedule };
+                        patchConfig({ campaigns: next });
+                      }} />
+                    </div>
+                  </details>
+                </div>
+              ))}
+            </div>
+          )}
+        </Panel>
+      )}
+
+      {/* 6. DEVICE & RESPONSIVE */}
+      {tab === 'devices' && (
+        <div className="space-y-4">
+          <Panel title="Responsive Device Profiles" description="Configure viewport breakpoints and caps for Mobile, Tablet, Laptop, and Desktop.">
+            {profileErrors.length > 0 && <ErrorBox message={profileErrors.join(' ')} />}
+            <div className="grid gap-3 md:grid-cols-2">
+              {DEVICES.map(([key, label]) => {
+                const profile = config.deviceProfiles?.[key] || {};
+                return (
+                  <div key={key} className="space-y-2 rounded-xl border border-gray-200 p-3 text-xs">
+                    <div className="flex items-center justify-between">
+                      <strong className="text-sm text-gray-900">{label}</strong>
+                      <label className="inline-flex items-center gap-1.5 font-semibold">
+                        <input type="checkbox" disabled={busy} checked={profile.enabled !== false}
+                          onChange={e => patchDeviceProfile(key, { enabled: e.target.checked })} />
+                        Enabled
+                      </label>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <Field label="Min Viewport Width (px)">
+                        <input type="number" className={inputCls} disabled={busy} value={profile.minWidth ?? 0}
+                          onChange={e => patchDeviceProfile(key, { minWidth: Number(e.target.value) || 0 })} />
+                      </Field>
+                      <Field label="Max Viewport Width (blank = ∞)">
+                        <input type="number" className={inputCls} disabled={busy} value={profile.maxWidth ?? ''}
+                          onChange={e => patchDeviceProfile(key, { maxWidth: e.target.value === '' ? null : Number(e.target.value) })} />
+                      </Field>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </Panel>
+
+          <Panel title="Breakpoint Simulator" description="Preview how any placement adapts across screen sizes without executing third-party scripts.">
+            <div className="mb-3 flex flex-wrap gap-1.5">
+              {PREVIEW_PRESETS.map(preset => (
+                <Button key={preset.id} variant="secondary" onClick={() => { setSimWidth(preset.width); setSimHeight(preset.height); }}>
+                  {preset.label} ({preset.width}×{preset.height})
+                </Button>
+              ))}
+            </div>
+            <div className="mb-3 grid gap-3 md:grid-cols-3">
+              <Field label="Viewport Width (px)">
+                <input type="number" className={inputCls} value={simWidth} onChange={e => setSimWidth(Number(e.target.value) || 320)} />
+              </Field>
+              <Field label="Viewport Height (px)">
+                <input type="number" className={inputCls} value={simHeight} onChange={e => setSimHeight(Number(e.target.value) || 568)} />
+              </Field>
+              <Field label="Placement">
+                <select className={inputCls} value={simPlacement} onChange={e => setSimPlacement(e.target.value)}>
+                  {PLACEMENTS.map(p => <option key={p} value={p}>{p}</option>)}
+                </select>
+              </Field>
+            </div>
+            <p className="mb-2 text-xs text-gray-600">
+              Resolved Profile: <strong>{simResolved.id || 'None'}</strong> ({simResolved.orientation})
+            </p>
+            <AdPreviewCard config={config} placement={simPlacement} width={Number(simWidth) || 320} height={Number(simHeight) || 568} />
+          </Panel>
+        </div>
+      )}
+
+      {/* 7. SUBSCRIPTION & AD-FREE */}
+      {tab === 'subscription' && (
+        <SubscriptionRulesTab
+          config={config}
+          busy={busy}
+          onPatchSubscriptionRules={patch => patchConfig({
+            subscriptionRules: { ...(config.subscriptionRules || {}), ...patch }
+          })}
+        />
+      )}
+
+      {/* 8. ANALYTICS & REPORTS */}
+      {tab === 'analytics' && (
+        <Panel
+          title="Analytics & Reports (LoggerX)"
+          description="Internal placement delivery metrics from LoggerX. Revenue and CPM remain sourced only from verified Adsterra reporting."
+          actions={
+            <>
+              <select className="rounded-lg border border-gray-300 px-2.5 py-1.5 text-xs" value={analyticsDays}
+                onChange={e => setAnalyticsDays(Number(e.target.value) || 7)}>
+                <option value={7}>Last 7 days</option>
+                <option value={30}>Last 30 days</option>
+                <option value={90}>Last 90 days</option>
+              </select>
+              <Button variant="secondary" icon={Download} onClick={() => downloadAnalyticsCsv(analytics?.byPlacement || [])}>
+                Export CSV
+              </Button>
+            </>
+          }
+        >
+          {!analytics ? (
+            <p className="text-xs text-gray-500">Analytics data unavailable or loading.</p>
+          ) : (
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                <Stat label="Requests" value={analytics.totals?.requests ?? 0} tone="blue" />
+                <Stat label="Impressions" value={analytics.totals?.impressions ?? 0} tone="green" />
+                <Stat label="Clicks" value={analytics.totals?.clicks ?? 0} tone="purple" />
+                <Stat label="No-Fill" value={analytics.totals?.noFill ?? 0} tone="amber" />
+                <Stat label="Fill Rate" value={`${analytics.totals?.fillRate ?? 0}%`} tone="green" />
+                <Stat label="CTR" value={`${analytics.totals?.ctr ?? 0}%`} tone="blue" />
               </div>
-              <div className="overflow-auto">
-                <table className="w-full text-xs border">
-                  <thead><tr><th className="text-left p-1">Placement</th><th>Req</th><th>Imp</th><th>Click</th><th>No-fill</th></tr></thead>
-                  <tbody>
-                    {(analytics.byPlacement || []).slice(0, 20).map(row => (
-                      <tr key={row.placement} className="border-t">
-                        <td className="p-1">{row.placement}</td><td className="text-center">{row.requests}</td>
-                        <td className="text-center">{row.impressions}</td><td className="text-center">{row.clicks}</td>
-                        <td className="text-center">{row.noFill}</td>
+
+              <div className="overflow-x-auto rounded-xl border border-gray-200">
+                <table className="min-w-full text-left text-xs">
+                  <thead className="bg-gray-50 text-[10px] uppercase tracking-wide text-gray-500">
+                    <tr>
+                      <th className="px-3 py-2 font-bold">Placement</th>
+                      <th className="px-3 py-2 font-bold">Requests</th>
+                      <th className="px-3 py-2 font-bold">Impressions</th>
+                      <th className="px-3 py-2 font-bold">Clicks</th>
+                      <th className="px-3 py-2 font-bold">No-Fill</th>
+                      <th className="px-3 py-2 font-bold">Fill Rate</th>
+                      <th className="px-3 py-2 font-bold">CTR</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-gray-100 bg-white">
+                    {(analytics.byPlacement || []).map(row => (
+                      <tr key={row.placement} className="hover:bg-gray-50">
+                        <td className="px-3 py-2 font-medium text-gray-900">{row.placement}</td>
+                        <td className="px-3 py-2">{row.requests}</td>
+                        <td className="px-3 py-2">{row.impressions}</td>
+                        <td className="px-3 py-2">{row.clicks}</td>
+                        <td className="px-3 py-2">{row.noFill}</td>
+                        <td className="px-3 py-2">{row.fillRate}%</td>
+                        <td className="px-3 py-2">{row.ctr}%</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1270,12 +860,72 @@ export default function AdsManagerX() {
               </div>
             </div>
           )}
-        </div>
-      </div>
+        </Panel>
+      )}
 
-      <p className="text-sm text-gray-600">
-        Premium, purchased content, active exam, ad-free subscription and preview protections are enforced before any provider request. A collapsed slot leaves no wrapper, gap, height, border or background. Adsterra token is stored server-side and never returned by the API.
-      </p>
-    </section>
+      {/* 9. SETTINGS & DIAGNOSTICS */}
+      {tab === 'settings' && (
+        <div className="space-y-4">
+          <Panel title="Global Delivery & Emergency Controls" description="Master switches, PDF reader interval, provider timeout, and emergency kill switch.">
+            <div className="grid gap-3 md:grid-cols-2">
+              <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs font-semibold">
+                <input type="checkbox" disabled={busy} checked={config.enabled === true}
+                  onChange={e => patchConfig({ enabled: e.target.checked })} />
+                Master Advertisements Enabled
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50/60 p-3 text-xs font-semibold text-red-800">
+                <input type="checkbox" disabled={busy} checked={config.killSwitch === true}
+                  onChange={e => patchConfig({ killSwitch: e.target.checked })} />
+                Emergency Kill Switch (Force Collapse All Ads Immediately)
+              </label>
+              <label className="flex items-center gap-2 rounded-xl border border-gray-200 p-3 text-xs font-semibold">
+                <input type="checkbox" disabled={busy} checked={config.previewMode === true}
+                  onChange={e => patchConfig({ previewMode: e.target.checked })} />
+                Preview Mode (Bypass Adsterra domain check for testing only)
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <Field label="PDF Reader Page Interval">
+                  <select className={inputCls} disabled={busy} value={config.pdfInterval}
+                    onChange={e => patchConfig({ pdfInterval: Number(e.target.value) })}>
+                    {PDF_INTERVALS.map(n => <option key={n} value={n}>Every {n} pages</option>)}
+                  </select>
+                </Field>
+                <Field label="Provider Timeout (ms)">
+                  <input type="number" min="1000" max="15000" className={inputCls} disabled={busy}
+                    value={config.settings?.providerTimeoutMs ?? 8000}
+                    onChange={e => patchConfig({ settings: { providerTimeoutMs: Number(e.target.value) || 8000 } })} />
+                </Field>
+              </div>
+            </div>
+          </Panel>
+
+          <Panel title="Configuration Version History & Rollback" description="Restore any previously saved configuration snapshot.">
+            {history.length === 0 ? (
+              <p className="text-xs text-gray-500">No version history snapshots recorded yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {history.map(item => (
+                  <div key={item.version} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-gray-200 p-3 text-xs">
+                    <div>
+                      <strong>Version {item.version}</strong> · {item.savedAt} · by {item.savedBy}
+                    </div>
+                    <Button variant="secondary" icon={RotateCcw} disabled={busy} onClick={async () => {
+                      if (!window.confirm(`Rollback to Version ${item.version}?`)) return;
+                      setBusy(true); setError('');
+                      try {
+                        const restored = await rollbackAdConfig(user, item.version);
+                        setConfig(restored);
+                        setSavedSnapshot(JSON.stringify(restored));
+                        setMessage(`Rolled back to Version ${item.version}.`);
+                      } catch (e) { setError(e.message); } finally { setBusy(false); }
+                    }}>Rollback</Button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Panel>
+        </div>
+      )}
+    </div>
   );
 }

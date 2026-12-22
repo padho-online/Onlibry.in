@@ -2,10 +2,10 @@
   "modules": 17,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 146,
-  "tabs": 65,
-  "controls": 1423,
-  "settings": 758,
+  "subsections": 142,
+  "tabs": 74,
+  "controls": 1375,
+  "settings": 711,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "a535a5a6bb6607eecbc2b6dc5c6b4fdc439db6df",
+  "revision": "8a3fa4563f70e0631deb15dd9f78c1211eb90214",
   "chapterList": [
     {
       "n": 1,
@@ -252,10 +252,10 @@
       "routes": [
         "/admin/adsmanagerx"
       ],
-      "subsections": 18,
-      "tabs": 0,
-      "controls": 133,
-      "settings": 114
+      "subsections": 14,
+      "tabs": 9,
+      "controls": 85,
+      "settings": 67
     },
     {
       "n": 15,

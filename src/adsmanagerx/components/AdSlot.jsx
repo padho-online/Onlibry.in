@@ -96,6 +96,11 @@ export default function AdSlot({
 
   const loadingFlag = effectiveAccess?.loading !== false;
   const isSubscribedFlag = effectiveAccess?.isSubscribed === true;
+  const rawPlanIds = effectiveAccess?.activePlanIds;
+  const activePlanIds = useMemo(
+    () => (Array.isArray(rawPlanIds) ? rawPlanIds : []),
+    [rawPlanIds]
+  );
   const isPaidFlag = effectiveAccess?.isPaid === true;
   const isPurchasedFlag = effectiveAccess?.isPurchased === true;
   const isPreviewFlag = effectiveAccess?.isPreview === true;
@@ -104,6 +109,7 @@ export default function AdSlot({
   const context = useMemo(() => ({
     loading: loadingFlag,
     isSubscribed: isSubscribedFlag,
+    activePlanIds,
     isPaid: isPaidFlag,
     isPurchased: isPurchasedFlag,
     isPreview: isPreviewFlag,
@@ -118,7 +124,7 @@ export default function AdSlot({
     search,
     hostname
   }), [
-    loadingFlag, isSubscribedFlag, isPaidFlag, isPurchasedFlag,
+    loadingFlag, isSubscribedFlag, activePlanIds, isPaidFlag, isPurchasedFlag,
     isPreviewFlag, isExamActiveFlag, blockedFlag, slotContext.device,
     slotContext.orientation, availableWidth, viewport.width, viewport.height,
     pathname, search, hostname
@@ -132,7 +138,7 @@ export default function AdSlot({
     () => slotConfigSignature(resolvedConfig, placement),
     [resolvedConfig, placement]
   );
-  const runKey = `${configSignature}|${slotContext.key}|${availableWidth}|${loadingFlag ? 1 : 0}|${isSubscribedFlag ? 1 : 0}|${isPaidFlag ? 1 : 0}|${isPurchasedFlag ? 1 : 0}|${isPreviewFlag ? 1 : 0}|${isExamActiveFlag ? 1 : 0}|${blockedFlag ? 1 : 0}`;
+  const runKey = `${configSignature}|${slotContext.key}|${availableWidth}|${loadingFlag ? 1 : 0}|${isSubscribedFlag ? 1 : 0}|${activePlanIds.join(',')}|${isPaidFlag ? 1 : 0}|${isPurchasedFlag ? 1 : 0}|${isPreviewFlag ? 1 : 0}|${isExamActiveFlag ? 1 : 0}|${blockedFlag ? 1 : 0}`;
 
   useEffect(() => {
     if (!eligibility.eligible) return undefined;

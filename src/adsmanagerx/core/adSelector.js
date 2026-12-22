@@ -2,20 +2,28 @@ import { normalizeConfig } from '../config.js';
 import { scheduleAllows } from './schedule.js';
 import { resolveDeviceProfile } from './deviceResolver.js';
 import { mergeFrequency } from './frequencyEngine.js';
+import { evaluateSubscriptionPolicy } from './eligibilityEngine.js';
 import {
   adsterraUnitScriptHost,
   isAdsterraUnitDeliverable
 } from '../providers/adsterraRegistry.js';
 
 function creativeActive(creative, now) {
-  if (!creative || creative.enabled !== true || creative.type !== 'image' || !creative.imageUrl) return false;
+  if (!creative || creative.enabled !== true) return false;
+  if (creative.status && creative.status !== 'active') return false;
+  const hasImage = Boolean(creative.imageUrl || creative.mobileImageUrl);
+  const hasCardContent = creative.creativeType === 'banner_card' && Boolean(creative.headline || creative.ctaText);
+  if (!hasImage && !hasCardContent) return false;
   if (creative.startsAt && now < Date.parse(creative.startsAt)) return false;
   if (creative.endsAt && now > Date.parse(creative.endsAt)) return false;
   return true;
 }
 
-function campaignActive(campaign, placement, device, now, profile) {
+function campaignActive(campaign, placement, device, now, profile, context) {
   if (!campaign || campaign.enabled !== true) return false;
+  if (campaign.status && campaign.status !== 'active') return false;
+  if (campaign.subscriptionEligibility === 'free_only' && (context.isSubscribed || context.activePlanIds?.length)) return false;
+  if (campaign.subscriptionEligibility === 'non_ad_free' && context.isSubscribed) return false;
   if (!Array.isArray(campaign.placements) || !campaign.placements.includes(placement)) return false;
   if (campaign.devices && campaign.devices[device] !== true) return false;
   if (!scheduleAllows(campaign.schedule, now)) return false;
@@ -146,6 +154,7 @@ export function selectCandidates({
   if (profile && !scheduleAllows(profile.schedule, now)) return [];
   if (entry.devices && entry.devices[resolvedDevice] !== true) return [];
   const constraints = resolveSlotConstraints(entry, context);
+  const subPolicy = evaluateSubscriptionPolicy(config, context);
   const candidates = [];
   const seen = new Set();
   const push = (key, candidate) => {
@@ -157,6 +166,7 @@ export function selectCandidates({
   for (const entryCandidate of entry.providers || []) {
     if (entryCandidate.devices && entryCandidate.devices[resolvedDevice] !== true) continue;
     if (entryCandidate.provider === 'google') {
+      if (subPolicy.hideThirdPartyAds) continue;
       if (config.providers.google?.enabled === true) {
         push(`google:${placement}`, {
           provider: 'google',
@@ -167,6 +177,7 @@ export function selectCandidates({
       continue;
     }
     if (entryCandidate.provider === 'adsterra') {
+      if (subPolicy.hideThirdPartyAds) continue;
       const providerConfig = config.providers.adsterra;
       if (providerConfig?.enabled !== true) continue;
       const unitId = entryCandidate.unitId;
@@ -201,19 +212,22 @@ export function selectCandidates({
       continue;
     }
     if (entryCandidate.provider === 'personal') {
+      if (subPolicy.hidePersonalAds) continue;
       if (config.providers.personal?.enabled !== true) continue;
-      const campaigns = config.campaigns || [];
+      const campaigns = [...(config.campaigns || [])].sort((a, b) => (b.priority || 50) - (a.priority || 50));
       const creatives = new Map((config.creatives || []).map(creative => [creative.id, creative]));
       for (const campaign of campaigns) {
         if (entryCandidate.campaignId && campaign.id !== entryCandidate.campaignId) continue;
-        if (!campaignActive(campaign, placement, resolvedDevice, now, profile)) continue;
+        if (!campaignActive(campaign, placement, resolvedDevice, now, profile, context)) continue;
         const campaignCap = mergeFrequency(campaign.frequency, profile?.frequency);
         if (frequency && !frequency.canServe(placement, campaignCap)) continue;
         const active = (campaign.creativeIds || [])
           .map(id => creatives.get(id))
           .filter(creative => creativeActive(creative, now));
         if (!active.length) continue;
-        const offset = frequency ? frequency.nextRotation(`personal:${placement}:${campaign.id}`, active.length) : 0;
+        const offset = campaign.rotation === 'random'
+          ? Math.floor(Math.random() * active.length)
+          : (frequency ? frequency.nextRotation(`personal:${placement}:${campaign.id}`, active.length) : 0);
         const rotated = [...active.slice(offset), ...active.slice(0, offset)];
         for (const creative of rotated) {
           push(`personal:${campaign.id}:${creative.id}:${placement}`, {
@@ -221,6 +235,7 @@ export function selectCandidates({
             placement,
             campaignId: campaign.id,
             creative,
+            device: resolvedDevice,
             slotConstraints: constraints
           });
         }

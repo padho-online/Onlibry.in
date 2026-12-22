@@ -6,12 +6,49 @@ import { scheduleAllows } from './schedule.js';
 const truthyFlag = value => value === true;
 
 /**
- * Full V2 eligibility check. It preserves every legacy protection and adds kill
- * switches, responsive device-profile targeting, schedules and per-placement
- * enablement.
- *
- * Returns `{ eligible, reasons, placement, device, orientation }`; callers must
- * treat any non-empty `reasons` array as a complete collapse (no DOM, no space).
+ * Evaluates SubscriptionX ad-free entitlements combined with AdsManagerX
+ * per-plan overrides. Returns `{ hideAll, hideThirdPartyAds, hidePersonalAds }`.
+ */
+export function evaluateSubscriptionPolicy(config, context = {}) {
+  const rules = config?.subscriptionRules || {};
+  const activePlanIds = Array.isArray(context.activePlanIds) ? context.activePlanIds.filter(Boolean) : [];
+  const planRules = rules.planRules && typeof rules.planRules === 'object' ? rules.planRules : {};
+
+  let hideThirdPartyAds = false;
+  let hidePersonalAds = false;
+
+  if (truthyFlag(context.isSubscribed)) {
+    hideThirdPartyAds = rules.hideAllAdsForAdFree !== false;
+    hidePersonalAds = rules.hideAllAdsForAdFree !== false && rules.hidePersonalAdsForAdFree !== false;
+  }
+
+  for (const planId of activePlanIds) {
+    const override = planRules[planId];
+    if (!override) continue;
+    if (override.adFree === true) {
+      if (override.hideThirdPartyAds !== false) hideThirdPartyAds = true;
+      if (override.hidePersonalAds !== false) hidePersonalAds = true;
+    } else if (override.adFree === false) {
+      // Explicit plan override can allow ads or only hide third-party ads.
+      if (override.hideThirdPartyAds === true) hideThirdPartyAds = true;
+      if (override.hidePersonalAds === true) hidePersonalAds = true;
+    }
+  }
+
+  if (context.hideThirdPartyAds === true) hideThirdPartyAds = true;
+  if (context.hidePersonalAds === true) hidePersonalAds = true;
+
+  return {
+    hideAll: hideThirdPartyAds && hidePersonalAds,
+    hideThirdPartyAds,
+    hidePersonalAds
+  };
+}
+
+/**
+ * Full V2/V3 eligibility check. Preserves every legacy protection and adds
+ * kill switches, responsive device-profile targeting, schedules, per-placement
+ * enablement, and SubscriptionX plan-aware ad-free rules.
  */
 export function evaluateEligibility(rawConfig, placement, context = {}) {
   const config = normalizeConfig(rawConfig);
@@ -22,10 +59,9 @@ export function evaluateEligibility(rawConfig, placement, context = {}) {
   const entry = config?.unifiedPlacements?.[placement] || null;
   if (!entry || entry.enabled !== true) reasons.push('placement_disabled');
 
-  // Protections mirror the legacy canShowAd contract (fail closed): unless
-  // access has explicitly finished loading it is treated as still loading.
   if (context.loading !== false) reasons.push('loading');
-  if (truthyFlag(context.isSubscribed)) reasons.push('subscription_ad_free');
+  const subPolicy = evaluateSubscriptionPolicy(config, context);
+  if (subPolicy.hideAll) reasons.push('subscription_ad_free');
   if (truthyFlag(context.isPaid)) reasons.push('paid_content');
   if (truthyFlag(context.isPurchased)) reasons.push('purchased_content');
   if (truthyFlag(context.isPreview)) reasons.push('preview_content');
@@ -54,8 +90,6 @@ export function evaluateEligibility(rawConfig, placement, context = {}) {
     if (profile && !scheduleAllows(profile.schedule, now)) reasons.push('device_outside_schedule');
   }
 
-  // Host protection for preview/staging is optional; production onlibry.in is
-  // always allowed. `allowHost` is used by tests or explicit preview mode.
   if (context.hostname && context.allowedHosts?.length && !context.allowedHosts.includes(context.hostname)) {
     reasons.push('host_not_allowed');
   }
@@ -67,7 +101,8 @@ export function evaluateEligibility(rawConfig, placement, context = {}) {
     config,
     device,
     deviceProfile: profile,
-    orientation
+    orientation,
+    subscriptionPolicy: subPolicy
   };
 }
 

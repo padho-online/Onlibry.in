@@ -509,13 +509,21 @@ export async function evaluateAccess(db, {
         return scopeMatches(resource, scope);
       });
     }
+  let activePlanIds = [];
+  if (userId) {
+    const subs = await all(db, `SELECT DISTINCT plan_id FROM sub_subscriptions
+      WHERE user_id=? AND status IN ('active','trial','expiring_soon')
+        AND starts_at<=? AND (is_lifetime=1 OR expires_at IS NULL OR expires_at>?)
+        AND generation=?`, userId, now, now, gen);
+    activePlanIds = subs.map(row => row.plan_id).filter(Boolean);
+  }
   if (isFreeResource) {
     const download = ruleDownload || standaloneDownload;
     return {allowed:true,reason:'free_content',entitlementSource:'free',
-      expiresAt:download?.expires_at ?? null,downloadAllowed:!!download,adFree:!!globalAds||ruleAdFree};
+      expiresAt:download?.expires_at ?? null,downloadAllowed:!!download,adFree:!!globalAds||ruleAdFree,activePlanIds};
   }
   if(!userId)return {allowed:false,reason:'login_required',entitlementSource:null,
-    expiresAt:null,downloadAllowed:false,adFree:false};
+    expiresAt:null,downloadAllowed:false,adFree:false,activePlanIds:[]};
 
   const direct=await all(db,`SELECT * FROM sub_entitlements
     WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
@@ -545,7 +553,7 @@ export async function evaluateAccess(db, {
   return {allowed:!!winner,reason:winner?.reason||'subscription_required',
     entitlementSource:winner?.entitlementSource??null,expiresAt:winner?.expiresAt??null,
     downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??download?.expires_at??null,
-    adFree:!!globalAds||ruleAdFree||matches.some(grant=>grant.adFree)};
+    adFree:!!globalAds||ruleAdFree||matches.some(grant=>grant.adFree),activePlanIds};
 }
 
 async function grantEntitlements(db, {
