@@ -80,7 +80,11 @@ export async function catalogBooks({ query, params, pageSize, reject }) {
     `SELECT d.book_id AS id,d.slug,d.title,d.category,d.reading_access,d.published_at,b.published_version AS version,c.asset_id AS coverAssetId,
             COALESCE(json_extract(v.metadata,'$.shortDescription'),d.description) AS description,
             json_extract(v.metadata,'$.author') AS author, json_extract(v.metadata,'$.publisher') AS publisher,
-            json_extract(v.metadata,'$.subject') AS subject, json_extract(v.metadata,'$.language') AS language
+            json_extract(v.metadata,'$.subject') AS subject, json_extract(v.metadata,'$.language') AS language,
+            json_extract(v.metadata,'$.course') AS course, json_extract(v.metadata,'$.semester') AS semester,
+            json_extract(v.metadata,'$.university') AS university, json_extract(v.metadata,'$.examination') AS examination,
+            json_extract(v.metadata,'$.academicYear') AS academicYear, json_extract(v.metadata,'$.year') AS year,
+            json_extract(v.metadata,'$.difficulty') AS difficulty
      FROM books_discovery d JOIN books_catalog b ON b.id=d.book_id
      JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
      LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version
@@ -101,12 +105,18 @@ export async function discoverBooks(db, term) {
 }
 
 export async function booksInCollection(db, slug) {
-  const { results } = await db.prepare(`SELECT d.book_id AS id,d.slug,d.title,d.category,d.description,d.reading_access,
-    b.published_version AS version,c.asset_id AS coverAssetId
+  const { results } = await db.prepare(`SELECT d.book_id AS id,d.slug,d.title,d.category,
+    COALESCE(json_extract(v.metadata,'$.shortDescription'),d.description) AS description,
+    d.reading_access,b.published_version AS version,c.asset_id AS coverAssetId,
+    json_extract(v.metadata,'$.subject') AS subject, json_extract(v.metadata,'$.course') AS course,
+    json_extract(v.metadata,'$.semester') AS semester, json_extract(v.metadata,'$.university') AS university,
+    json_extract(v.metadata,'$.examination') AS examination, json_extract(v.metadata,'$.academicYear') AS academicYear,
+    json_extract(v.metadata,'$.year') AS year
     FROM books_collection_refs r JOIN books_catalog b ON b.id=r.book_id AND b.published_version=r.version
     JOIN books_discovery d ON d.book_id=b.id
+    JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
     LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version
-    WHERE r.collection_slug=? ORDER BY r.book_id LIMIT 24`).bind(slug).all();
+    WHERE r.collection_slug=? ORDER BY r.book_id LIMIT 200`).bind(slug).all();
   return results;
 }
 

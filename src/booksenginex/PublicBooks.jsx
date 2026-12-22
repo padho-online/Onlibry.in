@@ -96,6 +96,33 @@ function BookShelf({ title, items, link }) {
   </LibraryShelf>;
 }
 
+const collectionGroupOrder = ['semester', 'academicYear', 'course', 'examination', 'subject', 'university', 'year', 'category'];
+
+function groupCollectionBooks(books, activeField) {
+  for (const field of collectionGroupOrder) {
+    if (field === activeField) continue;
+    const groups = new Map();
+    const unclassified = [];
+    for (const book of books) {
+      const title = String(book[field] ?? '').trim();
+      if (!title) {
+        unclassified.push(book);
+        continue;
+      }
+      const key = title.toLowerCase();
+      if (!groups.has(key)) groups.set(key, { key, title, items: [] });
+      groups.get(key).items.push(book);
+    }
+    const rows = [...groups.values()];
+    // A field unique to every book would produce one shelf per book.
+    if (rows.length < 2 || !rows.some(row => row.items.length > 1)) continue;
+    rows.sort((a, b) => a.title.localeCompare(b.title, undefined, { numeric: true, sensitivity: 'base' }));
+    if (unclassified.length) rows.push({ key: '', title: 'Other books', items: unclassified });
+    return rows;
+  }
+  return [];
+}
+
 const collectionsPath = '/books?tab=collections';
 const collectionName = slug => slug.split('-').map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(' ');
 const collectionSections = {
@@ -848,7 +875,8 @@ export default function PublicBooks({ reading = false }) {
       : 'catalog';
     requestBooks(action, {
       params: bookSlug ? { slug: bookSlug, ...(!reading ? { details: '1' } : {}) } : savedView ? { view: libraryView } :
-        action === 'collection-books' ? { collection } : action === 'collections' ? {} : catalogFilters,
+        action === 'collection-books' ? { collection } : action === 'collections' ? {} :
+        collectionField ? { ...catalogFilters, limit: 200 } : catalogFilters,
       signal: controller.signal,
       user: savedView || bookSlug ? user : undefined,
     }).then(data => {
@@ -892,7 +920,9 @@ export default function PublicBooks({ reading = false }) {
     setError('');
     try {
       const page = await requestBooks(savedView ? 'my-books' : 'catalog', {
-        params: savedView ? { ...result.next, view: libraryView } : { ...catalogFilters, after: result.next }, user: savedView ? user : undefined,
+        params: savedView ? { ...result.next, view: libraryView } :
+          { ...(collectionField ? { ...catalogFilters, limit: 200 } : catalogFilters), after: result.next },
+        user: savedView ? user : undefined,
       });
       setResult(current => current?.books && current.scope === scope && current.savedView === savedView && current.filterKey === filterKey
         ? { ...page, savedView, scope, filterKey, books: [...current.books, ...page.books] } : current);
@@ -926,6 +956,7 @@ export default function PublicBooks({ reading = false }) {
   const reload = () => setRefresh(value => value + 1);
   const counts = book?.counts ?? (book?.content ? contentCounts(book.content) : null);
   if (!loading && !user && guestLimit === bookSlug && bookSlug) return <GuestSampleLogin kind="book" />;
+  const collectionRows = collectionTitle && result?.books ? groupCollectionBooks(result.books, collectionField) : [];
   const listing = <>
     {savedView && !loading && !user && <p><Link to="/login">Sign in</Link> to open your book library.</p>}
     {error && <p role="alert">{error}</p>}
@@ -934,8 +965,11 @@ export default function PublicBooks({ reading = false }) {
       {!result.books.length && <div className="books-panel"><p>{libraryView === 'continue' ? 'No books in progress.' :
         libraryView === 'completed' ? 'No completed books yet.' : savedView ? 'You have no saved books.' :
         filtered ? 'No books match these filters.' : collectionTitle ? 'No books in this collection.' : 'No books have been published yet.'}</p></div>}
-      {collectionTitle ? <BookShelf title="Books in this collection" items={result.books} /> :
-        <div className="books-grid onlibry-book-card-grid">{result.books.map(item => <BookCard key={item.id} book={item} />)}</div>}
+      {collectionRows.length
+        ? collectionRows.map(({ key, title, items }) => <BookShelf key={key} title={title} items={items} />)
+        : <div className={'books-grid onlibry-book-card-grid' + (collectionTitle ? ' books-collection-book-grid' : '')}>
+          {result.books.map(item => <BookCard key={item.id} book={item} />)}
+        </div>}
       {result.next && <div className="books-actions"><button type="button" disabled={more} onClick={loadMore}>Load more books</button></div>}
     </>}
   </>;

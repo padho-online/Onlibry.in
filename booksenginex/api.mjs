@@ -134,7 +134,9 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       return createReaderIndex(await content(book))[kind];
     }
     if (action === 'catalog') {
-      return reply(await catalogBooks({ query, params: url.searchParams, pageSize, reject }));
+      const limitParam = Number(url.searchParams.get('limit'));
+      const effectivePageSize = Number.isInteger(limitParam) && limitParam > 0 && limitParam <= 200 ? limitParam : pageSize;
+      return reply(await catalogBooks({ query, params: url.searchParams, pageSize: effectivePageSize, reject }));
     }
     if (action === 'discover') {
       const term = (url.searchParams.get('q') ?? '').trim();

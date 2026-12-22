@@ -77,6 +77,12 @@ try {
   const indexed = createReaderIndex(book.content);
   const catalog = [book, ...['Applied Mechanics', 'Measurement and Units', 'Waves and Sound', 'Electric Circuits', 'Exam Practice'].map((title, index) =>
     ({ ...book, title, id: 'catalog-' + index, slug: 'catalog-' + index, coverAssetId: null, reading_access: index % 2 ? 'free' : 'restricted' }))];
+  const flatCollection = catalog.map((item, index) => ({
+    ...item, semester: 'Semester 3', subject: 'Subject ' + (index + 1),
+  }));
+  const groupedCollection = catalog.map((item, index) => ({
+    ...item, semester: index < 4 ? 'Semester 1' : index === 4 ? 'Semester 3' : null,
+  }));
   const draft = { ...book, revision: 1, status: 'draft', reading_access: 'free' };
   let adminSave;
   let adminPublish;
@@ -143,7 +149,7 @@ try {
         collections: [{ slug: 'science-pack', books: 6 }, { slug: 'exam-practice', books: 2 }],
         groups: [{ field: 'semester', value: 'Semester 1', books: 6 }, { field: 'semester', value: 'Semester 3', books: 7 }],
       });
-      if (action === 'collection-books') return send({ books: catalog });
+      if (action === 'collection-books') return send({ books: groupedCollection });
       if (action === 'my-books') return send({ books: catalog.map(item => ({ ...item, resumeUnit: 'mechanics', resumeTopic: 'motion' })) });
       if (action === 'delete-impact') return send({ ...draft, versions: 0, pdfs: 0, units: 2, topics: 3, questions: 2 });
       if (action === 'delete') return send({ deleted: true });
@@ -174,7 +180,8 @@ try {
     }
     if (url.pathname === '/api/books' && url.searchParams.get('action') === 'catalog') {
       catalogParams = url.searchParams;
-      return request.respond({ status: 200, contentType: 'application/json', body: JSON.stringify({ books: catalog }) });
+      return request.respond({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ books: catalogParams.has('semester') ? flatCollection : catalog }) });
     }
     const guestUsed = () => request.respond({
       status: 403, contentType: 'application/json',
@@ -238,13 +245,44 @@ try {
   await page.waitForSelector('.books-collection-grid .books-collection-card');
   assert.equal((await page.$$('.books-collection-grid .books-collection-card')).length, 2);
   await page.click('.books-collection-card[href*="semester=Semester+3"]');
-  await page.waitForSelector('ul[aria-label="Books in this collection"] .onlibry-book-card');
+  const collectionGrid = '.books-collection-book-grid';
+  await page.waitForSelector(collectionGrid + ' .onlibry-book-card');
   assert.equal(catalogParams.get('semester'), 'Semester 3');
+  assert.equal(catalogParams.get('limit'), '200');
+  assert.equal(await page.$('.books-shelf-row'), null);
+  let narrowDesktopColumns;
+  for (const width of [320, 390, 767, 800, 1440]) {
+    await page.setViewport({ width, height: 844 });
+    const layout = await page.$eval(collectionGrid, grid => ({
+      columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      firstRow: [...grid.children].filter(card => card.offsetTop === grid.firstElementChild.offsetTop).length,
+      cards: grid.children.length,
+      overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    }));
+    assert.equal(layout.cards, flatCollection.length);
+    assert.ok(layout.overflow <= 1, 'Flat collection overflows at ' + width);
+    assert.equal(layout.firstRow, Math.min(layout.columns, layout.cards));
+    if (width < 768) assert.equal(layout.columns, 2);
+    if (width === 800) {
+      assert.ok(layout.columns > 2);
+      narrowDesktopColumns = layout.columns;
+    }
+    if (width === 1440) assert.ok(layout.columns > narrowDesktopColumns);
+  }
+  await page.setViewport({ width: 390, height: 844 });
   await page.click('nav[aria-label="Breadcrumb"] a[href="/books?tab=collections"]');
   await page.waitForSelector('.books-collection-card[href*="collection=science-pack"]');
   await page.click('.books-collection-card[href*="collection=science-pack"]');
-  await page.waitForSelector('ul[aria-label="Books in this collection"] .onlibry-book-card');
+  await page.waitForSelector('ul[aria-label="Semester 1"] .onlibry-book-card');
   assert.equal(await page.$eval('.books-collection-hero h1', title => title.textContent), 'Science Pack');
+  assert.equal(await page.$(collectionGrid), null);
+  assert.deepEqual(await page.$$eval('.books-shelf-row', rows => rows.map(row => [
+    row.getAttribute('aria-label'), row.querySelectorAll('.onlibry-book-card').length,
+  ])), [['Semester 1', 4], ['Semester 3', 1], ['Other books', 1]]);
+  await page.click('button[aria-label="Next Semester 1"]');
+  await page.waitForFunction(() => document.querySelector('ul[aria-label="Semester 1"]').scrollLeft > 0);
+  assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  console.log('Collection layout passed: responsive leaf grid and horizontal subcollection shelves');
   await page.setViewport({ width: 1440, height: 900 });
   await page.goto(origin + '/books?view=saved&signed-fixture', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.books-card .books-resume-link');
