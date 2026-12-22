@@ -2952,6 +2952,94 @@ async function analyticsOverview(db) {
   };
 }
 
+async function analyticsAds(db, days) {
+  const rangeDays = Math.max(1, Math.min(90, Number(days) || 30));
+  const since = nowMs() - rangeDays * 86400000;
+  const events = await all(
+    db,
+    `SELECT event_type, resource_id, status, metadata, timestamp
+     FROM sub_activity_events
+     WHERE module='ads' AND timestamp>=?
+     ORDER BY timestamp DESC LIMIT 20000`,
+    since
+  );
+  const totals = { requests: 0, impressions: 0, clicks: 0, noFill: 0, timeouts: 0, fillRate: 0, ctr: 0 };
+  const placementMap = new Map();
+  const providerMap = new Map();
+  const dailyMap = new Map();
+  const variantMap = new Map();
+  const touchPlacement = key => {
+    if (!placementMap.has(key)) placementMap.set(key, { placement: key, requests: 0, impressions: 0, clicks: 0, noFill: 0, timeouts: 0 });
+    return placementMap.get(key);
+  };
+  const touchProvider = key => {
+    if (!providerMap.has(key)) providerMap.set(key, { provider: key, requests: 0, impressions: 0, clicks: 0, noFill: 0, timeouts: 0 });
+    return providerMap.get(key);
+  };
+  const touchDay = key => {
+    if (!dailyMap.has(key)) dailyMap.set(key, { date: key, requests: 0, impressions: 0, clicks: 0, noFill: 0 });
+    return dailyMap.get(key);
+  };
+  for (const ev of events) {
+    const type = String(ev.event_type || '');
+    if (!['ad_request', 'ad_impression', 'ad_click', 'ad_no_fill'].includes(type)) continue;
+    const meta = parseJson(ev.metadata, {});
+    const placement = String(ev.resource_id || 'unknown');
+    const provider = String(meta.provider || (type === 'ad_no_fill' ? 'unknown' : 'unattributed'));
+    const placementRow = touchPlacement(placement);
+    const providerRow = touchProvider(provider);
+    const timestamp = Number(ev.timestamp) || nowMs();
+    const dayRow = touchDay(new Date(timestamp).toISOString().slice(0, 10));
+    if (type === 'ad_request') {
+      totals.requests += 1; placementRow.requests += 1; providerRow.requests += 1; dayRow.requests += 1;
+    } else if (type === 'ad_impression') {
+      totals.impressions += 1; placementRow.impressions += 1; providerRow.impressions += 1; dayRow.impressions += 1;
+    } else if (type === 'ad_click') {
+      totals.clicks += 1; placementRow.clicks += 1; providerRow.clicks += 1; dayRow.clicks += 1;
+    } else {
+      const timeout = meta.timeout === true || ev.status === 'timeout' || meta.reason === 'timeout';
+      totals.noFill += 1; placementRow.noFill += 1; providerRow.noFill += 1; dayRow.noFill += 1;
+      if (timeout) {
+        totals.timeouts += 1; placementRow.timeouts += 1; providerRow.timeouts += 1;
+      }
+    }
+    if (type === 'ad_impression' || type === 'ad_click') {
+      const campaignId = String(meta.campaignId || '');
+      const creativeId = String(meta.creativeId || '');
+      const key = [provider, placement, campaignId, creativeId].join('|');
+      if (!variantMap.has(key)) {
+        variantMap.set(key, { provider, placement, campaignId: campaignId || null, creativeId: creativeId || null, impressions: 0, clicks: 0 });
+      }
+      const variant = variantMap.get(key);
+      if (type === 'ad_impression') variant.impressions += 1;
+      else variant.clicks += 1;
+    }
+  }
+  totals.fillRate = totals.requests ? round2((totals.impressions / totals.requests) * 100) : 0;
+  totals.ctr = totals.impressions ? round2((totals.clicks / totals.impressions) * 100) : 0;
+  const byPlacement = [...placementMap.values()]
+    .map(row => ({
+      ...row,
+      fillRate: row.requests ? round2((row.impressions / row.requests) * 100) : 0,
+      ctr: row.impressions ? round2((row.clicks / row.impressions) * 100) : 0
+    }))
+    .sort((a, b) => b.impressions - a.impressions || b.requests - a.requests)
+    .slice(0, 100);
+  const byProvider = [...providerMap.values()]
+    .map(row => ({
+      ...row,
+      fillRate: row.requests ? round2((row.impressions / row.requests) * 100) : 0,
+      ctr: row.impressions ? round2((row.clicks / row.impressions) * 100) : 0
+    }))
+    .sort((a, b) => b.impressions - a.impressions || b.requests - a.requests);
+  const daily = [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date));
+  const topCreatives = [...variantMap.values()]
+    .map(row => ({ ...row, ctr: row.impressions ? round2((row.clicks / row.impressions) * 100) : 0 }))
+    .sort((a, b) => b.impressions - a.impressions || b.clicks - a.clicks)
+    .slice(0, 25);
+  return { rangeDays, source: 'loggerx', totals, byPlacement, byProvider, daily, topCreatives };
+}
+
 async function analyticsRevenue(db) {
   const daily = await all(
     db,
@@ -4921,6 +5009,7 @@ async function handleRequest(request, env) {
         else if (section === 'crm') data = await analyticsCrm(db);
         else if (section === 'content' || section === 'search') data = await analyticsContent(db);
         else if (section === 'exams') data = await analyticsExams(db);
+        else if (section === 'ads') data = await analyticsAds(db, url.searchParams.get('days'));
         else if (section === 'funnel') data = await analyticsFunnel(db);
         else if (section === 'retention') data = await analyticsRetention(db);
         else if (section === 'recommendations') data = await analyticsRecommendations(db);

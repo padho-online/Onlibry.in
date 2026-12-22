@@ -43,6 +43,7 @@ export function useHomepageAdAccess({
         version,
         checked,
         expiresAt,
+        checkedAt: Date.now(),
         adFree:checked && decision.adFree === true
       });
 
@@ -74,7 +75,7 @@ export function useHomepageAdAccess({
 
   const valid =
     grant?.expiresAt == null ||
-    grant.expiresAt > Date.now();
+    grant.expiresAt > (grant.checkedAt ?? 0);
 
   const adFree =
     !!uid && current && valid && grant.adFree === true;
