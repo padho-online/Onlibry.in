@@ -7,8 +7,41 @@ export async function homeSlider(action, { user, params = {}, body, signal, keep
   });
   if (response.status === 204) return null;
   const data = await response.json().catch(() => null);
-  if (!response.ok || !data) throw new Error(data?.error || 'HomeSliderX API unavailable');
+  if (!response.ok || !data) {
+    throw Object.assign(new Error(data?.error || 'HomeSliderX API unavailable'), { status: response.status });
+  }
   return data;
+}
+
+export async function saveBannerDraft(api, session, banner) {
+  const params = { id: session.id };
+  const save = async revision => {
+    const result = await api('save', { revision, banner }, params);
+    if (!Number.isSafeInteger(result?.revision)) {
+      throw Object.assign(new Error('HomeSliderX save could not be confirmed'), { status: 502 });
+    }
+    return result;
+  };
+
+  try {
+    return await save(session.revision);
+  } catch (error) {
+    if (error.status !== 409) {
+      const temporary = error instanceof TypeError || error.status >= 500 ||
+        [200, 408, 429].includes(error.status);
+      if (!temporary) throw error;
+      await new Promise(resolve => setTimeout(resolve, 700));
+    }
+  }
+
+  // A failed response may have arrived after the write committed.
+  const latest = await api('draft', undefined, params);
+  const stored = JSON.stringify(latest.banner);
+  if (stored === JSON.stringify(banner)) return latest;
+  if (stored !== session.savedDraft) {
+    throw new Error('This banner was edited elsewhere. Your changes are still in the editor. Reload and compare the local draft before saving.');
+  }
+  return save(latest.revision);
 }
 
 export const VARIABLES = {

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { fixture, sizedBanner } from './fixture.mjs';
 import { MAX_BYTES, blankBanner, deviceAt, emptyLayout, isEligible, layoutAt, legacyToBanner, newElement, safeUrl, validateBanner } from '../src/homesliderx/model.js';
+import { saveBannerDraft } from '../src/homesliderx/client.js';
 import { checkSourceSize } from '../src/homesliderx/formats.js';
 import { MOBILE_PRESETS, optimizeMobileLayout } from '../src/homesliderx/mobile.js';
 import { builtInTemplates } from '../src/homesliderx/templates.js';
@@ -46,6 +47,55 @@ test('schema, legacy defaults, responsive overrides, and templates', () => {
   const clones = cloneElements(items.slice(0, 2).map(item => ({ ...item, group })), 2);
   assert.equal(clones[0].group, clones[1].group);
   assert.notEqual(clones[0].group, group);
+});
+
+test('draft autosave reconciles a failed response and protects another editor’s changes', async () => {
+  const { call } = fixture();
+  const initial = (await call('create', { body: { banner: blankBanner('Initial draft') } })).data;
+  const { id } = initial;
+  const draft = validateBanner(blankBanner('My updated draft'));
+  const session = { id, revision: initial.revision, savedDraft: JSON.stringify(initial.banner) };
+  const api = async (action, body, params) => {
+    const { status, data } = await call(action, { body, ...params });
+    if (status >= 400) throw Object.assign(new Error(data.error), { status });
+    return data;
+  };
+  assert.equal((await call('draft', { id, token: null })).status, 401);
+  assert.equal((await call('draft', { id: 'missing' })).status, 404);
+
+  const lostResponse = await saveBannerDraft(async (action, body, params) => {
+    const data = await api(action, body, params);
+    if (action === 'save') throw Object.assign(new Error('HomeSliderX API unavailable'), { status: 502 });
+    return data;
+  }, session, draft);
+  assert.equal(lostResponse.revision, 2);
+  assert.deepEqual((await api('draft', undefined, { id })).banner, draft);
+
+  const next = validateBanner({ ...draft, title: 'My next edit' });
+  let attempted = false;
+  const temporarilyUnavailable = await saveBannerDraft(async (action, body, params) => {
+    if (action === 'save' && !attempted) {
+      attempted = true;
+      throw new TypeError('Connection dropped before saving');
+    }
+    return api(action, body, params);
+  }, { ...session, revision: 2, savedDraft: JSON.stringify(draft) }, next);
+  assert.equal(temporarilyUnavailable.revision, 3);
+  assert.deepEqual((await api('draft', undefined, { id })).banner, next);
+
+  await api('state', { revision: 3, state: 'inactive' }, { id });
+  const afterStateChange = validateBanner({ ...next, title: 'After a state change' });
+  const saved = await saveBannerDraft(api, { ...session, revision: 3, savedDraft: JSON.stringify(next) }, afterStateChange);
+  assert.equal(saved.revision, 5);
+  assert.deepEqual((await api('draft', undefined, { id })).banner, afterStateChange);
+
+  const other = validateBanner({ ...draft, title: 'Saved by another editor' });
+  await api('save', { revision: 5, banner: other }, { id });
+  await assert.rejects(saveBannerDraft(api, { ...session, revision: 5, savedDraft: JSON.stringify(afterStateChange) },
+    validateBanner({ ...draft, title: 'My unsaved edit' })), /edited elsewhere/);
+  const persisted = await api('draft', undefined, { id });
+  assert.equal(persisted.revision, 6);
+  assert.deepEqual(persisted.banner, other);
 });
 
 test('800 KiB designs save, publish and schedule at the exact UTF-8 byte limit', async t => {

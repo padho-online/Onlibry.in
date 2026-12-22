@@ -105,7 +105,7 @@ async function getAudience(request, auth, query, needsSubscription) {
 
 const methods = {
   public: 'GET', audience: 'GET', asset: 'GET', track: 'POST', variables: 'GET',
-  slides: 'GET', create: 'POST', save: 'POST', publish: 'POST', checkpoint: 'POST', order: 'POST',
+  slides: 'GET', draft: 'GET', create: 'POST', save: 'POST', publish: 'POST', checkpoint: 'POST', order: 'POST',
   state: 'POST', delete: 'POST', history: 'GET', restore: 'POST', rollback: 'POST',
   settings: 'POST', library: 'GET', 'library-save': 'POST', 'library-delete': 'POST', analytics: 'GET', 'analytics-reset': 'POST'
 };
@@ -245,6 +245,11 @@ export async function routeHomeSlider(request, { db, bucket, catalog, verifyAdmi
         return { id: row.id, legacyId: row.legacy_id, position: row.position, revision: row.revision, status,
           liveVersion: version || undefined, banner: JSON.parse(row.draft), updatedAt: row.updated_at };
       }), settings: settings(JSON.parse(config.results[0].content)), settingsRevision: config.results[0].revision });
+    }
+    if (action === 'draft') {
+      const row = await query('SELECT revision,draft FROM homeslider_slides WHERE id=?', id()).first();
+      if (!row) bad(404, 'Banner draft was removed. Your local edits are still in the editor.');
+      return reply({ revision: row.revision, banner: JSON.parse(row.draft) });
     }
     if (action === 'create') {
       const input = await content();

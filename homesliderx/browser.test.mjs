@@ -10,6 +10,7 @@ import { builtInTemplates } from '../src/homesliderx/templates.js';
 import { emptyLayout, newElement, validateBanner } from '../src/homesliderx/model.js';
 
 const { sql, route, call } = fixture();
+let dropSaveResponse = false;
 const server = await createServer({ mode: 'production', server: { host: '127.0.0.1', port: 0, hmr: false },
   plugins: [{ name: 'homesliderx-fixture', configureServer(server) {
     server.middlewares.use(async (req, res, next) => {
@@ -23,6 +24,12 @@ const server = await createServer({ mode: 'production', server: { host: '127.0.0
       const response = await route(new Request('http://' + req.headers.host + req.url, {
         method: req.method, headers: req.headers, body: buffer.length ? Buffer.concat(buffer) : undefined
       }));
+      if (dropSaveResponse && response.ok && new URL(req.url, origin).searchParams.get('action') === 'save') {
+        dropSaveResponse = false;
+        res.writeHead(502, { 'Content-Type': 'text/plain' });
+        res.end('Fixture dropped the successful save response');
+        return;
+      }
       res.writeHead(response.status, Object.fromEntries(response.headers));
       if (response.body) Readable.fromWeb(response.body).pipe(res);
       else res.end();
@@ -183,8 +190,10 @@ try {
   await page.locator('::-p-aria(Redo)').click();
   assert.notEqual(await page.$eval('.hs-hit.is-selected', item => item.style.left), beforeDrag);
   await page.locator('::-p-aria(Mobile)').click();
+  dropSaveResponse = true;
   await page.locator('::-p-aria(Paragraph)').click();
   await page.waitForFunction(() => document.querySelector('.hs-save-state').textContent === 'Draft saved', { timeout: 12000 });
+  assert.equal(dropSaveResponse, false, 'The autosave recovered from a dropped response');
   const saved = (await call('slides')).data.slides[0].banner;
   assert.equal(saved.layouts.mobile.elements.length, design.layouts.mobile.elements.length + 1);
   assert.equal(saved.layouts.desktop.elements.length, design.layouts.desktop.elements.length + 1);

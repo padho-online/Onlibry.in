@@ -8,7 +8,7 @@ import SettingsPanel from './SettingsPanel';
 import { Fields } from './Fields';
 import { LinkPicker } from './Inspector';
 import { checkSourceSize, download, exportHtml, importHtml } from './formats';
-import { homeSlider } from './client';
+import { homeSlider, saveBannerDraft } from './client';
 import { DEVICES, SCHEDULE_FIELDS, SLIDE_FIELDS, blankBanner, legacyToBanner, validateBanner, validateSettings } from './model';
 import { builtInTemplates } from './templates';
 import { labelFor } from './studio-tools';
@@ -99,9 +99,10 @@ export default function Workspace({ legacy = [] }) {
     const key = recoverKey(record.id);
     let local;
     try { local = JSON.parse(localStorage.getItem(key)); } catch { /* Storage may be unavailable. */ }
-    selected.current = { id: record.id, revision: record.revision };
+    const snapshot = JSON.stringify(record.banner);
+    selected.current = { id: record.id, revision: record.revision, savedDraft: snapshot };
     current.current = record.banner;
-    baseline.current = JSON.stringify(record.banner);
+    baseline.current = snapshot;
     setActive(record.id);
     setBanner(record.banner);
     setHistory({ past: [], future: [] });
@@ -142,8 +143,9 @@ export default function Workspace({ legacy = [] }) {
       if (session !== selected.current || entry !== current.current) return;
       const checked = validateBanner(entry);
       if (JSON.stringify(entry) === baseline.current) return;
-      const result = await api('save', { revision: session.revision, banner: checked }, { id: session.id });
+      const result = await saveBannerDraft(api, session, checked);
       session.revision = result.revision;
+      session.savedDraft = JSON.stringify(checked);
       if (session !== selected.current) return;
       baseline.current = JSON.stringify(entry);
       setRecords(rows => rows.map(row => row.id === session.id ? { ...row, banner: checked, revision: result.revision } : row));
@@ -159,7 +161,12 @@ export default function Workspace({ legacy = [] }) {
   useEffect(() => {
     if (!banner || recovery) return;
     const timeout = setTimeout(() => {
-      if (!publishing.current) save().catch(error => setSaved('Autosave paused — ' + error.message));
+      if (publishing.current) return;
+      const session = selected.current;
+      const entry = current.current;
+      save().catch(error => {
+        if (session === selected.current && entry === current.current) setSaved('Autosave paused — ' + error.message);
+      });
     }, 1600);
     return () => clearTimeout(timeout);
   }, [banner, recovery, save]);
