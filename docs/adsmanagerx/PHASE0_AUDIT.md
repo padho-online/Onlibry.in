@@ -36,20 +36,22 @@ Audit of the existing AdsManagerX V1.2 implementation before starting the provid
 - Do not modify or revert pre-existing unrelated dirty files (for example `api/render.js`, `blog-api/`, BooksEngineX changes, `lib/sheet-catalog.js`).
 - Do not deploy or commit without explicit authorization.
 
-## Supplied Adsterra inputs & remaining verification
+## Supplied Adsterra inputs & verification status
 
-8 supplied Adsterra units are registered in `src/adsmanagerx/providers/adsterraRegistry.js` (`SUPPLIED_ADSTERRA_UNITS`), all starting `verificationStatus: 'pending'` and `status: 'inactive'` until matched against live Adsterra dashboard `GET CODE` output in **Admin → AdsManagerX**:
+All 8 entries in `SUPPLIED_ADSTERRA_UNITS` (`src/adsmanagerx/providers/adsterraRegistry.js`) were checked against the authenticated Adsterra dashboard (`https://beta.publishers.adsterra.com/`, Website `onlibry.in`, Website ID `6303753`, Publisher ID `3609416`) and saved to production `https://onlibry.in/api/adsmanagerx` (`version: 1`):
 
-- Unit A (`supplied_native_container`): container-based native script (`https://bauval.org/21/3fc7294868bacdb64ddd6f42c80fbf0a`, `container-3fc7294868bacdb64ddd6f42c80fbf0a`).
-- Unit B (`supplied_script_b`): script-based unit (`https://bauval.org/14/d0628752c39d9a56f7763c00beb8af8a`, format unknown; refused by delivery adapter until verified).
-- Unit C (`supplied_468x60`), Unit D (`supplied_160x300`), Unit E (`supplied_320x50`), Unit F (`supplied_728x90`), Unit G (`supplied_160x600`), Unit H (`supplied_300x250`): iframe units on `bauval.org`.
-- 2 additional supplied URLs (`araplhn.org`, `abscloud.org`) are quarantined in `QUARANTINED_ADSTERRA_ENTRIES` and never executed.
-
-Still required before live Adsterra activation:
-
-- `ADSTERRA_PUBLISHER_API_TOKEN` configured server-side (env var or Admin → AdsManagerX write-only token field; never hardcoded in client/public config).
-- Approved Adsterra domain (`onlibry.in`), publisher ID, and dashboard `GET CODE` verification for each unit to activate.
-- Exact Adsterra `ads.txt` seller line and relationship type from the Adsterra dashboard (`public/ads.txt` remains Google-only).
+- **7 verified & active deliverable units** (`bauval.org`, `verificationStatus: 'verified'`, `status: 'active'`):
+  - `supplied_native_container` (`NativeBanner_1`, ID `33023253`)
+  - `supplied_468x60` (`468x60_1`, ID `33023255`, 468×60)
+  - `supplied_160x300` (`160x300_1`, ID `33023256`, 160×300)
+  - `supplied_320x50` (`320x50_1`, ID `320x50_1` / `33023257`, 320×50)
+  - `supplied_728x90` (`728x90_1`, ID `33023258`, 728×90)
+  - `supplied_160x600` (`160x600_1`, ID `33023259`, 160×600)
+  - `supplied_300x250` (`300x250_1`, ID `33023260`, 300×250)
+- **1 non-deliverable unit kept inactive** (`verificationStatus: 'pending'`, `status: 'inactive'`):
+  - `supplied_script_b` (`SocialBar_1`, ID `33023254`, Social Bar overlay format; refused by delivery adapter).
+- **2 quarantined URLs** in `QUARANTINED_ADSTERRA_ENTRIES` (`Smartlink_1` `33024792` on `araplhn.org`, `Popunder_1` `33024793` on `abscloud.org`): never executed.
+- **API Token & `ads.txt`:** `ADSTERRA_PUBLISHER_API_TOKEN` is configured as a server-side secret on `onlibry-web` (`apiTokenConfigured: true`, `apiTokenSource: "env"`). No `ads.txt` seller entry is provided in the Adsterra dashboard, so `public/ads.txt` preserves only the existing Google AdSense line.
 
 ## Verification baseline
 

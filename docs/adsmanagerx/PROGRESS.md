@@ -90,16 +90,16 @@ Completed in the working tree:
 - `public/ads.txt` was not changed; it still contains only the existing Google seller line.
 - No commit, push, migration, or production deployment was performed. All AdsManagerX changes remain uncommitted in the working tree alongside the pre-existing BooksEngineX changes.
 
-## Blockers and required inputs
+## Live Adsterra configuration status
 
-8 supplied Adsterra units are registered in `src/adsmanagerx/providers/adsterraRegistry.js` (`SUPPLIED_ADSTERRA_UNITS`), starting `pending` verification and `inactive`; 2 additional unverified URLs (`araplhn.org`, `abscloud.org`) are quarantined in `QUARANTINED_ADSTERRA_ENTRIES`. Live Adsterra activation still requires:
-
-1. `ADSTERRA_PUBLISHER_API_TOKEN` configured server-side (env var or Admin → AdsManagerX write-only token field).
-2. Approved Adsterra domain (`onlibry.in`) and publisher ID entered in Admin → AdsManagerX.
-3. Dashboard `GET CODE` verification in Admin → AdsManagerX for each unit to activate (transitioning `pending`/`inactive` → `verified`/`active`).
-4. Exact Adsterra `ads.txt` seller line and relationship type from the Adsterra dashboard (`public/ads.txt` remains Google-only).
-
-No publisher IDs, statistics or `ads.txt` entries were invented.
+- Production `https://onlibry.in/api/adsmanagerx` (`version: 1`, `updatedAt: 2026-12-22T18:38:40.263Z`) has:
+  - `providers.google.enabled: false`, `providers.adsterra.enabled: true`, `providers.personal.enabled: true`.
+  - `publisherId: "3609416"`, `domain: "onlibry.in"` (Website ID `6303753` on Adsterra dashboard).
+  - `apiTokenConfigured: true` (`apiTokenSource: "env"` via `ADSTERRA_PUBLISHER_API_TOKEN` secret on `onlibry-web`).
+  - 7 deliverable units verified against dashboard `GET CODE` and active: `supplied_native_container`, `supplied_468x60`, `supplied_160x300`, `supplied_320x50`, `supplied_728x90`, `supplied_160x600`, `supplied_300x250`.
+  - `supplied_script_b` (`SocialBar_1`, `33023254`) remains `pending`/`inactive`; 2 additional URLs (`araplhn.org` Smartlink, `abscloud.org` Popunder) remain quarantined.
+  - `public/ads.txt` preserves only the existing Google AdSense line because the Adsterra dashboard provides no `ads.txt` seller entry.
+- Remaining live QA: Sync Adsterra / Load Adsterra report check and multi-viewport live ad delivery verification on `https://onlibry.in/` (browser subagent hit `flash` quota limit before running live delivery QA).
 
 ## Next steps
 
