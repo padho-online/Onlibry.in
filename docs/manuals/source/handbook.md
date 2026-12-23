@@ -223,6 +223,8 @@ From owned submitted result **ⓘ Explanation** is on demand. Admin per-question
 
 In a Books-enabled environment, open **Package Manager → Onlibry Books benefits**. Enable **Include book benefits**, then choose **Book reading**, **Book PDF downloads**, or **Book offline access** independently. **Ad-free** applies to books covered by that package. Choose **All books**, select books in the live catalog, or enter a Book ID to add or exclude an exact book. For a dynamic package that covers books only, select **Match all conditions** and set **Content type** equal to `book` before adding category or title conditions. Check the validity period before saving.
 
+In **Subscriptions**, **Extend** updates the expiry of the plan and its active benefits. Reading, downloads, ad-free access and explanation benefits end when their plan or purchase term expires. Lifetime purchases and separately purchased benefits follow their own terms.
+
 **Troubleshooting.** Paid but locked: check exact payment/UID/item, captured status, grant scope, expiry and partial fulfillment. Replay should be idempotent. Second checkout mat open karein. Failed verification or webhook conflict provider record se reconcile. Refund and revoke different effects. Ad-free, download and reading separate permissions.
 
 # Users, User Activities aur LoggerX

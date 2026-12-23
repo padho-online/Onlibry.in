@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+### 23 December 2026 — Subscription-backed Book permissions
+
+The SubscriptionX Book access path caps reading, PDF, offline and ad-free grants at the earlier of their grant and parent plan expiry. The fixture verifies the boundary even when linked rules still carry active status and a later end date. SubscriptionX and Books API tests passed on base `d64ccec`. Release through the SubscriptionX Worker and verify a restricted Book and its offline lease with a short-lived test plan.
+
 ### 20 December 2026 — Collection browsing layout
 
 The public Books catalog now uses the PDF Files arrangement for Collections. The overview groups collection cards into horizontal rows with “See all” grids and collection search. Collection pages show breadcrumbs, a header and horizontal rows of existing BookCard components. Metadata collections support search within the collection. The earlier filtered catalog URLs and linked collection URLs still resolve.

@@ -29,11 +29,12 @@ import { logFileDownload } from '../services/loggerService';
 function FileViewer() {
   const { fileId } = useParams();
   const [searchParams] = useSearchParams();
+  const actualFileId = fileId || searchParams.get('fileId');
   const navigate = useNavigate();
   const {addToCart, isInCart, removeFromCart, cartItems} = useCart();
   const { user, isSubscribed, loading: authLoading } = useAuth();
   const adConfig=useAdsConfig();
-  const adAccess=useHomepageAdAccess({resourceType:'file',resourceId:fileId,user,loading:authLoading,isSubscribed,enabled:adConfig.enabled});
+  const adAccess=useHomepageAdAccess({resourceType:'file',resourceId:actualFileId,user,loading:authLoading,enabled:adConfig.enabled});
   const [file, setFile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -43,6 +44,7 @@ function FileViewer() {
   const [canView, setCanView] = useState(false);
   const [isPurchased, setIsPurchased] = useState(false);
   const [fileAccess, setFileAccess] = useState(null);
+  const [accessCheckedAt, setAccessCheckedAt] = useState(0);
   const [signedExpiry, setSignedExpiry] = useState(null);
   const loadSequence = useRef(0);
 
@@ -58,7 +60,6 @@ function FileViewer() {
   const individualOffer = sampleInfo?.options?.find(option => option.kind === 'individual');
   const price = sampleInfo ? individualOffer?.price ?? null : filePurchasePrice(file);
 
-  const actualFileId = fileId || searchParams.get('fileId');
   const reading = useReadingCheckpoint(actualFileId, Boolean(pdfUrl && !sampleInfo));
   const openedId=pdfUrl ? actualFileId : null;
   const [renderedPdf, setRenderedPdf] = useState(null);
@@ -153,6 +154,7 @@ function FileViewer() {
         setPdfUrl(url);
         setCanView(true);
         setFileAccess(decision);
+        setAccessCheckedAt(Date.now());
         setSignedExpiry(expiresAt || null);
         setIsPurchased(decision?.entitlementSource?.startsWith('individual:') === true);
       } catch (failure) {
@@ -163,6 +165,11 @@ function FileViewer() {
           return;
         }
         if (![401, 403].includes(failure.status)) throw failure;
+        setPdfUrl('');
+        setCanView(false);
+        setFileAccess(null);
+        setSignedExpiry(null);
+        setIsPurchased(false);
         setFile(failure.file || null);
       }
     } catch (err) {
@@ -178,11 +185,20 @@ function FileViewer() {
 
   useEffect(() => {
     if (!signedExpiry) return;
-    const timer = setTimeout(() => loadFile({preserveReader:true}), Math.max(0, signedExpiry - Date.now()));
+    const accessExpiry = fileAccess?.expiresAt ?? Infinity;
+    const downloadExpiry = fileAccess?.downloadAllowed ? (fileAccess.downloadExpiresAt ?? Infinity) : Infinity;
+    const deadline = Math.min(signedExpiry, accessExpiry, downloadExpiry);
+    const timer = setTimeout(() => {
+      const now = Date.now();
+      setAccessCheckedAt(now);
+      const viewEnding = accessExpiry <= now || (deadline === signedExpiry && accessExpiry <= signedExpiry + 999);
+      loadFile({preserveReader:!viewEnding});
+    }, Math.max(0, deadline - Date.now()));
     return () => clearTimeout(timer);
-  }, [signedExpiry, actualFileId, user?.uid]);
+  }, [signedExpiry, fileAccess, actualFileId, user?.uid]);
 
-  const canDownload = canView && !sampleInfo && fileAccess?.downloadAllowed === true;
+  const canDownload = canView && !sampleInfo && fileAccess?.downloadAllowed === true &&
+    (fileAccess.downloadExpiresAt == null || fileAccess.downloadExpiresAt > accessCheckedAt);
   const handleDownload = async () => {
     if (!canDownload) {
       alert('📥 Download only for premium subscribers');
@@ -454,7 +470,7 @@ function FileViewer() {
             fileId={actualFileId}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
-            adAccess={{...adAccess,isSubscribed:adAccess.isSubscribed || fileAccess?.adFree === true,isPaid:filePremiumMark(file) === true,isPurchased,isPreview:Boolean(sampleInfo)}}
+            adAccess={{...adAccess,isPaid:filePremiumMark(file) === true,isPurchased,isPreview:Boolean(sampleInfo)}}
             fileName={file?.name || previewFileName}
             canDownload={canDownload}
             isPreviewMode={Boolean(sampleInfo)}

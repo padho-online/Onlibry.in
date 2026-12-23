@@ -1,5 +1,11 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## 23 December 2026 — Expiry enforcement
+
+Verified locally on baseline `d64ccec`. Active grant reads for content, Books, downloads, ads and explanations enforce their own time window and the parent subscription's time window when linked. This covers older plan explanation grants with no order ID. Subscription expiry is enforced on request, independent of the scheduled sweep. Per-capability deadlines keep an open PDF and ad slot from retaining stale permissions. The **Extend** control updates active linked grants together. The portal keeps purchase history and marks expired access inactive.
+
+Changed `subscriptionx/{active-grants.js,worker.js,book-access.js,test.js}`, the PDF viewer, the AdsManagerX access hook and the admin handbook outputs. Tests check access immediately before and exactly at expiry, an expired package receipt, Books and separate entitlement lifetimes. Required suites, PDF delivery, Books API, frontend build and SubscriptionX Wrangler dry run passed. Ship the Worker before onlibry-web and verify an active and expired test account across both surfaces. Production release and signed-in production checks are pending. No migration is needed.
+
 ## 15 December 2026 — Razorpay Payment Audit & Webhook Hardening
 
 - Verified `pay_UBQnY6uOUK0Ju8` (₹10, 13 Dec 2026), `pay_U9S9Wjq0gjYg3l` (₹10, 8 Dec 2026), and `pay_U9Hui100YvRFpE` (₹1, 8 Dec 2026) directly via Razorpay Live API (`rzp_live_SiS...`): all three are real, captured UPI payments (`captured: true`, `amount_refunded: 0`).

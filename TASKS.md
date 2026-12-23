@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 23 December 2026 — SubscriptionX expiry enforcement
+
+Implemented and verified locally on `d64ccec`. Subscription benefits are capped by both the plan and the grant, and timed package or independent benefit access ends at its stored expiry. File and ad access refresh at their own deadlines. Pending release to the SubscriptionX Worker and onlibry-web, then signed-in verification with a short-lived test entitlement. No D1 migration is needed.
+
 ## HomeSliderX Banner Maker autosave recovery
 
 Autosave now checks the current server draft when a save response is lost or a revision changes. It confirms a save that already landed, or retries if the server draft still matches the editor’s last saved copy. It keeps the editor’s changes available for recovery when another editor saved a different draft. Verified locally against `d6c6d57` with the HomeSliderX API and browser fixtures, required regressions, ESLint and the build. Cloudflare production is live on Worker version `26d46a27-eb75-4b00-9660-79faabca807d` from commit `0772f26`. The live Banner Maker showed **Draft saved** and the updated title persisted after reload.

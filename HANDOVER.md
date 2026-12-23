@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## 23 December 2026 — SubscriptionX expiry enforcement
+
+Baseline `d64ccec` with pre-existing worktree changes. `subscriptionx/active-grants.js`, `worker.js` and `book-access.js` apply the effective expiry to file, exam, book, download, ad-free, explanation and collection-access checks. The existing **Extend** action updates active plan benefits in one batch. Expired purchase receipts remain in history and report inactive access. `FileViewer.jsx` and `useHomepageAdAccess.js` recheck open pages at benefit deadlines. Regression fixtures are in `subscriptionx/test.js`. The admin handbook, control inventory and downloadable PDF were refreshed.
+
+Verified locally with SubscriptionX, the two individual payment fixtures on an isolated Firestore emulator, ExamEngineX smoke and parser, AdsManagerX config, GPT and core, Books API, PDF delivery, `npm run build`, Wrangler dry run and handbook PDF verification. To release, reconcile the scoped diff with current main, deploy `onlibry-subscriptionx` first, then build and deploy `onlibry-web`. Verify a signed-in test user's active plan and timed package immediately before and at expiry, including an open PDF, download, ad-free content, a new paid exam start, an explanation and Books capabilities. Confirm separate lifetime access survives. No production deployment, live purchase or D1 migration was performed.
+
 ## HomeSliderX Banner Maker autosave recovery
 
 The scoped patch touches `homesliderx/api.js`, `homesliderx/api.test.mjs`, `homesliderx/browser.test.mjs`, `src/homesliderx/client.js` and `src/homesliderx/Workspace.jsx`. A single-draft read behind the existing admin check lets the editor reconcile an uncertain save while preserving revision checks and local recovery. The Chromium fixture drops the first successful save response and verifies that the editor returns to **Draft saved**. The API fixture covers a failed request before commit, a state-only revision change, missing drafts and concurrent editing. HomeSliderX, ExamEngineX and AdsManagerX tests, scoped ESLint and `npm run build` passed from baseline `d6c6d57`.
