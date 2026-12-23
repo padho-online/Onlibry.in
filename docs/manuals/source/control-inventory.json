@@ -8604,7 +8604,7 @@
       {
         "type": "h1",
         "label": "ExamEngineX",
-        "line": 1003,
+        "line": 1022,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8612,7 +8612,7 @@
       {
         "type": "button",
         "label": "Sample Excel/CSV Template",
-        "line": 1006,
+        "line": 1025,
         "fields": {
           "type": "button",
           "onClick": "downloadTemplate"
@@ -8623,7 +8623,7 @@
       {
         "type": "button",
         "label": "[setTab, work, listBank]",
-        "line": 1013,
+        "line": 1032,
         "fields": {
           "onClick": "() => { setTab(label); if (label === 'Question Bank' && !bankItems.length && !bankVersion) work(() => listBank()); }"
         },
@@ -8633,7 +8633,7 @@
       {
         "type": "input",
         "label": "Search examinations",
-        "line": 1047,
+        "line": 1066,
         "fields": {
           "value": "examSearch",
           "placeholder": "Search examinations",
@@ -8646,7 +8646,7 @@
       {
         "type": "select",
         "label": "Category",
-        "line": 1048,
+        "line": 1067,
         "fields": {
           "value": "examCategory",
           "aria-label": "Category",
@@ -8660,7 +8660,7 @@
       {
         "type": "option",
         "label": "All categories",
-        "line": 1049,
+        "line": 1068,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8668,7 +8668,7 @@
       {
         "type": "select",
         "label": "Publication status",
-        "line": 1052,
+        "line": 1071,
         "fields": {
           "value": "examStatus",
           "aria-label": "Publication status",
@@ -8686,7 +8686,7 @@
       {
         "type": "option",
         "label": "All statuses",
-        "line": 1053,
+        "line": 1072,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8694,7 +8694,7 @@
       {
         "type": "option",
         "label": "Published",
-        "line": 1053,
+        "line": 1072,
         "fields": {
           "value": "published"
         },
@@ -8704,7 +8704,7 @@
       {
         "type": "option",
         "label": "Draft",
-        "line": 1053,
+        "line": 1072,
         "fields": {
           "value": "draft"
         },
@@ -8714,7 +8714,7 @@
       {
         "type": "option",
         "label": "Unpublished",
-        "line": 1053,
+        "line": 1072,
         "fields": {
           "value": "unpublished"
         },
@@ -8724,7 +8724,7 @@
       {
         "type": "option",
         "label": "Archived",
-        "line": 1053,
+        "line": 1072,
         "fields": {
           "value": "archived"
         },
@@ -8734,7 +8734,7 @@
       {
         "type": "button",
         "label": "Edit",
-        "line": 1072,
+        "line": 1091,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(()=>loadVersion(item.versionId))"
@@ -8745,7 +8745,7 @@
       {
         "type": "button",
         "label": "Preview",
-        "line": 1073,
+        "line": 1092,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})"
@@ -8756,7 +8756,7 @@
       {
         "type": "button",
         "label": "Duplicate",
-        "line": 1074,
+        "line": 1093,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>duplicateExam((await request('loadDraft',{id:item.versionId})).draft))"
@@ -8767,7 +8767,7 @@
       {
         "type": "button",
         "label": "Delete draft",
-        "line": 1075,
+        "line": 1094,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>{ if(!window.confirm('Permanently delete this unpublished draft?'))return; await request('deleteDraft',{id:item.versionId}); setExams((await request('exams')"
@@ -8778,7 +8778,7 @@
       {
         "type": "button",
         "label": "Unpublish",
-        "line": 1081,
+        "line": 1100,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>{ await request('unpublish',{data:{kind:item.identityKind??item.kind,paperId:item.paperId,versionId:item.activeVersion}}); setExams((await request('exams'))."
@@ -8789,7 +8789,7 @@
       {
         "type": "button",
         "label": "Publish",
-        "line": 1085,
+        "line": 1104,
         "fields": {
           "disabled": "busy||!!item.archivedAt",
           "onClick": "()=>work(async()=>{await loadVersion(item.versionId);setEditorTab('Preview and Publish');})"
@@ -8800,7 +8800,7 @@
       {
         "type": "button",
         "label": "Restore / Archive",
-        "line": 1086,
+        "line": 1105,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>{ await request('archive',{data:{kind:item.identityKind??item.kind,paperId:item.paperId,archived:!item.archivedAt}}); setExams((await request('exams')).items"
@@ -8811,7 +8811,7 @@
       {
         "type": "button",
         "label": "[setCreationMode]",
-        "line": 1102,
+        "line": 1121,
         "fields": {
           "type": "button",
           "onClick": "()=>setCreationMode(mode)"
@@ -8820,9 +8820,22 @@
         "confirm": ""
       },
       {
+        "type": "input",
+        "label": "Import Exam JSON",
+        "line": 1124,
+        "fields": {
+          "type": "file",
+          "accept": ".json,application/json",
+          "disabled": "busy",
+          "onChange": "event => { const file = event.target.files?.[0]; event.target.value = ''; if (file) work(() => importJsonExam(file)); }"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "button",
         "label": "Create manually",
-        "line": 1103,
+        "line": 1130,
         "fields": {
           "type": "button",
           "onClick": "createManual"
@@ -8833,7 +8846,7 @@
       {
         "type": "input",
         "label": "Google Sheet URL or ID",
-        "line": 1108,
+        "line": 1135,
         "fields": {
           "required": "true",
           "value": "sheet",
@@ -8845,7 +8858,7 @@
       {
         "type": "button",
         "label": "Import",
-        "line": 1110,
+        "line": 1137,
         "fields": {
           "disabled": "busy||!sheet.trim()"
         },
@@ -8855,7 +8868,7 @@
       {
         "type": "select",
         "label": "Type",
-        "line": 1121,
+        "line": 1148,
         "fields": {
           "value": "importMeta.kind",
           "onChange": "(e) => setImportMeta((m) => ({ ...m, kind: e.target.value, durationMinutes: e.target.value === 'quiz' ? 30 : 90 }))"
@@ -8869,7 +8882,7 @@
       {
         "type": "option",
         "label": "Mock test",
-        "line": 1122,
+        "line": 1149,
         "fields": {
           "value": "mock"
         },
@@ -8879,7 +8892,7 @@
       {
         "type": "option",
         "label": "Quiz",
-        "line": 1123,
+        "line": 1150,
         "fields": {
           "value": "quiz"
         },
@@ -8889,7 +8902,7 @@
       {
         "type": "input",
         "label": "Category",
-        "line": 1128,
+        "line": 1155,
         "fields": {
           "value": "importMeta.category",
           "placeholder": "e.g. CPGET, SSC",
@@ -8901,7 +8914,7 @@
       {
         "type": "input",
         "label": "Sub-Category",
-        "line": 1132,
+        "line": 1159,
         "fields": {
           "value": "importMeta.subCategory",
           "placeholder": "e.g. Data Science",
@@ -8913,7 +8926,7 @@
       {
         "type": "input",
         "label": "Duration (min)",
-        "line": 1136,
+        "line": 1163,
         "fields": {
           "type": "number",
           "min": "1",
@@ -8926,7 +8939,7 @@
       {
         "type": "input",
         "label": "+Marks / -Neg",
-        "line": 1141,
+        "line": 1168,
         "fields": {
           "type": "number",
           "step": "any",
@@ -8939,7 +8952,7 @@
       {
         "type": "input",
         "label": "+Marks / -Neg",
-        "line": 1142,
+        "line": 1169,
         "fields": {
           "type": "number",
           "min": "0",
@@ -8953,7 +8966,7 @@
       {
         "type": "toggle",
         "label": "Free Paper",
-        "line": 1146,
+        "line": 1173,
         "fields": {
           "type": "checkbox",
           "checked": "importMeta.free",
@@ -8965,7 +8978,7 @@
       {
         "type": "input",
         "label": "Upload Excel (.xlsx, .xls), CSV/TSV, JSON, Word (.docx), Text (.txt, .md), PDF, or Image Selecting a PDF queues Gemini extraction. / Structured files are imported locally.",
-        "line": 1165,
+        "line": 1192,
         "fields": {
           "type": "file",
           "accept": "creationMode==='PDF using AI'?'.pdf':'.xlsx,.xlsm,.xls,.csv,.tsv,.json,.docx,.txt,.md'",
@@ -8978,10 +8991,10 @@
       {
         "type": "button",
         "label": "Open Questions in Editor",
-        "line": 1187,
+        "line": 1214,
         "fields": {
           "type": "button",
-          "onClick": "() => loadDraftIntoEditor(parsedImport.draft, `Loaded ${parsedImport.draft.questions.length} parsed questions into editor.`)"
+          "onClick": "() => { if (parsedImport.format === 'json-draft') openParsedExam(parsedImport); else loadDraftIntoEditor(parsedImport.draft, `Loaded ${parsedImport.draft.questions.length} par"
         },
         "options": [],
         "confirm": ""
@@ -8989,7 +9002,7 @@
       {
         "type": "button",
         "label": "Queue Gemini AI Extraction",
-        "line": 1196,
+        "line": 1226,
         "fields": {
           "type": "button",
           "disabled": "busy || !source || ['queued', 'processing'].includes(job?.state)",
@@ -9001,7 +9014,7 @@
       {
         "type": "h3",
         "label": "Instant Preview — ( questions, section(s))",
-        "line": 1212,
+        "line": 1242,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9009,7 +9022,7 @@
       {
         "type": "input",
         "label": "Processing job ID",
-        "line": 1230,
+        "line": 1260,
         "fields": {
           "value": "jobId",
           "placeholder": "Processing Job ID (for PDF/Image/AI jobs)",
@@ -9022,7 +9035,7 @@
       {
         "type": "button",
         "label": "Check job",
-        "line": 1231,
+        "line": 1261,
         "fields": {
           "disabled": "busy || !jobId",
           "onClick": "() => work(async () => { const next = await request('job', { id: jobId }); applyJobMeta(next); setJob(next); })"
@@ -9033,7 +9046,7 @@
       {
         "type": "summary",
         "label": "Recent import jobs",
-        "line": 1240,
+        "line": 1270,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9041,7 +9054,7 @@
       {
         "type": "button",
         "label": "Refresh import jobs",
-        "line": 1241,
+        "line": 1271,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { const result = await request('jobs'); setRecentJobs(result.jobs); })"
@@ -9052,7 +9065,7 @@
       {
         "type": "button",
         "label": "· ·",
-        "line": 1247,
+        "line": 1277,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { const next = await request('job', { id: item.id }); setJobId(item.id); setJob(next); })"
@@ -9063,7 +9076,7 @@
       {
         "type": "button",
         "label": "Retry extraction",
-        "line": 1255,
+        "line": 1285,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>work(async()=>setJob(await request('retryJob',{id:job.id})))"
@@ -9074,7 +9087,7 @@
       {
         "type": "button",
         "label": "Retry source checks and audit",
-        "line": 1279,
+        "line": 1309,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { setJob(await request('retryJob', { id: job.id, data: { verifyExisting: true } })); })"
@@ -9085,7 +9098,7 @@
       {
         "type": "button",
         "label": "Open Published Version",
-        "line": 1282,
+        "line": 1312,
         "fields": {
           "onClick": "() => work(() => loadVersion(job.publication.versionId))"
         },
@@ -9095,7 +9108,7 @@
       {
         "type": "button",
         "label": "Open Saved Draft / Open Extracted Draft in Editor",
-        "line": 1295,
+        "line": 1325,
         "fields": {
           "type": "button",
           "onClick": "openImportedDraft"
@@ -9106,7 +9119,7 @@
       {
         "type": "button",
         "label": "Run Gemini Verification",
-        "line": 1303,
+        "line": 1333,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { const next = await request('retryJob', { id: job.id, data: { verifyExisting: true } }); setPendingImport({ id: job.id, meta: importMeta }); setJob(nex"
@@ -9117,7 +9130,7 @@
       {
         "type": "summary",
         "label": "Attach verified official final answer key",
-        "line": 1312,
+        "line": 1342,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9125,7 +9138,7 @@
       {
         "type": "textarea",
         "label": "JSON with a source reference and question ID / option ID pairs",
-        "line": 1315,
+        "line": 1345,
         "fields": {
           "value": "keyInput",
           "placeholder": "{\"reference\":\"Official final key, notice identifier\",\"answers\":[{\"questionId\":\"10\",\"optionId\":\"2\"}]}",
@@ -9137,7 +9150,7 @@
       {
         "type": "button",
         "label": "Attach final key",
-        "line": 1317,
+        "line": 1347,
         "fields": {
           "disabled": "busy || !keyInput",
           "onClick": "() => work(async () => { await request('finalKey', { id: job.id, data: JSON.parse(keyInput) }); setJob(await request('job', { id: job.id })); })"
@@ -9148,7 +9161,7 @@
       {
         "type": "input",
         "label": "bankVersion ? 'Search questions' : 'Search paper titles'",
-        "line": 1343,
+        "line": 1373,
         "fields": {
           "value": "bankSearch",
           "placeholder": "bankVersion ? 'Search question text...' : 'Search paper titles or categories...'",
@@ -9161,7 +9174,7 @@
       {
         "type": "select",
         "label": "bankKind",
-        "line": 1352,
+        "line": 1382,
         "fields": {
           "value": "bankKind",
           "onChange": "(e) => setBankKind(e.target.value)"
@@ -9176,7 +9189,7 @@
       {
         "type": "option",
         "label": "All Types (Mock & Quiz)",
-        "line": 1353,
+        "line": 1383,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9184,7 +9197,7 @@
       {
         "type": "option",
         "label": "Mock Tests",
-        "line": 1354,
+        "line": 1384,
         "fields": {
           "value": "mock"
         },
@@ -9194,7 +9207,7 @@
       {
         "type": "option",
         "label": "Quizzes",
-        "line": 1355,
+        "line": 1385,
         "fields": {
           "value": "quiz"
         },
@@ -9204,7 +9217,7 @@
       {
         "type": "select",
         "label": "bankState",
-        "line": 1357,
+        "line": 1387,
         "fields": {
           "value": "bankState",
           "onChange": "(e) => setBankState(e.target.value)"
@@ -9219,7 +9232,7 @@
       {
         "type": "option",
         "label": "All States",
-        "line": 1358,
+        "line": 1388,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9227,7 +9240,7 @@
       {
         "type": "option",
         "label": "Drafts",
-        "line": 1359,
+        "line": 1389,
         "fields": {
           "value": "draft"
         },
@@ -9237,7 +9250,7 @@
       {
         "type": "button",
         "label": "Search / Refresh",
-        "line": 1368,
+        "line": 1398,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(() => listBank(bankVersion))"
@@ -9248,7 +9261,7 @@
       {
         "type": "button",
         "label": "← Back to Papers",
-        "line": 1370,
+        "line": 1400,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(() => listBank())"
@@ -9259,7 +9272,7 @@
       {
         "type": "button",
         "label": "Next Page",
-        "line": 1375,
+        "line": 1405,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(() => listBank(bankVersion, bankNext))"
@@ -9270,7 +9283,7 @@
       {
         "type": "button",
         "label": "Add Question",
-        "line": 1382,
+        "line": 1412,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -9282,7 +9295,7 @@
       {
         "type": "button",
         "label": "Save Draft Changes",
-        "line": 1385,
+        "line": 1415,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -9294,7 +9307,7 @@
       {
         "type": "button",
         "label": "Open Full Paper Editor",
-        "line": 1388,
+        "line": 1418,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -9306,7 +9319,7 @@
       {
         "type": "button",
         "label": "Browse & Edit Questions",
-        "line": 1419,
+        "line": 1449,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(() => listBank(item.id, '', item.title))"
@@ -9317,7 +9330,7 @@
       {
         "type": "button",
         "label": "Full Review",
-        "line": 1422,
+        "line": 1452,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(() => loadVersion(item.id))"
@@ -9328,7 +9341,7 @@
       {
         "type": "button",
         "label": "Q ID: Ans: AI: Close ▲ / Edit ▼",
-        "line": 1437,
+        "line": 1467,
         "fields": {
           "type": "button",
           "onClick": "() => work(() => openBankQuestion(item.id))"
@@ -9339,7 +9352,7 @@
       {
         "type": "button",
         "label": "[setEditorTab]",
-        "line": 1503,
+        "line": 1533,
         "fields": {
           "onClick": "()=>setEditorTab(label)"
         },
@@ -9349,7 +9362,7 @@
       {
         "type": "input",
         "label": "Examination name",
-        "line": 1511,
+        "line": 1541,
         "fields": {
           "value": "review.title",
           "onChange": "event=>setReview({...review,title:event.target.value})"
@@ -9360,7 +9373,7 @@
       {
         "type": "select",
         "label": "Type",
-        "line": 1515,
+        "line": 1545,
         "fields": {
           "value": "review.kind",
           "onChange": "event=>setReview({...review,kind:event.target.value})"
@@ -9374,7 +9387,7 @@
       {
         "type": "input",
         "label": "Expected question count",
-        "line": 1520,
+        "line": 1550,
         "fields": {
           "type": "number",
           "min": "1",
@@ -9387,7 +9400,7 @@
       {
         "type": "input",
         "label": "Negative marks / Positive marks",
-        "line": 1523,
+        "line": 1553,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9401,7 +9414,7 @@
       {
         "type": "input",
         "label": "Price / Passing percent",
-        "line": 1526,
+        "line": 1556,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9415,7 +9428,7 @@
       {
         "type": "textarea",
         "label": "Instructions",
-        "line": 1530,
+        "line": 1560,
         "fields": {
           "value": "review.scheme.metadata?.instructions ?? ''",
           "onChange": "event=>updateMetadata('instructions',event.target.value)"
@@ -9426,7 +9439,7 @@
       {
         "type": "summary",
         "label": "Section marking",
-        "line": 1533,
+        "line": 1563,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9434,7 +9447,7 @@
       {
         "type": "button",
         "label": "Remove empty",
-        "line": 1535,
+        "line": 1565,
         "fields": {
           "onClick": "()=>setReview({...review,scheme:{ ...review.scheme,sections:review.scheme.sections.filter(item=>item.id!==section.id) }})"
         },
@@ -9444,7 +9457,7 @@
       {
         "type": "input",
         "label": "Section name",
-        "line": 1556,
+        "line": 1586,
         "fields": {
           "value": "section.title",
           "onChange": "event=>patch({title:event.target.value})"
@@ -9455,7 +9468,7 @@
       {
         "type": "input",
         "label": "Negative marks / Positive marks",
-        "line": 1560,
+        "line": 1590,
         "fields": {
           "type": "number",
           "min": "0",
@@ -9470,7 +9483,7 @@
       {
         "type": "button",
         "label": "Move up",
-        "line": 1567,
+        "line": 1597,
         "fields": {
           "disabled": "index===0",
           "onClick": "()=>move(-1)"
@@ -9481,7 +9494,7 @@
       {
         "type": "button",
         "label": "Move down",
-        "line": 1568,
+        "line": 1598,
         "fields": {
           "disabled": "index===sections.length-1",
           "onClick": "()=>move(1)"
@@ -9492,7 +9505,7 @@
       {
         "type": "button",
         "label": "Add section",
-        "line": 1572,
+        "line": 1602,
         "fields": {
           "disabled": "review.scheme.sections.length>=100",
           "onClick": "()=>{ const sections=review.scheme.sections; const number=Array.from({length:100},(_,i)=>i+1).find(n=>!sections.some(section=>section.id==='section-'+n)); if(number===undefine"
@@ -9503,7 +9516,7 @@
       {
         "type": "input",
         "label": "Category",
-        "line": 1585,
+        "line": 1615,
         "fields": {
           "value": "review.scheme?.metadata?.category || ''",
           "onChange": "(e) => setReview((p) => ({ ...p, scheme: { ...p.scheme, metadata: { ...(p.scheme?.metadata || {}), category: e.target.value } } }))"
@@ -9513,8 +9526,19 @@
       },
       {
         "type": "input",
+        "label": "Sub-Category",
+        "line": 1623,
+        "fields": {
+          "value": "review.scheme.metadata?.subCategory ?? review.scheme.metadata?.subject ?? ''",
+          "onChange": "event => updateMetadata('subCategory', event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
         "label": "Duration (minutes)",
-        "line": 1593,
+        "line": 1628,
         "fields": {
           "type": "number",
           "min": "1",
@@ -9527,7 +9551,7 @@
       {
         "type": "toggle",
         "label": "Accept this examination as trusted content",
-        "line": 1617,
+        "line": 1652,
         "fields": {
           "type": "checkbox",
           "checked": "acceptTrusted",
@@ -9539,7 +9563,7 @@
       {
         "type": "button",
         "label": "Approve All Questions",
-        "line": 1619,
+        "line": 1654,
         "fields": {
           "disabled": "busy||validation.errors.length>0",
           "onClick": "()=>{ if(!window.confirm('Approve all questions and save the reviewed exam as a draft?'))return; work(async()=>{ const approved=approveExamQuestions(review); await saveExam(fa"
@@ -9550,7 +9574,7 @@
       {
         "type": "button",
         "label": "Save Changes / Save Draft",
-        "line": 1627,
+        "line": 1662,
         "fields": {
           "disabled": "busy||validation.errors.length>0",
           "onClick": "()=>work(()=>saveExam())"
@@ -9561,7 +9585,7 @@
       {
         "type": "button",
         "label": "Publish Update / Publish Exam",
-        "line": 1628,
+        "line": 1663,
         "fields": {
           "disabled": "busy||validation.errors.length>0",
           "onClick": "()=>work(()=>saveExam(true))"
@@ -9572,7 +9596,7 @@
       {
         "type": "summary",
         "label": "Preview questions",
-        "line": 1630,
+        "line": 1665,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9580,7 +9604,7 @@
       {
         "type": "button",
         "label": "Add",
-        "line": 1640,
+        "line": 1675,
         "fields": {
           "type": "button",
           "onClick": "() => { const defaultSec = review.scheme?.sections?.[0]?.id || 'general'; const nextQ = {...makeBlankQuestion(defaultSec, review.questions.length + 1), id:crypto.randomUUID()}"
@@ -9591,7 +9615,7 @@
       {
         "type": "input",
         "label": "Search questions",
-        "line": 1653,
+        "line": 1688,
         "fields": {
           "value": "questionSearch",
           "placeholder": "Search questions",
@@ -9604,7 +9628,7 @@
       {
         "type": "select",
         "label": "Filter questions",
-        "line": 1654,
+        "line": 1689,
         "fields": {
           "value": "questionFilter",
           "aria-label": "Filter questions",
@@ -9618,7 +9642,7 @@
       {
         "type": "option",
         "label": "All sections",
-        "line": 1655,
+        "line": 1690,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9626,7 +9650,7 @@
       {
         "type": "option",
         "label": "section.id",
-        "line": 1656,
+        "line": 1691,
         "fields": {
           "value": "section.id"
         },
@@ -9636,7 +9660,7 @@
       {
         "type": "button",
         "label": "Q · ✓ / •",
-        "line": 1659,
+        "line": 1694,
         "fields": {
           "type": "button",
           "onClick": "() => setReviewIndex(i)"
@@ -9647,7 +9671,7 @@
       {
         "type": "button",
         "label": "Duplicate question",
-        "line": 1691,
+        "line": 1726,
         "fields": {
           "onClick": "()=>{ const duplicate={...selected,id:crypto.randomUUID()}; const questions=[...review.questions]; questions.splice(reviewIndex+1,0,duplicate); setReview({...review,questions,"
         },
@@ -9657,7 +9681,7 @@
       {
         "type": "summary",
         "label": "Advanced: Raw Exam JSON",
-        "line": 1736,
+        "line": 1771,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9665,7 +9689,7 @@
       {
         "type": "textarea",
         "label": "draft",
-        "line": 1738,
+        "line": 1773,
         "fields": {
           "value": "draft",
           "onChange": "(e) => setDraft(e.target.value)"
@@ -9676,7 +9700,7 @@
       {
         "type": "button",
         "label": "Save Raw JSON Draft",
-        "line": 1739,
+        "line": 1774,
         "fields": {
           "disabled": "busy || !draft",
           "onClick": "() => work(async () => { const parsed = JSON.parse(draft); const data = await request('draft', { data: parsed }); setVersion(data.versionId); setReview(parsed); setStatus('Dra"
@@ -9687,7 +9711,7 @@
       {
         "type": "select",
         "label": "Type",
-        "line": 1756,
+        "line": 1791,
         "fields": {
           "value": "kind",
           "onChange": "(e) => setKind(e.target.value)"
@@ -9701,7 +9725,7 @@
       {
         "type": "input",
         "label": "Paper ID",
-        "line": 1757,
+        "line": 1792,
         "fields": {
           "value": "paperId",
           "onChange": "(e) => setPaperId(e.target.value)"
@@ -9712,7 +9736,7 @@
       {
         "type": "button",
         "label": "Start admin test attempt",
-        "line": 1758,
+        "line": 1793,
         "fields": {
           "disabled": "busy || !paperId",
           "onClick": "() => work(async () => { applyAttempt(await request('start', { data: { kind, paperId, attemptId: crypto.randomUUID() } })); })"
@@ -9723,7 +9747,7 @@
       {
         "type": "button",
         "label": "Resume saved attempt",
-        "line": 1759,
+        "line": 1794,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { const id = localStorage.getItem(attemptKey); if (!id) throw Error('No admin test attempt on this device'); applyAttempt(await request('attempt', { id "
@@ -9734,7 +9758,7 @@
       {
         "type": "legend",
         "label": "Question",
-        "line": 1766,
+        "line": 1801,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -9742,7 +9766,7 @@
       {
         "type": "input",
         "label": "q.id",
-        "line": 1772,
+        "line": 1807,
         "fields": {
           "name": "q.id",
           "type": "radio",
@@ -9756,7 +9780,7 @@
       {
         "type": "button",
         "label": "Save answers",
-        "line": 1778,
+        "line": 1813,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(async () => { const data = await request('save', { id: attempt.id, data: { revision: attempt.revision, answers } }); setAttempt({ ...attempt, answers, revision: dat"
@@ -9767,7 +9791,7 @@
       {
         "type": "button",
         "label": "Submit",
-        "line": 1779,
+        "line": 1814,
         "fields": {
           "disabled": "busy",
           "onClick": "() => work(submit)"
@@ -9778,7 +9802,7 @@
       {
         "type": "button",
         "label": "[setReviewTab, setActiveExplanation]",
-        "line": 1788,
+        "line": 1823,
         "fields": {
           "onClick": "() => { setReviewTab(value); setActiveExplanation(null); }"
         },
@@ -9788,7 +9812,7 @@
       {
         "type": "button",
         "label": "ⓘ Explanation",
-        "line": 1796,
+        "line": 1831,
         "fields": {
           "aria-label": "Show explanation",
           "onClick": "() => setActiveExplanation(activeExplanation === q.id ? null : q.id)"

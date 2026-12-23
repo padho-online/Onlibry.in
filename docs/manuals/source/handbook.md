@@ -191,7 +191,7 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 |---|---|
 | CSV/TSV/XLSX/XLSM/supported XLS | First row has Section, Question, Option A, Option B, optional C/D/E, Correct, Explanation, Marks, Negative. **Sample Excel/CSV Template** then **Import** and **Open Questions in Editor**. |
 | Google Sheets | Applicable import handles sheet columns through service. Use the same logical question headers, verify access and preview. Live Sheet run not tested for this manual. |
-| JSON | Question array or questions/rows wrapper; option object IDs or named option columns. Draft accepts questions + scheme. Valid sample appendix. |
+| JSON | **Create New Exam → Import Exam JSON** then choose a local full draft with `questions` and `scheme`, such as `exam-full-draft.json`. The editor opens with exam details, section marks, answer keys, passages and explanations. Review and choose **Save Draft**. Question arrays or rows wrappers still use **Excel or CSV**. |
 | DOCX/TXT/MD | Q1., A), B), Answer: B, optional Explanation. Unstructured text may require queued extraction. |
 | PDF or image | Legible question source, queue through **Queue Gemini AI Extraction**. **Check job**, **Recent import jobs**, **Open Extracted Draft in Editor**. |
 
@@ -200,7 +200,7 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 ### Exam workspace tabs
 
 - **Exams** summary, Category/Publication status, view/edit, duplicate, publish/archive controls.
-- **Create New Exam** internal MockCreatorX. **Google Sheet**, **PDF using AI**, **Excel or CSV**, and **Create manually**. Import fields and recent jobs depending on source. PDF mode exposes queued extraction and official source evidence. **Google Sheet URL or ID > Import**.
+- **Create New Exam** internal MockCreatorX. **Google Sheet**, **PDF using AI**, **Excel or CSV**, **Import Exam JSON**, and **Create manually**. Import fields and recent jobs depending on source. PDF mode exposes queued extraction and official source evidence. **Google Sheet URL or ID > Import**.
 - **Exam editor** (internal Review drafts): title/settings, sections, list of questions, preview and publication. Conditional **Preview original PDF region** compares extracted content with crop. **Hide Hindi** affects editor visibility. **Save Changes** and **Save Draft** persist the selected draft.
 - **Advanced question tools** (Question Bank): kind/state and search filters, **Refresh**, **Next Page**, **Open Full Paper Editor** and QA. Source quality issues can require explicit paid verification, not automatic approval.
 - **Test an attempt**: **Start admin test attempt**, **Resume saved attempt**, **Save answers**, **Submit**. Use a training draft, not a live student's record.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
-import { parseExamFile, parseDelimitedText, parseStructuredTextQuestions, buildDraftFromObjects, generateSampleCsvTemplate } from '../src/utils/examImportParser.js';
+import { readFileSync } from 'node:fs';
+import { parseExamFile, prepareFullExamImport, parseDelimitedText, parseStructuredTextQuestions, buildDraftFromObjects, generateSampleCsvTemplate } from '../src/utils/examImportParser.js';
 import { categorizePaper, buildCategorySummary, groupPapersByCategory } from '../src/utils/examCatalog.js';
 
 function createTestZip(entries) {
@@ -109,6 +110,31 @@ assert.equal(docxResult.draft.questions[0].correctOptionId, '2');
 // 5. JSON array test
 const jsonResult = await parseExamFile(makeFile('data.json', JSON.stringify([{ question: 'H2O is?', optA: 'Water', optB: 'Acid', correct: 'A' }])));
 assert.equal(jsonResult.draft.questions[0].correctOptionId, '1');
+
+const fullExam = JSON.parse(readFileSync(new URL('../docs/manuals/examples/exam-full-draft.json', import.meta.url), 'utf8'));
+const source = { ...fullExam, identityKind: 'quiz', sourceKey: 'source/previous', slug: 'previous' };
+const fullResult = await parseExamFile(makeFile('full.json', '\uFEFF' + JSON.stringify(source)), {
+  title: 'Filename guess', durationMinutes: 15, kind: 'quiz',
+});
+const imported = prepareFullExamImport(fullResult, 'exam-new').draft;
+assert.equal(imported.paperId, 'exam-new');
+assert.equal(imported.slug, 'exam-new');
+assert.equal(imported.identityKind, undefined);
+assert.equal(imported.sourceKey, undefined);
+assert.equal(imported.title, fullExam.title);
+assert.equal(imported.kind, fullExam.kind);
+assert.equal(imported.free, fullExam.free);
+assert.equal(imported.durationSeconds, fullExam.durationSeconds);
+assert.equal(imported.expectedQuestions, 2);
+assert.equal(imported.scheme.metadata.subCategory, 'Management');
+assert.equal(imported.scheme.metadata.sourceTrust, 'structured-file');
+assert.deepEqual(imported.scheme.sections, fullExam.scheme.sections);
+assert.deepEqual(imported.scheme.default, fullExam.scheme.default);
+assert.deepEqual(imported.questions, fullExam.questions);
+assert.throws(() => prepareFullExamImport(jsonResult, 'exam-list'), /full ExamEngineX JSON/);
+assert.throws(() => prepareFullExamImport({ ...fullResult, draft: { ...source, questions: [null] } }, 'exam-bad'), /Question 1/);
+assert.throws(() => prepareFullExamImport({ ...fullResult, draft: { ...source, expectedQuestions: 4 } }, 'exam-bad'), /question count/i);
+await assert.rejects(parseExamFile(makeFile('invalid.json', '{')), /valid JSON/);
 
 // 6. Auto-categorization tests
 const samplePapers = [

@@ -20,6 +20,6 @@
 - instagram-final-slide — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
 - instagram-feature-rich — Template store validator aur actual paintSlide renderer strict mode. Rendered: yes. Direct UI JSON import: yes.
 - exam-import — parseExamFile accepted one question. Use Import, then review the mapped answer. Rendered: not a visual pack. Direct UI JSON import: yes.
-- exam-full-draft — Local parser output plus validateExamDraft. Understand scheme/marks before raw draft import. Rendered: not a visual pack. Direct UI JSON import: yes.
+- exam-full-draft — Choose Import Exam JSON in Create New Exam. The sample fills two sections, answer keys, passages, explanations and section marking in the editor. Rendered: not a visual pack. Direct UI JSON import: yes.
 - collections-import — parseCollectionImport accepted one draft row. Live catalog matching needs real tags. Rendered: not a visual pack. Direct UI JSON import: yes.
 - home-banner-record — getBannerTemplate resolved Ocean. UI mein gradient select karein. Rendered: not a visual pack. Direct UI JSON import: no.
