@@ -1622,3 +1622,7 @@ The loopback harness (`booksenginex/loopback-acceptance.mjs`) serves only `/api/
 ## 19 December 2026 — Adaptive SVG production deployment
 
 Deployed commit `62e632d` to `onlibry-web` version `aac76e55-f7f3-4991-b7cc-b363289623bc`. Required regression tests, BooksEngineX browser tests and both builds passed. Live `/books` returned 200 and its reader asset matched the local build. Cover pre-rendering was skipped after a fetch failure. No database migration was required. For rollback, restore the prior version from Cloudflare deployment history. Next, check a diagram in a live book at desktop and mobile widths.
+
+## 24 December 2026 — Global admin modal repair handover
+
+Release commit: see the commit immediately above this note after commit creation. Source changes include `src/components/GlobalModal.{jsx,css}`, HomeEditorDialog, SubscriptionManager, FilesManager upload, and BooksEngineX dialogs. The repair uses body portals and native top-layer dialog behavior to avoid app ancestor clipping/stacking, with a bounded viewport and independent content scroll. Browser regression and all required suites/build passed. Owner follow-up: exercise the actual SubscriptionX New Benefit workflow and the full viewport/zoom matrix, then check module-specific dialogs on the pushed deployment. Roll back the modal commit if there is a functional regression; no schema or data migration is involved.

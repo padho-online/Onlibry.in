@@ -29,6 +29,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:global-modal": "node tests/global-modal.browser.test.mjs",
     "preview": "vite preview",
     "build:cloudflare": "node cloudflare/build.js",
     "build:cloudflare:production": "node cloudflare/build.js --production"

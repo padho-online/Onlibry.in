@@ -542,3 +542,7 @@ FileCollectionsX uses SubscriptionX for quotes, actual plan coverage, checkout, 
 ## Production follow-through (9 December 2026)
 
 The authorized public MBA PDF Pass costs ₹19 for 30 days and links a hidden static reading package of 53 MBA PDFs. Verified exact coverage and exclusions through live quotes. SubscriptionX settlement now handles duplicate provider arrivals idempotently and reuses a recoverable failed collection order. Fixtures cover interrupted settlement recovery and recalculation after grants. Live Razorpay payment verification is PENDING — awaiting explicit authorization. Existing payment settings were preserved.
+
+## 24 December 2026 — SubscriptionX dialogs on shared modal surface
+
+SubscriptionX admin benefit, plan, package, preview, history and customer dialogs render through the shared body-portal native dialog shell. It keeps the dialog within the viewport with a stable heading and close control and an independently scrollable body. Browser regression coverage passed for five viewport sizes, scroll, nested Escape, backdrop dismissal and focus restoration. The zoom matrix and all live module workflows remain owner acceptance items.

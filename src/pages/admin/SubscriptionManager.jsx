@@ -4,6 +4,7 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import GlobalModal from '../../components/GlobalModal';
 import { booksEnabled } from '../../booksenginex/client';
 import { bookIdPattern, bookPermissions } from '../../../booksenginex/permissions.mjs';
 import {
@@ -245,20 +246,7 @@ function Loading() {
 }
 
 function Modal({ title, onClose, children, wide = false }) {
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={onClose}>
-      <div
-        className={`max-h-[92vh] w-full overflow-y-auto rounded-t-2xl bg-white p-4 shadow-2xl sm:rounded-2xl ${wide ? 'max-w-3xl' : 'max-w-xl'}`}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="text-base font-bold text-gray-900">{title}</h3>
-          <button onClick={onClose} className="rounded-lg p-1 text-gray-500 hover:bg-gray-100"><X size={18} /></button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
+  return <GlobalModal title={title} onClose={onClose} size={wide ? 'large' : 'medium'}>{children}</GlobalModal>;
 }
 
 function Field({ label, children, hint }) {

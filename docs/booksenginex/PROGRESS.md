@@ -238,3 +238,7 @@ Continued from `aec8b3e`. Publishing now applies a module-level version retentio
 The loopback acceptance harness now records a one-way actor hash per verified identity and exposes read-only evidence endpoints (`/_acceptance/state`, `/_acceptance/books`, `/_acceptance/progress`), so acceptance can be verified without printing account identifiers. `isolation-preflight.mjs` passes 21/21: loopback-only HTML, CSP without hosted Firestore or Razorpay, disabled checkout, no `/api/*` proxying beyond Books, 401 for anonymous admin actions, 403 for cross-origin writes and foreign hosts, and in-memory D1 at 28 migrations.
 
 Still open: the authenticated admin and student run. The in-app browser cannot complete Firebase sign-in, so it has to happen in Chrome/Edge at `http://localhost:4179/login`. After that, hosted Browser Rendering, private R2 verification and the production migration/rollback rehearsal unblock.
+
+## 24 December 2026 — Shared admin dialog surface
+
+Admin authoring dialogs use the shared body-portal native dialog surface. It supplies top-layer rendering, viewport-bounded independent body scrolling, a stable header and close control, Escape handling, focus restoration, and nested dialog semantics. Browser regression coverage passed for five viewport sizes, scroll, nested Escape, backdrop dismissal and focus restoration. The 80/100/125/150% zoom matrix and complete module workflow walk remain owner acceptance items.

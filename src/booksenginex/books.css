@@ -983,10 +983,8 @@
 .books-shell .books-block-index button { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; width: 100%; text-align: left; }
 .books-block-index small { color: var(--bx-muted); }
 .books-block-index strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-.books-dialog { background: var(--bx-surface); color: var(--bx-ink); width: min(780px, calc(100% - 28px)); max-height: 88dvh; overflow: auto; border: 1px solid var(--bx-line); border-radius: 12px; padding: 16px; box-shadow: 0 22px 70px #071a1166; margin: auto; }
+.books-dialog { background: var(--bx-surface); color: var(--bx-ink); border: 1px solid var(--bx-line); }
 .books-dialog::backdrop { background: #13291f82; }
-.books-dialog > header { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid var(--bx-line); margin-bottom: 12px; padding-bottom: 10px; }
-.books-dialog > header h2 { margin: 0; overflow-wrap: anywhere; }
 .books-dialog [role="alert"], .books-source-workspace [role="alert"] { color: var(--bx-danger); }
 .books-shell .books-danger { color: var(--bx-danger); border-color: #e8bab6; }
 .books-impact { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin: 0; }

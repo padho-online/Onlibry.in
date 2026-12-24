@@ -112,3 +112,7 @@ Migration `0032_homesliderx.sql` creates settings, slides, versions, media-refer
 To complete authoring acceptance, use an owner session and a disposable banner. Verify media reuse, draft persistence, scheduled delivery and rollback. Confirm access is refused for a signed-in non-admin account.
 
 Course, university and semester audience rules need trusted account attributes. The delivered variable list covers book totals, free books, file totals, exam/quiz totals and countdown. Free-file totals, collection and plan variables are pending. Specific article or plan links can be pasted. QR supports imported artwork, video uses hosted URLs, and custom fonts use existing safe font stacks. Raster exports are stills and remain subject to browser/CORS limitations. Unique impressions estimate first visibility per tab session and device. Legacy analytics begins after conversion.
+
+## 24 December 2026 — Home Editor notification dialog migration
+
+The notification editor uses the shared global modal shell. Its action buttons remain in the fixed footer and its fields scroll independently within the viewport. Browser regression coverage passed for five viewport sizes, scroll, nested Escape, backdrop dismissal and focus restoration; the full browser zoom matrix remains an owner acceptance item.

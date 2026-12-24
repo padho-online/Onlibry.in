@@ -1137,3 +1137,9 @@ Satavahana MBA/MCA exact-source verification passed in local workerd and signed-
 ## Browser-free locked PDF preview deployment (18 December 2026)
 
 Deployed file-worker `onlibry` version `a69198cb-8696-4b1c-b2a3-7cea6d67b125` and onlibry-web version `66bbcf38-b4a6-480b-984f-6d75f4abd200`. Rollback: file-worker `40050eeb-af38-484f-ac42-b25a33d4cb30`, onlibry-web `2c0f6c1a-df68-4f69-89e2-142783b82bf2`. Pre-seeded R2 preview cache for all 12 paid PDFs over 20 MB. Tests passed: `node file-worker/preview.test.js`, `node lib/file-preview-pattern.test.mjs`, `node lib/file-preview-gateway.test.mjs`, `node file-worker/delivery.test.js`, `npm run build`, `npm run build:cloudflare:production`.
+
+## 24 December 2026 — Global admin modal repair
+
+Added a shared body-portal native dialog with viewport bounds, independently scrollable content, stable title/close controls, optional fixed action footer, Escape handling, focus restoration, nested dialog behavior and guarded backdrop dismissal. Migrated SubscriptionX admin dialogs, Home Editor notification dialogs, FilesManager upload, and BooksEngineX authoring/delete dialogs. FilesManager's existing file-detail dialog already portals a native dialog to `document.body`.
+
+Validation: ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run test:global-modal`, and `npm run build` passed. Puppeteer/Edge coverage includes five viewport sizes, long-form scrolling, nested Escape handling, backdrop dismissal and focus restoration. The requested 80/100/125/150% browser zoom matrix and complete module walk remain for owner acceptance. No data, API/business behavior, cloud resources or student routes changed.

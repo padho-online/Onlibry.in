@@ -413,3 +413,7 @@ JSON mein keys aur strings double quotes mein, number aur boolean quotes ke baha
 | Exam/collection | Operational import JSON, distinct from template formats. |
 
 Template creation cheat sheet: **shape** fill rectangle, **text** wraps/fits inside its box, **image** URL/field with fit and optional rounded corners; bigger density reduces readable text. Headers, footers, logo, charts or images are render compositions; do not invent unsupported layer types. Full values and limits follow in JSON dictionaries.
+
+### Admin dialogs
+
+Admin dialogs use the shared modal surface. The title and close control stay visible while the dialog body scrolls; action buttons supplied in the footer stay visible as well. Use the close button or Escape to close when the workflow allows it. Clicking the backdrop closes only dialogs that permit it. The page behind a modal is inert until the dialog closes, and keyboard focus returns to the control that opened it. Long forms remain inside the viewport on small screens and browser zoom.
