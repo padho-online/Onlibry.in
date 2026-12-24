@@ -14,4 +14,4 @@ Passed: `node cloudflare/file-admin.test.mjs`, `node src/services/adminApiClient
 
 ## Release state and continuation
 
-Local candidate only; no commit or deployment verified yet. Sync from the current `origin/main` in a clean worktree, carry only API-reliability source/tests/docs, run the listed checks there, then commit, push, and deploy `onlibry-web`. Owner will perform interactive production acceptance.
+Released in commit `e795992` on `main`. Deployed `onlibry-web` Cloudflare version `55ca67e5-22f6-4979-962e-e13d8aac2943` at `https://onlibry-web.mdhabibul12212141.workers.dev`. Owner will perform interactive production acceptance. Rollback to the previous Worker version through Cloudflare deployment history if needed.
