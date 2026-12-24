@@ -4,17 +4,18 @@ import {
   FileText, ExternalLink, Calendar, CheckCircle2, Info
 } from 'lucide-react';
 import { auth } from '../../config/firebase';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 async function api(body) {
   const token = await auth.currentUser.getIdToken(true);
-  const r = await fetch('/api/instagram-autorender?action=current-affairs', {
+  const r = await adminApiFetch('/api/instagram-autorender?action=current-affairs', {
     cache: 'no-store',
     headers: {
       Authorization: `Bearer ${token}`,
       ...(body ? { 'Content-Type': 'application/json' } : {})
     },
     ...(body ? { method: 'POST', body: JSON.stringify(body) } : {})
-  });
+  }, { module: 'InstaPublishX' });
   const j = await r.json().catch(() => null);
   if (!r.ok || !j) throw Error(j?.error || `HTTP ${r.status}`);
   return j.data;

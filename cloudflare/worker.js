@@ -30,7 +30,31 @@ const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:cat
 export default {
   async fetch(request, env, context) {
     // Route same-account backend hosts through service bindings; see upstreams.js.
-    return withUpstreams(env, () => handler(request, env, context));
+    const url = new URL(request.url);
+    const isApi = /^\/api(?:\/|$)/.test(url.pathname);
+    const suppliedId = request.headers.get('X-Request-ID') || '';
+    const requestId = /^[a-z0-9-]{8,80}$/i.test(suppliedId) ? suppliedId : crypto.randomUUID();
+    try {
+      const response = await withUpstreams(env, () => handler(request, env, context));
+      if (!isApi) return response;
+      const headers = new Headers(response.headers);
+      headers.set('X-Request-ID', requestId);
+      headers.set('Cache-Control', headers.get('Cache-Control') || 'no-store');
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+    } catch (cause) {
+      if (!isApi) throw cause;
+      console.error('[Onlibry API failure]', {
+        requestId,
+        method: request.method,
+        route: url.pathname.replace(/\/delete\/.*$/, '/delete/:file'),
+        issue: cause?.name || 'worker-exception',
+        rayId: request.headers.get('cf-ray') || null,
+      });
+      return Response.json({ error: 'API temporarily unavailable', requestId }, {
+        status: 500,
+        headers: { 'X-Request-ID': requestId, 'Cache-Control': 'no-store' },
+      });
+    }
   },
 };
 

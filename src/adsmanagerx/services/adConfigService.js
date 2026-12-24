@@ -1,4 +1,5 @@
 import { PDF_INTERVALS, normalizeConfig } from '../config.js';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 function assertReadable(raw) {
   if (!raw || typeof raw !== 'object' || typeof raw.enabled !== 'boolean' || !PDF_INTERVALS.includes(Number(raw.pdfInterval))) {
@@ -8,20 +9,20 @@ function assertReadable(raw) {
 }
 
 export async function fetchAdConfig(signal){
- const r=await fetch('/api/adsmanagerx',{cache:'no-store',signal});if(!r.ok)throw Error('Settings unavailable');
+ const r=await adminApiFetch('/api/adsmanagerx',{cache:'no-store',signal},{module:'AdsManagerX'});if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Settings unavailable');
  return assertReadable(await r.json());
 }
 export async function saveAdConfig(user,config,secrets){
  if(!user)throw Error('Login required');const token=await user.getIdToken();
  const payload=secrets?{config,secrets}:config;
- const r=await fetch('/api/adsmanagerx',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)});
+ const r=await adminApiFetch('/api/adsmanagerx',{method:'PUT',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(payload)},{module:'AdsManagerX'});
  if(!r.ok){let message='Save failed: '+r.status;try{const body=await r.json();if(body?.error)message=body.error+' ('+r.status+')'}catch{/* ignore error body */}throw Error(message)}
  return normalizeConfig(await r.json());
 }
 async function adminRequest(user,url,options={}){
  if(!user)throw Error('Login required');
  const token=await user.getIdToken();
- const r=await fetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+token}});
+ const r=await adminApiFetch(url,{...options,headers:{...(options.headers||{}),Authorization:'Bearer '+token}},{module:'AdsManagerX'});
  if(!r.ok){let message='Request failed: '+r.status;try{const body=await r.json();if(body?.error)message=body.error+' ('+r.status+')'}catch{/* ignore error body */}throw Error(message)}
  return r.json();
 }
@@ -53,7 +54,7 @@ export async function fetchAdsterraStats(user,{days=7,domain='',group_by='',coun
 }
 export async function fetchAdAnalytics(user,days=7){
  const token=await user.getIdToken();
- const r=await fetch('/api/subscriptionx?action=admin_analytics&section=ads&days='+encodeURIComponent(days),{cache:'no-store',headers:{Authorization:'Bearer '+token}});
+ const r=await adminApiFetch('/api/subscriptionx?action=admin_analytics&section=ads&days='+encodeURIComponent(days),{cache:'no-store',headers:{Authorization:'Bearer '+token}},{module:'AdsManagerX'});
  if(!r.ok){let message='Analytics unavailable: '+r.status;try{const body=await r.json();if(body?.error)message=body.error}catch{/* ignore error body */}throw Error(message)}
  return r.json();
 }

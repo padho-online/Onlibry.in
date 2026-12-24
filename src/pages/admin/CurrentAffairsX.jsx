@@ -1,9 +1,10 @@
 import React,{useEffect,useState} from 'react';
 import {useAuth} from '../../contexts/AuthContext';
 import ReactMarkdown from 'react-markdown';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 import './PostCentricX.css';
 export default function CurrentAffairsX(){const {user}=useAuth();const [view,V]=useState('active'),[page,P]=useState(0),[search,S]=useState(''),[data,D]=useState(null),[draft,E]=useState(null),[busy,B]=useState(false),[error,F]=useState(''),[date,T]=useState('');
-async function call(body,query={view,page:String(page),search}){const r=await fetch('/api/currentaffairsx?'+new URLSearchParams(query),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j;}
+async function call(body,query={view,page:String(page),search}){const r=await adminApiFetch('/api/currentaffairsx?'+new URLSearchParams(query),{method:body?'POST':'GET',headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},...(body?{body:JSON.stringify(body)}:{})},{module:'CurrentAffairsX'});const j=await r.json();if(!r.ok)throw Error(j.error||'Request failed');return j;}
 useEffect(()=>{if(!user)return;let live=true;const timer=setTimeout(()=>{call().then(x=>{if(live)D(x)}).catch(e=>{if(live)F(e.message)})},250);return()=>{live=false;clearTimeout(timer)}},[user,view,page,search]);
 async function act(body){B(true);F('');try{await call(body);D(await call());return true}catch(e){F(e.message);return false}finally{B(false)}}
 async function open(id){B(true);F('');try{const {article}=await call(null,{view:'detail',id});if(!article)throw Error('Article missing');E(article)}catch(e){F(e.message)}finally{B(false)}}

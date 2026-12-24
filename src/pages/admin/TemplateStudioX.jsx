@@ -3,6 +3,7 @@ import {useEffect,useMemo,useRef,useState} from 'react';
 import {templateRequest,loadAsset,ensureTemplateFonts,resolveTemplate,resolveRenderTemplate,articleSections,carouselPlan,removeRenderedSlide,renderPlan,renderPlanItem,releaseSlides,uploadCarousel,composeMeta} from '../../services/carouselTemplateService';
 import {getAllBlogPosts} from '../../blogger/services/blogService';
 import {getExamUpdates} from '../../services/examFetchService';
+import {adminApiFetch} from '../../services/adminApiClient';
 import {categories,HEIGHT,paintSlide,roles,stock,variables,WIDTH} from '../../../lib/instagram-template';
 
 const field='block w-full rounded border border-slate-300 px-2 py-1.5 bg-white';
@@ -158,7 +159,7 @@ export default function TemplateStudioX({onCompose}) {
     try {
       let items=[];
       if (kind==='currentaffairs') {
-        const response=await fetch('/api/render?engine=currentaffairsx&format=json',{cache:'no-store'});
+        const response=await adminApiFetch('/api/render?engine=currentaffairsx&format=json',{cache:'no-store'},{module:'TemplateStudioX'});
         if (!response.ok) throw Error('Current affairs feed unavailable');
         const rows=await response.json();
         items=(Array.isArray(rows)?rows:[]).filter(row=>row.id&&row.title);

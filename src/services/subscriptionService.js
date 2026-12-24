@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { auth } from '../config/firebase';
 import { guestSampleRequest } from './guestSampleRequest.js';
+import { adminApiFetch } from './adminApiClient.js';
 
 const BASE_URL = '/api/subscriptionx';
 export const SUBSCRIPTION_FILE_CART_TYPE = 'subscriptionx-file';
@@ -34,7 +35,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
   const requestOwner = auth.currentUser?.uid;
   let response;
   try {
-    const send = async () => fetch(`${BASE_URL}?${search.toString()}`, {
+    const send = async () => adminApiFetch(`${BASE_URL}?${search.toString()}`, {
       method,
       headers: {
         'Content-Type': 'application/json',
@@ -42,7 +43,7 @@ async function request(action, { method = 'GET', body, params = {}, requireAuth 
       },
       body: ['POST', 'PUT', 'PATCH'].includes(method) ? JSON.stringify(body || {}) : undefined,
       cache: 'no-store'
-    });
+    }, { module: 'SubscriptionX' });
     response = await (action === 'file_delivery' && !requestOwner ? guestSampleRequest(send) : send());
   } catch {
     throw new Error('Could not reach the subscription service. Check your connection.');

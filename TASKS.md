@@ -1145,3 +1145,11 @@ Added a shared body-portal native dialog with viewport bounds, independently scr
 Validation: ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run test:global-modal`, and `npm run build` passed. Puppeteer/Edge coverage includes five viewport sizes, long-form scrolling, nested Escape handling, backdrop dismissal and focus restoration. The requested 80/100/125/150% browser zoom matrix and complete module walk remain for owner acceptance. No data, API/business behavior, cloud resources or student routes changed.
 
 **Release:** Commit `20b688d` is on GitHub main. Cloudflare `onlibry-web` version `24e93a67-2b90-420d-9f57-21e19aabe8a5` is deployed; previous version `dd651c0b-08d7-413d-bd6b-8f4edc188c2a` is the rollback target. Unit suites, modal browser regression, Vite build, Cloudflare production build and handbook PDF verification passed. Live HTTP verification was blocked by DNS resolution in this environment. Owner browser acceptance of the real New Benefit popup and zoom matrix is the next step.
+
+## 24 December 2026 — Global API reliability repair
+
+- Added a shared admin JSON client with bounded GET/HEAD retries, request IDs, JSON response validation and sanitized failure diagnostics; mutation calls do not retry.
+- Hardened the Cloudflare file-admin proxy and Worker API wrapper against invalid upstream responses and application exceptions. PDF retry continues with the same file ID; Apps Script add remains single attempt.
+- Required tests plus `cloudflare/file-admin.test.mjs`, `src/services/adminApiClient.test.mjs`, and `npm run build` passed locally.
+- Observed one production `GET /api/adsmanagerx` 503 caused by Worker `exceededCpu`; no PDF upload event was observed in the short log tail.
+- State: local candidate; push/deploy not yet done. See `docs/api-reliability/PROGRESS.md` for exact release steps.

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 const button = 'rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold disabled:opacity-40';
 
@@ -21,11 +22,11 @@ export default function UsersManager() {
 
   const request = useCallback(async (payload) => {
     const token = await user.getIdToken();
-    const response = await fetch('/api/indexx?engine=users-admin', {
+    const response = await adminApiFetch('/api/indexx?engine=users-admin', {
       method: 'POST',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload)
-    });
+    }, { module: 'Users' });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Account request failed');
     return data;

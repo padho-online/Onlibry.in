@@ -1,13 +1,14 @@
 import React,{useState,useEffect,useCallback,useRef} from 'react';
 import {Link} from 'react-router-dom';
 import {auth} from '../../config/firebase';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 import {Edit,Eye,Trash2,Search,RefreshCw} from 'lucide-react';
 import '../../blogger/styles/blogger.css';
 export default function RecruitFetchX(){
  const [data,setData]=useState(null),[error,setError]=useState(''),[busy,setBusy]=useState(false),[filter,setFilter]=useState('all'),[search,setSearch]=useState(''),[message,setMessage]=useState('');
  const [tab,setTab]=useState('posts'),[kind,setKind]=useState('manual'),[page,setPage]=useState(0),[logs,setLogs]=useState(null);const seq=useRef(0),inflight=useRef(null);
  const params=new URLSearchParams({view:tab,page:String(page),status:filter,search,kind}).toString();
- const request=async(body)=>{const user=auth.currentUser;if(!user)throw Error('Admin login required');const r=await fetch('/api/recruitfetchx'+(body?'':'?'+params),{method:body?'POST':'GET',headers:{Authorization:`Bearer ${await user.getIdToken()}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'});const x=await r.json();if(!r.ok||!x.success)throw Error(x.error||'Request failed');return x;};
+ const request=async(body)=>{const user=auth.currentUser;if(!user)throw Error('Admin login required');const r=await adminApiFetch('/api/recruitfetchx'+(body?'':'?'+params),{method:body?'POST':'GET',headers:{Authorization:`Bearer ${await user.getIdToken()}`,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined,cache:'no-store'},{module:'RecruitFetchX'});const x=await r.json();if(!r.ok||!x.success)throw Error(x.error||'Request failed');return x;};
  const load=useCallback(async()=>{if(inflight.current===params)return;inflight.current=params;const id=++seq.current;try{const next=(await request()).data;if(id!==seq.current)return;if(tab==='logs')setLogs(next['run-logs']);else setData(next);setError('');}catch(e){if(id===seq.current)setError(e.message);}finally{if(id===seq.current)inflight.current=null;}},[params]);
  useEffect(()=>{load();},[load]);
  const mutate=async(body)=>{setBusy(body.id||true);setError('');setMessage('');try{const x=await request(body);setMessage(x.queued?'Generation queued for the next Cloudflare scheduler tick.':'Saved successfully.');await load();}catch(e){setError(e.message);}finally{setBusy(false);}};

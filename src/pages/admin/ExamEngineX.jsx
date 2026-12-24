@@ -1,6 +1,7 @@
 import {approveExamQuestions,clearReviewedQuestionFlags,validateExamDraft} from '../../../examenginex/trusted-import.js';
 import { useEffect, useState } from 'react';
 import { auth } from '../../config/firebase';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
 import { inspectMarkedPdfDocument } from '../../../examenginex/marked-pdf.js';
 import ExamContent from '../../components/ExamContent';
@@ -39,11 +40,11 @@ function pendingPdfFromSession() {
 async function request(action, fields = {}) {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw Error('Admin session required');
-  const response = await fetch('/api/examenginex', {
+  const response = await adminApiFetch('/api/examenginex', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...fields })
-  });
+  }, { module: 'ExamEngineX' });
   const result = await readResponse(response, 'Exam Creator request');
   if (!response.ok) throw Error(result.error || 'Exam request failed');
   return result;

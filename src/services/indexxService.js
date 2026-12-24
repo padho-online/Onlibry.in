@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { adminApiFetch } from './adminApiClient.js';
 
 export async function indexxRequest(
   action,
@@ -17,14 +18,15 @@ export async function indexxRequest(
     ...params
   });
 
-  const response = await fetch(
+  const response = await adminApiFetch(
     `/api/indexx?${query.toString()}`,
     {
       headers: {
         Authorization: `Bearer ${token}`
       },
       cache: 'no-store'
-    }
+    },
+    { module: 'IndexX SEO' }
   );
 
   const result = await response.json();
