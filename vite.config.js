@@ -70,6 +70,14 @@ export default defineConfig(({ mode }) => {
 
     server: {
       proxy: {
+        // The Vite-only admin upload API is hosted by the Cloudflare frontend
+        // Worker. Keep this route independent from the optional local Vercel
+        // API server used by the rest of the application.
+        '/api/file-admin': {
+          target: (env.VITE_ADMIN_API_PROXY_TARGET || 'https://onlibry-web.mdhabibul12212141.workers.dev').replace(/\/+$/, ''),
+          changeOrigin: true,
+          secure: true,
+        },
         '/api': {
           target: 'http://localhost:3000',
           changeOrigin: true
