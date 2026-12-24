@@ -23,3 +23,9 @@ The reported error is from the production `/admin/upload` page. Worker tails cou
 Passed: `node file-worker/file-admin-upload.test.mjs`, `node src/services/adminApiClient.test.mjs`, `node cloudflare/file-admin.test.mjs`, the four mandatory ExamEngineX/AdsManagerX suites, `npm run build`, and `npm run build:cloudflare:production`.
 
 Deployed storage Worker `onlibry` version `d9b5d408-43af-44a9-b665-b1a42d621c1f` and frontend Worker `onlibry-web` version `9f6c1d85-c744-4b8d-9f3f-eddbc68752db`. Owner needs to retry the pending PDF once to confirm production acceptance.
+
+## 24 December 2026 — Cross-origin CORS preflight fix
+
+Root cause of both `/admin/upload` (`publishUploadedDocument`) and `/admin/files` bulk update (`getEditorData` / `sendToSheetGet`) failing with `"Could not reach the service. Check your connection and retry."` was `adminApiFetch` unconditionally setting `X-Request-ID` on cross-origin requests to Google Apps Script (`VITE_SHEET_API_URL`), triggering a CORS preflight `OPTIONS` request that Apps Script rejects.
+
+Updated `src/services/adminApiClient.js` so `X-Request-ID` and `Idempotency-Key` are only attached to same-origin requests, leaving cross-origin requests as CORS simple requests while preserving normalized JSON error handling and diagnostics. Added a cross-origin regression test in `src/services/adminApiClient.test.mjs`.

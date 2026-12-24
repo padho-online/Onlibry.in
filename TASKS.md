@@ -1159,3 +1159,9 @@ Validation: ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run test:glob
 The production `/admin/upload` screen still reported a network failure. The exact request could not be captured in Worker tails from this environment. Added one bounded retry only for the PDF POST, keyed by the session-stable file ID (R2 writes overwrite that same key), and streamed the File object into R2 to avoid an extra full-size memory copy. Added a stream upload fixture and idempotent retry coverage.
 
 Passed the upload/client/proxy fixtures, all four required ExamEngineX/AdsManagerX suites, Vite build and Cloudflare production build. Deployed `onlibry` version `d9b5d408-43af-44a9-b665-b1a42d621c1f` and `onlibry-web` version `9f6c1d85-c744-4b8d-9f3f-eddbc68752db`. Owner acceptance: retry one pending PDF in production.
+
+## 24 December 2026 — Cross-origin Google Apps Script CORS fix
+
+- Fixed `src/services/adminApiClient.js` so `X-Request-ID` and `Idempotency-Key` headers are only added for same-origin requests, preventing CORS preflight failures on cross-origin Google Apps Script (`VITE_SHEET_API_URL`) calls during file upload publishing and Files Manager bulk updates.
+- Added cross-origin regression coverage in `src/services/adminApiClient.test.mjs`.
+- Verified `adminApiClient.test.mjs`, `cloudflare/file-admin.test.mjs`, ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run build`, and `npm run build:cloudflare:production`.

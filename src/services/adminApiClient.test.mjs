@@ -85,4 +85,15 @@ assert.equal(calls, 2);
 assert.equal(response.status, 503);
 assert.equal(payload.diagnostics.issue, 'network');
 
+let crossOriginInit;
+response = await adminApiFetchForTest('https://script.google.com/macros/s/fixture/exec?action=add', { cache: 'no-store' }, {
+  module: 'Files', retry: false,
+}, runtime(async (_url, init) => {
+  crossOriginInit = init;
+  return Response.json({ success: true });
+}));
+assert.equal((await response.json()).success, true);
+assert.equal(crossOriginInit.headers, undefined, 'cross-origin requests must not add custom headers that trigger CORS preflight');
+assert.equal(crossOriginInit.redirect, undefined, 'cross-origin requests must allow redirects');
+
 console.log('Admin API client regressions passed (HTML, empty/malformed response, 401/403/413/429/5xx statuses, Retry-After, bounded GET retry, no mutation retry, request IDs and Ray IDs).');

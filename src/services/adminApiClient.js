@@ -94,13 +94,21 @@ export async function adminApiFetch(input, init = {}, options = {}, runtime = {}
   const requestId = options.requestId || init.headers?.get?.('X-Request-ID') || createRequestId();
   const module = options.module || 'admin';
   const endpoint = endpointPath(input);
-  const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
-  headers.set('X-Request-ID', requestId);
-  if (idempotentPost) headers.set('Idempotency-Key', options.idempotencyKey);
   const base = globalThis.location?.origin || 'https://onlibry.invalid';
   let sameOrigin = false;
   try { sameOrigin = new URL(typeof input === 'string' ? input : input.url, base).origin === base; } catch { /* keep fetch defaults */ }
-  const requestInit = { ...init, headers, ...(sameOrigin ? { redirect: 'error' } : {}) };
+  const rawHeaders = init.headers || (input instanceof Request ? input.headers : undefined);
+  const headers = sameOrigin ? new Headers(rawHeaders) : (rawHeaders ? new Headers(rawHeaders) : undefined);
+  // Cross-origin endpoints (e.g. Google Apps Script) reject custom headers like X-Request-ID in CORS preflight.
+  if (sameOrigin) {
+    headers.set('X-Request-ID', requestId);
+    if (idempotentPost) headers.set('Idempotency-Key', options.idempotencyKey);
+  }
+  const requestInit = {
+    ...init,
+    ...(headers ? { headers } : {}),
+    ...(sameOrigin ? { redirect: 'error' } : {})
+  };
   const started = now();
   let response;
   let networkError = false;
