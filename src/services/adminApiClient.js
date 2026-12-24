@@ -88,13 +88,15 @@ export async function adminApiFetch(input, init = {}, options = {}, runtime = {}
   const random = runtime.random || Math.random;
   const now = runtime.now || Date.now;
   const method = String(init.method || (input instanceof Request ? input.method : 'GET')).toUpperCase();
-  const retryable = options.retry !== false && ['GET', 'HEAD'].includes(method);
-  const maxAttempts = retryable ? Math.max(1, Math.min(MAX_ATTEMPTS, options.maxAttempts || MAX_ATTEMPTS)) : 1;
+  const idempotentPost = method === 'POST' && options.idempotent === true && /^[a-z0-9_-]{8,200}$/i.test(options.idempotencyKey || '');
+  const retryable = options.retry !== false && (['GET', 'HEAD'].includes(method) || idempotentPost);
+  const maxAttempts = retryable ? Math.max(1, Math.min(idempotentPost ? 2 : MAX_ATTEMPTS, options.maxAttempts || (idempotentPost ? 2 : MAX_ATTEMPTS))) : 1;
   const requestId = options.requestId || init.headers?.get?.('X-Request-ID') || createRequestId();
   const module = options.module || 'admin';
   const endpoint = endpointPath(input);
   const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
   headers.set('X-Request-ID', requestId);
+  if (idempotentPost) headers.set('Idempotency-Key', options.idempotencyKey);
   const base = globalThis.location?.origin || 'https://onlibry.invalid';
   let sameOrigin = false;
   try { sameOrigin = new URL(typeof input === 'string' ? input : input.url, base).origin === base; } catch { /* keep fetch defaults */ }

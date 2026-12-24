@@ -90,7 +90,7 @@ export async function uploadDocument(file, { template = null, title = file.name,
     form.append('fileName', title);
     const response = await requestFileAdmin('/upload', {
       method: 'POST', body: form
-    });
+    }, { idempotent: true, idempotencyKey: session.fileId, maxAttempts: 2 });
     const result = await response.json();
     if (!response.ok || !result.success) throw new Error(result.error || 'Upload failed.');
     session.result = { ...result, fileId: result.fileId || session.fileId, fileSize: session.blob.size, mimeType: session.blob.type };

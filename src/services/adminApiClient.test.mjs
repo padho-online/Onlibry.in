@@ -38,6 +38,27 @@ for (const [method, status] of [['POST', 503], ['DELETE', 502], ['PUT', 429]]) {
   assert.equal(calls, 1, `${method} is never automatically retried`);
   assert.equal(response.status, status);
 }
+
+calls = 0;
+const uploadIds = [];
+response = await adminApiFetchForTest('/api/file-admin/upload', { method: 'POST', body: 'repeatable multipart fixture' }, {
+  idempotent: true, idempotencyKey: 'fixture-file-12345678', maxAttempts: 2,
+}, runtime(async (_url, init) => {
+  calls++;
+  uploadIds.push(init.headers.get('Idempotency-Key'));
+  if (calls === 1) throw new TypeError('network unavailable');
+  return Response.json({ success: true });
+}));
+assert.equal(calls, 2, 'explicitly idempotent upload may retry once after a network failure');
+assert.deepEqual(uploadIds, ['fixture-file-12345678', 'fixture-file-12345678']);
+assert.equal((await response.json()).success, true);
+
+calls = 0;
+response = await adminApiFetchForTest('/api/file-admin/upload', { method: 'POST', body: 'payload' }, {
+  idempotent: true, idempotencyKey: 'bad key',
+}, runtime(async () => { calls++; throw new TypeError('network unavailable'); }));
+assert.equal(calls, 1, 'write retry requires a valid idempotency key');
+assert.equal(response.status, 503);
 for (const status of [401, 403, 413]) {
   calls = 0;
   response = await adminApiFetchForTest('/api/test', {}, {}, runtime(async () => {

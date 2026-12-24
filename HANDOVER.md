@@ -1634,3 +1634,9 @@ Added a shared admin API response client with request IDs, status/content-type v
 Observed production evidence: a short `wrangler tail --status error` showed `/api/adsmanagerx` GET with status 503 and Worker outcome `exceededCpu`; the platform termination bypasses JavaScript and may return HTML. No `/api/file-admin/upload` event appeared in that short tail, so the exact upload issue remains unconfirmed.
 
 Verification passed: `node cloudflare/file-admin.test.mjs`, `node src/services/adminApiClient.test.mjs`, all four mandatory ExamEngineX/AdsManagerX tests, `npm run build`, and `npm run build:cloudflare:production`. Released as commits `e795992`, `d67b229`, and `c17a9bb` on `main`; final Cloudflare `onlibry-web` version `3563f9c0-c604-421b-9d75-9179facab86a` is deployed. Owner interactive acceptance is next; rollback through Cloudflare deployment history if needed.
+
+## 24 December 2026 — PDF upload follow-up
+
+Production admin `/admin/upload` continued to show “Could not reach the service.” I confirmed the user was on `https://onlibry.in/admin/upload`. Worker tails could not capture the request here, so the precise failure source remains unconfirmed. I added a two-attempt maximum for the PDF upload only, using the session-stable file ID as the idempotency key; the storage Worker streams the File into R2 instead of allocating a second complete ArrayBuffer. All other writes retain no-retry behavior. A dedicated file-worker fixture and API client retry fixture pass.
+
+Required suites, `npm run build`, and `npm run build:cloudflare:production` passed. Deployed `onlibry` version `d9b5d408-43af-44a9-b665-b1a42d621c1f` and `onlibry-web` version `9f6c1d85-c744-4b8d-9f3f-eddbc68752db`. Owner should retry one PDF to confirm production behavior; no real upload was performed by the assistant.

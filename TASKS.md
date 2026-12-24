@@ -1153,3 +1153,9 @@ Validation: ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run test:glob
 - Required tests plus `cloudflare/file-admin.test.mjs`, `src/services/adminApiClient.test.mjs`, and `npm run build` passed locally.
 - Observed one production `GET /api/adsmanagerx` 503 caused by Worker `exceededCpu`; no PDF upload event was observed in the short log tail.
 - Released in commits `e795992`, `d67b229`, and `c17a9bb` on `main`; final `onlibry-web` version `3563f9c0-c604-421b-9d75-9179facab86a` is deployed. Owner interactive acceptance remains. See `docs/api-reliability/PROGRESS.md`.
+
+## 24 December 2026 — PDF upload retry and streaming follow-up
+
+The production `/admin/upload` screen still reported a network failure. The exact request could not be captured in Worker tails from this environment. Added one bounded retry only for the PDF POST, keyed by the session-stable file ID (R2 writes overwrite that same key), and streamed the File object into R2 to avoid an extra full-size memory copy. Added a stream upload fixture and idempotent retry coverage.
+
+Passed the upload/client/proxy fixtures, all four required ExamEngineX/AdsManagerX suites, Vite build and Cloudflare production build. Deployed `onlibry` version `d9b5d408-43af-44a9-b665-b1a42d621c1f` and `onlibry-web` version `9f6c1d85-c744-4b8d-9f3f-eddbc68752db`. Owner acceptance: retry one pending PDF in production.

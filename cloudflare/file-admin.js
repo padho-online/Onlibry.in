@@ -25,6 +25,8 @@ export async function routeFileAdmin(request, env, { verifyAdmin, forward = fetc
     if (list && cursor) target.searchParams.set('cursor', cursor);
     const outgoing = new Headers({ 'X-Admin-Key': env.FILE_ADMIN_UPSTREAM_SECRET });
     outgoing.set('X-Request-ID', requestId);
+    const idempotencyKey = request.headers.get('Idempotency-Key');
+    if (upload && /^[a-z0-9_-]{8,200}$/i.test(idempotencyKey || '')) outgoing.set('Idempotency-Key', idempotencyKey);
     if (upload) {
       const type = request.headers.get('Content-Type') || '';
       if (!type.startsWith('multipart/form-data;')) return error(415, 'Expected a multipart upload');

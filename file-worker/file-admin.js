@@ -59,8 +59,7 @@ export default {
         }
 
         // Store single file directly in bucket root
-        const fileBuffer = await file.arrayBuffer();
-        await env.MY_BUCKET.put(`${finalFileId}.pdf`, fileBuffer, {
+        await env.MY_BUCKET.put(`${finalFileId}.pdf`, file.stream(), {
           httpMetadata: { contentType: 'application/pdf' }
         });
 
@@ -75,6 +74,11 @@ export default {
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
         });
       } catch (error) {
+        console.warn('[Onlibry file upload failed]', {
+          requestId: request.headers.get('X-Request-ID') || null,
+          idempotencyKey: request.headers.get('Idempotency-Key') || null,
+          issue: error?.name || 'upload-error',
+        });
         return new Response(JSON.stringify({ success: false, error: error.message }), {
           status: 500,
           headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' }
