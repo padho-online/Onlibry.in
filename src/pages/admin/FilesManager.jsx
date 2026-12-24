@@ -11,6 +11,7 @@ import { catalogAdminFetch } from '../../services/catalogAdminService';
 import { syncFilesToD1 } from '../../services/d1Service';
 import { requestFileAdmin } from '../../services/fileAdminTransport';
 import GlobalModal from '../../components/GlobalModal';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 // Google Sheet API URL
 const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
@@ -61,7 +62,7 @@ function FilesManager() {
     // Preserve the existing list during refresh; initial loading is already true.
     try {
       console.log('📡 Loading ALL files from sheet...');
-      const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`);
+      const response = await adminApiFetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, {}, { module: 'Files' });
       const data = await response.json();
       
       console.log('✅ Raw data received:', data);
@@ -131,7 +132,7 @@ function FilesManager() {
   const sendToSheetGet = async (params) => {
     try {
       const urlParams = new URLSearchParams(params);
-      const response = await fetch(`${SHEET_API_URL}?${urlParams.toString()}&t=${Date.now()}`);
+      const response = await adminApiFetch(`${SHEET_API_URL}?${urlParams.toString()}&t=${Date.now()}`, {}, { module: 'Files', retry: false });
       const result = await response.json();
       console.log(`📥 Response for ${params.action}:`, result);
       if (!result.success) throw new Error(result.error || "Sheet rejected the change");
@@ -146,7 +147,7 @@ function FilesManager() {
   const getEditorData = async () => {
     try {
       console.log('📡 Fetching editor data from sheet...');
-      const response = await fetch(`${SHEET_API_URL}?action=getEditorData&t=${Date.now()}`);
+      const response = await adminApiFetch(`${SHEET_API_URL}?action=getEditorData&t=${Date.now()}`, {}, { module: 'Files' });
       const data = await response.json();
       console.log('📊 Editor data:', data);
       return data;
@@ -338,7 +339,7 @@ function FilesManager() {
       let d1Synced = 0;
       if (updatedIds.size > 0) {
         setMessage({ type: 'info', text: `🔄 Syncing ${updatedIds.size} updated file(s) to D1 catalog...` });
-        const freshRes = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' });
+        const freshRes = await adminApiFetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' }, { module: 'Files' });
         const freshData = await freshRes.json().catch(() => ({}));
         if (freshData.success && Array.isArray(freshData.files)) {
           const toSync = freshData.files
@@ -381,7 +382,7 @@ function FilesManager() {
     setSyncingD1(true);
     setMessage({ type: 'info', text: '🔄 Fetching Sheet catalog and syncing to D1...' });
     try {
-      const response = await fetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' });
+      const response = await adminApiFetch(`${SHEET_API_URL}?admin=true&t=${Date.now()}`, { cache: 'no-store' }, { module: 'Files' });
       const data = await response.json();
       if (!response.ok || !data.success || !Array.isArray(data.files)) {
         throw new Error(data.error || 'Could not read files from Google Sheet');
