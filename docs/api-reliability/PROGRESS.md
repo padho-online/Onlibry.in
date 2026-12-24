@@ -14,4 +14,4 @@ Passed: `node cloudflare/file-admin.test.mjs`, `node src/services/adminApiClient
 
 ## Release state and continuation
 
-Released in commit `e795992` on `main`. Deployed `onlibry-web` Cloudflare version `55ca67e5-22f6-4979-962e-e13d8aac2943` at `https://onlibry-web.mdhabibul12212141.workers.dev`. Owner will perform interactive production acceptance. Rollback to the previous Worker version through Cloudflare deployment history if needed.
+Released in commits `e795992`, `d67b229`, and `c17a9bb` on `main`. Final `onlibry-web` Cloudflare version `3563f9c0-c604-421b-9d75-9179facab86a` is deployed at `https://onlibry-web.mdhabibul12212141.workers.dev`. Owner will perform interactive production acceptance. Rollback to the previous Worker version through Cloudflare deployment history if needed.

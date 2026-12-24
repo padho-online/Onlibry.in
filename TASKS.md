@@ -1152,4 +1152,4 @@ Validation: ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run test:glob
 - Hardened the Cloudflare file-admin proxy and Worker API wrapper against invalid upstream responses and application exceptions. PDF retry continues with the same file ID; Apps Script add remains single attempt.
 - Required tests plus `cloudflare/file-admin.test.mjs`, `src/services/adminApiClient.test.mjs`, and `npm run build` passed locally.
 - Observed one production `GET /api/adsmanagerx` 503 caused by Worker `exceededCpu`; no PDF upload event was observed in the short log tail.
-- Released in commit `e795992` on `main`; deployed `onlibry-web` version `55ca67e5-22f6-4979-962e-e13d8aac2943`. Owner interactive acceptance remains. See `docs/api-reliability/PROGRESS.md`.
+- Released in commits `e795992`, `d67b229`, and `c17a9bb` on `main`; final `onlibry-web` version `3563f9c0-c604-421b-9d75-9179facab86a` is deployed. Owner interactive acceptance remains. See `docs/api-reliability/PROGRESS.md`.
