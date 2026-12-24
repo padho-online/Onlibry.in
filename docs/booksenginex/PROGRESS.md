@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+### 25 December 2026 — Book diagram modal styling fix
+
+`BookDialog` (`src/booksenginex/BookDialogs.jsx`) now renders via `GlobalModal` portaled to `document.body` outside `.books-shell` / `.books-public`, so `--bx-*` CSS variables and `.books-shell` / `.books-public` control rules in `src/booksenginex/books.css` no longer applied to `.books-dialog` (causing a transparent modal background and unstyled zoom controls on Book SVG diagrams). Added `.books-dialog` to the `--bx-*` variable block and extended button, `.books-actions`, `.books-primary`, `.books-danger`, and form-control rules in `src/booksenginex/books.css` to `.books-dialog` body/footer elements.
+
 ### 23 December 2026 — Subscription-backed Book permissions
 
 The SubscriptionX Book access path caps reading, PDF, offline and ad-free grants at the earlier of their grant and parent plan expiry. The fixture verifies the boundary even when linked rules still carry active status and a later end date. SubscriptionX and Books API tests passed on base `d64ccec`. Release through the SubscriptionX Worker and verify a restricted Book and its offline lease with a short-lived test plan.

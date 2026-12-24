@@ -1644,3 +1644,7 @@ Required suites, `npm run build`, and `npm run build:cloudflare:production` pass
 ## 24 December 2026 — Cross-origin Google Apps Script CORS fix
 
 Both `/admin/upload` (`publishUploadedDocument` in `src/services/pdfUploadService.js`) and `/admin/files` bulk update (`FilesManager.jsx`) failed with `"Could not reach the service. Check your connection and retry."` because `adminApiFetch` in `src/services/adminApiClient.js` added `X-Request-ID` to cross-origin `VITE_SHEET_API_URL` (`script.google.com`) requests, triggering a CORS preflight `OPTIONS` request rejected by Apps Script. Guarded `X-Request-ID` and `Idempotency-Key` with `sameOrigin` in `src/services/adminApiClient.js` and added a cross-origin regression test in `src/services/adminApiClient.test.mjs`.
+
+## 25 December 2026 — BooksEngineX Book diagram modal styling fix
+
+`BookDialog` uses `GlobalModal` (portaled to `document.body` outside `.books-shell` / `.books-public`), so `.books-dialog` lacked `--bx-*` CSS variables and `.books-shell` / `.books-public` control styles in `src/booksenginex/books.css`, leaving the Book SVG diagram modal transparent with unstyled zoom buttons. Added `.books-dialog` to the `--bx-*` token block and scoped `.books-actions`, button, `.books-primary`, `.books-danger`, and input styles in `src/booksenginex/books.css` to `.books-dialog` body/footer elements.

@@ -1165,3 +1165,7 @@ Passed the upload/client/proxy fixtures, all four required ExamEngineX/AdsManage
 - Fixed `src/services/adminApiClient.js` so `X-Request-ID` and `Idempotency-Key` headers are only added for same-origin requests, preventing CORS preflight failures on cross-origin Google Apps Script (`VITE_SHEET_API_URL`) calls during file upload publishing and Files Manager bulk updates.
 - Added cross-origin regression coverage in `src/services/adminApiClient.test.mjs`.
 - Verified `adminApiClient.test.mjs`, `cloudflare/file-admin.test.mjs`, ExamEngineX smoke/parser, AdsManagerX config/GPT, `npm run build`, and `npm run build:cloudflare:production`.
+
+## 25 December 2026 — BooksEngineX Book diagram modal styling fix
+
+- Updated `src/booksenginex/books.css` so `.books-dialog` (portaled to `document.body` via `GlobalModal`) receives `--bx-*` CSS variables and `.books-actions`, button, `.books-primary`, `.books-danger`, and input styles for its body/footer, fixing the transparent modal background and unstyled zoom controls when tapping SVG diagrams in Books.
