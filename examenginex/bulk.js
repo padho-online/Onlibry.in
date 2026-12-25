@@ -674,7 +674,7 @@ function validateAndComputeNextExam(current, incomingRow, canonicalMaps) {
   }
 
   if (nextStatus === 'published') {
-    if (current.row.origin === 'legacy') {
+    if (current.row.origin === 'legacy' && (operation === 'PUBLISH' || current.formatted.status !== 'published')) {
       return { valid: false, error: 'Legacy paper activation requires completed migration reconciliation before publishing' };
     }
     const validation = validateExamDraft({
