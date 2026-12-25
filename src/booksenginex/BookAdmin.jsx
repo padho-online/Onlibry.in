@@ -56,7 +56,7 @@ const splitTags = value => value.split(',').map(tag => tag.trim()).filter(Boolea
 const bookSections = [
   ['books', 'All books', '/admin/books'],
   ['create', 'Create book', '/admin/books/create'],
-  ['bulk', 'Bulk Metadata (BookBulkX)', '/admin/books/bulk'],
+  ['bulk', 'Sheet Settings', '/admin/books/bulk'],
   ['templates', 'Templates', '/admin/books?panel=templates'],
   ['media', 'Media library', '/admin/books?panel=media'],
   ['categories', 'Categories', '/admin/books?panel=categories'],
@@ -65,10 +65,15 @@ const bookSections = [
   ['settings', 'Settings', '/admin/books?panel=settings'],
 ];
 
-function BooksNav({ panel }) {
+function BooksNav({ panel, onBulkEditFromSheet, syncingSheet }) {
   return <nav className="books-nav" aria-label="BookAdminX sections">
     {bookSections.map(([key, label, to]) =>
       <Link key={key} className="books-nav-link" to={to} aria-current={panel === key ? 'page' : undefined}>{label}</Link>)}
+    {onBulkEditFromSheet && (
+      <button type="button" className="books-nav-link" disabled={syncingSheet} onClick={onBulkEditFromSheet}>
+        {syncingSheet ? 'Syncing Sheet...' : 'Bulk Edit from Sheet'}
+      </button>
+    )}
   </nav>;
 }
 
@@ -1090,10 +1095,39 @@ function AdminList({ user }) {
   async function status(book, value) {
     await requestBooks('status', { user, body: { id: book.id, revision: book.revision, status: value } });
   }
+  async function bulkEditFromSheet() {
+    if (!window.confirm('This will read the "Editor" sheet, update matching books in D1 (blank cells stay unchanged), and clear succeeded rows. Continue?')) return;
+    await run(async () => {
+      const readRes = await requestBooks('bulk-gas', { user, body: { action: 'readEditor' } });
+      if (!readRes?.success) throw Error(readRes?.error || 'Failed to read Editor sheet');
+      const rows = readRes.rows || [];
+      if (!rows.length) {
+        window.alert('Editor sheet has no pending rows.');
+        return;
+      }
+      const res = await requestBooks('bulk-apply', { user, body: { rows, idempotencyKey: 'bookbulk-' + Date.now(), batchSize: 10 } });
+      const succeededSheetRows = (res.results || [])
+        .filter(r => r.status === 'success' || r.status === 'skipped')
+        .map(r => rows[r.rowIndex]?._sheetRow)
+        .filter(Boolean);
+      if (succeededSheetRows.length) {
+        await requestBooks('bulk-gas', {
+          user,
+          body: {
+            action: 'acknowledgeEditor',
+            succeededSheetRows,
+            logs: (res.results || []).map(r => ({ jobId: res.jobId, bookId: r.id, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
+            errors: (res.results || []).filter(r => r.status === 'failed').map(r => ({ bookId: r.id, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.rowIndex] })),
+          },
+        }).catch(() => null);
+      }
+      window.alert(`Bulk Edit from Sheet complete: ${res.succeeded || 0} updated, ${res.failed || 0} failed.`);
+    });
+  }
   const bulk = result.books.filter(book => selected.includes(book.id));
   const archivable = bulk.filter(book => ['unpublished', 'draft'].includes(book.status));
   return <>
-    <BooksNav panel={panel} />
+    <BooksNav panel={panel} onBulkEditFromSheet={bulkEditFromSheet} syncingSheet={busy} />
     {table && <>
       {panel === 'books' && <div className="books-stat-grid">
         {stats.map(([label, value]) => <div className="books-stat" key={label}>

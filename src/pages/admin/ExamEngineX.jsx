@@ -1017,6 +1017,37 @@ export default function ExamEngineX() {
     applyAttempt(result);
   }
 
+  async function bulkEditFromSheet() {
+    if (!window.confirm('This will read the "Editor" sheet, update matching exams in D1 (blank cells stay unchanged), and clear succeeded rows. Continue?')) return;
+    await work(async () => {
+      setStatus('Reading ExamBulkX Editor sheet...');
+      const readRes = await request('bulkGas', { data: { action: 'readEditor' } });
+      if (!readRes?.success) throw Error(readRes?.error || 'Failed to read Editor sheet');
+      const rows = readRes.rows || [];
+      if (!rows.length) {
+        setStatus('Editor sheet has no pending rows.');
+        return;
+      }
+      const res = await request('bulkApply', { data: { rows, idempotencyKey: 'exambulk-' + Date.now(), batchSize: 10 } });
+      const succeededSheetRows = (res.results || [])
+        .filter(r => r.status === 'success' || r.status === 'skipped')
+        .map(r => rows[r.rowIndex]?._sheetRow)
+        .filter(Boolean);
+      if (succeededSheetRows.length) {
+        await request('bulkGas', {
+          data: {
+            action: 'acknowledgeEditor',
+            succeededSheetRows,
+            logs: (res.results || []).map(r => ({ jobId: res.jobId, paperId: r.paperId, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
+            errors: (res.results || []).filter(r => r.status === 'failed').map(r => ({ paperId: r.paperId, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.rowIndex] })),
+          },
+        }).catch(() => null);
+      }
+      await load();
+      setStatus(`Bulk Edit from Sheet complete: ${res.succeeded || 0} updated, ${res.failed || 0} failed.`);
+    });
+  }
+
   return (
     <section className="space-y-4 text-slate-800">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -1026,7 +1057,7 @@ export default function ExamEngineX() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Link to="/admin/examenginex/bulk" className={secondaryBtn}>
-            ExamBulkX (Bulk Metadata)
+            Sheet Settings
           </Link>
           <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
             <Download size={14} /> Sample Excel/CSV Template
@@ -1047,6 +1078,9 @@ export default function ExamEngineX() {
             {{MockCreatorX:'Create New Exam','Review drafts':'Exam editor','Question Bank':'Advanced question tools'}[label] || label}
           </button>
         ))}
+        <button type="button" className={secondaryBtn} disabled={busy} onClick={bulkEditFromSheet}>
+          {busy ? 'Syncing Sheet...' : 'Bulk Edit from Sheet'}
+        </button>
       </nav>
 
       {status && (

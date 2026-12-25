@@ -13,12 +13,12 @@ const btnPrimary = 'inline-flex items-center justify-center rounded-lg bg-indigo
 const btnSecondary = 'inline-flex items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50';
 
 const TABS = [
-  { id: 'editor', label: 'Native Bulk Editor' },
-  { id: 'sheets', label: 'Google Sheets & CSV/XLSX' },
+  { id: 'sheets', label: 'Google Sheets Sync' },
   { id: 'preview', label: 'Preview & Apply' },
   { id: 'history', label: 'History & Rollback' },
   { id: 'taxonomy', label: 'Taxonomy' },
   { id: 'settings', label: 'Settings' },
+  { id: 'editor', label: 'Native Bulk Editor' },
 ];
 
 export default function BulkSyncWorkspace({
@@ -34,7 +34,7 @@ export default function BulkSyncWorkspace({
   adapter,
   onAfterMutate,
 }) {
-  const [activeTab, setActiveTab] = useState('editor');
+  const [activeTab, setActiveTab] = useState('sheets');
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [banner, setBanner] = useState(null);
