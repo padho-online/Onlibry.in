@@ -157,7 +157,7 @@ function formatExamCatalogRow(row, questions = []) {
     paperId: row.paperId,
     identityKind: row.identityKind,
     slug: row.slug,
-    title: row.title || scheme.examination?.title || '',
+    title: scheme.examination?.title || row.title || '',
     description: meta.description || '',
     kind: scheme.examination?.kind || row.identityKind,
     category: meta.category || '',
