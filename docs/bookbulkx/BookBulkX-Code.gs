@@ -95,8 +95,8 @@ function setupBookBulkXSheets() {
 
   READ_ONLY_COLUMNS.forEach(function(colName) {
     var idx = CATALOG_COLUMNS.indexOf(colName);
-    if (idx >= 0) {
-      catalog.getRange(1, idx + 1, catalog.getMaxRows(), 1).setBackground('#f8fafc');
+    if (idx >= 0 && catalog.getMaxRows() > 1) {
+      catalog.getRange(2, idx + 1, catalog.getMaxRows() - 1, 1).setBackground('#f8fafc');
     }
   });
 

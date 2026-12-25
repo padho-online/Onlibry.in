@@ -94,11 +94,11 @@ function setupExamBulkXSheets() {
   var opRule = SpreadsheetApp.newDataValidation().requireValueInList(OPERATIONS, true).setAllowInvalid(false).build();
   editor.getRange(2, 1, 500, 1).setDataValidation(opRule);
 
-  // Protect read-only columns in Catalog
+  // Protect read-only columns in Catalog (data rows only; keep row 1 header dark)
   READ_ONLY_COLUMNS.forEach(function(colName) {
     var idx = CATALOG_COLUMNS.indexOf(colName);
-    if (idx >= 0) {
-      var colRange = catalog.getRange(1, idx + 1, catalog.getMaxRows(), 1);
+    if (idx >= 0 && catalog.getMaxRows() > 1) {
+      var colRange = catalog.getRange(2, idx + 1, catalog.getMaxRows() - 1, 1);
       colRange.setBackground('#f8fafc');
     }
   });
