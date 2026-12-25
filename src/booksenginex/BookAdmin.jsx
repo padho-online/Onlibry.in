@@ -1105,10 +1105,24 @@ function AdminList({ user }) {
         window.alert('Editor sheet has no pending rows.');
         return;
       }
-      const res = await requestBooks('bulk-apply', { user, body: { rows, idempotencyKey: 'bookbulk-' + Date.now(), batchSize: 10 } });
-      const succeededSheetRows = (res.results || [])
+      const batchSize = 10;
+      const runKey = 'bookbulk-' + Date.now();
+      let totalSucceeded = 0;
+      let totalFailed = 0;
+      const allResults = [];
+      for (let offset = 0; offset < rows.length; offset += batchSize) {
+        const chunk = rows.slice(offset, offset + batchSize);
+        const res = await requestBooks('bulk-apply', {
+          user,
+          body: { rows: chunk, idempotencyKey: `${runKey}-b${offset}`, batchSize },
+        });
+        totalSucceeded += res.succeeded || 0;
+        totalFailed += res.failed || 0;
+        allResults.push(...(res.results || []).map(r => ({ ...r, jobId: res.jobId, globalRowIndex: offset + r.rowIndex })));
+      }
+      const succeededSheetRows = allResults
         .filter(r => r.status === 'success' || r.status === 'skipped')
-        .map(r => rows[r.rowIndex]?._sheetRow)
+        .map(r => rows[r.globalRowIndex]?._sheetRow)
         .filter(Boolean);
       if (succeededSheetRows.length) {
         await requestBooks('bulk-gas', {
@@ -1116,12 +1130,12 @@ function AdminList({ user }) {
           body: {
             action: 'acknowledgeEditor',
             succeededSheetRows,
-            logs: (res.results || []).map(r => ({ jobId: res.jobId, bookId: r.id, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
-            errors: (res.results || []).filter(r => r.status === 'failed').map(r => ({ bookId: r.id, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.rowIndex] })),
+            logs: allResults.map(r => ({ jobId: r.jobId, bookId: r.id, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
+            errors: allResults.filter(r => r.status === 'failed').map(r => ({ bookId: r.id, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.globalRowIndex] })),
           },
         }).catch(() => null);
       }
-      window.alert(`Bulk Edit from Sheet complete: ${res.succeeded || 0} updated, ${res.failed || 0} failed.`);
+      window.alert(`Bulk Edit from Sheet complete: ${totalSucceeded} updated, ${totalFailed} failed.`);
     });
   }
   const bulk = result.books.filter(book => selected.includes(book.id));

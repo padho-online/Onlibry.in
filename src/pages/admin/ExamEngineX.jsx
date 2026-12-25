@@ -1028,23 +1028,37 @@ export default function ExamEngineX() {
         setStatus('Editor sheet has no pending rows.');
         return;
       }
-      const res = await request('bulkApply', { data: { rows, idempotencyKey: 'exambulk-' + Date.now(), batchSize: 10 } });
-      const succeededSheetRows = (res.results || [])
+      const batchSize = 10;
+      const runKey = 'exambulk-' + Date.now();
+      let totalSucceeded = 0;
+      let totalFailed = 0;
+      const allResults = [];
+      for (let offset = 0; offset < rows.length; offset += batchSize) {
+        const chunk = rows.slice(offset, offset + batchSize);
+        setStatus(`Syncing ExamBulkX rows ${offset + 1}–${offset + chunk.length} of ${rows.length}...`);
+        const res = await request('bulkApply', {
+          data: { rows: chunk, idempotencyKey: `${runKey}-b${offset}`, batchSize },
+        });
+        totalSucceeded += res.succeeded || 0;
+        totalFailed += res.failed || 0;
+        allResults.push(...(res.results || []).map(r => ({ ...r, jobId: res.jobId, globalRowIndex: offset + r.rowIndex })));
+      }
+      const succeededSheetRows = allResults
         .filter(r => r.status === 'success' || r.status === 'skipped')
-        .map(r => rows[r.rowIndex]?._sheetRow)
+        .map(r => rows[r.globalRowIndex]?._sheetRow)
         .filter(Boolean);
       if (succeededSheetRows.length) {
         await request('bulkGas', {
           data: {
             action: 'acknowledgeEditor',
             succeededSheetRows,
-            logs: (res.results || []).map(r => ({ jobId: res.jobId, paperId: r.paperId, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
-            errors: (res.results || []).filter(r => r.status === 'failed').map(r => ({ paperId: r.paperId, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.rowIndex] })),
+            logs: allResults.map(r => ({ jobId: r.jobId, paperId: r.paperId, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
+            errors: allResults.filter(r => r.status === 'failed').map(r => ({ paperId: r.paperId, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.globalRowIndex] })),
           },
         }).catch(() => null);
       }
-      await load();
-      setStatus(`Bulk Edit from Sheet complete: ${res.succeeded || 0} updated, ${res.failed || 0} failed.`);
+      setExams((await request('exams')).items);
+      setStatus(`Bulk Edit from Sheet complete: ${totalSucceeded} updated, ${totalFailed} failed.`);
     });
   }
 
