@@ -147,7 +147,11 @@ function formatExamCatalogRow(row, questions = []) {
   const meta = scheme.metadata || {};
   const status = row.archivedAt ? 'archived' : row.activeVersion ? 'published' : 'draft';
   const sectionCount = Array.isArray(scheme.sections) ? scheme.sections.length : 0;
-  const totalMarks = questions.length ? computeTotalMarks(scheme, questions) : null;
+  const qCount = Number(row.questionCount ?? questions.length ?? 0);
+  const defaultCorrect = Number(scheme.default?.correct);
+  const totalMarks = questions.length
+    ? computeTotalMarks(scheme, questions)
+    : (Number.isFinite(defaultCorrect) && qCount > 0 ? Number((defaultCorrect * qCount).toFixed(4)) : null);
   const free = row.free === 1 || row.free === true;
   return {
     paperId: row.paperId,
@@ -343,9 +347,7 @@ export async function exportExamCatalog(db) {
   const items = [];
   for (const row of rows) {
     if (isRetiredExam(row.identityKind, row.paperId)) continue;
-    const questions = await all(db, 'SELECT content FROM exam_questions WHERE version_id = ? ORDER BY position', row.versionId);
-    const parsedQuestions = questions.map(q => JSON.parse(q.content));
-    items.push(formatExamCatalogRow(row, parsedQuestions));
+    items.push(formatExamCatalogRow(row));
   }
   const taxonomy = await listExamTaxonomy(db);
   return {
