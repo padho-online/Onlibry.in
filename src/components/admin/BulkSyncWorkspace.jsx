@@ -444,6 +444,27 @@ export default function BulkSyncWorkspace({
     }
   };
 
+  // FilesManager-style 1-click Bulk Update from Sheet (reads Editor -> validates -> applies to D1 -> clears succeeded Editor rows)
+  const handleBulkUpdateFromSheetDirect = async () => {
+    if (!window.confirm('This will read the "Editor" sheet, update matching records in D1 (blank cells stay unchanged), and clear succeeded rows. Continue?')) return;
+    setBusy(true);
+    setBanner({ type: 'info', text: 'Reading Editor sheet...' });
+    try {
+      const res = await adapter.callGas({ action: 'readEditor' });
+      if (!res?.success) throw new Error(res?.error || 'Failed to read Editor sheet');
+      const rows = res.rows || [];
+      if (!rows.length) {
+        setBanner({ type: 'info', text: 'Editor sheet has no pending rows.' });
+        setBusy(false);
+        return;
+      }
+      await executeRows(rows);
+    } catch (err) {
+      setBanner({ type: 'error', text: err.message || 'Bulk Update from Sheet failed' });
+      setBusy(false);
+    }
+  };
+
   const handleSaveSettings = async (e) => {
     e.preventDefault();
     setBusy(true);
@@ -526,6 +547,12 @@ export default function BulkSyncWorkspace({
           <p className="text-sm text-slate-600">{subtitle}</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={handleBulkUpdateFromSheetDirect} disabled={busy || loading} className={btnPrimary}>
+            {busy ? 'Syncing...' : 'Bulk Update from Sheet'}
+          </button>
+          <button type="button" onClick={handleExportToSheets} disabled={busy || loading} className={btnSecondary}>
+            Export Catalog to Sheet
+          </button>
           <button type="button" onClick={loadAll} disabled={busy || loading} className={btnSecondary}>
             Refresh
           </button>
