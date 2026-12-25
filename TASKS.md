@@ -1,5 +1,25 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 25 December 2026 — ExamBulkX V1.0 & BookBulkX V1.0
+
+Implemented two independent Google Sheets + native admin bulk metadata management systems:
+- **ExamBulkX V1.0** (`/admin/examenginex/bulk`, `examenginex/bulk.js`, `examenginex/migrations/0011_exambulkx.sql`, `lib/examenginex-admin.js`, `docs/exambulkx/ExamBulkX-Code.gs`, `src/pages/admin/ExamBulkX.jsx`).
+- **BookBulkX V1.0** (`/admin/books/bulk`, `booksenginex/bulk.mjs`, `subscriptionx/migrations/0034_bookbulkx.sql`, `booksenginex/api.mjs`, `docs/bookbulkx/BookBulkX-Code.gs`, `src/booksenginex/BookBulkX.jsx`).
+- Shared core & UI: `lib/bulk-sync-core.js`, `src/components/admin/BulkSyncWorkspace.jsx`, guide in `docs/BULKX_GUIDE.md`.
+- Verified locally with `examenginex/bulk.test.js`, `booksenginex/bulk.test.mjs`, all required ExamEngineX/BooksEngineX/AdsManagerX regression suites, ESLint, and production builds. Not committed, pushed, or deployed pending explicit release approval.
+
+## 23 December 2026 — SubscriptionX expiry enforcement
+
+Released to GitHub `main` as `43a64e9` and deployed to both Cloudflare Workers. Signed-in production checks confirmed that expired subscription and package grants denied access, while active grants allowed PDF viewing, downloads and ad-free access. The plan explanation checks also passed. Temporary test records were removed. No D1 migration was needed.
+
+Live follow-up confirmed that an active plan started the 200-question **ICET - 2023** paid mock and opened a protected topic in an unlisted test Book. After the same plan expired, a new mock attempt returned 403 and the protected topic returned 404. The test account, Book, grants and attempt were removed.
+
+Live renewal follow-up confirmed that a hidden ₹0 order processed by the deployed fulfillment logic restored both benefits on the same temporary account. The expired plan stayed expired, the renewal opened a new one-day term, and no Razorpay order or charge was created. The public Books checkout gate stayed closed.
+
+## 23 December 2026 — ExamEngineX full JSON file import
+
+**Create New Exam → Import Exam JSON** opens a new editor draft from a local full-paper JSON. It carries exam details, section and question marks, answer keys, passages, explanations and review flags into the editor. This runs locally and uses the existing **Save Draft** workflow. The supplied UGC NET Management mock loaded with 150 questions, two sections, 180 minutes and 300 maximum marks. Chromium and the local Worker draft save/load passed. Review the two questions marked pending and the repeated option warning in question 40. Released to Cloudflare production on 23 December 2026 and pushed to GitHub main as `a396de1`. The live admin imported, saved and reopened all 150 questions as an unpublished draft.
+
 ## HomeSliderX Banner Maker autosave recovery
 
 Autosave now checks the current server draft when a save response is lost or a revision changes. It confirms a save that already landed, or retries if the server draft still matches the editor’s last saved copy. It keeps the editor’s changes available for recovery when another editor saved a different draft. Verified locally against `d6c6d57` with the HomeSliderX API and browser fixtures, required regressions, ESLint and the build. Cloudflare production is live on Worker version `26d46a27-eb75-4b00-9660-79faabca807d` from commit `0772f26`. The live Banner Maker showed **Draft saved** and the updated title persisted after reload.
@@ -1133,3 +1153,19 @@ Satavahana MBA/MCA exact-source verification passed in local workerd and signed-
 ## Browser-free locked PDF preview deployment (18 December 2026)
 
 Deployed file-worker `onlibry` version `a69198cb-8696-4b1c-b2a3-7cea6d67b125` and onlibry-web version `66bbcf38-b4a6-480b-984f-6d75f4abd200`. Rollback: file-worker `40050eeb-af38-484f-ac42-b25a33d4cb30`, onlibry-web `2c0f6c1a-df68-4f69-89e2-142783b82bf2`. Pre-seeded R2 preview cache for all 12 paid PDFs over 20 MB. Tests passed: `node file-worker/preview.test.js`, `node lib/file-preview-pattern.test.mjs`, `node lib/file-preview-gateway.test.mjs`, `node file-worker/delivery.test.js`, `npm run build`, `npm run build:cloudflare:production`.
+
+## 24 December 2026 — Global admin modal repair (local candidate)
+
+- Added `src/components/GlobalModal.jsx` and `GlobalModal.css`: body portal + native top-layer dialog; responsive viewport limits; pinned heading/actions with independently scrollable body; Escape, focus restoration, nested dialog semantics and guarded backdrop dismissal.
+- Migrated SubscriptionX admin dialog wrapper, Home Editor notification dialogs, BooksEngineX authoring/delete dialogs, and the FilesManager upload dialog.
+- Added a Puppeteer/Edge browser regression suite for long content, pinned header/footer, independent scroll, nested dialog Escape behavior, backdrop dismissal and focus restoration at five viewport sizes.
+- Required unit suites, the modal browser regression and `npm run build` passed. The full 80/100/125/150% browser zoom matrix and all admin workflows still need owner review. FilesManager's body-portal file-detail dialog remains its existing native dialog implementation.
+- User requested direct push/deploy; release is pending Git/GitHub/Cloudflare access checks. No deployment has occurred yet.
+
+## 24 December 2026 — Global API reliability repair
+
+- Added a shared admin JSON client with bounded GET/HEAD retries, request IDs, JSON response validation and sanitized failure diagnostics; mutation calls do not retry.
+- Hardened the Cloudflare file-admin proxy and Worker API wrapper against invalid upstream responses and application exceptions. PDF retry continues with the same file ID; Apps Script add remains single attempt.
+- Required tests plus `cloudflare/file-admin.test.mjs`, `src/services/adminApiClient.test.mjs`, and `npm run build` passed locally.
+- Observed one production `GET /api/adsmanagerx` 503 caused by Worker `exceededCpu`; no PDF upload event was observed in the short log tail.
+- State: local candidate; push/deploy not yet done. See `docs/api-reliability/PROGRESS.md` for exact release steps.

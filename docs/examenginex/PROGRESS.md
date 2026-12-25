@@ -1,5 +1,21 @@
 # ExamEngineX progress
 
+## 25 December 2026 — ExamBulkX V1.0
+
+Added independent bulk metadata management (`examenginex/migrations/0011_exambulkx.sql`, `examenginex/bulk.js`, `examenginex/worker.js`, `lib/examenginex-admin.js`, `src/pages/admin/ExamBulkX.jsx`, `docs/exambulkx/ExamBulkX-Code.gs`). Supports all exam metadata fields, 14 bulk operations, formula-injection protection, canonical taxonomy normalization, stale version conflict detection, idempotent batched execution with resume, metadata backup/rollback, `/catalog` visibility filtering, and full preservation of questions, options, answers, KaTeX, SVG, passages, and attempts. Verified with `node examenginex/bulk.test.js` and `node examenginex/smoke.test.js`.
+
+## 23 December 2026 — Live paid mock plan expiry
+
+On deployed main commit `43a64e9`, a disposable signed-in plan holder started **ICET - 2023** with 200 questions. After the plan expired, a fresh start for the same paid mock returned 403 and created no attempt, even though the child grant had a later expiry. The active test attempt was removed without submission. No student route or release configuration changed.
+
+The live renewal follow-up confirmed that the same paid mock returned 403 before renewal and started with all 200 questions after a hidden ₹0 test order activated a fresh term. The new test attempt was removed without submission.
+
+## 23 December 2026 — Full ExamEngineX JSON file picker
+
+**Create New Exam → Import Exam JSON** parses the file locally and fills the editor with the supplied metadata, section and question marking, options, keys, passages and explanations. The import creates a fresh exam identity and retains review statuses. **Save Draft** persists the edited paper. Existing student routes and explanation generation are outside the import path.
+
+Verified on baseline `d64ccec` with the supplied UGC NET Management file, which contains 150 questions, two sections, 180 minutes and a 300-mark maximum. Chromium opened the editor from the file picker, and the isolated Worker saved and reopened the matching question payload. Released to Cloudflare production and GitHub main at `a396de1`. The live admin reopened the saved UGC NET Management draft with all 150 questions after a page reload. See [the handover](../../HANDOVER.md) for the deployed version and review steps.
+
 ## Guest book, PDF, mock and quiz access
 
 The attempt insert atomically enforces one guest attempt per effective exam kind. Existing attempt IDs still resume. The smoke suite covers concurrent starts, mock and quiz independence and a signed-in attempt. The gateway uses a first-party cookie to retain the existing guest owner.

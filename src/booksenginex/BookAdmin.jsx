@@ -56,6 +56,7 @@ const splitTags = value => value.split(',').map(tag => tag.trim()).filter(Boolea
 const bookSections = [
   ['books', 'All books', '/admin/books'],
   ['create', 'Create book', '/admin/books/create'],
+  ['bulk', 'Bulk Metadata (BookBulkX)', '/admin/books/bulk'],
   ['templates', 'Templates', '/admin/books?panel=templates'],
   ['media', 'Media library', '/admin/books?panel=media'],
   ['categories', 'Categories', '/admin/books?panel=categories'],

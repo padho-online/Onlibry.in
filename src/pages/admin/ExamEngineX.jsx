@@ -1,11 +1,13 @@
 import {approveExamQuestions,clearReviewedQuestionFlags,validateExamDraft} from '../../../examenginex/trusted-import.js';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { auth } from '../../config/firebase';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
 import { inspectMarkedPdfDocument } from '../../../examenginex/marked-pdf.js';
 import ExamContent from '../../components/ExamContent';
 import SectionMarks from '../../components/SectionMarks';
-import { generateSampleCsvTemplate, parseExamFile } from '../../utils/examImportParser';
+import { generateSampleCsvTemplate, parseExamFile, prepareFullExamImport } from '../../utils/examImportParser';
 import { detectExamMeta } from '../../utils/examMetaDetect';
 import { buildExtractedDraft, checkImportedScoring } from '../../utils/examPdfDraft';
 import {
@@ -39,11 +41,11 @@ function pendingPdfFromSession() {
 async function request(action, fields = {}) {
   const token = await auth.currentUser?.getIdToken();
   if (!token) throw Error('Admin session required');
-  const response = await fetch('/api/examenginex', {
+  const response = await adminApiFetch('/api/examenginex', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, ...fields })
-  });
+  }, { module: 'ExamEngineX' });
   const result = await readResponse(response, 'Exam Creator request');
   if (!response.ok) throw Error(result.error || 'Exam request failed');
   return result;
@@ -678,6 +680,19 @@ export default function ExamEngineX() {
         default:{correct:1,incorrect:0,unanswered:0},metadata:{sourceTrust:'manual'}}}, 'New examination');
   }
 
+  async function importJsonExam(file) {
+    if (!/\.json$/i.test(file.name)) throw Error('Choose a .json file.');
+    const result = prepareFullExamImport(await parseExamFile(file), 'exam-' + crypto.randomUUID());
+    openParsedExam(result);
+  }
+
+  function openParsedExam(result) {
+    setVersion('');
+    loadDraftIntoEditor(result.draft,
+      `Imported ${result.draft.questions.length} questions across ${result.draft.scheme.sections.length} sections. Review and save the draft.`);
+    setImportErrors(result.warnings);
+  }
+
   async function importSheet() {
     const data = await request('importSheet', { sheet });
     setVersion('');
@@ -790,6 +805,12 @@ export default function ExamEngineX() {
     if (['xlsx', 'xlsm', 'xls', 'csv', 'tsv', 'json', 'docx', 'txt', 'md'].includes(ext)) {
       try {
         const result = await parseExamFile(file, nextMeta);
+        if (result.format === 'json-draft') {
+          const fullExam = prepareFullExamImport(result, 'exam-' + crypto.randomUUID());
+          setParsedImport(fullExam);
+          openParsedExam(fullExam);
+          return;
+        }
         setParsedImport(result);
         if (result.draft) {
           const imported = result.draft;
@@ -1003,9 +1024,14 @@ export default function ExamEngineX() {
           <h1 className="text-2xl font-bold text-slate-900">ExamEngineX</h1>
           <p className="text-xs text-slate-500">Create, edit and publish examinations</p>
         </div>
-        <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
-          <Download size={14} /> Sample Excel/CSV Template
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/admin/examenginex/bulk" className={secondaryBtn}>
+            ExamBulkX (Bulk Metadata)
+          </Link>
+          <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
+            <Download size={14} /> Sample Excel/CSV Template
+          </button>
+        </div>
       </header>
 
       <nav className="flex flex-wrap gap-2" aria-label="ExamEngineX">
@@ -1100,6 +1126,14 @@ export default function ExamEngineX() {
         <div className="space-y-3">
           <div className="flex flex-wrap gap-2">
             {['Google Sheet','PDF using AI','Excel or CSV'].map(mode=><button type="button" key={mode} className={creationMode===mode?button:secondaryBtn} onClick={()=>setCreationMode(mode)}>{mode}</button>)}
+            <label className={secondaryBtn + ' cursor-pointer focus-within:ring-2 focus-within:ring-emerald-600'}>
+              <Upload aria-hidden="true" size={16} /> Import Exam JSON
+              <input type="file" className="sr-only" accept=".json,application/json" disabled={busy} onChange={event => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (file) work(() => importJsonExam(file));
+              }} />
+            </label>
             <button type="button" className={secondaryBtn} onClick={createManual}>Create manually</button>
           </div>
           {creationMode==='Google Sheet'&&(
@@ -1187,7 +1221,10 @@ export default function ExamEngineX() {
                   <button
                     type="button"
                     className={button}
-                    onClick={() => loadDraftIntoEditor(parsedImport.draft, `Loaded ${parsedImport.draft.questions.length} parsed questions into editor.`)}
+                    onClick={() => {
+                      if (parsedImport.format === 'json-draft') openParsedExam(parsedImport);
+                      else loadDraftIntoEditor(parsedImport.draft, `Loaded ${parsedImport.draft.questions.length} parsed questions into editor.`);
+                    }}
                   >
                     <CheckCircle2 size={14} /> Open {parsedImport.draft.questions.length} Questions in Editor
                   </button>
@@ -1587,6 +1624,11 @@ export default function ExamEngineX() {
                       value={review.scheme?.metadata?.category || ''}
                       onChange={(e) => setReview((p) => ({ ...p, scheme: { ...p.scheme, metadata: { ...(p.scheme?.metadata || {}), category: e.target.value } } }))}
                     />
+                  </label>
+                  <label className="text-xs font-medium text-slate-600">
+                    Sub-Category
+                    <input className={input + ' mt-1'} value={review.scheme.metadata?.subCategory ?? review.scheme.metadata?.subject ?? ''}
+                      onChange={event => updateMetadata('subCategory', event.target.value)} />
                   </label>
                   <label className="text-xs font-medium text-slate-600">
                     Duration (minutes)

@@ -75,6 +75,7 @@ export async function catalogBooks({ query, params, pageSize, reject }) {
     if (field === 'category') matches('d.category=? COLLATE NOCASE', value);
     else matches('d.book_id IN (SELECT book_id FROM books_discovery_facets WHERE field=? AND value=?)', field, value);
   }
+  matches("COALESCE(json_extract(v.metadata,'$.visibility'),'visible')<>'hidden'");
   const orderBy = order.cursor ? order.key + (order.descending ? ' DESC,d.slug DESC' : ',d.slug') : order.key;
   const { results } = await query(
     `SELECT d.book_id AS id,d.slug,d.title,d.category,d.reading_access,d.published_at,b.published_version AS version,c.asset_id AS coverAssetId,
@@ -98,8 +99,12 @@ export async function catalogBooks({ query, params, pageSize, reject }) {
 export async function discoverBooks(db, term) {
   const conditions = ' COLLATE NOCASE>=? AND ';
   const end = term + String.fromCodePoint(0x10ffff);
-  const matches = field => db.prepare('SELECT ' + publicFields + ' FROM books_discovery WHERE ' +
-    field + conditions + field + ' COLLATE NOCASE<? ORDER BY ' + field + ' COLLATE NOCASE,slug LIMIT 15').bind(term,end).all();
+  const matches = field => db.prepare(`SELECT d.book_id AS id,d.slug,d.title,d.category,d.description,d.reading_access
+    FROM books_discovery d
+    JOIN books_catalog b ON b.id=d.book_id
+    JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+    WHERE COALESCE(json_extract(v.metadata,'$.visibility'),'visible')<>'hidden' AND d.` +
+    field + conditions + 'd.' + field + ' COLLATE NOCASE<? ORDER BY d.' + field + ' COLLATE NOCASE,d.slug LIMIT 15').bind(term,end).all();
   const [title, category] = await Promise.all([matches('title'), matches('category')]);
   return [...new Map([...title.results, ...category.results].map(book => [book.id, book])).values()].slice(0,15);
 }
@@ -116,7 +121,7 @@ export async function booksInCollection(db, slug) {
     JOIN books_discovery d ON d.book_id=b.id
     JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
     LEFT JOIN books_cover_refs c ON c.book_id=b.id AND c.version=b.published_version
-    WHERE r.collection_slug=? ORDER BY r.book_id LIMIT 200`).bind(slug).all();
+    WHERE r.collection_slug=? AND COALESCE(json_extract(v.metadata,'$.visibility'),'visible')<>'hidden' ORDER BY r.book_id LIMIT 200`).bind(slug).all();
   return results;
 }
 
@@ -125,7 +130,10 @@ export function bookSeoRow(db, slug) {
 }
 
 export async function bookSitemapRows(db) {
-  const { results } = await db.prepare(`SELECT slug,published_at FROM books_discovery
-    WHERE indexable=1 ORDER BY slug LIMIT 1000`).bind().all();
+  const { results } = await db.prepare(`SELECT d.slug,d.published_at FROM books_discovery d
+    JOIN books_catalog b ON b.id=d.book_id
+    JOIN books_versions v ON v.book_id=b.id AND v.version=b.published_version
+    WHERE d.indexable=1 AND COALESCE(json_extract(v.metadata,'$.visibility'),'visible')<>'hidden'
+    ORDER BY d.slug LIMIT 1000`).bind().all();
   return results.map(row => ({ path: '/books/' + row.slug, updated: row.published_at }));
 }

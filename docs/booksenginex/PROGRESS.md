@@ -1,5 +1,25 @@
 # BooksEngineX progress
 
+### 25 December 2026 — BookBulkX V1.0
+
+Added independent bulk metadata management (`subscriptionx/migrations/0034_bookbulkx.sql`, `booksenginex/bulk.mjs`, `booksenginex/content.mjs`, `booksenginex/discovery.mjs`, `booksenginex/api.mjs`, `src/booksenginex/BookBulkX.jsx`, `docs/bookbulkx/BookBulkX-Code.gs`). Supports all book metadata fields, 14 bulk operations, price preservation across Free/Premium switches (`metadata.lastPricePaise`), formula-injection protection, canonical taxonomy normalization, stale revision conflict detection, idempotent batched execution with resume, metadata backup/rollback, discovery/sitemap visibility filtering, and full preservation of units, topics, blocks, IDs, media, progress, and purchases. Verified with `node booksenginex/bulk.test.mjs` and `node booksenginex/api.test.mjs`.
+
+### 23 December 2026 — Subscription-backed Book permissions
+
+The SubscriptionX Book access path caps reading, PDF, offline and ad-free grants at the earlier of their grant and parent plan expiry. The fixture verifies the boundary even when linked rules still carry active status and a later end date. SubscriptionX and Books API tests passed. On live commit `43a64e9`, a disposable restricted Book returned its manifest and protected topic before the plan deadline. After expiry, the topic returned 404 and the Book response contained metadata only. No restricted Book was published in the public catalog, so the fixture was unlisted and removed with its activity after the check. Offline lease expiry remains locally verified.
+
+The live protected topic returned 404 for an expired plan and returned its actual text after ₹0 renewal on the same test account. The new term's expiry appeared in the Book read capability. The Books checkout setting was preserved.
+
+### 22 December 2026 — Responsive layout for collections without subgroups
+
+Continued the existing grouping implementation. A metadata field qualifies when it has at least two distinct named values and at least one value shared by multiple books. Grouped collections use the existing horizontal shelves, including a row for books without a value in the chosen field. Other collections use a width-based desktop grid and two columns on mobile. The breakpoint is scoped to collection book grids.
+
+The full browser fixture passed, including a single-semester collection with unique subjects and a grouped linked collection with a scrollable shelf. The Books API suite, required regressions and both builds passed. Released from baseline `c9e2f3a` as local commit `d6c6d57`. Cloudflare version `bf8932fa-0928-4687-b877-f99ec24cb2a1` serves 100% of `onlibry-web` traffic. Live Chromium verified the single-semester grid at 1024, 1440 and 390 px and the MBA semester shelves at 1440 and 390 px. See [the handover](../../HANDOVER.md) for production verification and rollback.
+
+### 22 December 2026 — Collection sub-grouped horizontal rows
+
+Opening any collection in `/books?tab=collections` now groups its books into horizontal-scrolling `BookShelf` rows by the highest-priority classifying field with at least 2 distinct values (`semester`, `academicYear`, `course`, `examination`, `subject`, `university`, `year`, `category`, excluding the currently opened collection field), with all books rendered in each row and no "See all" button. `booksenginex/discovery.mjs` and `booksenginex/api.mjs` return the classifying metadata fields and support up to 200 books per collection view. Deployed to Cloudflare `onlibry-web` production version `300db55b-2ffd-4f86-92e1-1a1f13afea87`.
+
 ### 20 December 2026 — Collection browsing layout
 
 The public Books catalog now uses the PDF Files arrangement for Collections. The overview groups collection cards into horizontal rows with “See all” grids and collection search. Collection pages show breadcrumbs, a header and horizontal rows of existing BookCard components. Metadata collections support search within the collection. The earlier filtered catalog URLs and linked collection URLs still resolve.
@@ -234,3 +254,6 @@ Continued from `aec8b3e`. Publishing now applies a module-level version retentio
 The loopback acceptance harness now records a one-way actor hash per verified identity and exposes read-only evidence endpoints (`/_acceptance/state`, `/_acceptance/books`, `/_acceptance/progress`), so acceptance can be verified without printing account identifiers. `isolation-preflight.mjs` passes 21/21: loopback-only HTML, CSP without hosted Firestore or Razorpay, disabled checkout, no `/api/*` proxying beyond Books, 401 for anonymous admin actions, 403 for cross-origin writes and foreign hosts, and in-memory D1 at 28 migrations.
 
 Still open: the authenticated admin and student run. The in-app browser cannot complete Firebase sign-in, so it has to happen in Chrome/Edge at `http://localhost:4179/login`. After that, hosted Browser Rendering, private R2 verification and the production migration/rollback rehearsal unblock.
+## 24 December 2026 — Shared admin dialog surface
+
+BooksEngineX authoring and deletion dialogs now use the shared body-portal native dialog surface. The shared shell provides top-layer rendering, viewport-bounded independent body scrolling, a stable header, Escape handling, focus restoration and nested modal support. Local verification is pending; do not claim responsive browser acceptance until desktop/mobile/zoom interactions are exercised.
