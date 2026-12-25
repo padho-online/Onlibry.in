@@ -4,14 +4,14 @@ const spaRoutes = [
   '/admin/pdf-branding', '/admin/filecollectionsx', '/admin/upload', '/admin/files',
   '/admin/home', '/admin/users', '/admin/algorithmx', '/admin/user-activity', '/admin/seo',
   '/admin/currentaffairsx', '/admin/recruitfetchx', '/admin/adsmanagerx', '/admin/instagram',
-  '/admin/examenginex', '/admin/subscriptionx', '/admin/notice-feedback', '/admin/user-manual',
+  '/admin/examenginex', '/admin/examenginex/bulk', '/admin/subscriptionx', '/admin/notice-feedback', '/admin/user-manual',
 ];
 
 export const spaRewrites = [
   ...spaRoutes, '/books', '/books/:bookSlug', '/books/:bookSlug/read',
   '/books/:bookSlug/read/:unitId', '/books/:bookSlug/read/:unitId/:topicId',
   '/books/:bookSlug/read/:unitId/:topicId/:questionId',
-  '/admin/books', '/admin/books/create', '/admin/books/:bookId/edit', '/search', '/files/collections/:slug', '/files/search', '/files/search/*',
+  '/admin/books', '/admin/books/create', '/admin/books/bulk', '/admin/books/:bookId/edit', '/search', '/files/collections/:slug', '/files/search', '/files/search/*',
   '/mock-test/:examName', '/quiz/:quizName', '/notification/:id', '/info/:tab', '/viewer/:fileId',
   '/blog/dashboard', '/blog/create', '/blog/edit/:id',
 ];
