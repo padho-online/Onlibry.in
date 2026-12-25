@@ -114,6 +114,16 @@ Offline copies are stored in the same browser and device. Restricted copies need
 
 For a signed-in reader's topic report, open **Notice & Feedback → Book issues**. Check the reported publication version and topic before editing. Use **Book read** in **User Activities** to see meaningful read events.
 
+## BookBulkX V1.0 (Google Sheets Bulk Metadata)
+
+**BookAdminX** ke navigation bar me **Bulk Edit from Sheet** button aur **Sheet Settings** (`/admin/books/bulk`) diya gaya hai. Yeh FilesManager ke Google Sheets Editor mechanism par kaam karta hai:
+
+1. **Spreadsheet**: Alag Google Sheet (`Onlibry — BookBulkX`) me 8 tabs hote hain (`Catalog`, `Editor`, `Taxonomy`, `Settings`, `Sync Logs`, `Errors`, `Trash`, `Backup`).
+2. **Export Catalog to Sheet**: `/admin/books/bulk` → **Export Catalog to Sheet** database ke saare books (active `Catalog` aur archived `Trash`) aur canonical `Taxonomy` dropdowns sheet me bhejta hai. Pending `Editor` rows overwrite nahi hoti.
+3. **Edit in Sheet (`Editor` tab)**: `Catalog` se `id` copy karke `Editor` tab me paste karein, `operation` (`UPDATE`, `ADD_TAGS`, `REMOVE_TAGS`, `REPLACE_TAGS`, `CLEAR_FIELD`, `PUBLISH`, `UNPUBLISH`, `SHOW`, `HIDE`, `MAKE_FREE`, `MAKE_PREMIUM`, `ARCHIVE`, `RESTORE`, `DELETE`) chunein, aur sirf wahi columns bharein jo badalne hain. Blank cells unchanged rehti hain; kisi field ko explicitly clear karne ke liye `__CLEAR__` likhein ya `CLEAR_FIELD` use karein.
+4. **Sync to D1 (`Bulk Edit from Sheet`)**: **BookAdminX** nav bar me **Bulk Edit from Sheet** click karne par system `Editor` sheet padhta hai, server-side validate karta hai (`validateBook`, revision conflict check, formula injection protection), D1 me apply karta hai, pre-sync snapshot `book_bulk_backups` me save karta hai, aur sirf successful rows ko `Editor` se clear karta hai. Failed rows `Errors` aur `Sync Logs` me rehti hain.
+5. **Preservation & Rollback**: Metadata-only sync se book units, topics, blocks, media assets, highlights, notes, reader progress, aur purchases bilkul nahi badalte. `MAKE_FREE` aur `MAKE_PREMIUM` ke beech switch karne par price `lastPricePaise` me preserve rehta hai. Kisi bhi update ko `/admin/books/bulk` → **History & Rollback** se wapas restore kiya ja sakta hai.
+
 # FileCollectionsX
 @overview|FileCollectionsAdmin|/admin/filecollectionsx|collection
 
@@ -191,7 +201,7 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 |---|---|
 | CSV/TSV/XLSX/XLSM/supported XLS | First row has Section, Question, Option A, Option B, optional C/D/E, Correct, Explanation, Marks, Negative. **Sample Excel/CSV Template** then **Import** and **Open Questions in Editor**. |
 | Google Sheets | Applicable import handles sheet columns through service. Use the same logical question headers, verify access and preview. Live Sheet run not tested for this manual. |
-| JSON | Question array or questions/rows wrapper; option object IDs or named option columns. Draft accepts questions + scheme. Valid sample appendix. |
+| JSON | **Create New Exam → Import Exam JSON** then choose a local full draft with `questions` and `scheme`, such as `exam-full-draft.json`. The editor opens with exam details, section marks, answer keys, passages and explanations. Review and choose **Save Draft**. Question arrays or rows wrappers still use **Excel or CSV**. |
 | DOCX/TXT/MD | Q1., A), B), Answer: B, optional Explanation. Unstructured text may require queued extraction. |
 | PDF or image | Legible question source, queue through **Queue Gemini AI Extraction**. **Check job**, **Recent import jobs**, **Open Extracted Draft in Editor**. |
 
@@ -200,7 +210,7 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 ### Exam workspace tabs
 
 - **Exams** summary, Category/Publication status, view/edit, duplicate, publish/archive controls.
-- **Create New Exam** internal MockCreatorX. **Google Sheet**, **PDF using AI**, **Excel or CSV**, and **Create manually**. Import fields and recent jobs depending on source. PDF mode exposes queued extraction and official source evidence. **Google Sheet URL or ID > Import**.
+- **Create New Exam** internal MockCreatorX. **Google Sheet**, **PDF using AI**, **Excel or CSV**, **Import Exam JSON**, and **Create manually**. Import fields and recent jobs depending on source. PDF mode exposes queued extraction and official source evidence. **Google Sheet URL or ID > Import**.
 - **Exam editor** (internal Review drafts): title/settings, sections, list of questions, preview and publication. Conditional **Preview original PDF region** compares extracted content with crop. **Hide Hindi** affects editor visibility. **Save Changes** and **Save Draft** persist the selected draft.
 - **Advanced question tools** (Question Bank): kind/state and search filters, **Refresh**, **Next Page**, **Open Full Paper Editor** and QA. Source quality issues can require explicit paid verification, not automatic approval.
 - **Test an attempt**: **Start admin test attempt**, **Resume saved attempt**, **Save answers**, **Submit**. Use a training draft, not a live student's record.
@@ -208,6 +218,16 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 ### Explanations and audit
 
 From owned submitted result **ⓘ Explanation** is on demand. Admin per-question actions **Generate explanation**, **Generate**, **Regenerate**, **Retry**, **Approve**, **Invalidate**, **Save manual** current status ke hisaab se. Creation, import or publish does not bulk-generate explanations. **Retry extraction** / **Retry source checks and audit** last error and quota read karke run karein. Spreadsheet conversions, invalid options, mismatched languages, PDF crop sourcing and disputed keys pe specific review karein. Official results and timestamps read-only preserved except supported owner operations. Student traffic cutover authorized release gate mein hai.
+
+### ExamBulkX V1.0 (Google Sheets Bulk Metadata)
+
+**ExamEngineX** ke navigation bar me **Bulk Edit from Sheet** button aur header me **Sheet Settings** (`/admin/examenginex/bulk`) diya gaya hai. Yeh Books se bilkul alag, independent Google Sheet (`Onlibry — ExamBulkX`) aur `examenginex` D1 database par kaam karta hai:
+
+1. **8-Tab Sheet Structure**: `Catalog`, `Editor`, `Taxonomy`, `Settings`, `Sync Logs`, `Errors`, `Trash`, aur `Backup`.
+2. **Export Catalog to Sheet**: `/admin/examenginex/bulk` → **Export Catalog to Sheet** saare active exams (`Catalog`) aur archived exams (`Trash`) ko read-only `questionCount`, `sectionCount`, `totalMarks`, `versionId`, aur `createdAt`/`updatedAt` ke saath export karta hai.
+3. **Edit in Sheet (`Editor` tab)**: `Catalog` se `paperId` copy karke `Editor` tab me paste karein, `operation` (`UPDATE`, `ADD_TAGS`, `REMOVE_TAGS`, `REPLACE_TAGS`, `CLEAR_FIELD`, `PUBLISH`, `UNPUBLISH`, `SHOW`, `HIDE`, `MAKE_FREE`, `MAKE_PREMIUM`, `ARCHIVE`, `RESTORE`, `DELETE`) select karein, aur sirf badalne wale fields bharein (blank = unchanged, `__CLEAR__` = clear field).
+4. **Sync to D1 (`Bulk Edit from Sheet`)**: **ExamEngineX** nav bar me **Bulk Edit from Sheet** click karne par system `Editor` rows read karta hai, `validateExamDraft` / `paperMarking` aur `versionId` conflict check karta hai, D1 me apply karta hai, `exam_bulk_backups` snapshot save karta hai, aur succeeded rows ko `Editor` se clear karta hai.
+5. **Preservation & Rollback**: Metadata-only sync se exam questions, options, correct answers, explanations, shared passages, KaTeX, SVG diagrams, aur student attempts bilkul untouched rehte hain. Kisi bhi mutation ko `/admin/examenginex/bulk` → **History & Rollback** se rollback kiya ja sakta hai.
 
 # SubscriptionX
 @overview|SubscriptionManager|/admin/subscriptionx|subscription,subscription-plans
@@ -222,6 +242,8 @@ From owned submitted result **ⓘ Explanation** is on demand. Admin per-question
 6. Live one-time purchase test pending. Existing subscriptions, Razorpay charge and verified ownership status change na karein for documentation/demo.
 
 In a Books-enabled environment, open **Package Manager → Onlibry Books benefits**. Enable **Include book benefits**, then choose **Book reading**, **Book PDF downloads**, or **Book offline access** independently. **Ad-free** applies to books covered by that package. Choose **All books**, select books in the live catalog, or enter a Book ID to add or exclude an exact book. For a dynamic package that covers books only, select **Match all conditions** and set **Content type** equal to `book` before adding category or title conditions. Check the validity period before saving.
+
+In **Subscriptions**, **Extend** updates the expiry of the plan and its active benefits. Reading, downloads, ad-free access and explanation benefits end when their plan or purchase term expires. Lifetime purchases and separately purchased benefits follow their own terms.
 
 **Troubleshooting.** Paid but locked: check exact payment/UID/item, captured status, grant scope, expiry and partial fulfillment. Replay should be idempotent. Second checkout mat open karein. Failed verification or webhook conflict provider record se reconcile. Refund and revoke different effects. Ad-free, download and reading separate permissions.
 
@@ -411,3 +433,7 @@ JSON mein keys aur strings double quotes mein, number aur boolean quotes ke baha
 | Exam/collection | Operational import JSON, distinct from template formats. |
 
 Template creation cheat sheet: **shape** fill rectangle, **text** wraps/fits inside its box, **image** URL/field with fit and optional rounded corners; bigger density reduces readable text. Headers, footers, logo, charts or images are render compositions; do not invent unsupported layer types. Full values and limits follow in JSON dictionaries.
+
+### Admin dialogs
+
+Admin dialogs use the shared modal surface. The title and close control stay visible while the dialog body scrolls; action buttons supplied in the footer stay visible as well. Use the close button or Escape to close when the workflow allows it. Clicking the backdrop closes only dialogs that permit it. The page behind a modal is inert until the dialog closes, and keyboard focus returns to the control that opened it. Long forms remain inside the viewport on small screens and browser zoom.

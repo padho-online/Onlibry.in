@@ -2,10 +2,10 @@
   "modules": 17,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 142,
+  "subsections": 141,
   "tabs": 74,
-  "controls": 1375,
-  "settings": 711,
+  "controls": 1378,
+  "settings": 712,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "8a3fa4563f70e0631deb15dd9f78c1211eb90214",
+  "revision": "7e52a017f7f61aa5db78aabc5b87c4ce67070d80",
   "chapterList": [
     {
       "n": 1,
@@ -47,7 +47,7 @@
         "/admin/upload",
         "/admin/files"
       ],
-      "subsections": 5,
+      "subsections": 4,
       "tabs": 0,
       "controls": 47,
       "settings": 20
@@ -136,8 +136,8 @@
       ],
       "subsections": 7,
       "tabs": 5,
-      "controls": 114,
-      "settings": 43
+      "controls": 117,
+      "settings": 44
     },
     {
       "n": 8,
