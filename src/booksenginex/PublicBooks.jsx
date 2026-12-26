@@ -678,7 +678,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         <span style={{ width: progressPercent + '%' }} />
       </div>}
       {preview ? topics.map(({ item }) => <section id={item.id} key={item.id}>
-        <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} />)}
+        <h2>{item.title}</h2>{item.blocks.map(block => <BookBlock key={block.id} block={block} user={previewUser} responsiveTables />)}
       </section>) : currentTopic ? <>
         {progressReady && selection && selectedBlock && <div className="books-selection-tools" role="toolbar" aria-label="Selection tools"
           style={selection.position ? { top: selection.position.top, left: selection.position.left } : undefined}

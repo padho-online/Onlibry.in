@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## 26 December 2026 — BooksEngineX ResponsiveTableX
+
+The shared `BookBlock` renderer applies ResponsiveTableX in online reading, offline reading and reader previews. Cloudflare version `b9e41fc8-710e-4b38-bd25-754ed031f78d` serves all `onlibry-web` traffic. The release used the eight reader files from the verified patch. The Worker module matched the prior release byte for byte, and its bindings and runtime settings matched.
+
+Run `node booksenginex/responsive-table.browser.test.mjs` for the browser regression. Live Edge passed all nine widths on the original Total Quality Management v12 table. The rollback version is `48c70d0d-b4ee-4aa9-8dc9-f8b7110a8196`. [BooksEngineX progress](docs/booksenginex/PROGRESS.md)
+
 ## 23 December 2026 — SubscriptionX expiry enforcement
 
 Baseline `d64ccec` with pre-existing worktree changes. `subscriptionx/active-grants.js`, `worker.js` and `book-access.js` apply the effective expiry to file, exam, book, download, ad-free, explanation and collection-access checks. The existing **Extend** action updates active plan benefits in one batch. Expired purchase receipts remain in history and report inactive access. `FileViewer.jsx` and `useHomepageAdAccess.js` recheck open pages at benefit deadlines. Regression fixtures are in `subscriptionx/test.js`. The admin handbook, control inventory and downloadable PDF were refreshed.

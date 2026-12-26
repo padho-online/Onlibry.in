@@ -123,14 +123,7 @@ export function renderMathInHtml(sanitizedHtml) {
   if (typeof sanitizedHtml !== 'string' || !hasMathDelimiters(sanitizedHtml)) {
     return sanitizedHtml;
   }
-  // Protect <pre>...</pre>, <code>...</code>, and <svg>...</svg> from math replacement
-  const preserved = [];
-  const masked = sanitizedHtml.replace(/<(pre|code|svg)\b[\s\S]*?<\/\1>/gi, full => {
-    const idx = preserved.push(full) - 1;
-    return `\u0000PRESERVE${idx}\u0000`;
-  });
-
-  const rendered = masked.replace(
+  const renderText = text => text.replace(
     /(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\\\([\s\S]+?\\\)|\$(?!\s)(?:\\.|[^$\\\n<])+?(?<!\s)\$)/g,
     (full) => {
       if (full.startsWith('$') && !full.startsWith('$$')) {
@@ -146,7 +139,15 @@ export function renderMathInHtml(sanitizedHtml) {
     },
   );
 
-  return rendered.replace(/\u0000PRESERVE(\d+)\u0000/g, (_, idx) => preserved[Number(idx)]);
+  // Leave tags and their attributes intact, as well as preformatted code and SVG.
+  const markup = /<(pre|code|svg)\b[^>]*>[\s\S]*?<\/\1>|<!--[\s\S]*?-->|<(?:[^<>"']|"[^"]*"|'[^']*')+>/gi;
+  let rendered = '';
+  let offset = 0;
+  for (const match of sanitizedHtml.matchAll(markup)) {
+    rendered += renderText(sanitizedHtml.slice(offset, match.index)) + match[0];
+    offset = match.index + match[0].length;
+  }
+  return rendered + renderText(sanitizedHtml.slice(offset));
 }
 
 const BOOK_SVG_ALLOWED_TAGS = [

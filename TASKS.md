@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 26 December 2026 — BooksEngineX ResponsiveTableX
+
+ResponsiveTableX is live on `onlibry-web` at 100% as version `b9e41fc8-710e-4b38-bd25-754ed031f78d`. The original healthcare table in Total Quality Management v12 passed at all nine viewport widths. [BooksEngineX progress](docs/booksenginex/PROGRESS.md)
+
 ## 23 December 2026 — SubscriptionX expiry enforcement
 
 Implemented and verified locally on `d64ccec`. Subscription benefits are capped by both the plan and the grant, and timed package or independent benefit access ends at its stored expiry. File and ad access refresh at their own deadlines. Pending release to the SubscriptionX Worker and onlibry-web, then signed-in verification with a short-lived test entitlement. No D1 migration is needed.

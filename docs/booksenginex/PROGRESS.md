@@ -1,5 +1,13 @@
 # BooksEngineX progress
 
+## 26 December 2026 — ResponsiveTableX
+
+`PublicBooks.jsx` and `ReadingTopic.jsx` route reader tables through `BookBlock.jsx`. Structured tables render in `ResponsiveTableX.jsx`. Permitted HTML table structure and formatting pass through `responsive-table.js` and receive one scroll wrapper. `books.css` sets content-aware minimum widths and lets the browser size column tracks and merged cells. `reading-normalize.js` keeps table callout formatting and `mathSvg.js` preserves HTML attributes while rendering math in text.
+
+The original eight-row, four-column table is `tqm5-q10-a2` in Total Quality Management v12, Unit V, TQM in Health-Care Services, question 10. Live Edge verified horizontal table swipes and vertical reader swipes at 320, 360, 375, 390 and 430 px. The table fit at 768, 820, 1024 and 1440 px. Intangibility stayed on one line at all nine widths. Every cell matched the published topic and the page and reader had zero horizontal overflow. [Original healthcare table](https://onlibry.in/books/total-quality-management/read/9b79957d-f0a4-4d36-a59d-ad7709611024/tqm5-healthcare/tqm5-q10)
+
+Cloudflare `onlibry-web` version `b9e41fc8-710e-4b38-bd25-754ed031f78d` serves 100% of traffic. Production reader JS and CSS matched the release files byte for byte. The Worker module, runtime settings and all 58 bindings matched the previous version, `48c70d0d-b4ee-4aa9-8dc9-f8b7110a8196`.
+
 ### 25 December 2026 — Book diagram modal styling fix
 
 `BookDialog` (`src/booksenginex/BookDialogs.jsx`) now renders via `GlobalModal` portaled to `document.body` outside `.books-shell` / `.books-public`, so `--bx-*` CSS variables and `.books-shell` / `.books-public` control rules in `src/booksenginex/books.css` no longer applied to `.books-dialog` (causing a transparent modal background and unstyled zoom controls on Book SVG diagrams). Added `.books-dialog` to the `--bx-*` variable block and extended button, `.books-actions`, `.books-primary`, `.books-danger`, and form-control rules in `src/booksenginex/books.css` to `.books-dialog` body/footer elements.
