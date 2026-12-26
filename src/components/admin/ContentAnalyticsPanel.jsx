@@ -29,6 +29,8 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const [subTab, setSubTab] = useState('posts');
+  const [page, setPage] = useState(0);
+  const PAGE_SIZE = 20;
 
   const load = useCallback(async (range) => {
     if (!user) return;
@@ -98,6 +100,13 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
 
   const byDate = data?.byDate || [];
   const summary = data?.summary || {};
+  const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages - 1);
+  const pagedPosts = filteredPosts.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+
+  useEffect(() => {
+    setPage(0);
+  }, [search, applied, subTab]);
 
   return (
     <div className="space-y-4">
@@ -205,7 +214,7 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredPosts.map(row => (
+                  {pagedPosts.map(row => (
                     <tr key={row.key} className="hover:bg-slate-50">
                       <td className="px-4 py-3">
                         <div className="font-medium text-slate-900">{row.title}</div>
@@ -222,6 +231,32 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                   )}
                 </tbody>
               </table>
+              {filteredPosts.length > PAGE_SIZE && (
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
+                  <span>
+                    Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredPosts.length)} of {filteredPosts.length}
+                  </span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={safePage === 0}
+                      onClick={() => setPage(p => Math.max(0, p - 1))}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+                    >
+                      Previous
+                    </button>
+                    <span>Page {safePage + 1} of {totalPages}</span>
+                    <button
+                      type="button"
+                      disabled={safePage + 1 >= totalPages}
+                      onClick={() => setPage(p => Math.min(totalPages - 1, p + 1))}
+                      className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm disabled:opacity-40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
