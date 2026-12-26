@@ -1,9 +1,14 @@
-import React,{useCallback,useEffect,useState} from 'react';
+import React,{useCallback,useEffect,useRef,useState} from 'react';
 import {useAuth} from '../../contexts/AuthContext';
 import ReactMarkdown from 'react-markdown';
 import { adminApiFetch } from '../../services/adminApiClient.js';
 import ContentAnalyticsPanel from '../../components/admin/ContentAnalyticsPanel.jsx';
+import CurrentAffairsMcqEditor from '../../components/admin/CurrentAffairsMcqEditor.jsx';
+import HtmlEditor from '../../blogger/components/HtmlEditor';
+import { sanitizeHtml } from '../../blogger/utils/sanitizeHtml';
 import './PostCentricX.css';
+
+const isHtmlBody = s => /<(?:p|h[1-6]|div|ul|ol|li|table|blockquote|pre|img|br|hr|strong|em)\b[^>]*>/i.test(s || '');
 
 const EMPTY_DRAFT = {
   isNew: true,
@@ -26,6 +31,7 @@ export default function CurrentAffairsX(){
   const [error,F]=useState('');
   const [date,T]=useState('');
   const [viewsById,setViewsById]=useState({});
+  const editorRef=useRef(null);
 
   async function call(body,query={view,page:String(page),search}){
     const r=await adminApiFetch('/api/currentaffairsx?'+new URLSearchParams(query),{
@@ -135,23 +141,41 @@ export default function CurrentAffairsX(){
         </div>
 
         {draft?(
-          <div className="border rounded-xl bg-white p-4 space-y-3">
+          <div className="border rounded-xl bg-white p-4 space-y-4">
             <h2 className="font-bold text-lg">{draft.isNew?'Create custom article':'Article editor'}</h2>
-            {(draft.isNew?['title','description','category','image','body','mcqs']:['title','description','category','body','mcqs']).map(k=>(
+            {(draft.isNew?['title','description','category','image']:['title','description','category']).map(k=>(
               <label key={k} className="block text-sm font-medium">
                 <span className="capitalize">{k==='image'?'Cover image URL (optional)':k}</span>
                 <textarea
                   className={field+' mt-1'}
-                  rows={k==='body'?16:k==='mcqs'?8:k==='description'?3:1}
+                  rows={k==='description'?3:1}
                   value={draft[k]||''}
-                  placeholder={k==='mcqs'?'[]':k==='image'?'https://...':''}
+                  placeholder={k==='image'?'https://...':''}
                   onChange={e=>E({...draft,[k]:e.target.value})}
                 />
               </label>
             ))}
+            <div className="space-y-1">
+              <span className="block text-sm font-medium">Article Body (Blogger Editor)</span>
+              <HtmlEditor
+                key={draft.isNew?'new':draft.id}
+                content={draft.body||''}
+                onChange={body=>E(prev=>prev?{...prev,body}:prev)}
+                placeholder="Write your current affairs article here..."
+                editorRef={editorRef}
+              />
+            </div>
+            <CurrentAffairsMcqEditor
+              value={draft.mcqs||'[]'}
+              onChange={mcqs=>E(prev=>prev?{...prev,mcqs}:prev)}
+            />
             <details className="border rounded p-2">
-              <summary className="cursor-pointer text-sm font-medium">Preview Markdown</summary>
-              <div className="pt-2"><ReactMarkdown>{draft.body}</ReactMarkdown></div>
+              <summary className="cursor-pointer text-sm font-medium">Preview Article Body</summary>
+              <div className="pt-2 blog-content">
+                {isHtmlBody(editorRef.current?.getContent()??draft.body)
+                  ?<div dangerouslySetInnerHTML={{__html:sanitizeHtml(editorRef.current?.getContent()??draft.body)}}/>
+                  :<ReactMarkdown>{draft.body}</ReactMarkdown>}
+              </div>
             </details>
             <div className="flex flex-wrap gap-2">
               {draft.isNew?(
@@ -160,7 +184,7 @@ export default function CurrentAffairsX(){
                     type="button"
                     disabled={busy}
                     className="rounded bg-slate-800 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-                    onClick={async()=>{if(await act({...draft,action:'create',status:'draft'}))E(null);}}
+                    onClick={async()=>{const body=editorRef.current?.getContent()??draft.body;if(await act({...draft,body,action:'create',status:'draft'})){editorRef.current?.markSaved();E(null);}}}
                   >
                     Save as Draft
                   </button>
@@ -168,14 +192,14 @@ export default function CurrentAffairsX(){
                     type="button"
                     disabled={busy}
                     className="rounded bg-emerald-700 px-3 py-1.5 text-sm text-white disabled:opacity-50"
-                    onClick={async()=>{if(await act({...draft,action:'create',status:'published'}))E(null);}}
+                    onClick={async()=>{const body=editorRef.current?.getContent()??draft.body;if(await act({...draft,body,action:'create',status:'published'})){editorRef.current?.markSaved();E(null);}}}
                   >
                     Publish Now
                   </button>
                 </>
               ):(
                 <>
-                  {btn('Save draft',async()=>{if(await act({...draft,action:'save'}))E(null)})}
+                  {btn('Save draft',async()=>{const body=editorRef.current?.getContent()??draft.body;if(await act({...draft,body,action:'save'})){editorRef.current?.markSaved();E(null);}})}
                   {btn('Restore',async()=>{if(confirm('Restore previous version?')&&await act({action:'restore',id:draft.id}))E(null)})}
                   {draft.status==='draft'&&btn('Regenerate',async()=>{if(confirm('Regenerate draft?')&&await act({action:'regenerate',id:draft.id}))E(null)})}
                 </>
