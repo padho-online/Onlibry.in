@@ -2,7 +2,7 @@ import PageSkeleton from '../../components/PageSkeleton';
 // src/blogger/pages/EditPost.jsx
 
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { getBlogPostById, updateBlogPost, formatDate } from '../services/blogService';
 import HtmlEditor from '../components/HtmlEditor';
@@ -13,6 +13,7 @@ function EditPost() {
   const { id } = useParams();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [post, setPost] = useState(null);
   const [title, setTitle] = useState('');
   const [contentState, setContent] = useState('');
@@ -82,7 +83,8 @@ function EditPost() {
       if (result.success) {
         editorRef.current?.markSaved();
         alert('✅ Post updated successfully!');
-        navigate('/blog/dashboard');
+        const from = new URLSearchParams(location.search).get('from');
+        navigate(from === 'admin' ? '/admin/recruitfetchx' : '/blog/dashboard');
       } else {
         alert('❌ Update failed: ' + (result.error || 'Unknown error'));
       }

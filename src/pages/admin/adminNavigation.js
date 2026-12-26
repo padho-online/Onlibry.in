@@ -14,7 +14,7 @@ export const adminTabs = [
   { id: 'user-activity', name: 'User activity', icon: BarChart3, path: '/admin/user-activity' },
   { id: 'seo', name: 'IndexX SEO', icon: BarChart3, path: '/admin/seo' },
   { id: 'currentaffairsx', name: 'CurrentAffairsX', icon: Calendar, path: '/admin/currentaffairsx' },
-  { id: 'recruitfetchx', name: 'AutoBlogX', icon: Calendar, path: '/admin/recruitfetchx' },
+  { id: 'recruitfetchx', name: 'BloggerX', icon: Calendar, path: '/admin/recruitfetchx' },
   { id: 'adsmanagerx', name: 'AdsManagerX', icon: LayoutDashboard, path: '/admin/adsmanagerx' },
   { id: 'examenginex', name: 'ExamEngineX', icon: LayoutDashboard, path: '/admin/examenginex' },
   { id: 'subscriptionx', name: 'SubscriptionX', icon: CreditCard, path: '/admin/subscriptionx' },

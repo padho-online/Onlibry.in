@@ -10,13 +10,13 @@ import BookCard from '../booksenginex/BookCard';
 import { requestBooks } from '../booksenginex/client';
 
 const TYPE_CONFIG = {
-  collection: { label: 'Collection', icon: Layers, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  file: { label: 'File', icon: FileText, color: 'bg-emerald-50 text-emerald-800 border-emerald-200' },
-  mock: { label: 'Mock Test', icon: HelpCircle, color: 'bg-indigo-50 text-indigo-800 border-indigo-200' },
-  quiz: { label: 'Quiz', icon: HelpCircle, color: 'bg-sky-50 text-sky-800 border-sky-200' },
-  blog: { label: 'Article', icon: Globe, color: 'bg-purple-50 text-purple-800 border-purple-200' },
-  notice: { label: 'Exam Update', icon: BellRing, color: 'bg-rose-50 text-rose-800 border-rose-200' },
-  current_affairs: { label: 'Current Affairs', icon: Newspaper, color: 'bg-amber-50 text-amber-800 border-amber-200' }
+  collection: { label: 'Collection', icon: Layers, tone: 'collection' },
+  file: { label: 'File', icon: FileText, tone: 'file' },
+  mock: { label: 'Mock Test', icon: HelpCircle, tone: 'mock' },
+  quiz: { label: 'Quiz', icon: HelpCircle, tone: 'quiz' },
+  blog: { label: 'Article', icon: Globe, tone: 'blog' },
+  notice: { label: 'Exam Update', icon: BellRing, tone: 'notice' },
+  current_affairs: { label: 'Current Affairs', icon: Newspaper, tone: 'ca' }
 };
 
 const tabs = [['for-you','For You'], ['collections','Collections'], ['all','All Files']];
@@ -93,14 +93,41 @@ function HomeShelf({ title, items, learning = false }) {
             : ({ mock: 'Start test', quiz: 'Start quiz' }[item.type] || 'Explore');
           const detail = !learning ? filePriceLabel(item) :
             item.page > 0 ? `Page ${item.page}${item.total ? ` of ${item.total}` : ''}` : '';
+          const progressPct = learning && item.page > 0 && item.total > 0
+            ? Math.min(100, Math.max(1, Math.round((item.page / item.total) * 100)))
+            : null;
           return (
-            <li key={itemKey(item)}>
+            <li key={itemKey(item)} className={learning ? 'onlibry-book-card-slot' : ''}>
               <Link to={item.path} title={item.name}
-                className="flex h-full min-h-32 flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 hover:border-emerald-400"
+                className="home-discovery-card"
+                data-tone={type.tone}
                 onClick={logClick}>
-                <span className="flex items-center gap-1 text-xs text-slate-600"><Icon size={14} /> {type.label}{detail && ` · ${detail}`}</span>
-                <span className="line-clamp-2 text-sm font-semibold text-slate-900">{item.name}</span>
-                <span className="mt-auto pt-1 text-xs font-semibold text-emerald-700">{action} →</span>
+                <div className="home-discovery-card-head">
+                  <div className="home-discovery-card-meta">
+                    <span className="home-discovery-card-type"><Icon size={13} aria-hidden="true" /> {type.label}</span>
+                    {detail && <span className="home-discovery-card-badge">{detail}</span>}
+                  </div>
+                  <h3 className="home-discovery-card-title">{item.name}</h3>
+                </div>
+                <div className="home-discovery-card-body">
+                  {progressPct !== null ? (
+                    <>
+                      <div className="home-discovery-card-progress-row">
+                        <span>Reading progress</span>
+                        <strong>{progressPct}%</strong>
+                      </div>
+                      <progress value={progressPct} max={100} aria-label={`${progressPct}% completed`} />
+                    </>
+                  ) : (
+                    <span className="home-discovery-card-sub">
+                      {item.category || (learning ? 'Pick up where you left off' : 'Recommended for you')}
+                    </span>
+                  )}
+                  <span className="home-discovery-card-cta">
+                    <span>{action}</span>
+                    <span aria-hidden="true">→</span>
+                  </span>
+                </div>
               </Link>
             </li>
           );
@@ -145,7 +172,7 @@ export function FileDiscovery({ children }) {
   const needsRanking = tab === 'for-you' || ['Trending collections','Recommended for you'].includes(section);
   const data = useDiscovery(needsRanking ? 'files' : 'idle');
   if (requested === 'saved') return <Navigate to="/saved-files?tab=collections" replace />;
-  return <section className="library-surface space-y-5 px-1 md:px-3">
+  return <section className="library-surface space-y-5 px-1 md:px-3 lg:px-0">
     <nav aria-label="Library" className="library-tabs">
       {tabs.map(([key, name]) => <button key={key} type="button" aria-pressed={tab === key}
         onClick={() => setParams(key === 'for-you' ? {} : { tab: key })}>{name}</button>)}

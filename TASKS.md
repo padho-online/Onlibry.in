@@ -1,5 +1,12 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 26 December 2026 — BloggerX (Master Blogger & Analytics), CurrentAffairsX Admin & Sidebar, Desktop Files/Books Layout
+
+- **BloggerX (`AutoBlogX` renamed):** Renamed `AutoBlogX` to `BloggerX` in `src/pages/admin/adminNavigation.js` and `src/pages/admin/RecruitFetchX.jsx` (with `/admin/bloggerx` route alias in `src/App.jsx` and `cloudflare/routes.js`), keeping all existing AutoBlog & Logs functionality intact. Added **Master Blogger** tab (`GET /api/admin/posts`, admin `GET /api/post/id/:postId`, `PUT /api/posts/:id`, `DELETE /api/posts/:id` in `blog-api/src/index.js`, `blog-api/src/author-access.js`, `cloudflare/blog-author.js`, `cloudflare/worker.js`, and `?from=admin` return in `src/blogger/pages/EditPost.jsx`) and **Analytics** tab (`src/components/admin/ContentAnalyticsPanel.jsx` backed by `admin_content_analytics` in `subscriptionx/worker.js`) with date-range filtering, date-wise and post-wise views and time spent.
+- **CurrentAffairsX Admin & Public Sidebar:** Added **+ Create Article** (`case 'create'` in `currentaffairsx/worker.js`), admin-only per-article **Views** badges, and **Analytics** tab in `src/pages/admin/CurrentAffairsX.jsx` (views remain hidden on public `CurrentAffairsPage.jsx`). Added `Most viewed` (up to 20 blog-card-style items, ranked via `public_top_current_affairs` in `subscriptionx/worker.js` and `lib/subscriptionx-core.js`) below `Browse categories` in `src/pages/CurrentAffairsPage.jsx` with `BlogHome`-inspired sidebar section width/scroll height in `src/pages/CurrentAffairsPage.css`.
+- **Desktop Files & Books Gaps:** Removed desktop-only (`>= 1024px`) max-width side gaps and double horizontal padding on `/files` and `/books` in `src/layouts/MainLayout.jsx`, `src/pages/Library.css`, `src/booksenginex/books.css`, and `src/algorithmx/Discovery.jsx`.
+- **Pending deployment:** Deploy updated `onlibry-web`, `onlibry-blog-api`, `onlibry-subscriptionx`, and `currentaffairsx` Workers when ready for production.
+
 ## 25 December 2026 — ExamBulkX V1.0 & BookBulkX V1.0
 
 Implemented two independent Google Sheets + native admin bulk metadata management systems:

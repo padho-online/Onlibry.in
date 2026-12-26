@@ -421,6 +421,7 @@ function App() {
                   <Route path="seo" element={<IndexXDashboard />} />
                   <Route path="currentaffairsx" element={<CurrentAffairsX />} />
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />
+                  <Route path="bloggerx" element={<RecruitFetchX />} />
                   <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
                   <Route path="examenginex" element={<ExamEngineX />} />

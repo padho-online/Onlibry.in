@@ -209,13 +209,47 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       });
     }
     
+    // GET /api/admin/posts - Master Blogger: list all bloggers' posts (admin only)
+    if (authorRoute && method === 'GET' && url.pathname === '/api/admin/posts') {
+      if (!author.isAdmin) {
+        return Response.json({ success: false, error: 'Admin authorization required' }, { status: 403, headers: corsHeaders });
+      }
+      const page = Math.max(0, Math.min(1000000, Math.floor(Number(url.searchParams.get('page')) || 0)));
+      const rawStatus = url.searchParams.get('status') || 'all';
+      const status = ['published', 'draft', 'scheduled'].includes(rawStatus) ? rawStatus : 'all';
+      const search = String(url.searchParams.get('search') || '').trim().slice(0, 200).toLowerCase();
+      const clauses = [];
+      const args = [];
+      if (status !== 'all') {
+        clauses.push('status = ?');
+        args.push(status);
+      }
+      if (search) {
+        clauses.push('(instr(lower(title),?)>0 OR instr(lower(slug),?)>0 OR instr(lower(COALESCE(author_name,\'\')),?)>0 OR instr(lower(COALESCE(author_email,\'\')),?)>0)');
+        args.push(search, search, search, search);
+      }
+      const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
+      const [stats, count, result] = await env.DB.batch([
+        env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts"),
+        env.DB.prepare(`SELECT COUNT(*) total FROM posts ${where}`).bind(...args),
+        env.DB.prepare(`SELECT id, title, slug, status, author_id AS authorId, author_name AS authorName, author_email AS authorEmail, published_at AS publishedAt, created_at AS createdAt, updated_at AS updatedAt, views, likes FROM posts ${where} ORDER BY updated_at DESC, id DESC LIMIT 25 OFFSET ?`).bind(...args, page * 25)
+      ]);
+      return new Response(JSON.stringify({
+        success: true,
+        posts: result.results,
+        stats: stats.results[0],
+        total: count.results[0].total,
+        page
+      }), { headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+    }
+
     // GET /api/post/id/:postId - Single post by ID (for editing)
     if (authorRoute && method === 'GET' && url.pathname.startsWith('/api/post/id/')) {
       const postId = url.pathname.split('/api/post/id/')[1];
       
-      const post = await env.DB.prepare(`
-        SELECT * FROM posts WHERE id = ? AND author_id = ?
-      `).bind(postId, author.uid).first();
+      const post = author.isAdmin
+        ? await env.DB.prepare(`SELECT * FROM posts WHERE id = ?`).bind(postId).first()
+        : await env.DB.prepare(`SELECT * FROM posts WHERE id = ? AND author_id = ?`).bind(postId, author.uid).first();
       
       if (!post) {
         return new Response(JSON.stringify({ success: false, error: 'Post not found' }), {
@@ -347,18 +381,31 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         const slug = meta?.slug || generateSlug(title);
         const excerpt = cleanExcerpt(content);
         
-        const result = await env.DB.prepare(`
-          UPDATE posts SET
-            title = ?, slug = ?, content = ?, excerpt = ?,
-            meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
-            status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
-            updated_at = ?
-          WHERE id = ? AND author_id = ?
-        `).bind(
-          title, slug, content, excerpt,
-          meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-          status, status, now, now, postId, author.uid
-        ).run();
+        const result = author.isAdmin
+          ? await env.DB.prepare(`
+              UPDATE posts SET
+                title = ?, slug = ?, content = ?, excerpt = ?,
+                meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
+                status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
+                updated_at = ?
+              WHERE id = ?
+            `).bind(
+              title, slug, content, excerpt,
+              meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
+              status, status, now, now, postId
+            ).run()
+          : await env.DB.prepare(`
+              UPDATE posts SET
+                title = ?, slug = ?, content = ?, excerpt = ?,
+                meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
+                status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
+                updated_at = ?
+              WHERE id = ? AND author_id = ?
+            `).bind(
+              title, slug, content, excerpt,
+              meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
+              status, status, now, now, postId, author.uid
+            ).run();
         if (!result.meta.changes) return Response.json({ error: 'Post not found' }, { status: 404, headers: corsHeaders });
         
         return new Response(JSON.stringify({ success: true }), {
@@ -375,6 +422,12 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
     
     // DELETE /api/posts/:id - Delete post
     if (method === 'DELETE' && url.pathname.startsWith('/api/posts/')) {
+      if (authorRoute && author.isAdmin) {
+        const postId = url.pathname.split('/api/posts/')[1];
+        const result = await env.DB.prepare(`DELETE FROM posts WHERE id = ?`).bind(postId).run();
+        if (!result.meta?.changes) return Response.json({ success: false, error: 'Post not found' }, { status: 404, headers: corsHeaders });
+        return Response.json({ success: true }, { headers: corsHeaders });
+      }
       return Response.json({error:'Authenticated draft deletion is available in the Blog Dashboard'},
         {status:403,headers:corsHeaders});
     }

@@ -2,6 +2,7 @@ import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
 import { activityPage, deleteActivity } from './user-activity.js';
 import { bookIdPattern, bookPermissions, bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { evaluateBookAccess, publishedBook } from './book-access.js';
+import { activeGrants, activeSubscription } from './active-grants.js';
 // subscriptionx/worker.js
 // Cloudflare Worker for SubscriptionX: plans, packages, entitlement engine,
 // Razorpay lifecycle, LoggerX, CRMX, analytics, recommendations and notifications.
@@ -262,6 +263,14 @@ function maxExpiry(a, b) {
   return Math.max(Number(a || 0), Number(b || 0));
 }
 
+function longestGrant(grants) {
+  return grants.reduce((best, grant) => {
+    if (!best || (best.access_expires_at !== null &&
+      (grant.access_expires_at === null || grant.access_expires_at > best.access_expires_at))) return grant;
+    return best;
+  }, null);
+}
+
 function isActiveWindow(row, now = nowMs()) {
   if (!row) return false;
   const start = row.start_date ? Date.parse(row.start_date) : null;
@@ -479,81 +488,64 @@ export async function evaluateAccess(db, {
   if (type === 'mock_explanation' || type === 'quiz_explanation') {
     const grant = userId && await matchingExplanation(db, userId, type, id, now, gen);
     return {allowed:!!grant,reason:grant?'active_entitlement':'explanation_access_required',
-      expiresAt:grant?.expires_at ?? null,downloadAllowed:false,adFree:false};
+      expiresAt:grant?.access_expires_at ?? null,downloadAllowed:false,adFree:false};
   }
-  const adGrants=userId ? await all(db,`SELECT resource_type,resource_id,excluded_content FROM sub_entitlements WHERE user_id=?
-    AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-    AND ad_free=1 AND generation=?`,userId,now,now,gen) : [];
-  const globalAds = adGrants.some(grant => {
+  const adGrants = userId ? await all(db, `SELECT resource_type,resource_id,excluded_content,access_expires_at
+    FROM (${activeGrants('sub_entitlements')}) WHERE ad_free=1`,
+    userId, gen, now) : [];
+  const matchingAds = adGrants.filter(grant => {
     if (scopeMatches(resource, arrayFrom(grant.excluded_content))) return false;
     if (grant.resource_type !== 'ad_free') return scopeMatches(resource, [grant]);
     return grant.resource_id === '*' || scopeMatches(resource, arrayFrom(grant.resource_id));
   });
-  const activeRules = userId ? await all(db, `SELECT * FROM sub_entitlement_rules
-    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?`,
-    userId, now, now, gen) : [];
+  const activeRules = userId ? await all(db, activeGrants('sub_entitlement_rules'), userId, gen, now) : [];
   const ruleMatches = activeRules.filter((rule) => {
     if (scopeMatches(resource,arrayFrom(rule.excluded_content))) return false;
     return conditionMatches(arrayFrom(rule.conditions), rule.condition_operator, resource);
   });
-  const ruleDownload = ruleMatches.find((rule) => bool(rule.download_allowed));
-  const ruleAdFree = ruleMatches.some((rule) => bool(rule.ad_free));
-
-  let standaloneDownload;
+  const ruleDownloads = ruleMatches.filter(rule => bool(rule.download_allowed));
+  const adRules = ruleMatches.filter(rule => bool(rule.ad_free));
+  let standaloneDownloads = [];
   if (userId && type === 'file') {
-      const permissions = await all(db, `SELECT * FROM sub_download_permissions
-        WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?`,
-        userId, now, now, gen);
-      standaloneDownload = permissions.find((row) => {
-        const scope = arrayFrom(row.scope);
-        return scopeMatches(resource, scope);
-      });
-    }
-  let activePlanIds = [];
-  if (userId) {
-    const subs = await all(db, `SELECT DISTINCT plan_id FROM sub_subscriptions
-      WHERE user_id=? AND status IN ('active','trial','expiring_soon')
-        AND starts_at<=? AND (is_lifetime=1 OR expires_at IS NULL OR expires_at>?)
-        AND generation=?`, userId, now, now, gen);
-    activePlanIds = subs.map(row => row.plan_id).filter(Boolean);
+    const permissions = await all(db, activeGrants('sub_download_permissions'), userId, gen, now);
+    standaloneDownloads = permissions.filter(row => scopeMatches(resource, arrayFrom(row.scope)));
   }
+  const plans = userId ? await all(db, `SELECT s.plan_id,
+    CASE WHEN COUNT(s.expires_at)=COUNT(*) THEN MAX(s.expires_at) END AS expires_at
+    FROM sub_subscriptions s JOIN (SELECT ? AS uid, ? AS generation, ? AS now) request
+      ON s.user_id=request.uid AND s.generation=request.generation
+    WHERE ${activeSubscription('s', 'request.now')} GROUP BY s.plan_id`, userId, gen, now) : [];
+  const activePlanIds = plans.map(row => row.plan_id).filter(Boolean);
+  const activePlanExpiries = Object.fromEntries(plans.map(row => [row.plan_id, row.expires_at]));
+
   if (isFreeResource) {
-    const download = ruleDownload || standaloneDownload;
+    const download = longestGrant([...ruleDownloads, ...standaloneDownloads]);
+    const adFree = longestGrant([...matchingAds, ...adRules]);
     return {allowed:true,reason:'free_content',entitlementSource:'free',
-      expiresAt:download?.expires_at ?? null,downloadAllowed:!!download,adFree:!!globalAds||ruleAdFree,activePlanIds};
+      expiresAt:null,downloadAllowed:!!download,downloadExpiresAt:download?.access_expires_at ?? null,
+      adFree:!!adFree,adFreeExpiresAt:adFree?.access_expires_at ?? null,activePlanIds,activePlanExpiries};
   }
   if(!userId)return {allowed:false,reason:'login_required',entitlementSource:null,
     expiresAt:null,downloadAllowed:false,adFree:false,activePlanIds:[]};
 
-  const direct=await all(db,`SELECT * FROM sub_entitlements
-    WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)
-      AND generation=?
-      AND (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
+  const direct=await all(db,`SELECT * FROM (${activeGrants('sub_entitlements')})
+    WHERE (resource_type='all_website' OR (resource_type=? AND (resource_id=? OR resource_id='*'))
         OR (resource_type='category' AND lower(resource_id)=lower(?))
         OR (resource_type='subject' AND lower(resource_id)=lower(?))
         OR (resource_type='subcategory' AND lower(resource_id)=lower(?))
         OR (resource_type='folder' AND resource_id IN (SELECT value FROM json_each(?)))
-        OR (source_type='individual' AND resource_type=? AND resource_id=?))
-    ORDER BY (expires_at IS NULL) DESC, expires_at DESC`,
-    userId,now,now,gen,type,id,category||'',subject||'',subcategory||'',JSON.stringify(type==='file'?conditionValues(resource,'folder').filter(Boolean):[]),identityResourceType||'',id);
+        OR (source_type='individual' AND resource_type=? AND resource_id=?))`,
+    userId,gen,now,type,id,category||'',subject||'',subcategory||'',JSON.stringify(type==='file'?conditionValues(resource,'folder').filter(Boolean):[]),identityResourceType||'',id);
   const excludesRequestedResource = grant => scopeMatches(resource,arrayFrom(grant.excluded_content));
-  const matches=direct.filter(grant => !excludesRequestedResource(grant)).map(grant=>({reason:grant.source_type==='subscription'?'active_subscription':'active_entitlement',
-    entitlementSource:grant.source_type+':'+grant.source_id,expiresAt:grant.expires_at,
-    downloadAllowed:!!grant.download_allowed,adFree:!!grant.ad_free}));
-
-  matches.sort((a,b)=>{
-    if(a.expiresAt===null)return b.expiresAt===null?0:-1;
-    if(b.expiresAt===null)return 1;
-    return b.expiresAt-a.expiresAt;
-  });
-  const best=matches[0];
-  const ruleBest=ruleMatches[0]?{reason:'active_entitlement',entitlementSource:ruleMatches[0].source_type+':'+ruleMatches[0].source_id,expiresAt:ruleMatches[0].expires_at,downloadAllowed:false,adFree:bool(ruleMatches[0].ad_free)}:null;
-  const winner=best||ruleBest;
-  const download=matches.find(grant=>grant.downloadAllowed)||ruleDownload||(winner && standaloneDownload);
-  return {allowed:!!winner,reason:winner?.reason||'subscription_required',
-    entitlementSource:winner?.entitlementSource??null,expiresAt:winner?.expiresAt??null,
-    downloadAllowed:!!download,downloadExpiresAt:download?.expiresAt??download?.expires_at??null,
-    adFree:!!globalAds||ruleAdFree||matches.some(grant=>grant.adFree),activePlanIds};
+  const matches = direct.filter(grant => !excludesRequestedResource(grant));
+  const winner = longestGrant([...matches, ...ruleMatches]);
+  const download = winner && longestGrant([...matches.filter(grant => bool(grant.download_allowed)),
+    ...ruleDownloads, ...standaloneDownloads]);
+  const adFree = longestGrant([...matchingAds, ...adRules, ...matches.filter(grant => bool(grant.ad_free))]);
+  return {allowed:!!winner,reason:winner ? (winner.source_type === 'subscription' ? 'active_subscription' : 'active_entitlement') : 'subscription_required',
+    entitlementSource:winner ? winner.source_type + ':' + winner.source_id : null,expiresAt:winner?.access_expires_at ?? null,
+    downloadAllowed:!!download,downloadExpiresAt:download?.access_expires_at ?? null,
+    adFree:!!adFree,adFreeExpiresAt:adFree?.access_expires_at ?? null,activePlanIds,activePlanExpiries};
 }
 
 async function grantEntitlements(db, {
@@ -762,10 +754,10 @@ async function collectionQuote(db, env, userId, slug, { permanentAccess } = {}, 
   const catalog = await response.json();
   if (!catalog.eligible) throw new RequestError('This collection is too large for one checkout',409);
   const now = nowMs();
-  const active = "WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at>?)";
+  const generation = commercialGeneration(env);
   const [grants, rules, settings, sellable] = await Promise.all([
-    userId ? all(db,'SELECT * FROM sub_entitlements '+active,userId,now,now) : [],
-    userId ? all(db,'SELECT * FROM sub_entitlement_rules '+active,userId,now,now) : [],
+    userId ? all(db,activeGrants('sub_entitlements'),userId,generation,now) : [],
+    userId ? all(db,activeGrants('sub_entitlement_rules'),userId,generation,now) : [],
     loadSettings(db),
     all(db,`SELECT content_id FROM sub_content_prices WHERE content_type='file' AND sellable=1
       AND content_id IN (SELECT value FROM json_each(?))`,JSON.stringify(catalog.files.map(file => file.id)))
@@ -781,7 +773,7 @@ async function collectionQuote(db, env, userId, slug, { permanentAccess } = {}, 
     const dynamic = rules.filter(rule => !scopeMatches(resource,arrayFrom(rule.excluded_content)) &&
       conditionMatches(arrayFrom(rule.conditions),rule.condition_operator,resource));
     const access = [...direct,...dynamic];
-    const permanent = access.some(grant => grant.expires_at == null);
+    const permanent = access.some(grant => grant.access_expires_at == null);
     const state = permanent
       ? 'owned'
       : access.length
@@ -1588,10 +1580,9 @@ async function resolveIndividualProduct(db, env, resourceType, resourceId) {
 // ---------------------------------------------------------------------------
 
 async function matchingExplanation(db, userId, type, id, now, generation = DEFAULT_GENERATION) {
-  const grants = await all(db, `SELECT * FROM sub_explanation_permissions
-    WHERE user_id=? AND resource_type=? AND resource_id IN (?, '*') AND status='active'
-    AND starts_at<=? AND (expires_at IS NULL OR expires_at>?) AND generation=?
-    ORDER BY expires_at IS NULL DESC, expires_at DESC`, userId, type, id, now, now, generation);
+  const grants = await all(db, `SELECT * FROM (${activeGrants('sub_explanation_permissions')})
+    WHERE resource_type=? AND resource_id IN (?, '*')
+    ORDER BY access_expires_at IS NULL DESC, access_expires_at DESC`, userId, generation, now, type, id);
   if (!grants.length) return null;
   const kind = type.replace('_explanation', '');
   const catalog = await first(db, 'SELECT category,subject,name AS title,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id=?', kind, id);
@@ -1626,7 +1617,7 @@ async function explanationState(db, userId, kind, paperId, questionId = '', gene
   const remaining = Math.max(0, limit - usedCount);
   return {
     purchased: !!purchased,
-    purchasedExpiresAt: purchased?.expires_at ?? null,
+    purchasedExpiresAt: purchased?.access_expires_at ?? null,
     freeAllowance: limit,
     resetPolicy: policy,
     used: usedCount,
@@ -1760,8 +1751,8 @@ async function unlockOptions(db, env, { userId = null, resourceType, resourceId,
 
   if (userId) {
     const owned = new Set();
-    const rows = await all(db, `SELECT source_id FROM sub_entitlements WHERE user_id=? AND status='active'
-      AND (expires_at IS NULL OR expires_at>?) AND generation=?`, userId, now, commercialGeneration(env));
+    const rows = await all(db, `SELECT source_id FROM (${activeGrants('sub_entitlements')})`,
+      userId, commercialGeneration(env), now);
     for (const row of rows) owned.add(row.source_id);
     for (const option of options) if (owned.has(option.id)) option.owned = true;
   }
@@ -4079,6 +4070,21 @@ async function handleRequest(request, env) {
       return json({ success: true, recommendations: recs });
     }
 
+    if (method === 'GET' && action === 'public_top_current_affairs') {
+      const limit = Math.max(1, Math.min(25, Number(url.searchParams.get('limit') || 20)));
+      const rows = await all(
+        db,
+        `SELECT resource_id AS id, COUNT(*) AS total
+         FROM sub_activity_events
+         WHERE event_type='current_affairs_view' AND resource_id IS NOT NULL AND resource_id!=''
+         GROUP BY resource_id
+         ORDER BY total DESC
+         LIMIT ?`,
+        limit
+      );
+      return json({ success: true, ids: rows.map(r => String(r.id)) });
+    }
+
     // ------------------------------------------------------------------
     // LoggerX
     // ------------------------------------------------------------------
@@ -4770,6 +4776,7 @@ async function handleRequest(request, env) {
 
     if (action === 'my_subscriptions' && method === 'GET') {
       const uid = requireUser(userId);
+      const now = nowMs();
       const settings = await loadSettings(db);
       await sweepExpired(db, settings, commercialGeneration(env));
       const generation = commercialGeneration(env);
@@ -4781,13 +4788,13 @@ async function handleRequest(request, env) {
          WHERE s.user_id=? AND s.generation=? ORDER BY s.created_at DESC`,
         uid, generation
       );
-      const entitlements = await all(
-        db,
-        `SELECT * FROM sub_entitlements
-         WHERE user_id=? AND status='active' AND (expires_at IS NULL OR expires_at > ?) AND generation=?
-         ORDER BY (expires_at IS NULL) DESC, expires_at ASC`,
-        uid, nowMs(), generation
-      );
+      const active = table => all(db, `SELECT * FROM (${activeGrants(table)}) ORDER BY created_at DESC`, uid, generation, now);
+      const [entitlements, rules, downloads, explanations] = await Promise.all([
+        active('sub_entitlements'), active('sub_entitlement_rules'),
+        active('sub_download_permissions'), active('sub_explanation_permissions')
+      ]);
+      const activeOrderIds = new Set([...entitlements, ...rules, ...downloads, ...explanations].map(row => row.order_id));
+      const activeExplanationIds = new Set(explanations.map(row => row.id));
       const [orders,orderGrants,orderDownloads,orderRules,orderExplanations,packageEvents] = await Promise.all([
         all(db, `SELECT o.*,
           (SELECT MIN(p.created_at) FROM sub_payments p WHERE p.order_id=o.id AND p.status='captured') AS paid_at
@@ -4818,34 +4825,20 @@ async function handleRequest(request, env) {
           .map(target => explanationById.get('exp_'+hashKey([uid,benefitId,order.id,target.type,target.id].join('|'))))
           .find(Boolean);
         const grant=subByOrder.get(order.id)||explanationGrant||grantByOrder.get(order.id);
+        const subscription = subByOrder.get(order.id);
         return {...order,snapshot,
           commercialGeneration: order.generation || LEGACY_GENERATION,
-          accessActive: (order.generation || LEGACY_GENERATION) === generation && Number(order.legacy_settlement || 0) === 0,
+          accessActive: (order.generation || LEGACY_GENERATION) === generation && Number(order.legacy_settlement || 0) === 0 &&
+            (activeOrderIds.has(order.id) || activeExplanationIds.has(explanationGrant?.id) ||
+              Boolean(subscription && ['active', 'trial', 'expiring_soon'].includes(subscription.status) &&
+                subscription.starts_at <= now && (subscription.expires_at === null ? bool(subscription.is_lifetime) : subscription.expires_at > now))),
           validity:orderValidity(order,snapshot,grant,packageExpiry.get(order.id))};
       });
       const unread = await first(db, 'SELECT COUNT(*) AS count FROM sub_notifications WHERE user_id=? AND is_read=0', uid);
-      const purchases = await all(
-        db,
-        `SELECT * FROM sub_entitlements
-         WHERE user_id=? AND source_type IN ('package','individual') AND status='active'
-           AND (expires_at IS NULL OR expires_at > ?) AND generation=?
-         ORDER BY created_at DESC`,
-        uid, nowMs(), generation
-      );
-      const downloads = await all(
-        db,
-        `SELECT * FROM sub_download_permissions
-         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?) AND generation=?
-         ORDER BY created_at DESC`,
-        uid, nowMs(), nowMs(), generation
-      );
-      const explanations = await all(
-        db,
-        `SELECT * FROM sub_explanation_permissions
-         WHERE user_id=? AND status='active' AND starts_at<=? AND (expires_at IS NULL OR expires_at > ?) AND generation=?
-         ORDER BY created_at DESC`,
-        uid, nowMs(), nowMs(), generation
-      );
+      const effectiveExpiry = ({access_expires_at, ...row}) => ({...row, expires_at:access_expires_at});
+      const formatEntitlement = row => ({
+        ...effectiveExpiry(row), download_allowed: bool(row.download_allowed), ad_free: bool(row.ad_free)
+      });
       const allowance = Math.max(0, Number(settings.explanation_free_allowance ?? 5) || 0);
       const policy = ['daily', 'weekly', 'monthly'].includes(settings.explanation_reset_policy)
         ? settings.explanation_reset_policy : 'lifetime';
@@ -4859,18 +4852,15 @@ async function handleRequest(request, env) {
           included_benefits: arrayFrom(s.included_benefits),
           is_lifetime: bool(s.is_lifetime)
         })),
-        entitlements: entitlements.map((e) => ({
-          ...e,
-          download_allowed: bool(e.download_allowed),
-          ad_free: bool(e.ad_free)
-        })),
-        purchases: purchases.map((p) => ({ ...p, download_allowed: bool(p.download_allowed), ad_free: bool(p.ad_free) })),
+        entitlements: [...entitlements].sort((a, b) =>
+          (a.access_expires_at ?? -Infinity) - (b.access_expires_at ?? -Infinity)).map(formatEntitlement),
+        purchases: entitlements.filter(row => ['package','individual'].includes(row.source_type)).map(formatEntitlement),
         benefits: {
-          downloads: downloads.map((row) => ({ ...row, scope: arrayFrom(row.scope) })),
+          downloads: downloads.map((row) => ({ ...effectiveExpiry(row), scope: arrayFrom(row.scope) })),
           adFree: entitlements.filter((row) => bool(row.ad_free)).map((row) => ({
-            id: row.id, sourceType: row.source_type, sourceId: row.source_id, expiresAt: row.expires_at
+            id: row.id, sourceType: row.source_type, sourceId: row.source_id, expiresAt: row.access_expires_at
           })),
-          explanations: explanations.map((row) => ({ ...row }))
+          explanations: explanations.map(effectiveExpiry)
         },
         explanationAllowance: {
           freeAllowance: allowance,
@@ -4944,6 +4934,123 @@ async function handleRequest(request, env) {
         const result = await deleteActivity(db, body);
         if (!result) throw new RequestError('Select an activity record or confirm a filtered deletion');
         return json(result);
+      }
+
+      if (action === 'admin_content_analytics' && method === 'GET') {
+        const kind = url.searchParams.get('kind') === 'current_affairs' ? 'current_affairs' : 'blog';
+        const now = nowMs();
+        const rawFrom = url.searchParams.get('from');
+        const rawTo = url.searchParams.get('to');
+        const from = rawFrom === 'all' ? 0 : (Number.isFinite(Number(rawFrom)) && Number(rawFrom) >= 0 ? Number(rawFrom) : now - 30 * 86400000);
+        const to = Number.isFinite(Number(rawTo)) && Number(rawTo) > 0 ? Number(rawTo) : now;
+        const viewEvent = kind === 'blog' ? 'blog_view' : 'current_affairs_view';
+        const pathPrefix = kind === 'blog' ? '/blog/' : '/current-affairs/article/';
+        const rows = await all(
+          db,
+          `SELECT event_type, resource_id, session_id, user_id, metadata, timestamp
+           FROM sub_activity_events
+           WHERE timestamp >= ? AND timestamp <= ?
+             AND (event_type = ? OR (event_type = 'page_leave' AND instr(metadata, ?) > 0))
+           ORDER BY timestamp DESC
+           LIMIT 25000`,
+          from, to, viewEvent, pathPrefix
+        );
+        const dateMap = new Map();
+        const postMap = new Map();
+        const allReaders = new Set();
+        const viewsById = {};
+        let totalViews = 0;
+        let totalTimeSpent = 0;
+        for (const row of rows) {
+          const meta = parseJson(row.metadata, {});
+          const pagePath = typeof meta.page_path === 'string' ? meta.page_path : '';
+          if (row.event_type === 'page_leave') {
+            if (!pagePath.startsWith(pathPrefix)) continue;
+            if (kind === 'blog' && /^\/blog\/(dashboard|create|edit)(\/|$)/.test(pagePath)) continue;
+          }
+          const slugFromPath = pagePath.startsWith(pathPrefix)
+            ? decodeURIComponent(pagePath.slice(pathPrefix.length).split(/[/?#]/)[0] || '')
+            : '';
+          const postKey = slugFromPath || String(row.resource_id || '').trim();
+          if (!postKey) continue;
+          const ts = Number(row.timestamp || 0);
+          const istDate = new Date(ts + 19800000).toISOString().slice(0, 10);
+          const reader = row.user_id || row.session_id || '';
+          if (reader) allReaders.add(reader);
+
+          let dateEntry = dateMap.get(istDate);
+          if (!dateEntry) {
+            dateEntry = { date: istDate, views: 0, timeSpentSeconds: 0, readers: new Set() };
+            dateMap.set(istDate, dateEntry);
+          }
+          if (reader) dateEntry.readers.add(reader);
+
+          let postEntry = postMap.get(postKey);
+          if (!postEntry) {
+            postEntry = {
+              key: postKey,
+              id: row.event_type === viewEvent ? (row.resource_id || postKey) : postKey,
+              slug: slugFromPath || postKey,
+              title: meta.resource_name || meta.page_title || postKey,
+              path: pagePath || (pathPrefix + encodeURIComponent(postKey)),
+              views: 0,
+              timeSpentSeconds: 0,
+              readers: new Set(),
+              lastViewedAt: ts
+            };
+            postMap.set(postKey, postEntry);
+          }
+          if (row.event_type === viewEvent && row.resource_id) postEntry.id = String(row.resource_id);
+          if (meta.resource_name && postEntry.title === postEntry.key) postEntry.title = meta.resource_name;
+          else if (meta.page_title && postEntry.title === postEntry.key) postEntry.title = meta.page_title;
+          if (ts > postEntry.lastViewedAt) postEntry.lastViewedAt = ts;
+          if (reader) postEntry.readers.add(reader);
+
+          if (row.event_type === viewEvent) {
+            totalViews += 1;
+            dateEntry.views += 1;
+            postEntry.views += 1;
+            if (postEntry.id) viewsById[postEntry.id] = (viewsById[postEntry.id] || 0) + 1;
+            if (postEntry.slug && postEntry.slug !== postEntry.id) {
+              viewsById[postEntry.slug] = (viewsById[postEntry.slug] || 0) + 1;
+            }
+          } else if (row.event_type === 'page_leave') {
+            const sec = Math.max(0, Math.min(36000, Math.round(Number(meta.time_spent || 0))));
+            totalTimeSpent += sec;
+            dateEntry.timeSpentSeconds += sec;
+            postEntry.timeSpentSeconds += sec;
+          }
+        }
+        const byDate = [...dateMap.values()]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map(({ readers, ...rest }) => ({
+            ...rest,
+            uniqueReaders: readers.size,
+            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
+          }));
+        const byPost = [...postMap.values()]
+          .sort((a, b) => (b.views - a.views) || (b.timeSpentSeconds - a.timeSpentSeconds))
+          .map(({ readers, ...rest }) => ({
+            ...rest,
+            uniqueReaders: readers.size,
+            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
+          }));
+        return json({
+          success: true,
+          kind,
+          from,
+          to,
+          summary: {
+            views: totalViews,
+            timeSpentSeconds: totalTimeSpent,
+            avgTimeSeconds: totalViews ? Math.round(totalTimeSpent / totalViews) : 0,
+            uniqueReaders: allReaders.size,
+            activePosts: byPost.length
+          },
+          byDate,
+          byPost,
+          viewsById
+        });
       }
 
       if (action === 'admin_file_access_requests' && method === 'GET') {
@@ -5276,17 +5383,17 @@ async function handleRequest(request, env) {
           const raw = body.expiresAt;
           const expiresAt = raw === null || raw === 'lifetime' ? null : (Number(raw) || Date.parse(raw));
           if (expiresAt !== null && !Number.isFinite(expiresAt)) throw new RequestError('Invalid expiry date');
-          await run(db, 'UPDATE sub_subscriptions SET expires_at=?, is_lifetime=?, status=?, updated_at=? WHERE id=?',
-            expiresAt, expiresAt === null ? 1 : 0, 'active', now, subId);
-          await run(
-            db,
-            `UPDATE sub_entitlements SET expires_at=?, updated_at=?
-             WHERE source_type='subscription' AND source_id=? AND status='active'`,
-            expiresAt, now, subId
-          );
-          await run(db, `UPDATE sub_entitlement_rules SET expires_at=?, updated_at=?
-            WHERE source_type='subscription' AND source_id=? AND status='active' AND book_permissions IS NOT NULL`,
-            expiresAt, now, subId);
+          await db.batch([
+            db.prepare(`UPDATE sub_subscriptions SET expires_at=?, is_lifetime=?, status='active', updated_at=? WHERE id=?`)
+              .bind(expiresAt, expiresAt === null ? 1 : 0, now, subId),
+            ...['sub_entitlements', 'sub_entitlement_rules', 'sub_download_permissions'].map(table =>
+              db.prepare(`UPDATE ${table} SET expires_at=?, updated_at=?
+                WHERE source_type='subscription' AND source_id=? AND user_id=? AND generation=? AND status='active'`)
+                .bind(expiresAt, now, subId, sub.user_id, sub.generation)),
+            db.prepare(`UPDATE sub_explanation_permissions SET expires_at=?, updated_at=?
+              WHERE source_id=? AND user_id=? AND generation=? AND status='active'`)
+              .bind(expiresAt, now, subId, sub.user_id, sub.generation)
+          ]);
         } else {
           throw new RequestError('Unsupported subscription action');
         }

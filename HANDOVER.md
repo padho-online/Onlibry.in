@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## 26 December 2026 — BloggerX, CurrentAffairsX Admin/Sidebar & Desktop Files/Books Gaps
+
+Implemented four requested updates without modifying unrelated dirty files:
+1. **BloggerX (`AutoBlogX` → `BloggerX`):** Updated `src/pages/admin/adminNavigation.js`, `src/App.jsx`, `cloudflare/routes.js`, `src/pages/admin/RecruitFetchX.jsx`, `src/blogger/pages/EditPost.jsx`, `cloudflare/blog-author.js`, `cloudflare/worker.js`, `blog-api/src/author-access.js`, and `blog-api/src/index.js`. Preserved AutoBlog & Logs tabs, added **Master Blogger** (list all bloggers' posts, edit via `/blog/edit/:id?from=admin`, toggle draft/publish, delete), and added **Analytics** (`src/components/admin/ContentAnalyticsPanel.jsx` + `admin_content_analytics` in `subscriptionx/worker.js`) with date-range, date-wise, and post-wise views and time spent.
+2. **CurrentAffairsX Admin & Sidebar:** Added `case 'create'` in `currentaffairsx/worker.js`, custom article creation, edit, admin-only view counts, and **Analytics** tab in `src/pages/admin/CurrentAffairsX.jsx`. Added `public_top_current_affairs` in `subscriptionx/worker.js` and `lib/subscriptionx-core.js`, and rendered the 20-item `Most viewed` blog-card-style section below `Browse categories` in `src/pages/CurrentAffairsPage.jsx` + `src/pages/CurrentAffairsPage.css` with `BlogHome`-inspired sidebar dimensions (no view counts exposed to users).
+3. **Desktop Files & Books Layout:** Removed desktop-only (`>= 1024px`) side gaps and nested horizontal padding on `/files` and `/books` in `src/layouts/MainLayout.jsx`, `src/pages/Library.css`, `src/booksenginex/books.css`, and `src/algorithmx/Discovery.jsx`.
+- **Deployment note:** All changes are local; deploy `onlibry-web`, `onlibry-blog-api`, `onlibry-subscriptionx`, and `currentaffairsx` Workers when ready.
+
 ## 25 December 2026 — ExamBulkX V1.0 & BookBulkX V1.0
 
 Implemented independent bulk metadata systems for ExamEngineX (`ExamBulkX V1.0`) and BooksEngineX (`BookBulkX V1.0`) following the FilesManager Google Sheets pattern with a safe `Export → Edit → Preview → Validate → Confirm → Apply → Verify → Acknowledge` workflow.
