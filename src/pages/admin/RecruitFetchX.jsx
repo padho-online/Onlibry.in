@@ -100,7 +100,7 @@ export default function RecruitFetchX(){
 
  const tabBtn=(id,label)=><button key={id} type="button" onClick={()=>{setTab(id);setPage(0);setMasterPage(0);setError('');setMessage('');}} className={'rounded-lg border px-3 py-2 text-sm font-medium '+(tab===id?'border-green-700 bg-green-700 text-white':'border-gray-300 bg-white text-gray-700 hover:bg-gray-50')}>{label}</button>;
 
- return <section className="space-y-4 text-gray-800 max-w-7xl mx-auto px-2 py-4">
+ return <section className="w-full min-w-0 space-y-4 text-gray-800">
  <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-2xl font-bold">BloggerX</h1><p className="text-sm text-gray-500">AutoBlogX, Master Blogger &amp; Blog Analytics</p></div>{tab!=='analytics'&&<button disabled={busy} onClick={load} className="border rounded-lg px-3 py-2 flex gap-2 items-center"><RefreshCw size={16}/> Refresh</button>}</header>
  {error&&<p role="alert" className="text-red-700">{error}</p>}{message&&<p role="status" className="text-green-700">{message}</p>}
  <nav className="flex flex-wrap gap-2">{tabBtn('posts','AutoBlog')}{tabBtn('master','Master Blogger')}{tabBtn('analytics','Analytics')}{tabBtn('logs','Logs')}</nav>

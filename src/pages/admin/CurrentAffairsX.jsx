@@ -100,7 +100,7 @@ export default function CurrentAffairsX(){
   const field='border rounded p-2 w-full';
 
   return (
-    <section className="pc-dashboard space-y-3">
+    <section className="pc-dashboard w-full !max-w-none space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h1 className="text-2xl font-bold">CurrentAffairsX V5.0</h1>
