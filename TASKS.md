@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 26 December 2026 — Preserve the restored admin release in main
+
+Bring the verified pre-6 PM IST BloggerX and CurrentAffairsX editor and analytics changes, BookBulkX and ExamBulkX into GitHub `main` alongside ResponsiveTableX. The production D1 databases already contain both sets of bulk tables. Verify the affected backend Workers and keep the restored `onlibry-web` frontend as the reference for production checks.
+
 ## 26 December 2026 — BooksEngineX ResponsiveTableX
 
 ResponsiveTableX is live on `onlibry-web` at 100% as version `b9e41fc8-710e-4b38-bd25-754ed031f78d`. The original healthcare table in Total Quality Management v12 passed at all nine viewport widths. [BooksEngineX progress](docs/booksenginex/PROGRESS.md)

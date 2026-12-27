@@ -9,6 +9,7 @@ import {consumeSources,processingStatus,readFinalKey,readSourceInventory,registe
 import {candidatePaper,gradePaper,paperMarking,validateAnswers} from './scoring.js';
 import {auditPaper} from './audit-rules.js';
 import {deleteLegacyActivity,legacyActivityPage,readActivity,writeActivity} from './activity.js';
+import {applyExamBulkBatch,buildSafeSheetExportRows,deleteExamTaxonomy,exportExamCatalog,getExamBulkHistory,getExamBulkSettings,listExamTaxonomy,previewExamBulkChanges,rollbackExamBackup,saveExamBulkSettings,upsertExamTaxonomy} from './bulk.js';
 
 const NO_CACHE={'Cache-Control':'no-store'};
 const json=(data,status=200)=>Response.json(data,{status,headers:NO_CACHE});
@@ -399,7 +400,9 @@ export default {
           COALESCE(c.total,(SELECT count(*) FROM exam_questions q WHERE q.version_id=p.active_version)) AS questionCount
           FROM exam_papers p JOIN exam_versions v ON v.id=p.active_version AND v.state='published'
           LEFT JOIN exam_published_question_counts c ON c.version_id=v.id
-          WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?) ORDER BY kind,p.title`,kind,kind);
+          WHERE (?='' OR coalesce(json_extract(v.scheme,'$.examination.kind'),p.kind)=?)
+            AND coalesce(json_extract(v.scheme,'$.metadata.visibility'),'visible')<>'hidden'
+          ORDER BY kind,p.title`,kind,kind);
         return json({items:rows.map(r=>{
           const metadata=r.metadata?JSON.parse(r.metadata):null;
           return {...r,free:publishedMark(r),metadata,
@@ -557,6 +560,59 @@ export default {
       }
       if(method==='POST'&&pathname==='/admin/drafts')return json(await saveDraft(db,await readBody(request)));
       if(method==='POST'&&pathname==='/admin/publish')return json(await publish(db,await readBody(request),env.EXAM_ASSETS));
+      if(method==='GET'&&pathname==='/admin/bulk/export'){
+        const exported=await exportExamCatalog(db);
+        return json({...exported,sheetRows:buildSafeSheetExportRows(exported.items)});
+      }
+      if(method==='POST'&&pathname==='/admin/bulk/preview'){
+        const body=await readBody(request);
+        return json(await previewExamBulkChanges(db,body.rows||[]));
+      }
+      if(method==='POST'&&pathname==='/admin/bulk/apply'){
+        const body=await readBody(request);
+        const actor=ownerHeader(request);
+        try{return json(await applyExamBulkBatch(db,{rows:body.rows||[],idempotencyKey:body.idempotencyKey||'',jobId:body.jobId||'',actor,batchSize:body.batchSize}));}
+        catch(err){throw new RequestError(err.message,err.status||400);}
+      }
+      if(method==='POST'&&pathname==='/admin/bulk/rollback'){
+        const body=await readBody(request);
+        try{return json(await rollbackExamBackup(db,{backupId:body.backupId,actor:ownerHeader(request)}));}
+        catch(err){throw new RequestError(err.message,err.status||400);}
+      }
+      if(method==='GET'&&pathname==='/admin/bulk/history')return json(await getExamBulkHistory(db));
+      if(method==='GET'&&pathname==='/admin/bulk/settings')return json(await getExamBulkSettings(db));
+      if(method==='POST'&&pathname==='/admin/bulk/settings'){
+        try{return json(await saveExamBulkSettings(db,await readBody(request),ownerHeader(request)));}
+        catch(err){throw new RequestError(err.message,err.status||400);}
+      }
+      if(method==='GET'&&pathname==='/admin/bulk/taxonomy')return json({taxonomy:await listExamTaxonomy(db)});
+      if(method==='POST'&&pathname==='/admin/bulk/taxonomy'){
+        try{return json({taxonomy:await upsertExamTaxonomy(db,await readBody(request))});}
+        catch(err){throw new RequestError(err.message,err.status||400);}
+      }
+      if(method==='POST'&&pathname==='/admin/bulk/taxonomy/delete'){
+        try{return json({taxonomy:await deleteExamTaxonomy(db,await readBody(request))});}
+        catch(err){throw new RequestError(err.message,err.status||400);}
+      }
+      if(method==='POST'&&pathname==='/admin/bulk/gas'){
+        const body=await readBody(request);
+        const row=await first(db,'SELECT apps_script_url,gas_secret FROM exam_bulk_settings WHERE id=1');
+        const targetUrl=body.appsScriptUrl||row?.apps_script_url||'';
+        if(!targetUrl)throw new RequestError('Google Apps Script URL is not configured',400);
+        let parsed;
+        try{parsed=new URL(targetUrl);if(parsed.protocol!=='https:'||!parsed.hostname.endsWith('script.google.com'))throw Error();}
+        catch{throw new RequestError('Apps Script URL must be an HTTPS script.google.com URL',400);}
+        const gasRes=await fetch(parsed.href,{
+          method:'POST',
+          headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({...body,secret:body.gasSecret||row?.gas_secret||''}),
+          signal:AbortSignal.timeout(25000),
+        });
+        const text=await gasRes.text();
+        let data;
+        try{data=JSON.parse(text);}catch{throw new RequestError('Apps Script returned non-JSON response',502);}
+        return json(data,gasRes.ok?200:502);
+      }
       if(method==='POST'&&pathname==='/attempts')return json(await attemptPayload(db,await start(db,await readBody(request),request)));
       const resultAsset=/^\/attempts\/([a-f0-9-]{36})\/assets\/(crop\/[a-f0-9]{64}\/[a-f0-9]{64})$/i.exec(pathname);
       if(resultAsset&&method==='GET'){

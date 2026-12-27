@@ -1,5 +1,9 @@
 # ExamEngineX progress
 
+## 26 December 2026 — ExamBulkX source reconciliation
+
+ExamEngineX includes the restored **Bulk Edit from Sheet** action and ExamBulkX workspace. The bulk Worker actions, metadata rules and Sheets script are reconciled with the current GitHub baseline. The ExamBulkX settings, jobs, logs and backups tables are present in production. Run the ExamEngineX bulk, smoke and parser suites together with the shared BulkX browser regression.
+
 ## Guest book, PDF, mock and quiz access
 
 The attempt insert atomically enforces one guest attempt per effective exam kind. Existing attempt IDs still resume. The smoke suite covers concurrent starts, mock and quiz independence and a signed-in attempt. The gateway uses a first-party cookie to retain the existing guest owner.

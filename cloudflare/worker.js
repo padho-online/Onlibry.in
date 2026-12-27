@@ -365,10 +365,18 @@ async function handler(request, env, context) {
     } else if (path.startsWith(blogAuthorPrefix)) {
       if (staging) return unavailable();
       const { routeBlogAuthor } = await import('./blog-author.js');
-      return routeBlogAuthor(request, env, async token => {
-        const { auth } = await import('../lib/firebase-admin.js');
-        return auth.verifyIdToken(token, true);
-      });
+      return routeBlogAuthor(
+        request,
+        env,
+        async token => {
+          const { auth } = await import('../lib/firebase-admin.js');
+          return auth.verifyIdToken(token, true);
+        },
+        async req => {
+          const { verifyIndexXAdmin } = await import('../lib/indexx-auth.js');
+          return verifyIndexXAdmin(req);
+        }
+      );
     } else if (path.startsWith(fileAdminPrefix)) {
       if (staging) return unavailable();
       return routeFileAdmin(request, env, {

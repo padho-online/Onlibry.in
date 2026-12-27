@@ -13,6 +13,11 @@ import { reportBookIssue } from './report.mjs';
 import { applyNewBookSettings, loadModuleSettings, validateModuleSettings } from './settings.mjs';
 import { bookActivitySummary, recordBookActivity } from './activity.mjs';
 import { bookDeletion } from './admin-delete.mjs';
+import {
+  applyBookBulkBatch, buildSafeBookExportRows, deleteBookTaxonomy, exportBookCatalog,
+  getBookBulkHistory, getBookBulkSettings, listBookTaxonomy, previewBookBulkChanges,
+  rollbackBookBackup, saveBookBulkSettings, upsertBookTaxonomy,
+} from './bulk.mjs';
 
 const methods = {
   'media-list': 'GET', 'media-upload': 'POST', 'media-retire': 'POST', 'media-admin': 'GET', 'media-public': 'GET', 'cover-public': 'GET',
@@ -26,6 +31,9 @@ const methods = {
   'module-settings': 'GET', 'module-settings-save': 'POST',
   analytics: 'GET',
   'delete-impact': 'GET', delete: 'POST', 'admin-categories': 'GET', 'admin-pdf-jobs': 'GET',
+  'bulk-export': 'GET', 'bulk-preview': 'POST', 'bulk-apply': 'POST', 'bulk-rollback': 'POST',
+  'bulk-history': 'GET', 'bulk-settings': 'GET', 'bulk-settings-save': 'POST',
+  'bulk-taxonomy': 'GET', 'bulk-taxonomy-save': 'POST', 'bulk-taxonomy-delete': 'POST', 'bulk-gas': 'POST',
 };
 const pageSize = 24;
 const publicFields = 'b.id, b.slug, v.title, v.description, v.category, v.version, b.reading_access';
@@ -314,6 +322,13 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
         ORDER BY p.due_at DESC,b.id LIMIT 50`).all();
       return reply({ jobs: results });
     }
+    if (action === 'bulk-export') {
+      const exported = await exportBookCatalog(query);
+      return reply({ ...exported, sheetRows: buildSafeBookExportRows(exported.items) });
+    }
+    if (action === 'bulk-history') return reply(await getBookBulkHistory(query));
+    if (action === 'bulk-settings') return reply(await getBookBulkSettings(query));
+    if (action === 'bulk-taxonomy') return reply({ taxonomy: await listBookTaxonomy(query) });
     if (action === 'list') {
       const after = url.searchParams.get('after');
       const status = url.searchParams.get('status') || 'all';
@@ -346,6 +361,37 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
     }
     const body = request.method === 'POST' ? await readBody(request) : null;
     if (action.startsWith('template')) return await templatesRoute({ action, query, url, body, admin, reject, reply });
+    if (action === 'bulk-preview') return reply(await previewBookBulkChanges(query, body.rows || []));
+    if (action === 'bulk-apply') {
+      return reply(await applyBookBulkBatch(db, query, {
+        rows: body.rows || [], idempotencyKey: body.idempotencyKey || '', jobId: body.jobId || '',
+        actor: admin.uid, batchSize: body.batchSize,
+      }));
+    }
+    if (action === 'bulk-rollback') return reply(await rollbackBookBackup(query, { backupId: body.backupId, actor: admin.uid }));
+    if (action === 'bulk-settings-save') return reply(await saveBookBulkSettings(query, body, admin.uid));
+    if (action === 'bulk-taxonomy-save') return reply({ taxonomy: await upsertBookTaxonomy(query, body) });
+    if (action === 'bulk-taxonomy-delete') return reply({ taxonomy: await deleteBookTaxonomy(query, body) });
+    if (action === 'bulk-gas') {
+      const row = await query('SELECT apps_script_url, gas_secret FROM book_bulk_settings WHERE id = 1').first();
+      const targetUrl = body.appsScriptUrl || row?.apps_script_url || '';
+      if (!targetUrl) reject(400, 'Google Apps Script URL is not configured');
+      let parsed;
+      try {
+        parsed = new URL(targetUrl);
+        if (parsed.protocol !== 'https:' || !parsed.hostname.endsWith('script.google.com')) throw Error();
+      } catch { reject(400, 'Apps Script URL must be an HTTPS script.google.com URL'); }
+      const gasRes = await fetch(parsed.href, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...body, secret: body.gasSecret || row?.gas_secret || '' }),
+        signal: AbortSignal.timeout(25000),
+      });
+      const text = await gasRes.text();
+      let data;
+      try { data = JSON.parse(text); } catch { reject(502, 'Apps Script returned non-JSON response'); }
+      return reply(data, gasRes.ok ? 200 : 502);
+    }
     if (action === 'create') {
       const { templateId: requestedTemplate, ...input } = bookWriteFields(body);
       const { settings } = await loadModuleSettings(query);

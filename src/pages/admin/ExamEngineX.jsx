@@ -1,5 +1,6 @@
 import {approveExamQuestions,clearReviewedQuestionFlags,validateExamDraft} from '../../../examenginex/trusted-import.js';
 import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { auth } from '../../config/firebase';
 import { adminApiFetch } from '../../services/adminApiClient.js';
 import { MAX_SOURCE_BYTES } from '../../../examenginex/source-upload.js';
@@ -1016,6 +1017,51 @@ export default function ExamEngineX() {
     applyAttempt(result);
   }
 
+  async function bulkEditFromSheet() {
+    if (!window.confirm('This will read the "Editor" sheet, update matching exams in D1 (blank cells stay unchanged), and clear succeeded rows. Continue?')) return;
+    await work(async () => {
+      setStatus('Reading ExamBulkX Editor sheet...');
+      const readRes = await request('bulkGas', { data: { action: 'readEditor' } });
+      if (!readRes?.success) throw Error(readRes?.error || 'Failed to read Editor sheet');
+      const rows = readRes.rows || [];
+      if (!rows.length) {
+        setStatus('Editor sheet has no pending rows.');
+        return;
+      }
+      const batchSize = 10;
+      const runKey = 'exambulk-' + Date.now();
+      let totalSucceeded = 0;
+      let totalFailed = 0;
+      const allResults = [];
+      for (let offset = 0; offset < rows.length; offset += batchSize) {
+        const chunk = rows.slice(offset, offset + batchSize);
+        setStatus(`Syncing ExamBulkX rows ${offset + 1}–${offset + chunk.length} of ${rows.length}...`);
+        const res = await request('bulkApply', {
+          data: { rows: chunk, idempotencyKey: `${runKey}-b${offset}`, batchSize },
+        });
+        totalSucceeded += res.succeeded || 0;
+        totalFailed += res.failed || 0;
+        allResults.push(...(res.results || []).map(r => ({ ...r, jobId: res.jobId, globalRowIndex: offset + r.rowIndex })));
+      }
+      const succeededSheetRows = allResults
+        .filter(r => r.status === 'success' || r.status === 'skipped')
+        .map(r => rows[r.globalRowIndex]?._sheetRow)
+        .filter(Boolean);
+      if (succeededSheetRows.length) {
+        await request('bulkGas', {
+          data: {
+            action: 'acknowledgeEditor',
+            succeededSheetRows,
+            logs: allResults.map(r => ({ jobId: r.jobId, paperId: r.paperId, operation: r.operation || 'UPDATE', status: r.status, message: r.error || 'Applied' })),
+            errors: allResults.filter(r => r.status === 'failed').map(r => ({ paperId: r.paperId, operation: r.operation || 'UPDATE', error: r.error, row: rows[r.globalRowIndex] })),
+          },
+        }).catch(() => null);
+      }
+      setExams((await request('exams')).items);
+      setStatus(`Bulk Edit from Sheet complete: ${totalSucceeded} updated, ${totalFailed} failed.`);
+    });
+  }
+
   return (
     <section className="space-y-4 text-slate-800">
       <header className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
@@ -1023,9 +1069,14 @@ export default function ExamEngineX() {
           <h1 className="text-2xl font-bold text-slate-900">ExamEngineX</h1>
           <p className="text-xs text-slate-500">Create, edit and publish examinations</p>
         </div>
-        <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
-          <Download size={14} /> Sample Excel/CSV Template
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/admin/examenginex/bulk" className={secondaryBtn}>
+            Sheet Settings
+          </Link>
+          <button type="button" className={secondaryBtn} onClick={downloadTemplate}>
+            <Download size={14} /> Sample Excel/CSV Template
+          </button>
+        </div>
       </header>
 
       <nav className="flex flex-wrap gap-2" aria-label="ExamEngineX">
@@ -1041,6 +1092,9 @@ export default function ExamEngineX() {
             {{MockCreatorX:'Create New Exam','Review drafts':'Exam editor','Question Bank':'Advanced question tools'}[label] || label}
           </button>
         ))}
+        <button type="button" className={secondaryBtn} disabled={busy} onClick={bulkEditFromSheet}>
+          {busy ? 'Syncing Sheet...' : 'Bulk Edit from Sheet'}
+        </button>
       </nav>
 
       {status && (

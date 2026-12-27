@@ -5,7 +5,7 @@ import { realBlogOrigin } from './public-origins.js';
 const prefix = '/api/blog-author';
 const headers = { 'Cache-Control': 'private, no-store' };
 
-export async function routeBlogAuthor(request, env, verifyToken) {
+export async function routeBlogAuthor(request, env, verifyToken, verifyAdmin) {
   const url = new URL(request.url);
   const path = url.pathname.slice(prefix.length);
   if (!isAuthorRoute(path, request.method)) return Response.json({ error: 'Blog route not found' }, { status: 404, headers });
@@ -18,6 +18,17 @@ export async function routeBlogAuthor(request, env, verifyToken) {
     if (!author?.uid) throw new Error('Missing Firebase UID');
   } catch {
     return Response.json({ error: 'Sign in required' }, { status: 401, headers });
+  }
+
+  let isAdmin = false;
+  const mayNeedAdmin = path === '/api/admin/posts' || path.startsWith('/api/post/id/') || (path.startsWith('/api/posts/') && ['PUT', 'DELETE'].includes(request.method));
+  if (mayNeedAdmin && typeof verifyAdmin === 'function') {
+    try {
+      const permission = await verifyAdmin({ headers: { authorization: token } });
+      isAdmin = Boolean(permission?.allowed);
+    } catch {
+      isAdmin = false;
+    }
   }
 
   const secret = env.INSTAGRAM_CLEANUP_SECRET?.trim();
@@ -33,6 +44,7 @@ export async function routeBlogAuthor(request, env, verifyToken) {
     uid: author.uid,
     name: String(author.name || '').slice(0, 160),
     email: String(author.email || '').slice(0, 254),
+    ...(isAdmin ? { isAdmin: true } : {}),
   }));
   const timestamp = String(Date.now());
   upstream.headers.set('X-Blog-Identity', identity);

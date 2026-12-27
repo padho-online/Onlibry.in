@@ -4070,6 +4070,21 @@ async function handleRequest(request, env) {
       return json({ success: true, recommendations: recs });
     }
 
+    if (method === 'GET' && action === 'public_top_current_affairs') {
+      const limit = Math.max(1, Math.min(25, Number(url.searchParams.get('limit') || 20)));
+      const rows = await all(
+        db,
+        `SELECT resource_id AS id, COUNT(*) AS total
+         FROM sub_activity_events
+         WHERE event_type='current_affairs_view' AND resource_id IS NOT NULL AND resource_id!=''
+         GROUP BY resource_id
+         ORDER BY total DESC
+         LIMIT ?`,
+        limit
+      );
+      return json({ success: true, ids: rows.map(r => String(r.id)) });
+    }
+
     // ------------------------------------------------------------------
     // LoggerX
     // ------------------------------------------------------------------
@@ -4919,6 +4934,123 @@ async function handleRequest(request, env) {
         const result = await deleteActivity(db, body);
         if (!result) throw new RequestError('Select an activity record or confirm a filtered deletion');
         return json(result);
+      }
+
+      if (action === 'admin_content_analytics' && method === 'GET') {
+        const kind = url.searchParams.get('kind') === 'current_affairs' ? 'current_affairs' : 'blog';
+        const now = nowMs();
+        const rawFrom = url.searchParams.get('from');
+        const rawTo = url.searchParams.get('to');
+        const from = rawFrom === 'all' ? 0 : (Number.isFinite(Number(rawFrom)) && Number(rawFrom) >= 0 ? Number(rawFrom) : now - 30 * 86400000);
+        const to = Number.isFinite(Number(rawTo)) && Number(rawTo) > 0 ? Number(rawTo) : now;
+        const viewEvent = kind === 'blog' ? 'blog_view' : 'current_affairs_view';
+        const pathPrefix = kind === 'blog' ? '/blog/' : '/current-affairs/article/';
+        const rows = await all(
+          db,
+          `SELECT event_type, resource_id, session_id, user_id, metadata, timestamp
+           FROM sub_activity_events
+           WHERE timestamp >= ? AND timestamp <= ?
+             AND (event_type = ? OR (event_type = 'page_leave' AND instr(metadata, ?) > 0))
+           ORDER BY timestamp DESC
+           LIMIT 25000`,
+          from, to, viewEvent, pathPrefix
+        );
+        const dateMap = new Map();
+        const postMap = new Map();
+        const allReaders = new Set();
+        const viewsById = {};
+        let totalViews = 0;
+        let totalTimeSpent = 0;
+        for (const row of rows) {
+          const meta = parseJson(row.metadata, {});
+          const pagePath = typeof meta.page_path === 'string' ? meta.page_path : '';
+          if (row.event_type === 'page_leave') {
+            if (!pagePath.startsWith(pathPrefix)) continue;
+            if (kind === 'blog' && /^\/blog\/(dashboard|create|edit)(\/|$)/.test(pagePath)) continue;
+          }
+          const slugFromPath = pagePath.startsWith(pathPrefix)
+            ? decodeURIComponent(pagePath.slice(pathPrefix.length).split(/[/?#]/)[0] || '')
+            : '';
+          const postKey = slugFromPath || String(row.resource_id || '').trim();
+          if (!postKey) continue;
+          const ts = Number(row.timestamp || 0);
+          const istDate = new Date(ts + 19800000).toISOString().slice(0, 10);
+          const reader = row.user_id || row.session_id || '';
+          if (reader) allReaders.add(reader);
+
+          let dateEntry = dateMap.get(istDate);
+          if (!dateEntry) {
+            dateEntry = { date: istDate, views: 0, timeSpentSeconds: 0, readers: new Set() };
+            dateMap.set(istDate, dateEntry);
+          }
+          if (reader) dateEntry.readers.add(reader);
+
+          let postEntry = postMap.get(postKey);
+          if (!postEntry) {
+            postEntry = {
+              key: postKey,
+              id: row.event_type === viewEvent ? (row.resource_id || postKey) : postKey,
+              slug: slugFromPath || postKey,
+              title: meta.resource_name || meta.page_title || postKey,
+              path: pagePath || (pathPrefix + encodeURIComponent(postKey)),
+              views: 0,
+              timeSpentSeconds: 0,
+              readers: new Set(),
+              lastViewedAt: ts
+            };
+            postMap.set(postKey, postEntry);
+          }
+          if (row.event_type === viewEvent && row.resource_id) postEntry.id = String(row.resource_id);
+          if (meta.resource_name && postEntry.title === postEntry.key) postEntry.title = meta.resource_name;
+          else if (meta.page_title && postEntry.title === postEntry.key) postEntry.title = meta.page_title;
+          if (ts > postEntry.lastViewedAt) postEntry.lastViewedAt = ts;
+          if (reader) postEntry.readers.add(reader);
+
+          if (row.event_type === viewEvent) {
+            totalViews += 1;
+            dateEntry.views += 1;
+            postEntry.views += 1;
+            if (postEntry.id) viewsById[postEntry.id] = (viewsById[postEntry.id] || 0) + 1;
+            if (postEntry.slug && postEntry.slug !== postEntry.id) {
+              viewsById[postEntry.slug] = (viewsById[postEntry.slug] || 0) + 1;
+            }
+          } else if (row.event_type === 'page_leave') {
+            const sec = Math.max(0, Math.min(36000, Math.round(Number(meta.time_spent || 0))));
+            totalTimeSpent += sec;
+            dateEntry.timeSpentSeconds += sec;
+            postEntry.timeSpentSeconds += sec;
+          }
+        }
+        const byDate = [...dateMap.values()]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map(({ readers, ...rest }) => ({
+            ...rest,
+            uniqueReaders: readers.size,
+            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
+          }));
+        const byPost = [...postMap.values()]
+          .sort((a, b) => (b.views - a.views) || (b.timeSpentSeconds - a.timeSpentSeconds))
+          .map(({ readers, ...rest }) => ({
+            ...rest,
+            uniqueReaders: readers.size,
+            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
+          }));
+        return json({
+          success: true,
+          kind,
+          from,
+          to,
+          summary: {
+            views: totalViews,
+            timeSpentSeconds: totalTimeSpent,
+            avgTimeSeconds: totalViews ? Math.round(totalTimeSpent / totalViews) : 0,
+            uniqueReaders: allReaders.size,
+            activePosts: byPost.length
+          },
+          byDate,
+          byPost,
+          viewsById
+        });
       }
 
       if (action === 'admin_file_access_requests' && method === 'GET') {

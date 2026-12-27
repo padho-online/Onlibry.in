@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## 26 December 2026 — BookBulkX source reconciliation
+
+BookAdminX and BookBulkX are reconciled with ResponsiveTableX on GitHub `main`. The bulk settings, jobs, logs and backups tables are present in production. The BookAdminX navigation includes **Bulk Edit from Sheet** and the dedicated bulk workspace. Run the Books API and bulk fixtures and the shared BulkX browser regression when changing this workflow.
+
 ## 26 December 2026 — ResponsiveTableX
 
 `PublicBooks.jsx` and `ReadingTopic.jsx` route reader tables through `BookBlock.jsx`. Structured tables render in `ResponsiveTableX.jsx`. Permitted HTML table structure and formatting pass through `responsive-table.js` and receive one scroll wrapper. `books.css` sets content-aware minimum widths and lets the browser size column tracks and merged cells. `reading-normalize.js` keeps table callout formatting and `mathSvg.js` preserves HTML attributes while rendering math in text.

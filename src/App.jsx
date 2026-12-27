@@ -38,6 +38,7 @@ import HomePage from './pages/HomePage';
 import { booksEnabled } from './booksenginex/client';
 const PublicBooks = lazy(() => import('./booksenginex/PublicBooks'));
 const BookAdmin = lazy(() => import('./booksenginex/BookAdmin'));
+const BookBulkX = lazy(() => import('./booksenginex/BookBulkX'));
 const SiteSearch = lazy(() => import('./pages/SiteSearch'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
 const UserManualPage = lazy(() => import('./pages/UserManualPage'));
@@ -83,6 +84,7 @@ const CurrentAffairsX = lazy(() => import('./pages/admin/CurrentAffairsX'));
 const AdsManagerX = lazy(() => import('./pages/admin/AdsManagerX'));
 import {AdsProvider} from './adsmanagerx/context/AdsContext';
 const ExamEngineX = lazy(() => import('./pages/admin/ExamEngineX'));
+const ExamBulkX = lazy(() => import('./pages/admin/ExamBulkX'));
 const SubscriptionManager = lazy(() => import('./pages/admin/SubscriptionManager'));
 const NoticeFeedback = lazy(() => import('./pages/admin/NoticeFeedback'));
 const InstaPublishX = lazy(() => import('./pages/admin/InstaPublishX'));
@@ -394,6 +396,7 @@ function App() {
                   {booksEnabled && <Route path="books">
                     <Route index element={<BookAdmin />} />
                     <Route path="create" element={<BookAdmin create />} />
+                    <Route path="bulk" element={<BookBulkX />} />
                     <Route path=":bookId/edit" element={<BookAdmin />} />
                   </Route>}
                   <Route path="filecollectionsx" element={<FileCollectionsAdmin />} />
@@ -418,9 +421,11 @@ function App() {
                   <Route path="seo" element={<IndexXDashboard />} />
                   <Route path="currentaffairsx" element={<CurrentAffairsX />} />
                   <Route path="recruitfetchx" element={<RecruitFetchX />} />
+                  <Route path="bloggerx" element={<RecruitFetchX />} />
                   <Route path="adsmanagerx" element={<AdsManagerX />} />
                   <Route path="instagram" element={<InstaPublishX />} />
                   <Route path="examenginex" element={<ExamEngineX />} />
+                  <Route path="examenginex/bulk" element={<ExamBulkX />} />
                   <Route path="subscriptionx" element={<SubscriptionManager />} />
                   <Route path="notice-feedback" element={<NoticeFeedback />} />
                   <Route path="user-manual" element={<AdminUserManual />} />

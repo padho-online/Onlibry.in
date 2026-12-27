@@ -114,6 +114,16 @@ Offline copies are stored in the same browser and device. Restricted copies need
 
 For a signed-in reader's topic report, open **Notice & Feedback → Book issues**. Check the reported publication version and topic before editing. Use **Book read** in **User Activities** to see meaningful read events.
 
+## BookBulkX V1.0 (Google Sheets Bulk Metadata)
+
+**BookAdminX** ke navigation bar me **Bulk Edit from Sheet** button aur **Sheet Settings** (`/admin/books/bulk`) diya gaya hai. Yeh FilesManager ke Google Sheets Editor mechanism par kaam karta hai:
+
+1. **Spreadsheet**: Alag Google Sheet (`Onlibry — BookBulkX`) me 8 tabs hote hain (`Catalog`, `Editor`, `Taxonomy`, `Settings`, `Sync Logs`, `Errors`, `Trash`, `Backup`).
+2. **Export Catalog to Sheet**: `/admin/books/bulk` → **Export Catalog to Sheet** database ke saare books (active `Catalog` aur archived `Trash`) aur canonical `Taxonomy` dropdowns sheet me bhejta hai. Pending `Editor` rows overwrite nahi hoti.
+3. **Edit in Sheet (`Editor` tab)**: `Catalog` se `id` copy karke `Editor` tab me paste karein, `operation` (`UPDATE`, `ADD_TAGS`, `REMOVE_TAGS`, `REPLACE_TAGS`, `CLEAR_FIELD`, `PUBLISH`, `UNPUBLISH`, `SHOW`, `HIDE`, `MAKE_FREE`, `MAKE_PREMIUM`, `ARCHIVE`, `RESTORE`, `DELETE`) chunein, aur sirf wahi columns bharein jo badalne hain. Blank cells unchanged rehti hain; kisi field ko explicitly clear karne ke liye `__CLEAR__` likhein ya `CLEAR_FIELD` use karein.
+4. **Sync to D1 (`Bulk Edit from Sheet`)**: **BookAdminX** nav bar me **Bulk Edit from Sheet** click karne par system `Editor` sheet padhta hai, server-side validate karta hai (`validateBook`, revision conflict check, formula injection protection), D1 me apply karta hai, pre-sync snapshot `book_bulk_backups` me save karta hai, aur sirf successful rows ko `Editor` se clear karta hai. Failed rows `Errors` aur `Sync Logs` me rehti hain.
+5. **Preservation & Rollback**: Metadata-only sync se book units, topics, blocks, media assets, highlights, notes, reader progress, aur purchases bilkul nahi badalte. `MAKE_FREE` aur `MAKE_PREMIUM` ke beech switch karne par price `lastPricePaise` me preserve rehta hai. Kisi bhi update ko `/admin/books/bulk` → **History & Rollback** se wapas restore kiya ja sakta hai.
+
 # FileCollectionsX
 @overview|FileCollectionsAdmin|/admin/filecollectionsx|collection
 
@@ -209,6 +219,16 @@ Question, option aur explanation text mein KaTeX equations ke saath SVG shapes p
 
 From owned submitted result **ⓘ Explanation** is on demand. Admin per-question actions **Generate explanation**, **Generate**, **Regenerate**, **Retry**, **Approve**, **Invalidate**, **Save manual** current status ke hisaab se. Creation, import or publish does not bulk-generate explanations. **Retry extraction** / **Retry source checks and audit** last error and quota read karke run karein. Spreadsheet conversions, invalid options, mismatched languages, PDF crop sourcing and disputed keys pe specific review karein. Official results and timestamps read-only preserved except supported owner operations. Student traffic cutover authorized release gate mein hai.
 
+### ExamBulkX V1.0 (Google Sheets Bulk Metadata)
+
+**ExamEngineX** ke navigation bar me **Bulk Edit from Sheet** button aur header me **Sheet Settings** (`/admin/examenginex/bulk`) diya gaya hai. Yeh Books se bilkul alag, independent Google Sheet (`Onlibry — ExamBulkX`) aur `examenginex` D1 database par kaam karta hai:
+
+1. **8-Tab Sheet Structure**: `Catalog`, `Editor`, `Taxonomy`, `Settings`, `Sync Logs`, `Errors`, `Trash`, aur `Backup`.
+2. **Export Catalog to Sheet**: `/admin/examenginex/bulk` → **Export Catalog to Sheet** saare active exams (`Catalog`) aur archived exams (`Trash`) ko read-only `questionCount`, `sectionCount`, `totalMarks`, `versionId`, aur `createdAt`/`updatedAt` ke saath export karta hai.
+3. **Edit in Sheet (`Editor` tab)**: `Catalog` se `paperId` copy karke `Editor` tab me paste karein, `operation` (`UPDATE`, `ADD_TAGS`, `REMOVE_TAGS`, `REPLACE_TAGS`, `CLEAR_FIELD`, `PUBLISH`, `UNPUBLISH`, `SHOW`, `HIDE`, `MAKE_FREE`, `MAKE_PREMIUM`, `ARCHIVE`, `RESTORE`, `DELETE`) select karein, aur sirf badalne wale fields bharein (blank = unchanged, `__CLEAR__` = clear field).
+4. **Sync to D1 (`Bulk Edit from Sheet`)**: **ExamEngineX** nav bar me **Bulk Edit from Sheet** click karne par system `Editor` rows read karta hai, `validateExamDraft` / `paperMarking` aur `versionId` conflict check karta hai, D1 me apply karta hai, `exam_bulk_backups` snapshot save karta hai, aur succeeded rows ko `Editor` se clear karta hai.
+5. **Preservation & Rollback**: Metadata-only sync se exam questions, options, correct answers, explanations, shared passages, KaTeX, SVG diagrams, aur student attempts bilkul untouched rehte hain. Kisi bhi mutation ko `/admin/examenginex/bulk` → **History & Rollback** se rollback kiya ja sakta hai.
+
 # SubscriptionX
 @overview|SubscriptionManager|/admin/subscriptionx|subscription,subscription-plans
 
@@ -236,32 +256,38 @@ In **Subscriptions**, **Extend** updates the expiry of the plan and its active b
 
 **SubscriptionX > LoggerX** broader activity, event filters and CSV export. Private exports safely retain karein. Activity on signed-in and guest sessions can be partial when browser transport is interrupted. Sensitive-looking search phrases filtered. **Refresh** before assuming missing event. Test permanent deletion only with isolated data.
 
-# AutoBlogX aur editorial content
-@overview|RecruitFetchX|/admin/recruitfetchx|recruit
+# BloggerX aur editorial content
+@overview|RecruitFetchX|/admin/bloggerx|recruit
 
-**Blogs** discovered/result items, drafts and published content. **Logs** includes **Manual logs**, **Automation logs**, **Unclassified history**, **All logs**. Discovered notice source input hai; generated row article output; draft editorial review pending; published public. Failed and duplicate states logs se read karein.
+**AutoBlog** lists discovered items, drafts and published content. **Logs** includes **Manual logs**, **Automation logs**, **Unclassified history**, **All logs**. Discovered notice source input hai; generated row article output; draft editorial review pending; published public. Failed and duplicate states logs se read karein.
 
 1. **Automation settings · ON/OFF**, **Automatic research interval**, **Maximum blogs per cycle**, **Save schedule**. Source quality aur resource availability verify karke enable karein.
 2. Inspect pending/running job phase and counts. Queued job waits for scheduler. Use **Refresh** and logs. If interrupted, check whether output already exists before re-running.
-3. Pick **Blogs** filter. Edit related article in Blog Dashboard editor. Validate title/links and official dates. **Publish Now**, **Unpublish**, **Delete** according to row state.
+3. Pick the **AutoBlog** filter. Edit the related article in the Blog Dashboard editor. Validate title, links and official dates. Use **Publish Now**, **Unpublish** or **Delete** according to the row state.
 4. Daily routine: source and drafts review, no duplicates, check quality, publish only after confirmation, then inspect logs and public read when authorized.
+
+**Master Blogger** lists posts across authors for an authorized administrator. Search by title, slug or author, then filter by status. **Edit** opens the Blog Editor and returns to BloggerX. Review the selected post before choosing **Publish**, **Move to Draft** or **Delete**.
+
+**Analytics** shows views, readers and time spent by date and post. Select the date range and page through the post list. An activity count covers the events received for that range.
 
 **Automatic research** controls source ingestion, **Automatic blog generation** handles eligible source-to-draft work, **Automatic publishing** handles publish policy. **Publish generated drafts even without independent verification** weakens review and has its own confirmation. Leave it OFF for a manual fact-check workflow. Research interval choices 30 min, 1/2/3/6/12/24 hours (default 6); cycle maximum 1/3/5/10 (default 1). Manual jobs may bypass research interval.
 
-Not all Worker prompts/model/sources are admin controls. User-facing configuration is in this chapter/appendix. Generate, re-render and retries can consume resources. Historical separate RecruitFetchX Worker retired; existing route name remains.
+Not all Worker prompts/model/sources are admin controls. User-facing configuration is in this chapter/appendix. Generate, re-render and retries can consume resources. The old `/admin/recruitfetchx` route also opens BloggerX.
 
 # CurrentAffairsX
 @overview|CurrentAffairsX|/admin/currentaffairsx|current,current-automation
 
-**active** generated draft/approved/scheduled, **discovered** raw PIB source, **published** live, **skipped** ignored, **automation**, **logs**, **editions**. 44 discovered sources and 10 generated articles were different historical counters recorded in handover, not current live values.
+**Active** shows generated, approved and scheduled articles. **Discovered** shows raw PIB sources, **Published** shows live articles and **Skipped** shows ignored sources. Other tabs include **Analytics**, **Automation**, **Logs** and **Editions**.
 
 1. **automation** tab: **Scheduled discovery and generation**, **Automatic publishing**, model/**Save model**, **Daily Article Generation Limit**/**Save limit**. Non-negative integer; default 10, zero pauses automatic generation.
 2. Existing 15-minute Worker tick dispatches one daily **5:00 PM IST** generation batch. Inputs newest eligible releases published in same IST day, verified publish dates and duplicate guard. Insufficient sources/failure can yield fewer than cap. IST midnight reset. Existing scheduled publishing is independent.
 3. **Discover releases** then inspect **discovered**. **Generate** manual paid action, **Ignore** suppresses, **Retry** reactivates supported skipped record. **Refresh image** re-reads source image.
-4. **Edit** Title, Description, Category, Body, MCQs. **Save draft**, **Restore** previous version, **Regenerate** draft after confirmation. Body and MCQ facts verify against official source.
+4. Use **Create Article** for a custom entry or **Edit** for an existing article. Enter title, description and category, format the body in the rich-text editor, and use the MCQ editor to verify four distinct options, the selected answer and explanation. Use **Save draft**, **Restore** or **Regenerate** as appropriate. Verify facts against the official source.
 5. **Approve**, then **Publish** or **Schedule** with valid future date, **Unpublish** public record to draft. **Delete permanently** eligible unpublished records only. Social generation mode is separate.
 
 Check **Generated today**, **Remaining today**, **Next reset**, **Status** and logs. Timeout, unresolved source date, parse/model failure or quota can pause progress. **Discovered** shows the last 72 hours. The scheduled cleanup permanently removes older discoveries that have no article and are outside an active generation lease. It uses the PIB publication date when available and the discovery time otherwise. Generated articles follow the existing six-month retention policy.
+
+**Analytics** summarizes views, readers and time spent by date and article for the selected period. Use the article list to inspect per-article views. The public **Most viewed** list is derived from article view events.
 
 # InstaPublishX aur SchedulerX
 @overview|InstaPublishX,PostCentricX,CurrentAffairsModeX,SchedulerX,AutoDetectX,AutoRenderX,AutoComposeX,ApprovalX,AutoPublishX,CarouselGenerator,BlogCarouselGenerator,CurrentAffairsCarousel|/admin/instagram|insta,post-centric,insta-automation

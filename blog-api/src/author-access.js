@@ -1,6 +1,6 @@
 export function isAuthorRoute(path, method) {
-  if (method === 'GET') return /^\/api\/(post\/id|user\/posts)\/[^/]+$/.test(path);
-  if (method === 'PUT') return /^\/api\/posts\/[^/]+$/.test(path);
+  if (method === 'GET') return path === '/api/admin/posts' || /^\/api\/(post\/id|user\/posts)\/[^/]+$/.test(path);
+  if (method === 'PUT' || method === 'DELETE') return /^\/api\/posts\/[^/]+$/.test(path);
   return method === 'POST' && ['/api/posts', '/api/upload'].includes(path);
 }
 

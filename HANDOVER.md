@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## 26 December 2026 — Reconcile the restored admin modules
+
+The release is based on GitHub `6659623` and takes the requested module changes from the pre-6 PM IST source at `62750e5`. It adds BloggerX Master Blogger, editor routing and analytics, CurrentAffairsX rich-text and MCQ editing and analytics, and the BookBulkX and ExamBulkX Sheets tools. The related gateway methods, content analytics actions, migration files and tests are included.
+
+Cloudflare `onlibry-web` version `b9e41fc8-710e-4b38-bd25-754ed031f78d` is the verified frontend reference for the restored release. Smoke-check the four admin routes, the two BulkX job pages, the public Current Affairs ranking endpoint, and the original healthcare reader table after promoting the affected Workers.
+
 ## 26 December 2026 — BooksEngineX ResponsiveTableX
 
 The shared `BookBlock` renderer applies ResponsiveTableX in online reading, offline reading and reader previews. Cloudflare version `b9e41fc8-710e-4b38-bd25-754ed031f78d` serves all `onlibry-web` traffic. The release used the eight reader files from the verified patch. The Worker module matched the prior release byte for byte, and its bindings and runtime settings matched.

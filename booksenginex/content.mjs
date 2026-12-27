@@ -84,7 +84,12 @@ export function validateBook(input, { publishing = false } = {}) {
   const metadata = {};
   if (input.metadata !== undefined) {
     const source = input.metadata;
-    object(source, 'metadata', [...Object.keys(bookMetadataFields), 'year', 'tags', 'keywords', 'publicationDate', 'coverAssetId']);
+    object(source, 'metadata', [
+      ...Object.keys(bookMetadataFields),
+      'year', 'tags', 'keywords', 'publicationDate', 'coverAssetId',
+      'visibility', 'featured', 'discountPrice', 'lastPricePaise',
+      'seoTitle', 'seoDescription', 'seoKeywords',
+    ]);
     for (const [field, [,limit]] of Object.entries(bookMetadataFields)) {
       if (field in source) {
         const value = string(source[field], 'metadata.' + field, limit);
@@ -112,6 +117,36 @@ export function validateBook(input, { publishing = false } = {}) {
     if (source.coverAssetId !== undefined) {
       if (typeof source.coverAssetId !== 'string' || !/^[a-f0-9]{64}$/.test(source.coverAssetId)) invalid('metadata.coverAssetId', 'must identify an uploaded image');
       metadata.coverAssetId = source.coverAssetId;
+    }
+    if (source.visibility !== undefined) {
+      if (!['visible', 'hidden'].includes(source.visibility)) invalid('metadata.visibility', 'must be visible or hidden');
+      metadata.visibility = source.visibility;
+    }
+    if (source.featured !== undefined) {
+      if (typeof source.featured !== 'boolean') invalid('metadata.featured', 'must be a boolean');
+      metadata.featured = source.featured;
+    }
+    if (source.discountPrice !== undefined) {
+      if (typeof source.discountPrice !== 'number' || !Number.isFinite(source.discountPrice) || source.discountPrice < 0 || source.discountPrice > 100000) {
+        invalid('metadata.discountPrice', 'must be a non-negative number up to 100000');
+      }
+      metadata.discountPrice = source.discountPrice;
+    }
+    if (source.lastPricePaise !== undefined) {
+      if (!Number.isInteger(source.lastPricePaise) || source.lastPricePaise < 0 || source.lastPricePaise > 10000000) {
+        invalid('metadata.lastPricePaise', 'must be a valid integer price in paise');
+      }
+      metadata.lastPricePaise = source.lastPricePaise;
+    }
+    for (const [seoField, limit] of [['seoTitle', 180], ['seoDescription', 400]]) {
+      if (seoField in source) {
+        const value = string(source[seoField], 'metadata.' + seoField, limit);
+        if (value) metadata[seoField] = value;
+      }
+    }
+    if ('seoKeywords' in source) {
+      const values = array(source.seoKeywords, 'metadata.seoKeywords', 25).map(item => string(item, 'metadata.seoKeywords', 80, true));
+      if (values.length) metadata.seoKeywords = [...new Map(values.map(item => [item.toLowerCase(), item])).values()];
     }
   }
   const { content } = input;
