@@ -60,10 +60,14 @@ try {
       return json({ url: origin + '/fixture.pdf', file: { id, name: id === 'sample' ? 'Pattern PDF fixture' : 'Full PDF fixture', category: 'Study' },
         ...(id === 'sample' ? { previewPattern: '3-open-2-locked', totalPages: 1 } : {}) });
     }
-    if (url.pathname === '/api/loggerx' && ['log_event', 'admin_user_activity'].includes(action)) {
+    if (url.pathname === '/api/indexx' && url.searchParams.get('engine') === 'users-admin') {
+      const { query } = JSON.parse(request.postData());
+      return json({ accounts: query === 'tester@example.test' ? [{ uid: 'test-reader' }] : [] });
+    }
+    if (url.pathname === '/api/loggerx' && ['log_event', 'admin_user_activity', 'admin_activity_exclusions'].includes(action)) {
       const response = await worker.fetch(new Request(url, { method: request.method(), headers: {
         'Content-Type': 'application/json', Authorization: 'Bearer local-reading-fixture',
-        ...(action === 'admin_user_activity' ? { 'X-Admin-Id': 'fixture-admin' } : {})
+        ...(action.startsWith('admin_') ? { 'X-Admin-Id': 'fixture-admin' } : {})
       }, body: request.postData() }), { DB: db, SUBSCRIPTION_GATEWAY_SECRET: 'local-reading-fixture' });
       return request.respond({ status: response.status, contentType: 'application/json', body: await response.text() });
     }
@@ -131,8 +135,16 @@ try {
   assert.ok(rendered.every(row => row.includes('Opened') && row.includes('Closed') && /Duration 00:00:\d\d/.test(row)));
   assert.equal(rendered.filter(row => row.includes('PDF preview')).length, 1);
   assert.equal(rendered.filter(row => row.includes('Book read')).length, 1);
+  const panel = '[aria-label="Excluded users"]';
+  await page.type(`${panel} input`, 'tester@example.test');
+  await page.click(`${panel} button[type="submit"]`);
+  await page.waitForSelector(`${panel} button[aria-label="Remove exclusion for test-reader"]`);
+  assert.equal(sql.prepare('SELECT user_id FROM sub_activity_exclusions WHERE resumed_at IS NULL').get().user_id, 'test-reader');
+  await page.click(`${panel} button[aria-label="Remove exclusion for test-reader"]`);
+  await page.waitForFunction(() => document.querySelector('[aria-label="Excluded users"]').innerText.includes('No excluded users.'));
+  assert.equal(sql.prepare('SELECT COUNT(*) AS active FROM sub_activity_exclusions WHERE resumed_at IS NULL').get().active, 0);
   assert.deepEqual(errors, []);
-  console.log('Reader lifecycle and User Activity passed in Edge for Books, PDF, patterned preview, reopen, background exclusion and one row per session.');
+  console.log('Readers, User Activity and adding and removing test accounts passed in Edge.');
 } finally {
   if (browser) await browser.close();
   await server.close();

@@ -2,10 +2,10 @@
   "modules": 17,
   "pages": 21,
   "adminPages": 18,
-  "subsections": 141,
+  "subsections": 142,
   "tabs": 74,
-  "controls": 1383,
-  "settings": 714,
+  "controls": 1386,
+  "settings": 715,
   "templates": 3,
   "properties": 114,
   "variables": 25,
@@ -17,7 +17,7 @@
   "screenshots": 51,
   "automation": 9,
   "troubleshooting": 9,
-  "revision": "354655c1f202b20e2dc8f9042bb0e7fc8df376e5",
+  "revision": "00f9a092221b583d58e22f3fa46cdc5af652d397",
   "chapterList": [
     {
       "n": 1,
@@ -166,10 +166,10 @@
         "/admin/users",
         "/admin/user-activity"
       ],
-      "subsections": 2,
+      "subsections": 3,
       "tabs": 0,
-      "controls": 25,
-      "settings": 10
+      "controls": 28,
+      "settings": 11
     },
     {
       "n": 10,

@@ -24,6 +24,82 @@ function range(filters) {
   };
 }
 
+function ActivityExclusions({ user, request }) {
+  const [query, setQuery] = useState('');
+  const [items, setItems] = useState([]);
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => {
+    if (!user) return;
+    let active = true;
+    setBusy(true);
+    request('admin_activity_exclusions', { source: 'logger' }).then(result => {
+      if (active) setItems(result.items);
+    }).catch(failure => {
+      if (active) setError(failure.message);
+    }).finally(() => {
+      if (active) setBusy(false);
+    });
+    return () => { active = false; };
+  }, [request, user]);
+
+  async function changeExclusion(account, excluded) {
+    setBusy(true);
+    setError('');
+    setStatus('');
+    try {
+      let uid = account?.uid;
+      if (excluded) {
+        const token = await user.getIdToken();
+        const response = await adminApiFetch('/api/indexx?engine=users-admin', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'search', query: query.trim() })
+        }, { module: 'User Activity' });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Account lookup failed');
+        uid = result.accounts?.[0]?.uid;
+        if (!uid) throw new Error('No account matches that email or Firebase UID.');
+      }
+      const result = await request('admin_activity_exclusions', { source: 'logger' }, { uid, excluded });
+      setItems(result.items);
+      if (excluded) setQuery('');
+      setStatus(excluded ? 'Account excluded from activity logging.' : 'Activity logging resumed for the account.');
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section aria-label="Excluded users" className="space-y-3 rounded-lg border border-slate-200 p-3">
+    <h2 className="font-semibold">Excluded users</h2>
+    <p className="text-sm text-slate-600">Pause activity logging for signed-in test and development accounts. Earlier logs stay in history.</p>
+    <form className="flex flex-wrap items-end gap-2" onSubmit={event => {
+      event.preventDefault();
+      if (query.trim()) void changeExclusion(null, true);
+    }}>
+      <label className="grid min-w-0 flex-1 gap-1 text-xs">Email or Firebase UID
+        <input className={control} value={query} maxLength={320} onChange={event => setQuery(event.target.value)} />
+      </label>
+      <button type="submit" className={control} disabled={busy || !query.trim()}>Add excluded user</button>
+    </form>
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    {status && <p role="status" className="text-sm text-green-800">{status}</p>}
+    {items.length > 0 ? <ul className="divide-y divide-slate-200" aria-busy={busy}>
+      {items.map(account => <li key={account.uid} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+        <div className="min-w-0 break-all">
+          {(account.name || account.email) && <p>{account.name || account.email}</p>}
+          <p className="font-mono text-xs text-slate-600">{account.uid}</p>
+        </div>
+        <button type="button" className={control} disabled={busy} aria-label={'Remove exclusion for ' + (account.email || account.uid)}
+          onClick={() => void changeExclusion(account, false)}>Remove exclusion</button>
+      </li>)}
+    </ul> : !busy && !error && <p className="text-sm text-slate-600">No excluded users.</p>}
+  </section>;
+}
+
 export default function UserActivity() {
   const { user } = useAuth();
   const [draft, setDraft] = useState(initial);
@@ -112,6 +188,7 @@ export default function UserActivity() {
 
   return <section className="min-w-0 space-y-4">
     <h1 className="text-xl font-bold">User activities</h1>
+    <ActivityExclusions key={user?.uid} user={user} request={request} />
     <form onSubmit={apply} className="flex flex-wrap items-end gap-2">
       <label className="grid gap-1 text-xs">Log source
         <select {...field('source')} className={control}>

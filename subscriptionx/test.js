@@ -257,6 +257,32 @@ async function runTests() {
   assert.equal(bookActivity.reading.durationMs, 1330);
   assert.equal(bookActivity.reading.closedAt, openedAt + 1500);
 
+  const testUid = 'reading-account';
+  const exclusion = { uid: testUid, excluded: true };
+  const action = 'admin_activity_exclusions';
+  const adminRequest = { method: 'POST', headers: { 'X-Admin-Id': 'fixture-admin' } };
+  const unauthorized = await worker.fetch(workerRequest(action, {
+    method: 'POST', headers: { Authorization: 'Bearer reading_fixture_gateway', 'X-User-Id': testUid }, body: exclusion
+  }), readingEnv);
+  assert.equal(unauthorized.status, 403);
+  const active = await readingRequest(action, { ...adminRequest, body: exclusion });
+  assert.deepEqual(active.items.map(item => item.uid), [testUid]);
+  sql.prepare('UPDATE sub_activity_exclusions SET excluded_at=? WHERE user_id=?').run(now - 10000, testUid);
+
+  const openReading = 'overlap-session-000001';
+  assert.equal((await readingLog(openReading, 7000, 12000, false)).ingested, 0);
+  assert.equal((await readingRequest('log_event', { method: 'POST', headers: { 'X-User-Id': testUid },
+    body: { event_type: 'page_view', module: 'engagement', event_id: 'fixture-excluded-view', timestamp: Date.now() } })).ingested, 0);
+  assert.equal((await readActivity('book_read')).items[0].id, bookActivity.id);
+  assert.equal((await readingRequest('internal_activity_excluded', { headers: { 'X-User-Id': testUid } })).excluded, true);
+
+  const resumed = await readingRequest(action, { ...adminRequest, body: { ...exclusion, excluded: false } });
+  assert.deepEqual(resumed.items, []);
+  assert.equal((await readingRequest('internal_activity_excluded', { headers: { 'X-User-Id': testUid } })).excluded, false);
+  assert.equal((await readingLog(openReading, 110000, 115000, true)).ingested, 0);
+  assert.equal((await readingRequest('log_event', { method: 'POST', headers: { 'X-User-Id': testUid },
+    body: { event_type: 'page_view', module: 'engagement', event_id: 'fixture-resumed-view', timestamp: Date.now() } })).ingested, 1);
+
   // 5. Recommendations
   const recs = await generateRecommendations(db, { userId: 'user_123' });
   assert.ok(recs.reason.includes('CPGET'));

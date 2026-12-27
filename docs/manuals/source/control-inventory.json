@@ -17542,9 +17542,53 @@
     "file": "src/pages/admin/UserActivity.jsx",
     "controls": [
       {
+        "type": "h2",
+        "label": "Excluded users",
+        "line": 77,
+        "fields": {},
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "input",
+        "label": "Email or Firebase UID",
+        "line": 84,
+        "fields": {
+          "maxLength": "320",
+          "value": "query",
+          "onChange": "event => setQuery(event.target.value)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Add excluded user",
+        "line": 86,
+        "fields": {
+          "type": "submit",
+          "disabled": "busy || !query.trim()"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
+        "type": "button",
+        "label": "Remove exclusion",
+        "line": 96,
+        "fields": {
+          "type": "button",
+          "aria-label": "'Remove exclusion for ' + (account.email || account.uid)",
+          "disabled": "busy",
+          "onClick": "() => void changeExclusion(account, false)"
+        },
+        "options": [],
+        "confirm": ""
+      },
+      {
         "type": "h1",
         "label": "User activities",
-        "line": 114,
+        "line": 190,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17552,7 +17596,7 @@
       {
         "type": "select",
         "label": "Log source",
-        "line": 117,
+        "line": 194,
         "fields": {},
         "options": [
           "LoggerX",
@@ -17563,7 +17607,7 @@
       {
         "type": "option",
         "label": "LoggerX",
-        "line": 118,
+        "line": 195,
         "fields": {
           "value": "logger"
         },
@@ -17573,7 +17617,7 @@
       {
         "type": "option",
         "label": "Earlier activity logs",
-        "line": 118,
+        "line": 195,
         "fields": {
           "value": "legacy"
         },
@@ -17583,7 +17627,7 @@
       {
         "type": "select",
         "label": "Activity type",
-        "line": 122,
+        "line": 199,
         "fields": {},
         "options": [
           "All tracked types"
@@ -17593,7 +17637,7 @@
       {
         "type": "option",
         "label": "All tracked types",
-        "line": 123,
+        "line": 200,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17601,7 +17645,7 @@
       {
         "type": "option",
         "label": "key",
-        "line": 125,
+        "line": 202,
         "fields": {
           "value": "key"
         },
@@ -17611,7 +17655,7 @@
       {
         "type": "select",
         "label": "Account",
-        "line": 129,
+        "line": 206,
         "fields": {},
         "options": [
           "All accounts",
@@ -17623,7 +17667,7 @@
       {
         "type": "option",
         "label": "All accounts",
-        "line": 130,
+        "line": 207,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17631,7 +17675,7 @@
       {
         "type": "option",
         "label": "Signed in",
-        "line": 130,
+        "line": 207,
         "fields": {
           "value": "signed-in"
         },
@@ -17641,7 +17685,7 @@
       {
         "type": "option",
         "label": "Guest",
-        "line": 130,
+        "line": 207,
         "fields": {
           "value": "guest"
         },
@@ -17651,7 +17695,7 @@
       {
         "type": "input",
         "label": "Firebase UID",
-        "line": 133,
+        "line": 210,
         "fields": {
           "maxLength": "128"
         },
@@ -17661,7 +17705,7 @@
       {
         "type": "input",
         "label": "Search details",
-        "line": 134,
+        "line": 211,
         "fields": {
           "type": "search",
           "maxLength": "120"
@@ -17672,7 +17716,7 @@
       {
         "type": "input",
         "label": "From (IST)",
-        "line": 135,
+        "line": 212,
         "fields": {
           "type": "date"
         },
@@ -17682,7 +17726,7 @@
       {
         "type": "input",
         "label": "Through (IST)",
-        "line": 136,
+        "line": 213,
         "fields": {
           "type": "date",
           "min": "draft.from"
@@ -17693,7 +17737,7 @@
       {
         "type": "button",
         "label": "Apply filters",
-        "line": 137,
+        "line": 214,
         "fields": {
           "disabled": "busy"
         },
@@ -17703,7 +17747,7 @@
       {
         "type": "button",
         "label": "Delete filtered logs",
-        "line": 141,
+        "line": 218,
         "fields": {
           "type": "button",
           "disabled": "busy || !filtered || !total",
@@ -17715,7 +17759,7 @@
       {
         "type": "input",
         "label": "Type DELETE to confirm",
-        "line": 149,
+        "line": 226,
         "fields": {
           "value": "phrase",
           "onChange": "event => setPhrase(event.target.value)"
@@ -17726,7 +17770,7 @@
       {
         "type": "button",
         "label": "Delete permanently",
-        "line": 152,
+        "line": 229,
         "fields": {
           "type": "button",
           "disabled": "busy || (!confirmation.id && phrase !== 'DELETE')",
@@ -17738,7 +17782,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 153,
+        "line": 230,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -17750,7 +17794,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 187,
+        "line": 264,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -17762,7 +17806,7 @@
       {
         "type": "button",
         "label": "Load more",
-        "line": 195,
+        "line": 272,
         "fields": {
           "type": "button",
           "disabled": "busy",

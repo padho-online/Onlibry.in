@@ -1,6 +1,6 @@
 # Onlibry documentation coverage
 
-Revision 354655c1f202b20e2dc8f9042bb0e7fc8df376e5
+Revision 00f9a092221b583d58e22f3fa46cdc5af652d397
 
 Counts reflect unique labelled or source-mapped controls, where independently identifiable. Parent routes and aliases are counted once by URL. A field may influence the feature or be a search/filter; the complete appendix distinguishes them. A live walkthrough of every conditional control was not performed.
 
@@ -14,7 +14,7 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 | 6 | PDF Branding Template Studio | 1 | 8 | 0 | 98 | 90 |
 | 7 | ExamEngineX | 1 | 7 | 5 | 117 | 44 |
 | 8 | SubscriptionX | 1 | 23 | 24 | 241 | 163 |
-| 9 | Users, User Activities aur LoggerX | 2 | 2 | 0 | 25 | 10 |
+| 9 | Users, User Activities aur LoggerX | 2 | 3 | 0 | 28 | 11 |
 | 10 | BloggerX aur editorial content | 1 | 2 | 0 | 17 | 8 |
 | 11 | CurrentAffairsX | 1 | 3 | 7 | 37 | 6 |
 | 12 | InstaPublishX aur SchedulerX | 1 | 20 | 0 | 132 | 49 |
@@ -29,10 +29,10 @@ Counts reflect unique labelled or source-mapped controls, where independently id
 - modules: 17
 - pages: 21
 - admin Pages: 18
-- subsections: 141
+- subsections: 142
 - tabs: 74
-- controls: 1383
-- settings: 714
+- controls: 1386
+- settings: 715
 - templates: 3
 - properties: 114
 - variables: 25

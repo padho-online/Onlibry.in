@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## User Activity exclusions
+
+The Excluded users section accepts an exact account email or Firebase UID, pauses new activity logs and resumes recording when the exclusion is removed. Existing logs remain available. See [handover](HANDOVER.md) for the migration and verification.
+
 ## Reading duration in User Activity
 
 Track Book and PDF openings through LoggerX. Each opening has one row with the opening time, the observed closing time and foreground reading duration. The existing activity events table stores the session data. See [handover](HANDOVER.md) for verification and rollout.

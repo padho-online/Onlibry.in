@@ -1,5 +1,6 @@
 import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
-import { activityPage, deleteActivity, readingEvent, readingSchema, updateReadingEvent } from './user-activity.js';
+import { activityPage, deleteActivity, isActivityExcluded, listActivityExclusions, readingEvent, readingSchema,
+  setActivityExclusion, updateReadingEvent } from './user-activity.js';
 import { bookIdPattern, bookPermissions, bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { evaluateBookAccess, publishedBook } from './book-access.js';
 import { activeGrants, activeSubscription } from './active-grants.js';
@@ -3784,6 +3785,10 @@ async function handleRequest(request, env) {
   const { userId, adminId } = actorIds(request, env, body, url);
 
   try {
+    if (action === 'internal_activity_excluded') {
+      if (method !== 'GET' || !env.SUBSCRIPTION_GATEWAY_SECRET || !userId) return json({ error: 'Forbidden' }, 403);
+      return json({ excluded: await isActivityExcluded(db, userId) });
+    }
     if (action==='internal_algorithm_verified_activity') {
       if (method!=='POST' || !env.SUBSCRIPTION_GATEWAY_SECRET || !userId) return json({error:'Forbidden'},403);
       const ids=Array.isArray(body.ids)?[...new Set(body.ids.filter(id=>typeof id==='string'&&id.length>0&&id.length<=160))].slice(0,40):[];
@@ -4936,6 +4941,15 @@ async function handleRequest(request, env) {
         const result = await deleteActivity(db, body);
         if (!result) throw new RequestError('Select an activity record or confirm a filtered deletion');
         return json(result);
+      }
+      if (action === 'admin_activity_exclusions' && ['GET', 'POST'].includes(method)) {
+        if (!env.SUBSCRIPTION_GATEWAY_SECRET) throw new RequestError('Activity gateway unavailable', 503);
+        if (method === 'POST') {
+          const result = await setActivityExclusion(db, body, nowMs());
+          if (!result) throw new RequestError('A valid Firebase UID and exclusion status are required');
+          if (result.changed) await logAudit(db, admin, body.excluded ? 'exclude_user_activity' : 'resume_user_activity', 'user', body.uid);
+        }
+        return json({ items: await listActivityExclusions(db) });
       }
 
       if (action === 'admin_content_analytics' && method === 'GET') {

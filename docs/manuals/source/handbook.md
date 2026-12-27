@@ -256,6 +256,8 @@ In **Subscriptions**, **Extend** updates the expiry of the plan and its active b
 
 Choose **Book read** or **PDF read** in **LoggerX**. Each reader opening has one row with **Opened** and **Closed** times in IST and the duration in hours, minutes and seconds. Duration counts time while the reader is visible and focused. Switching tabs pauses the timer. Moving between chapters in the same open book keeps the same session. When the browser has sent a checkpoint but has not reported a close, the row shows **Recorded duration** and **Last update**. Earlier logs display their original values.
 
+Under **Excluded users**, enter a test account's exact **Email or Firebase UID** and select **Add excluded user** to pause new activity logging while that account is signed in. Use **Remove exclusion** to resume tracking. Existing records stay in history. Use the signed-in account during testing so the exclusion applies to it.
+
 **SubscriptionX > LoggerX** broader activity, event filters and CSV export. Private exports safely retain karein. Activity on signed-in and guest sessions can be partial when browser transport is interrupted. Sensitive-looking search phrases filtered. **Refresh** before assuming missing event. Test permanent deletion only with isolated data.
 
 # BloggerX aur editorial content

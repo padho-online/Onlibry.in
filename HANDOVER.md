@@ -1,5 +1,11 @@
 # Onlibry.in recovery and release handover
 
+## User Activity exclusions
+
+The User Activity screen uses the existing account lookup and admin authorization to add or remove an exclusion. `0035_user_activity_exclusions.sql` blocks LoggerX writes for excluded signed-in accounts, including reading checkpoints and verified results. It retains exclusion intervals for delayed requests. The legacy activity gateway checks the same list before forwarding a write. Admin configuration changes go to the existing admin audit log.
+
+Apply the additive D1 migration before deploying SubscriptionX, then deploy the web build. Verify add and remove using a test account, and check that logs recorded before exclusion still appear. Guest sessions are tracked independently from Firebase accounts.
+
 ## Book and PDF reading duration in User Activity
 
 `src/services/readingSession.js` and LoggerX measure foreground reading time from the first available book content or rendered PDF page. Checkpoints and the final close share an event ID. `subscriptionx/user-activity.js` validates each snapshot and updates the existing `sub_activity_events` row without moving it in pagination. `/admin/user-activity` shows the opening and closing times in IST, plus the duration. A row without a reported close shows the last measured duration and update time.

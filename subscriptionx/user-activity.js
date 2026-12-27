@@ -12,6 +12,28 @@ const integer = value => (typeof value === 'number' || typeof value === 'string'
 
 export const readingSchema = 'reading_v1';
 
+export async function listActivityExclusions(db) {
+  const { results } = await db.prepare(`SELECT e.user_id AS uid, e.excluded_at AS excludedAt,
+      COALESCE(p.display_name, p.name) AS name, p.email
+    FROM sub_activity_exclusions e LEFT JOIN sub_customer_profiles p ON p.user_id=e.user_id
+    WHERE e.resumed_at IS NULL ORDER BY e.excluded_at DESC,e.id DESC`).all();
+  return results;
+}
+
+export async function isActivityExcluded(db, uid) {
+  return Boolean(await db.prepare('SELECT 1 FROM sub_activity_exclusions WHERE user_id=? AND resumed_at IS NULL').bind(uid).first());
+}
+
+export async function setActivityExclusion(db, { uid, excluded }, now) {
+  if (typeof uid !== 'string' || !uid || uid.length > 128 || /[\x00-\x1f\x7f]/.test(uid) ||
+      typeof excluded !== 'boolean') return null;
+  const update = excluded
+    ? db.prepare('INSERT INTO sub_activity_exclusions (user_id,excluded_at) VALUES (?,?) ON CONFLICT DO NOTHING').bind(uid, now)
+    : db.prepare('UPDATE sub_activity_exclusions SET resumed_at=MAX(excluded_at,?) WHERE user_id=? AND resumed_at IS NULL').bind(now, uid);
+  const { meta } = await update.run();
+  return { changed: Number(meta.changes) > 0 };
+}
+
 export function readingEvent(event, now) {
   const type = event.resource_type;
   if (!(type === 'book' && event.event_type === 'book_read' || type === 'file' && event.event_type === 'file_read') ||
