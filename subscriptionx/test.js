@@ -22,13 +22,14 @@ for (const file of readdirSync(new URL('./migrations/', import.meta.url)).filter
   sql.exec(readFileSync(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
 }
 
-const prepare = (query) => ({
-  bind: (...params) => ({
+const prepare = (query) => {
+  const bind = (...params) => ({
     first: async () => sql.prepare(query).get(...params) || null,
     all: async () => ({ results: sql.prepare(query).all(...params) }),
     run: () => ({ meta: { changes: sql.prepare(query).run(...params).changes } })
-  })
-});
+  });
+  return { ...bind(), bind };
+};
 
 const db = {
   prepare,
@@ -213,6 +214,48 @@ async function runTests() {
     }
   });
   assert.equal(duplicateAgain.data.ingested, 0);
+
+  // Reading checkpoints and close events share a single activity row per reader opening.
+  const openedAt = now - 120000;
+  const readingEnv = { ...env, SUBSCRIPTION_GATEWAY_SECRET: 'reading_fixture_gateway' };
+  async function readingRequest(action, options) {
+    const response = await worker.fetch(workerRequest(action, { ...options,
+      headers: { Authorization: 'Bearer reading_fixture_gateway', ...options.headers } }), readingEnv);
+    assert.equal(response.status, 200);
+    return response.json();
+  }
+  const readingLog = (event, duration, elapsed, closed, overrides = {}, userId = 'reading-account') => readingRequest('log_event', {
+    method: 'POST', headers: { 'X-User-Id': userId }, body: { schema_version: 'reading_v1', module: 'files',
+      session_id: 'fixture-reading-tab', event_type: 'file_read', event_id: 'reading_' + event,
+      resource_type: 'file', resource_id: 'reading-pdf', resource_name: 'Sample PDF',
+      metadata: { opened_at_ms: openedAt, updated_at_ms: openedAt + elapsed, duration_ms: duration,
+        closed_at_ms: closed ? openedAt + elapsed : null, page_path: '/viewer/reading-pdf' }, ...overrides }
+  });
+  const pdfSession = 'pdf-session-0000000001';
+  const readActivity = kind => readingRequest('admin_user_activity', {
+    headers: { 'X-Admin-Id': 'fixture-admin' }, query: '&kind=' + kind + '&uid=reading-account'
+  });
+  assert.equal((await readingLog(pdfSession, 30000, 40000, false)).ingested, 1);
+  const inProgress = (await readActivity('file_read')).items[0];
+  assert.deepEqual(inProgress.reading, { openedAt, closedAt: null, durationMs: 30000,
+    updatedAt: openedAt + 40000, mode: 'full' });
+  assert.equal((await readingLog(pdfSession, 79000, 80000, true, { user_id: 'reading-account' }, 'other-account')).ingested, 0);
+  assert.equal((await readingLog(pdfSession, 64025, 81950, true)).ingested, 1);
+  assert.equal((await readingLog(pdfSession, 54000, 75000, false)).ingested, 0);
+  assert.equal((await readingLog(pdfSession, 64025, 81950, true)).ingested, 0);
+  const finished = await readActivity('file_read');
+  assert.equal(finished.total, 1);
+  assert.equal(finished.items[0].id, inProgress.id);
+  assert.deepEqual(finished.items[0].reading, { openedAt, closedAt: openedAt + 81950, durationMs: 64025,
+    updatedAt: openedAt + 81950, mode: 'full' });
+  assert.equal((await readingLog('invalid-duration-000001', 2000, 1500, true)).ingested, 0);
+
+  const bookSession = 'book-session-000000001';
+  const bookFields = { event_type: 'book_read', module: 'books', resource_type: 'book', resource_id: 'sample-book' };
+  assert.equal((await readingLog(bookSession, 1330, 1500, true, bookFields)).ingested, 1);
+  const bookActivity = (await readActivity('book_read')).items[0];
+  assert.equal(bookActivity.reading.durationMs, 1330);
+  assert.equal(bookActivity.reading.closedAt, openedAt + 1500);
 
   // 5. Recommendations
   const recs = await generateRecommendations(db, { userId: 'user_123' });

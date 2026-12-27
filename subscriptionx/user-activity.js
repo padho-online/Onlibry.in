@@ -10,6 +10,43 @@ const scope = names => 'event_type IN (' + names.map(() => '?').join(',') + ')';
 const integer = value => (typeof value === 'number' || typeof value === 'string' && /^\d+$/.test(value)) &&
   Number.isSafeInteger(Number(value)) && Number(value) >= 0;
 
+export const readingSchema = 'reading_v1';
+
+export function readingEvent(event, now) {
+  const type = event.resource_type;
+  if (!(type === 'book' && event.event_type === 'book_read' || type === 'file' && event.event_type === 'file_read') ||
+      typeof event.event_id !== 'string' || !/^reading_[a-z0-9_-]{16,100}$/i.test(event.event_id) ||
+      typeof event.session_id !== 'string' || !event.session_id || event.session_id.length > 120 ||
+      typeof event.resource_id !== 'string' || !event.resource_id || event.resource_id.length > 160) return null;
+  const { opened_at_ms: openedAt, updated_at_ms: updatedAt, closed_at_ms: closedAt, duration_ms: durationMs,
+    page_path: path, reading_mode: mode } = event.metadata || {};
+  if (![openedAt, updatedAt, durationMs].every(Number.isSafeInteger) ||
+      openedAt < 0 || updatedAt < now - 30 * 86400000 || updatedAt > now + 300000 || updatedAt < openedAt ||
+      durationMs < 0 || durationMs > updatedAt - openedAt || (closedAt !== null && closedAt !== updatedAt)) return null;
+  return {
+    opened_at_ms: openedAt, updated_at_ms: updatedAt, closed_at_ms: closedAt, duration_ms: durationMs,
+    time_spent: Math.floor(durationMs / 1000),
+    page_path: typeof path === 'string' && path.startsWith('/') && !path.startsWith('//') ? path.slice(0, 500) : '',
+    reading_mode: mode === 'preview' || mode === 'offline' ? mode : 'full'
+  };
+}
+
+// Keep the opening timestamp and row identity fixed for activity pagination.
+// A late checkpoint may not reopen or shorten a completed session.
+export const updateReadingEvent = `ON CONFLICT(event_key) DO UPDATE SET metadata=excluded.metadata
+  WHERE sub_activity_events.schema_version='reading_v1'
+    AND sub_activity_events.user_id IS excluded.user_id
+    AND sub_activity_events.session_id=excluded.session_id
+    AND sub_activity_events.event_type=excluded.event_type
+    AND sub_activity_events.resource_type=excluded.resource_type
+    AND sub_activity_events.resource_id=excluded.resource_id
+    AND json_extract(sub_activity_events.metadata,'$.opened_at_ms')=json_extract(excluded.metadata,'$.opened_at_ms')
+    AND json_extract(sub_activity_events.metadata,'$.closed_at_ms') IS NULL
+    AND json_extract(sub_activity_events.metadata,'$.updated_at_ms')<=json_extract(excluded.metadata,'$.updated_at_ms')
+    AND json_extract(sub_activity_events.metadata,'$.duration_ms')<=json_extract(excluded.metadata,'$.duration_ms')
+    AND sub_activity_events.metadata<>excluded.metadata
+  RETURNING id`;
+
 function filter(input) {
   const { kind = '', uid = '', from = '', to = '', auth = '', q = '' } = input;
   if ((kind && !Object.hasOwn(events, kind)) || !['', 'guest', 'signed-in'].includes(auth) ||
@@ -42,7 +79,7 @@ export async function activityPage(db, input) {
   const cursor = before == null ? '' : ' AND (timestamp,rowid)<(?,?)';
   const [count, data] = await Promise.all([
     before == null ? db.prepare('SELECT COUNT(*) AS total FROM sub_activity_events WHERE ' + base).bind(...args).first() : null,
-    db.prepare('SELECT rowid AS cursor,id,event_type,user_id,user_name,resource_type,resource_id,resource_name,metadata,timestamp FROM sub_activity_events WHERE '
+    db.prepare('SELECT rowid AS cursor,id,event_type,schema_version,user_id,user_name,resource_type,resource_id,resource_name,metadata,timestamp FROM sub_activity_events WHERE '
       + base + cursor + ' ORDER BY timestamp DESC,rowid DESC LIMIT 51')
       .bind(...args, ...(before == null ? [] : [Number(before), Number(beforeId)])).all()
   ]);
@@ -50,12 +87,17 @@ export async function activityPage(db, input) {
     let detail;
     try { detail = JSON.parse(row.metadata) || {}; } catch { detail = {}; }
     const bookPath = row.resource_type === 'book' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(row.resource_id || '') ? '/books/' + row.resource_id : '';
+    const reading = row.schema_version === readingSchema && Number.isSafeInteger(detail.opened_at_ms) ? {
+      openedAt: detail.opened_at_ms, closedAt: detail.closed_at_ms, durationMs: detail.duration_ms,
+      updatedAt: detail.updated_at_ms, mode: detail.reading_mode
+    } : null;
     return {
       id: row.id, cursor: row.cursor, kind: Object.keys(events).find(key => events[key].includes(row.event_type)),
       createdAt: row.timestamp, userId: row.user_id, name: row.user_name, guest: !row.user_id,
       path: detail.page_path || bookPath || (row.resource_type === 'mock' ? '/mock-test-results' : row.resource_type === 'quiz' ? '/quiz-results' : ''),
       detail: detail.search_query || row.resource_name || row.resource_id || detail.page_title || '',
-      value: detail.result_count ?? detail.time_spent ?? null,
+      value: reading ? null : detail.result_count ?? detail.time_spent ?? null,
+      ...(reading ? { reading } : {}),
       score: Number.isFinite(detail.score) ? { score: detail.score, maxMarks: detail.max_marks } : null
     };
   });

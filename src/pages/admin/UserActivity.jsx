@@ -5,9 +5,16 @@ import { adminApiFetch } from '../../services/adminApiClient.js';
 const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
 const danger = control + ' border-red-300 text-red-700 hover:bg-red-50';
 const columns = ['Time (IST)', 'Activity', 'Page', 'Details', 'User', 'Actions'];
-const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'File read', book_read: 'Book read' };
+const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'PDF read', book_read: 'Book read' };
 const time = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
+const sessionTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Kolkata' });
 const initial = { source: 'logger', kind: '', uid: '', auth: '', q: '', from: '', to: '' };
+
+function sessionDuration(milliseconds) {
+  const seconds = Math.floor(milliseconds / 1000);
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+}
 
 function range(filters) {
   return {
@@ -155,11 +162,24 @@ export default function UserActivity() {
         </thead>
         <tbody className="divide-y divide-slate-200">
           {items.map(item => <tr key={item.id} className="align-top hover:bg-slate-50">
-            <td className="whitespace-nowrap px-3 py-2"><time dateTime={new Date(item.createdAt).toISOString()}>{time.format(item.createdAt)}</time></td>
+            <td className="whitespace-nowrap px-3 py-2">
+              {item.reading && <span className="block text-xs text-slate-600">Opened</span>}
+              <time dateTime={new Date(item.reading?.openedAt ?? item.createdAt).toISOString()}>
+                {item.reading ? sessionTime.format(item.reading.openedAt) : time.format(item.createdAt)}
+              </time>
+            </td>
             <td className="whitespace-nowrap px-3 py-2">{names[item.kind]}</td>
             <td className="px-3 py-2 break-all">{item.path}</td>
             <td className="px-3 py-2 break-words">
               {item.detail}
+              {item.reading && <div className="mt-1 text-xs text-slate-700">
+                {item.reading.mode === 'preview' && <p>PDF preview</p>}
+                {item.reading.mode === 'offline' && <p>Offline book</p>}
+                <p className="whitespace-nowrap">Closed {item.reading.closedAt === null ? '—' :
+                  <time dateTime={new Date(item.reading.closedAt).toISOString()}>{sessionTime.format(item.reading.closedAt)}</time>}</p>
+                <p className="tabular-nums">{item.reading.closedAt === null ? 'Recorded duration' : 'Duration'} {sessionDuration(item.reading.durationMs)}</p>
+                {item.reading.closedAt === null && <p>Last update {sessionTime.format(item.reading.updatedAt)}</p>}
+              </div>}
               {item.score && <p>{item.score.score}{item.score.maxMarks != null && ' / ' + item.score.maxMarks} marks</p>}
               {item.value != null && <p>{item.value} {item.kind === 'search' ? 'results' : 'seconds'}</p>}
             </td>

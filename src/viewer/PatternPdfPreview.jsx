@@ -5,7 +5,7 @@ import { isOpenPreviewPage, previewOpenPageCount, previewPageIndex } from '../..
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
-function OpenPreviewPage({ doc, number, previewNumber, width, zoom, rotation, retryKey }) {
+function OpenPreviewPage({ doc, number, previewNumber, width, zoom, rotation, retryKey, onRendered }) {
   const host = useRef(null);
   const canvas = useRef(null);
   const [near, setNear] = useState(false);
@@ -37,6 +37,7 @@ function OpenPreviewPage({ doc, number, previewNumber, width, zoom, rotation, re
       target.height = Math.ceil(viewport.height);
       task = page.render({ canvasContext: target.getContext('2d', { alpha: false }), viewport });
       await task.promise;
+      if (!stopped) onRendered?.();
     })().catch(failure => {
       if (!stopped && failure?.name !== 'RenderingCancelledException') setError(true);
     });
@@ -45,7 +46,7 @@ function OpenPreviewPage({ doc, number, previewNumber, width, zoom, rotation, re
       task?.cancel();
       if (target) { target.width = 0; target.height = 0; }
     };
-  }, [doc, previewNumber, near, width, zoom, rotation, retryKey]);
+  }, [doc, previewNumber, near, width, zoom, rotation, retryKey, onRendered]);
 
   return <section ref={host} data-page={number} className="relative mx-auto mb-5 shrink-0" style={{ width: width * zoom, maxWidth: 'none' }}>
     <div className="mb-2 text-center text-xs text-slate-600">Page {number}</div>
@@ -73,7 +74,7 @@ function LockedPreviewPage({ number, width, children }) {
   </section>;
 }
 
-export default function PatternPdfPreview({ pdfUrl, fileId, fileName, totalPages, renderLockedPage, onClose }) {
+export default function PatternPdfPreview({ pdfUrl, fileId, fileName, totalPages, renderLockedPage, onClose, onRendered }) {
   const root = useRef(null);
   const scroll = useRef(null);
   const [doc, setDoc] = useState(null);
@@ -190,7 +191,7 @@ export default function PatternPdfPreview({ pdfUrl, fileId, fileName, totalPages
           const number = index + 1;
           return isOpenPreviewPage(number)
             ? <OpenPreviewPage key={number} doc={doc} number={number} previewNumber={previewPageIndex(number)}
-                width={pageWidth} zoom={zoom} rotation={rotation} retryKey={retry} />
+                width={pageWidth} zoom={zoom} rotation={rotation} retryKey={retry} onRendered={onRendered} />
             : <LockedPreviewPage key={number} number={number} width={pageWidth}>
                 {renderLockedPage(number)}
               </LockedPreviewPage>;

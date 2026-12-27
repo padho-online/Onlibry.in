@@ -1,5 +1,9 @@
 # BooksEngineX progress
 
+## Reading sessions in User Activity
+
+The reader starts tracking when a topic is available and keeps the session through chapter navigation. User Activity shows the opening time, reported closing time and duration while the reader was visible and focused. The editor's previews remain outside the reading logs. This feature ships in the web build after the SubscriptionX Worker supports session updates.
+
 ## 26 December 2026 — BookBulkX source reconciliation
 
 BookAdminX and BookBulkX are reconciled with ResponsiveTableX on GitHub `main`. The bulk settings, jobs, logs and backups tables are present in production. The BookAdminX navigation includes **Bulk Edit from Sheet** and the dedicated bulk workspace. Run the Books API and bulk fixtures and the shared BulkX browser regression when changing this workflow.

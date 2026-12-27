@@ -6,9 +6,9 @@ import { deleteLegacyActivity, legacyActivityPage } from '../examenginex/activit
 const sql = new DatabaseSync(':memory:');
 sql.exec(`CREATE TABLE sub_activity_events (
   id TEXT PRIMARY KEY, event_type TEXT, user_id TEXT, user_name TEXT, resource_type TEXT,
-  resource_id TEXT, resource_name TEXT, metadata TEXT, timestamp INTEGER
+  resource_id TEXT, resource_name TEXT, metadata TEXT, timestamp INTEGER, schema_version TEXT DEFAULT 'v1'
 )`);
-const insert = sql.prepare('INSERT INTO sub_activity_events VALUES(?,?,?,?,?,?,?,?,?)');
+const insert = sql.prepare('INSERT INTO sub_activity_events (id,event_type,user_id,user_name,resource_type,resource_id,resource_name,metadata,timestamp) VALUES(?,?,?,?,?,?,?,?,?)');
 const db = { prepare(text) {
   const statement = sql.prepare(text);
   const invoke = values => ({

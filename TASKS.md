@@ -1,5 +1,9 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Reading duration in User Activity
+
+Track Book and PDF openings through LoggerX. Each opening has one row with the opening time, the observed closing time and foreground reading duration. The existing activity events table stores the session data. See [handover](HANDOVER.md) for verification and rollout.
+
 ## 26 December 2026 — Preserve the restored admin release in main
 
 Bring the verified pre-6 PM IST BloggerX and CurrentAffairsX editor and analytics changes, BookBulkX and ExamBulkX into GitHub `main` alongside ResponsiveTableX. The production D1 databases already contain both sets of bulk tables. Verify the affected backend Workers and keep the restored `onlibry-web` frontend as the reference for production checks.

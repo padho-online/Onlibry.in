@@ -17544,7 +17544,7 @@
       {
         "type": "h1",
         "label": "User activities",
-        "line": 107,
+        "line": 114,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17552,7 +17552,7 @@
       {
         "type": "select",
         "label": "Log source",
-        "line": 110,
+        "line": 117,
         "fields": {},
         "options": [
           "LoggerX",
@@ -17563,7 +17563,7 @@
       {
         "type": "option",
         "label": "LoggerX",
-        "line": 111,
+        "line": 118,
         "fields": {
           "value": "logger"
         },
@@ -17573,7 +17573,7 @@
       {
         "type": "option",
         "label": "Earlier activity logs",
-        "line": 111,
+        "line": 118,
         "fields": {
           "value": "legacy"
         },
@@ -17583,7 +17583,7 @@
       {
         "type": "select",
         "label": "Activity type",
-        "line": 115,
+        "line": 122,
         "fields": {},
         "options": [
           "All tracked types"
@@ -17593,7 +17593,7 @@
       {
         "type": "option",
         "label": "All tracked types",
-        "line": 116,
+        "line": 123,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17601,7 +17601,7 @@
       {
         "type": "option",
         "label": "key",
-        "line": 118,
+        "line": 125,
         "fields": {
           "value": "key"
         },
@@ -17611,7 +17611,7 @@
       {
         "type": "select",
         "label": "Account",
-        "line": 122,
+        "line": 129,
         "fields": {},
         "options": [
           "All accounts",
@@ -17623,7 +17623,7 @@
       {
         "type": "option",
         "label": "All accounts",
-        "line": 123,
+        "line": 130,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -17631,7 +17631,7 @@
       {
         "type": "option",
         "label": "Signed in",
-        "line": 123,
+        "line": 130,
         "fields": {
           "value": "signed-in"
         },
@@ -17641,7 +17641,7 @@
       {
         "type": "option",
         "label": "Guest",
-        "line": 123,
+        "line": 130,
         "fields": {
           "value": "guest"
         },
@@ -17651,7 +17651,7 @@
       {
         "type": "input",
         "label": "Firebase UID",
-        "line": 126,
+        "line": 133,
         "fields": {
           "maxLength": "128"
         },
@@ -17661,7 +17661,7 @@
       {
         "type": "input",
         "label": "Search details",
-        "line": 127,
+        "line": 134,
         "fields": {
           "type": "search",
           "maxLength": "120"
@@ -17672,7 +17672,7 @@
       {
         "type": "input",
         "label": "From (IST)",
-        "line": 128,
+        "line": 135,
         "fields": {
           "type": "date"
         },
@@ -17682,7 +17682,7 @@
       {
         "type": "input",
         "label": "Through (IST)",
-        "line": 129,
+        "line": 136,
         "fields": {
           "type": "date",
           "min": "draft.from"
@@ -17693,7 +17693,7 @@
       {
         "type": "button",
         "label": "Apply filters",
-        "line": 130,
+        "line": 137,
         "fields": {
           "disabled": "busy"
         },
@@ -17703,7 +17703,7 @@
       {
         "type": "button",
         "label": "Delete filtered logs",
-        "line": 134,
+        "line": 141,
         "fields": {
           "type": "button",
           "disabled": "busy || !filtered || !total",
@@ -17715,7 +17715,7 @@
       {
         "type": "input",
         "label": "Type DELETE to confirm",
-        "line": 142,
+        "line": 149,
         "fields": {
           "value": "phrase",
           "onChange": "event => setPhrase(event.target.value)"
@@ -17726,7 +17726,7 @@
       {
         "type": "button",
         "label": "Delete permanently",
-        "line": 145,
+        "line": 152,
         "fields": {
           "type": "button",
           "disabled": "busy || (!confirmation.id && phrase !== 'DELETE')",
@@ -17738,7 +17738,7 @@
       {
         "type": "button",
         "label": "Cancel",
-        "line": 146,
+        "line": 153,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -17750,7 +17750,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 167,
+        "line": 187,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -17762,7 +17762,7 @@
       {
         "type": "button",
         "label": "Load more",
-        "line": 175,
+        "line": 195,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -17775,7 +17775,7 @@
     "mappings": [
       {
         "key": "initial",
-        "line": 10,
+        "line": 11,
         "entries": [
           "logger",
           ""

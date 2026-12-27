@@ -23,7 +23,7 @@ import { catalogFacets, catalogSearchFields } from '../../booksenginex/discovery
 import { offlineBookPath } from './offline-storage';
 import { highlightColors, isQuestionBookmarked, matchingHighlights, maxHighlights, passageBlocks, passageText } from '../../booksenginex/highlights.mjs';
 import { readerSelection } from './reader-highlights';
-import { useMeaningfulActivity } from '../algorithmx/activity';
+import { useReadingSession } from '../services/readingSession';
 import '../pages/Library.css';
 import './books.css';
 
@@ -291,6 +291,12 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
   const topic = topicId ? unit?.topics.find(item => item.id === topicId) : unit?.topics[0];
   const topicKey = reading && !preview && topic && !topic.blocks ? String(book.version) + ':' + topic.id : null;
   const currentTopic = topicKey ? topicResult?.key === topicKey ? topicResult.topic : null : topic;
+  const [hasOpenedTopic, setHasOpenedTopic] = useState(false);
+  useEffect(() => {
+    if (currentTopic) setHasOpenedTopic(true);
+  }, [currentTopic]);
+  useReadingSession({ type: 'book', id: reading && !preview && !loading && (currentTopic || hasOpenedTopic) ? book.slug : null,
+    name: book.title, category: book.category, mode: offlineAssets ? 'offline' : 'full', owner: user?.uid });
   const topicError = topicKey && topicResult?.key === topicKey && topicResult.error;
   useEffect(() => {
     if (!topicKey) return;
@@ -935,7 +941,6 @@ export default function PublicBooks({ reading = false }) {
   const byline = metadata && [metadata.author, metadata.publisher, metadata.edition, metadata.language, metadata.year].filter(Boolean).join(' · ');
   const classification = book && [book.category, metadata?.subcategory, metadata?.subject, metadata?.course, metadata?.university,
     metadata?.examination, metadata?.academicYear, metadata?.semester, metadata?.difficulty].filter(Boolean).join(' · ');
-  useMeaningfulActivity('book', reading && book?.content ? book.slug : null, 'book_read', 'books', book?.title);
   const paymentState = payment?.id === book?.id && payment?.uid === user?.uid ? payment : null;
   const readExpiry = result?.capabilities?.read?.expiresAt;
   useEffect(() => {

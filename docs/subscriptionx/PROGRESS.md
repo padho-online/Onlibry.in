@@ -1,5 +1,9 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## Reading sessions in LoggerX
+
+Book and PDF reading checkpoints update the same event key on the existing activity table. Only the same authenticated owner or guest session can update the row. Retries and late checkpoints preserve the recorded close. The activity API supplies the timestamps and foreground duration alongside existing LoggerX filters and pagination. Release the Worker before the reader clients. This uses the current database schema.
+
 ## 23 December 2026 — Expiry enforcement
 
 Verified locally on baseline `d64ccec`. Active grant reads for content, Books, downloads, ads and explanations enforce their own time window and the parent subscription's time window when linked. This covers older plan explanation grants with no order ID. Subscription expiry is enforced on request, independent of the scheduled sweep. Per-capability deadlines keep an open PDF and ad slot from retaining stale permissions. The **Extend** control updates active linked grants together. The portal keeps purchase history and marks expired access inactive.

@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## Book and PDF reading duration in User Activity
+
+`src/services/readingSession.js` and LoggerX measure foreground reading time from the first available book content or rendered PDF page. Checkpoints and the final close share an event ID. `subscriptionx/user-activity.js` validates each snapshot and updates the existing `sub_activity_events` row without moving it in pagination. `/admin/user-activity` shows the opening and closing times in IST, plus the duration. A row without a reported close shows the last measured duration and update time.
+
+Local Edge coverage in `node tests/reading-activity.browser.test.mjs` checks the book and PDF readers, PDF samples, book chapter navigation, background time, reopening and the resulting User Activity rows. `node --test subscriptionx/test.js subscriptionx/user-activity.test.mjs` covers one-row updates, late delivery, account isolation and existing activity filters. The frontend build and SubscriptionX Wrangler dry run passed.
+
+Release the SubscriptionX Worker before the web build so it accepts session updates before the readers send them. No database migration is needed. Verify a normal close, a background-tab interval and a second opening of each reader, then check the corresponding rows in LoggerX. See the BooksEngineX and SubscriptionX progress notes for the scope.
+
 ## 26 December 2026 — Reconcile the restored admin modules
 
 The release is based on GitHub `6659623` and takes the requested module changes from the pre-6 PM IST source at `62750e5`. It adds BloggerX Master Blogger, editor routing and analytics, CurrentAffairsX rich-text and MCQ editing and analytics, and the BookBulkX and ExamBulkX Sheets tools. The related gateway methods, content analytics actions, migration files and tests are included.

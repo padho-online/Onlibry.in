@@ -91,7 +91,7 @@ function persistQueue() {
   } catch { /* the in-memory queue remains available */ }
 }
 
-function enqueueEvent(eventType, module, data = {}) {
+function enqueueEvent(eventType, module, data = {}, reading) {
   if (!eventType || !module) return;
   const path = data.page_path || currentPagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
   if (isIgnoredPath(path)) return;
@@ -105,9 +105,9 @@ function enqueueEvent(eventType, module, data = {}) {
   delete metadata.module;
 
   const event={
-    event_id: randomId(),
+    event_id: reading?.id || randomId(),
     event_type: eventType,
-    schema_version: 'v1',
+    schema_version: reading ? 'reading_v1' : 'v1',
     module,
     session_id: getSessionId(),
     resource_type: data.resource_type || null,
@@ -120,15 +120,39 @@ function enqueueEvent(eventType, module, data = {}) {
     timestamp: Date.now()
   };
   const owner=auth.currentUser?.uid || null;
-  if (!owner) observeGuestEvent(event);
-  queue.push({event,owner});
+  if (reading && owner !== reading.owner) return;
+  if (!owner && (!reading || data.time_spent >= 30)) observeGuestEvent(event);
+  const item = {event,owner};
+  if (reading) queue = queue.filter(pending => pending.event.event_id !== reading.id);
+  queue.push(item);
 
   if (queue.length > MAX_QUEUE) {
     queue = queue.slice(queue.length - MAX_QUEUE);
   }
   persistQueue();
-  if (queue.length >= MAX_BATCH) flushQueue();
+  if (reading?.urgent) {
+    // A batched request may already be in flight when the reader closes.
+    void postEvents([item], owner, true).then(() => {
+      queue = queue.filter(pending => pending !== item);
+      persistQueue();
+    }).catch(() => scheduleFlush());
+  } else if (queue.length >= MAX_BATCH) flushQueue();
   else scheduleFlush();
+}
+
+async function postEvents(batch, owner, keepalive) {
+  const token = owner ? await auth.currentUser?.getIdToken() : null;
+  if ((auth.currentUser?.uid || null) !== owner) return;
+  if (owner && !token) throw Error('LoggerX identity token unavailable');
+  const response = await fetch(`${LOGGERX_API_URL}?action=log_event`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
+    body: JSON.stringify(batch.map(item => item.event)),
+    keepalive
+  });
+  if (!response.ok && ([401, 408, 429].includes(response.status) || response.status >= 500)) {
+    throw Error(`LoggerX responded ${response.status}`);
+  }
 }
 
 async function flushQueue({ keepalive = false } = {}) {
@@ -143,20 +167,7 @@ async function flushQueue({ keepalive = false } = {}) {
   persistQueue();
 
   try {
-    const token = owner ? await auth.currentUser?.getIdToken() : null;
-    if ((auth.currentUser?.uid || null)!==owner) return;
-    if (owner && !token) throw Error('LoggerX identity token unavailable');
-    const response = await fetch(`${LOGGERX_API_URL}?action=log_event`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify(batch.map(item=>item.event)),
-      keepalive
-    });
-
-    if (!response.ok) {
-      const retryable = [401, 408, 429].includes(response.status) || response.status >= 500;
-      if (retryable) throw Error(`LoggerX responded ${response.status}`);
-    }
+    await postEvents(batch, owner, keepalive);
     retryCount = 0;
   } catch {
     // Put the batch back at the front so ordering is preserved, then retry with
@@ -337,6 +348,21 @@ export function logFileRead(fileId, fileName, category, timeSpentSeconds = 0) {
     category,
     time_spent: Number(timeSpentSeconds) || 0
   });
+}
+
+export function startReadingSession({ type, id, name, category, mode, owner }) {
+  const eventId = 'reading_' + randomId();
+  const path = window.location.pathname;
+  const module = type === 'book' ? 'books' : 'files';
+  const event = type === 'book' ? 'book_read' : 'file_read';
+  return (timing, urgent) => {
+    try {
+      enqueueEvent(event, module, {
+        resource_type: type, resource_id: id, resource_name: name, category, page_path: path,
+        ...timing, reading_mode: mode, time_spent: Math.floor(timing.duration_ms / 1000)
+      }, { id: eventId, owner: owner ?? null, urgent });
+    } catch { /* LoggerX must never interrupt the reader. */ }
+  };
 }
 
 export function logFileDownload(fileId, fileName, category = '') {

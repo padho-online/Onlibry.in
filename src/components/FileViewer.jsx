@@ -1,5 +1,6 @@
 import { filePremiumMark, filePurchasePrice } from '../../lib/content-price.js';
-import { logFileRead, sendToLoggerX } from '../services/loggerService';
+import { logFileDownload, sendToLoggerX } from '../services/loggerService';
+import { useReadingSession } from '../services/readingSession';
 import { useReadingCheckpoint } from '../algorithmx/reading';
 import PageSkeleton from './PageSkeleton';
 import FileUnlockBanner from './FileUnlockBanner';
@@ -24,7 +25,13 @@ import {
   verifySubscriptionPayment
 } from '../services/subscriptionService';
 import { loadRazorpayScript } from '../services/razorpay';
-import { logFileDownload } from '../services/loggerService';
+
+function TrackedPdfReader({ component: Reader, fileId, fileName, category, owner, mode, ...props }) {
+  const [opened, setOpened] = useState(false);
+  const onRendered = useCallback(() => setOpened(true), []);
+  useReadingSession({ type: 'file', id: opened ? fileId : null, name: fileName || 'PDF', category, owner, mode });
+  return <Reader {...props} fileId={fileId} fileName={fileName} onRendered={onRendered} />;
+}
 
 function FileViewer() {
   const { fileId } = useParams();
@@ -62,36 +69,6 @@ function FileViewer() {
 
   const reading = useReadingCheckpoint(actualFileId, Boolean(pdfUrl && !sampleInfo));
   const openedId=pdfUrl ? actualFileId : null;
-  const [renderedPdf, setRenderedPdf] = useState(null);
-  const onPdfRendered = useCallback(() => {
-    if (!sampleInfo && openedId) setRenderedPdf(previous => previous?.id === openedId ? previous : {
-      id: openedId, name: file?.name, category: file?.category, uid: user?.uid
-    });
-  }, [sampleInfo, openedId, file?.name, file?.category, user?.uid]);
-  useEffect(() => {
-    if (!renderedPdf) return;
-    let visible = 0;
-    let logged = false;
-    function finish() {
-      if (logged) return;
-      logged = true;
-      if (auth.currentUser?.uid === renderedPdf.uid)
-        logFileRead(renderedPdf.id, renderedPdf.name, renderedPdf.category, visible);
-    }
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
-      visible += 5;
-      if (visible < 30) return;
-      finish();
-      clearInterval(timer);
-    }, 5000);
-    window.addEventListener('pagehide', finish);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('pagehide', finish);
-      finish();
-    };
-  }, [renderedPdf]);
   useEffect(()=>{
     if (openedId) sendToLoggerX('file_view','files',{resource_type:'file',resource_id:openedId});
   },[openedId]);
@@ -459,15 +436,20 @@ function FileViewer() {
   }
 
   if (pdfUrl) {
+    const mode = sampleInfo ? 'preview' : 'full';
     const Reader = sampleInfo?.previewPattern === '3-open-2-locked' ? PatternPdfPreview : PdfViewer;
     return (
       <div className="fixed inset-0 bg-white text-slate-900 z-50 flex flex-col">
 
         {/* PDF Viewer */}
         <div className="flex-1 min-h-0">
-          <Reader
-            key={actualFileId}
+          <TrackedPdfReader
+            key={JSON.stringify([actualFileId, user?.uid, mode])}
+            component={Reader}
             fileId={actualFileId}
+            category={file?.category}
+            owner={user?.uid}
+            mode={mode}
             pdfUrl={pdfUrl}
             adConfig={adConfig}
             adAccess={{...adAccess,isPaid:filePremiumMark(file) === true,isPurchased,isPreview:Boolean(sampleInfo)}}
@@ -485,7 +467,6 @@ function FileViewer() {
             )}
             userEmail={user?.email}
             onDownload={handleDownload}
-            onRendered={onPdfRendered}
             initialPage={reading.initialPage}
             onPageChange={reading.checkpoint}
             onClose={() => {reading.flush();handleGoBack();}}

@@ -254,6 +254,8 @@ In **Subscriptions**, **Extend** updates the expiry of the plan and its active b
 
 **Log source** use **LoggerX** or **Earlier activity logs**. **Activity type**, **Account**, **Firebase UID**, **Search details**, **From (IST)**, **Through (IST)** and **Apply filters**. **Load more** snapshot pagination. Single **Delete > Delete permanently**. Bulk **Delete filtered logs > DELETE > Delete permanently**. Source, target count and filters check karein. Only supported activity records; official exam attempts, saves, purchases and unrelated audit history scope se bahar hain. Earlier result history depends on durable logged events.
 
+Choose **Book read** or **PDF read** in **LoggerX**. Each reader opening has one row with **Opened** and **Closed** times in IST and the duration in hours, minutes and seconds. Duration counts time while the reader is visible and focused. Switching tabs pauses the timer. Moving between chapters in the same open book keeps the same session. When the browser has sent a checkpoint but has not reported a close, the row shows **Recorded duration** and **Last update**. Earlier logs display their original values.
+
 **SubscriptionX > LoggerX** broader activity, event filters and CSV export. Private exports safely retain karein. Activity on signed-in and guest sessions can be partial when browser transport is interrupted. Sensitive-looking search phrases filtered. **Refresh** before assuming missing event. Test permanent deletion only with isolated data.
 
 # BloggerX aur editorial content

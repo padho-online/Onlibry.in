@@ -1,5 +1,5 @@
 import { algorithmAction, rebuildTrends } from '../algorithmx/worker.js';
-import { activityPage, deleteActivity } from './user-activity.js';
+import { activityPage, deleteActivity, readingEvent, readingSchema, updateReadingEvent } from './user-activity.js';
 import { bookIdPattern, bookPermissions, bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { evaluateBookAccess, publishedBook } from './book-access.js';
 import { activeGrants, activeSubscription } from './active-grants.js';
@@ -4123,18 +4123,20 @@ async function handleRequest(request, env) {
         const eventUserId = userId || (env.SUBSCRIPTION_GATEWAY_SECRET ? null : ev.user_id) || null;
         const eventKey = ev.event_id ? String(ev.event_id).slice(0, 120) : null;
         const id = newId('evt_', 18);
-        const metadata = ev.metadata && typeof ev.metadata === 'object' ? ev.metadata : {};
+        const reading = ev.schema_version === readingSchema;
+        const metadata = reading ? readingEvent(ev, now) : ev.metadata && typeof ev.metadata === 'object' ? ev.metadata : {};
+        if (!metadata) { skipped += 1; continue; }
         const eventName = identity.name || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotName : (ev.user_name || snapshotName));
         const eventEmail = identity.email || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotEmail : (ev.user_email || snapshotEmail));
 
-        const result = await run(
+        const result = await (reading ? first : run)(
           db,
           `INSERT INTO sub_activity_events
            (id, event_type, schema_version, user_id, user_name, user_email, session_id,
             resource_type, resource_id, resource_name, category, module, source, status, metadata,
             timestamp, event_key)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-           ON CONFLICT(event_key) DO NOTHING`,
+           ${reading ? updateReadingEvent : 'ON CONFLICT(event_key) DO NOTHING'}`,
           id, eventType, String(ev.schema_version || 'v1').slice(0, 12),
           eventUserId,
           eventName ? String(eventName).slice(0, 120) : null,
@@ -4146,12 +4148,12 @@ async function handleRequest(request, env) {
           ev.category ? String(ev.category).slice(0, 80) : null,
           module, 'web', cleanStatus(ev.status),
           JSON.stringify(metadata).slice(0, 4000),
-          Math.max(now-86400000,Math.min(now,Number(ev.timestamp)||now)), eventKey
+          reading ? metadata.opened_at_ms : Math.max(now-86400000,Math.min(now,Number(ev.timestamp)||now)), eventKey
         );
 
-        if (Number(result?.meta?.changes || 0) > 0) {
+        if (reading ? result?.id : Number(result?.meta?.changes || 0) > 0) {
           ingested += 1;
-          if (eventUserId) {
+          if (eventUserId && (!reading || result.id === id)) {
             const isRegistration = eventType === 'registration';
             const isSession = eventType === 'session_started';
             await run(
