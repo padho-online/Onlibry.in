@@ -1,5 +1,11 @@
 # BooksEngineX progress
 
+## Desktop Books library layout
+
+From 1024 px the public Books catalog uses the available layout width. This rule is scoped to the catalog shell. The reader and its ResponsiveTableX layout use their existing reading route and styles.
+
+The BookAdminX deletion confirmation loads and displays the deletion impact before enabling confirmation. The browser fixture exercises the dialog with a disposable local book.
+
 ## Reading sessions in User Activity
 
 The reader starts tracking when a topic is available and keeps the session through chapter navigation. User Activity shows the opening time, reported closing time and duration while the reader was visible and focused. The editor's previews remain outside the reading logs. This feature ships in the web build after the SubscriptionX Worker supports session updates.

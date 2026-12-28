@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { requestBooks } from './client';
 import GlobalModal from '../components/GlobalModal';
 

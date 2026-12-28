@@ -1026,6 +1026,9 @@
 /* Books library */
 .books-public:not(.books-reading-page) { max-width: 1920px; margin-inline: auto; padding-inline: clamp(10px, 2.5vw, 40px); }
 .books-public.books-library-page { max-width: 84rem; padding-inline: clamp(.5rem, 2vw, 1rem); }
+@media (min-width: 1024px) {
+  .books-public.books-library-page { max-width: none; padding-inline: 0; }
+}
 .books-public .books-library-header { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: clamp(14px, 2.7vw, 30px); }
 .books-library-header .books-actions { margin: 0; justify-content: flex-end; }
 .books-library-tabs { margin: 15px 0 18px; }

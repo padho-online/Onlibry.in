@@ -33,7 +33,8 @@ const CONFIG = {
   PDF_BACKFILL_MONTHS: 2,
   PDF_CANDIDATES_PER_SOURCE: 30,
   OCR_BATCH_PER_SOURCE: 10,
-  SYNC_BUDGET_MS: 240000,
+  MAX_OCR_ATTEMPTS: 5,
+  SYNC_BUDGET_MS: 180000,
   SOURCE_BUDGET_MS: 45000,
   SYNC_MINUTES: 30,
   OU_BATCH_SIZE: 3,
@@ -947,7 +948,7 @@ function extract_(html, source, stats) {
 
   const generic = /^(view|download|click here|click|pdf|here|view pdf|view document|download pdf|download document|open|open pdf|view more|read more|details)$/i;
 
-  const keyword = /(exam|semester|\bsem\b|notification|notice|time[ _-]*table|hall ticket|result|supplementary|thesis|moderation|\bfee\b|recruitment|vacanc|admit card|answer key|interview|call letter|merit list|selection list|document verification|corrigendum|addendum|application|shortlist|cut\.?off|counselling|city intimation|syllabus|programme|orientation|sensiti[sz]ation|workshop|seminar|webinar|conference|\bnep\b)/i;
+  const keyword = /(exam|semester|\bsem\b|notification|notice|time[ _-]*table|hall ticket|result|supplementary|thesis|moderation|\bfee\b|recruitment|vacanc|admit card|answer key|interview|call letter|merit list|selection list|document verification|corrigendum|addendum|application|shortlist|cut\.?off|counselling|city intimation|programme|orientation|sensiti[sz]ation|workshop|seminar|webinar|conference|\bnep\b)/i;
 
   const navTitle = /^(home|about(?: us)?|contact(?: us)?|login|sign in|admissions?|notifications?|examination notifications?|examination time tables?|exam results|examination results?|examination proformas?|examinations? wing|controller of examinations?|examination calendar|examination fee structure|examination branch|academic calendar)$/i;
 
@@ -1683,6 +1684,19 @@ function log_(name, status, found, added, message) {
     ]);
 }
 
+function trimLogs_() {
+  try {
+    const sh = db_().getSheetByName('Sync Logs');
+    if (!sh) return;
+    const last = sh.getLastRow();
+    if (last > 1500) {
+      sh.deleteRows(2, last - 1000);
+    }
+  } catch (e) {
+    console.log('trimLogs_ error: ' + e.message);
+  }
+}
+
 
 /* =========================================================
    13. MAIN AUTOMATIC SYNC
@@ -1926,6 +1940,7 @@ function syncAll() {
     const sheet = db.getSheetByName('Notifications');
 
     cleanup_(sheet);
+    trimLogs_();
 
     const index = index_(sheet);
     const titles = titleIndex_(sheet);
@@ -2101,6 +2116,9 @@ function syncAll() {
           }
 
           const prevTrack = tctx.map.get(cid);
+          const prevAttempts = prevTrack ? (Number(prevTrack.row[10]) || 0) : 0;
+          const prevOcrFailed = prevTrack && prevTrack.row[4] === 'OCR_FAILED';
+
           if (
             prevTrack &&
             prevTrack.row[11] &&
@@ -2108,9 +2126,17 @@ function syncAll() {
           ) {
             const nextTs = Date.parse(prevTrack.row[11]);
             if (isFinite(nextTs) && nextTs > Date.now()) {
-              stats.deferred++;
-              bump('RETRY_COOLDOWN');
-              continue;
+              // Recover upload-timestamped PDFs (e.g. MGU/Palamuru) immediately
+              // if they were previously stuck in OCR_FAILED cooldown.
+              const fallbackUpload = prevOcrFailed ? uploadDateFromUrl_(x.url) : '';
+              if (fallbackUpload && fallbackUpload >= pdfCutoffDate_()) {
+                x.date = fallbackUpload;
+                x.dateSource = 'pdf_upload';
+              } else {
+                stats.deferred++;
+                bump('RETRY_COOLDOWN');
+                continue;
+              }
             }
           }
 
@@ -2155,44 +2181,64 @@ function syncAll() {
               continue;
             }
 
-            if (
-              stats.ocrAttempts >= CONFIG.PDF_CANDIDATES_PER_SOURCE ||
-              stats.ocrAttempts >= CONFIG.OCR_BATCH_PER_SOURCE
-            ) {
-              stats.deferred++;
-              bump('OCR_BATCH_DEFERRED');
-              trackCandidate_(
-                tctx, name, x, 'DEFERRED', 'OCR_BATCH_DEFERRED',
-                { id: cid }
-              );
-              continue;
+            if (prevOcrFailed && prevAttempts >= CONFIG.MAX_OCR_ATTEMPTS) {
+              if (uploadDate && uploadDate >= pdfCutoffDate_()) {
+                x.date = uploadDate;
+                x.dateSource = 'pdf_upload';
+              } else {
+                stats.dateRejected++;
+                bump('OCR_MAX_ATTEMPTS');
+                trackCandidate_(
+                  tctx, name, x, 'REJECTED', 'OCR_MAX_ATTEMPTS',
+                  { id: cid, attempts: prevAttempts }
+                );
+                continue;
+              }
             }
-
-            stats.ocrAttempts++;
-
-            const attempts = prevTrack
-              ? (Number(prevTrack.row[10]) || 0) + 1
-              : 1;
-
-            const resolved = resolveDate_(name, x, url);
 
             if (!x.date) {
-              stats.ocrFailed++;
-              bump('OCR_FAILED');
-              bump('OCR_FAILED_' + ocrReasonKey_(resolved));
-              trackCandidate_(
-                tctx, name, x, 'OCR_FAILED',
-                resolved || 'OCR_NO_ISSUE_DATE',
-                {
-                  id: cid,
-                  attempts,
-                  nextAttempt: nextAttemptAfter_(attempts)
-                }
-              );
-              continue;
-            }
+              if (
+                stats.ocrAttempts >= CONFIG.PDF_CANDIDATES_PER_SOURCE ||
+                stats.ocrAttempts >= CONFIG.OCR_BATCH_PER_SOURCE
+              ) {
+                stats.deferred++;
+                bump('OCR_BATCH_DEFERRED');
+                trackCandidate_(
+                  tctx, name, x, 'DEFERRED', 'OCR_BATCH_DEFERRED',
+                  { id: cid }
+                );
+                continue;
+              }
 
-            x.dateSource = 'pdf_issue';
+              stats.ocrAttempts++;
+
+              const attempts = prevAttempts + 1;
+
+              const resolved = resolveDate_(name, x, url);
+
+              if (!x.date) {
+                if (uploadDate && uploadDate >= pdfCutoffDate_()) {
+                  x.date = uploadDate;
+                  x.dateSource = 'pdf_upload';
+                } else {
+                  stats.ocrFailed++;
+                  bump('OCR_FAILED');
+                  bump('OCR_FAILED_' + ocrReasonKey_(resolved));
+                  trackCandidate_(
+                    tctx, name, x, 'OCR_FAILED',
+                    resolved || 'OCR_NO_ISSUE_DATE',
+                    {
+                      id: cid,
+                      attempts,
+                      nextAttempt: nextAttemptAfter_(attempts)
+                    }
+                  );
+                  continue;
+                }
+              } else {
+                x.dateSource = 'pdf_issue';
+              }
+            }
           }
 
           const exp = expiryReason_(x.date);
@@ -2783,6 +2829,7 @@ function syncOU() {
     const sheet = db.getSheetByName('Notifications');
 
     cleanup_(sheet);
+    trimLogs_();
 
     const index = index_(sheet);
     const titles = titleIndex_(sheet);
@@ -2951,7 +2998,14 @@ function syncOU() {
               continue;
             }
 
-            const attempts = 1;
+            if (Date.now() - start > CONFIG.SYNC_BUDGET_MS) {
+              budgetHit = true;
+              deferred++;
+              bump('TIME_BUDGET_DEFERRED');
+              break;
+            }
+
+            const attempts = (tprev ? (Number(tprev.row[10]) || 0) : 0) + 1;
             const resolved = resolveDate_(
               OU,
               x,
@@ -3427,7 +3481,7 @@ function pendingDate_(name,x,source,reason) {
  if(hit) sh.getRange(hit.getRow(),1,1,row.length).setValues([row]); else sh.appendRow(row);
 }
 function extractIssueDate_(text){
- const s=String(text||'').replace(/\r/g,'\n');
+ const s=String(text||'').replace(/\r/g,'\n').replace(/(\d)([oO])(\d)/g,'$10$3');
  const token='(\\d{1,2}[-/.]\\d{1,2}[-/.]\\d{2,4}|\\d{1,2}(?:st|nd|rd|th)?\\s+[A-Za-z]+,?\\s+20\\d{2}|[A-Za-z]+\\s+\\d{1,2}(?:st|nd|rd|th)?,?\\s+20\\d{2})';
  const strongLabels=['date of issue','issued on','notice date','notification date','dated'];
  const all=[];
@@ -3442,8 +3496,8 @@ function extractIssueDate_(text){
    all.push({date:iso,kind,index:m.index});
   }
  }
- collect(new RegExp('(?:^|\\n|\\s)(?:date of issue|issued on|notice date|notification date|dated|dt\\.?)\\s*[:.\\-]?\\s*'+token,'gi'),'strong');
- collect(new RegExp('(?:^|\\n|\\s)(?:date|dt)\\s*[:.\\-]\\s*'+token,'gi'),'generic');
+ collect(new RegExp('(?:^|\\n|\\s)(?:date of issue|issued on|notice date|notification date|dated|dt\\.?)\\s*[:.;\\-]?\\s*'+token,'gi'),'strong');
+ collect(new RegExp('(?:^|\\n|\\s)(?:date|dt)\\s*[:.;\\-]\\s*'+token,'gi'),'generic');
  if(!all.length) return {date:'',reason:'OCR_NO_ISSUE_DATE'};
  const strong=all.filter(x=>x.kind==='strong');
  const pool=strong.length?strong:all;
@@ -3464,7 +3518,13 @@ function resolveDate_(name,x,source,blob) {
   const bytes=blob.getBytes();
   if(String.fromCharCode(...bytes.slice(0,5))!=='%PDF-') throw Error('Not a direct PDF');
   doc=Drive.Files.create({name:'ExamFetchX temporary OCR',mimeType:'application/vnd.google-apps.document'},blob.setContentType('application/pdf'),{ocrLanguage:'en',fields:'id'});
-  const text=DocumentApp.openById(doc.id).getBody().getText();
+  const gdoc=DocumentApp.openById(doc.id);
+  const parts=[
+   gdoc.getHeader()?gdoc.getHeader().getText():'',
+   gdoc.getBody().getText(),
+   gdoc.getFooter()?gdoc.getFooter().getText():''
+  ].filter(Boolean);
+  const text=parts.join('\n');
   const found=extractIssueDate_(text);
   if(!found.date) throw Error(found.reason||'Missing or ambiguous issue date');
   x.date=found.date; x.issueDate=found.date; x.dateSource='pdf_issue';

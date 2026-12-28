@@ -6,7 +6,7 @@ Book and PDF reading checkpoints update the same event key on the existing activ
 
 ## User Activity exclusions
 
-An admin can pause logging for a signed-in test account and resume it later. The D1 trigger in `0035_user_activity_exclusions.sql` blocks new User Activity for the account, including updates to existing reading rows and delayed events that overlap the pause. Existing rows remain available. The earlier activity gateway uses the same exclusions. Apply the migration before releasing the updated Worker and admin page.
+An admin can pause logging for a signed-in test account and resume it later. Production applied `0035_user_activity_exclusions.sql` and deployed `724087f`. A signed-in test account recorded no User Activity rows while excluded. Removing the exclusion resumed Page visit, PDF read and Book read logging. Its existing records remained visible. The earlier activity gateway uses the same exclusions.
 
 ## 23 December 2026 — Expiry enforcement
 

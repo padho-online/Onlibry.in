@@ -1,10 +1,16 @@
 # Onlibry.in recovery and release handover
 
+## Onlibry workspace reconciliation
+
+This merge brings the outstanding Home discovery cards, desktop Files and Books layouts, and full-width PostCentricX panel into GitHub `main`. The reconciliation retains the released reader logging and exclusion flows, ResponsiveTableX, bulk editors, modal controls, idempotent PDF uploads, and the existing BloggerX and Current Affairs analytics handler. The HomeSliderX banner design is in `homesliderx-onlibry-pages-banner.json`. The opt-in authenticated portal fixture is in `subscriptionx/portal-browser.test.mjs`.
+
+The ExamFetchX reliability patch is in `docs/university-updates/ExamFetchX-Code.gs`. Onlibry's Cloudflare build consumes the live feed and does not publish the Google Apps Script project. The source includes bounded OCR retries, a dated-upload fallback recorded as `pdf_upload`, and Sync Logs retention that preserves the sheet header.
+
 ## User Activity exclusions
 
 The User Activity screen uses the existing account lookup and admin authorization to add or remove an exclusion. `0035_user_activity_exclusions.sql` blocks LoggerX writes for excluded signed-in accounts, including reading checkpoints and verified results. It retains exclusion intervals for delayed requests. The legacy activity gateway checks the same list before forwarding a write. Admin configuration changes go to the existing admin audit log.
 
-Apply the additive D1 migration before deploying SubscriptionX, then deploy the web build. Verify add and remove using a test account, and check that logs recorded before exclusion still appear. Guest sessions are tracked independently from Firebase accounts.
+Production applied D1 migration `0035` and verified `724087f` on GitHub `main` with the SubscriptionX Worker `a85936e0-74b4-4adb-9bdd-644bcdf89339` and the web Worker `a32be940-1421-4d48-a12d-7e6f7fcc7009`. An isolated signed-in account recorded three test events before exclusion, zero during exclusion, and three after removal. The account's prior rows remained visible, the exclusion was removed, and the disposable Firebase account was cleaned up.
 
 ## Book and PDF reading duration in User Activity
 
@@ -12,7 +18,7 @@ Apply the additive D1 migration before deploying SubscriptionX, then deploy the 
 
 Local Edge coverage in `node tests/reading-activity.browser.test.mjs` checks the book and PDF readers, PDF samples, book chapter navigation, background time, reopening and the resulting User Activity rows. `node --test subscriptionx/test.js subscriptionx/user-activity.test.mjs` covers one-row updates, late delivery, account isolation and existing activity filters. The frontend build and SubscriptionX Wrangler dry run passed.
 
-Release the SubscriptionX Worker before the web build so it accepts session updates before the readers send them. No database migration is needed. Verify a normal close, a background-tab interval and a second opening of each reader, then check the corresponding rows in LoggerX. See the BooksEngineX and SubscriptionX progress notes for the scope.
+Production deployed the reading-session changes from `00f9a09`. The live activity table showed opening time, closing time and duration on the same row for a real Books read and a real PDF read. The browser fixture covers background-tab intervals and reopening. See the BooksEngineX and SubscriptionX progress notes for the scope.
 
 ## 26 December 2026 — Reconcile the restored admin modules
 

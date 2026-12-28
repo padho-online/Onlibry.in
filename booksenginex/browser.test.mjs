@@ -12,6 +12,7 @@ import { bookPrintDocument, renderBookPrint } from './pdf-print.mjs';
 import { contentToHtml } from '../src/booksenginex/html.js';
 
 process.env.VITE_BOOKS_ENGINE_ENABLED = 'true';
+process.env.VITE_FIREBASE_API_KEY ||= 'local-books-browser-fixture';
 const server = await createServer({ server: { host: '127.0.0.1', port: 0, hmr: false } });
 await server.listen();
 const origin = new URL(server.resolvedUrls.local[0]).origin;
@@ -730,7 +731,7 @@ try {
   await page.waitForSelector('h2::-p-text(Second chapter)');
   await page.click('button::-p-text(Add topic)');
   await page.click('.books-editor-toolbar button::-p-text(Add question)');
-  await page.waitForSelector('dialog[aria-label="Add question"]');
+  await page.waitForSelector('dialog[open] h2::-p-text(Add question)');
   await capture('add-question');
   await page.type('dialog textarea', 'How does acceleration change?');
   await page.click('dialog button::-p-text(Save & add another)');

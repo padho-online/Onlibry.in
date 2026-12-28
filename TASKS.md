@@ -1,12 +1,16 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## Workspace reconciliation
+
+Consolidate the outstanding desktop layouts, Home discovery cards, HomeSliderX template export and ExamFetchX source. Preserve the production admin, reader and checkout behavior. The release and test details are in [handover](HANDOVER.md).
+
 ## User Activity exclusions
 
-The Excluded users section accepts an exact account email or Firebase UID, pauses new activity logs and resumes recording when the exclusion is removed. Existing logs remain available. See [handover](HANDOVER.md) for the migration and verification.
+The Excluded users section is live from `724087f`. A signed-in account recorded zero new test events while excluded, then recorded events again after removal. Existing activity remained available. See [handover](HANDOVER.md) for the migration and verification.
 
 ## Reading duration in User Activity
 
-Track Book and PDF openings through LoggerX. Each opening has one row with the opening time, the observed closing time and foreground reading duration. The existing activity events table stores the session data. See [handover](HANDOVER.md) for verification and rollout.
+Book and PDF reading sessions are live from `00f9a09`. Verified on the production User Activity page that each tested session shows the opening time, closing time and foreground reading duration in one row.
 
 ## 26 December 2026 — Preserve the restored admin release in main
 

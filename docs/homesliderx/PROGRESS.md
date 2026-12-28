@@ -1,5 +1,9 @@
 # HomeSliderX progress
 
+## Onlibry Pages banner design
+
+`homesliderx-onlibry-pages-banner.json` preserves the authored banner design with layouts for desktop, laptop, tablet and mobile. The existing Banner Maker import flow accepts the design.
+
 ## Full-frame rendering and navigation
 
 The published Books design showed large side margins at the 4:1 slider setting when an artboard retained its original 2.69:1 dimensions. `Banner.jsx` and `banner.css` map element positions and boxes to the actual frame. Style lengths use the smaller side's scale so fonts and strokes stay proportional. Authoring values stay available and Studio's Match frame ratio reshapes the current canvas without recentering its layer widths. The carousel and Settings preview share the arrow and dot controls in `SliderNav.jsx`. Existing autoplay, manual interaction, swipe, per-device settings and the mobile canvas ratio remain supported.
