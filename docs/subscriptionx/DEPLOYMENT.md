@@ -6,6 +6,7 @@
 - Deploy `subscriptionx/wrangler.toml` and `blog-api/wrangler.toml` from the same verified commit, then publish the matching frontend build. No bindings, routes, cron expressions or secrets change.
 - The migration is additive (`blog_canonical_views`, `blog_view_receipts`, summary tables, indexes and atomic triggers). Worker rollback can leave it in place; do not drop these tables while preserving the database.
 - Production checks should remain bounded: one homepage, one blog listing/article, read-only `/api/post/:slug` increment check, one controlled qualified visit/dedup check, and Master Blogger/Analytics/LoggerX load. No bulk event or post scans.
+- Released 28 December 2026 from code commit `488bac1`: `onlibry-subscriptionx` deployment `ffedbabf-80f9-4964-950f-fc682fa0db76` / version `1be58946-f526-4c9f-b9b9-d80013398ea3` (rollback `a85936e0-74b4-4adb-9bdd-644bcdf89339`), `onlibry-blog-api` deployment `7424910c-a4ab-49cf-bea8-870a3ed656f1` / version `38ac6817-32c8-444e-986c-a97bbf329857` (rollback `e11b20b3-9393-49bc-bbfa-54b60f346672`), and `onlibry-web` deployment `968e1d9f-2bfd-41ff-8e13-da6e33337b7e` / version `764acd6c-4c69-4546-84ec-83c7b6b38b41` (rollback `28d1ab04-83c8-4596-a10c-f819e3f39ec2`). GitHub Actions deploy job was skipped because repo variable `CLOUDFLARE_ACCOUNT_ID` is unset; manual Wrangler OAuth deploy was used. Bounded production verification passed; direct verification reads observed 130 rows total, legacy blog views unchanged, one controlled canonical view with exact retry dedup.
 
 ## Current Deployment State (2026-12-06)
 

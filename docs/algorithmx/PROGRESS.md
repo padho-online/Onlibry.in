@@ -2,7 +2,7 @@
 
 ## 28 December 2026 - Canonical blog identity
 
-`algorithmx/worker.js` now projects blog items with their stable post ID as both `id` and fallback `canonicalId`, matching LoggerX canonical blog events, while public links continue to use the published slug. This keeps recommendation signals attached to the correct post across title edits without changing existing file, book, mock, quiz or current-affairs identities. Local `algorithmx/algorithmx.test.js` passed; release follows the SubscriptionX/LoggerX Worker deployment.
+`algorithmx/worker.js` now projects blog items with their stable post ID as both `id` and fallback `canonicalId`, matching LoggerX canonical blog events, while public links continue to use the published slug. This keeps recommendation signals attached to the correct post across title edits without changing existing file, book, mock, quiz or current-affairs identities. Local `algorithmx/algorithmx.test.js` passed. Released 28 December 2026 with `onlibry-subscriptionx` version `1be58946-f526-4c9f-b9b9-d80013398ea3` (code commit `488bac1`), which bundles `algorithmx/worker.js`.
 
 ## 14 December 2026 — Books in Home Continue Learning
 

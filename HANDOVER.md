@@ -21,7 +21,8 @@
 ### Historical and production status
 
 - Raw legacy `posts.views` and historical `sub_activity_events` were not deleted, reset, synthesized or merged. Before this release the observed mismatch was 7,924 legacy counters versus 490 tracked activity rows; canonical metrics start from new qualified views and do not claim historical reconciliation.
-- Production `onlibry-subscriptionx-db` migration `0036_blog_canonical_views.sql` applied successfully (21 commands). Production bounded reads before release: 122 rows from `onlibry-blog-db` confirmed the named `IBPS RRB Scale 2 & 3 Admit Card`/TNRD, UGC NET/RSSB and CWC posts currently retain real matching persisted title/slug values, so no URL rename or redirect was warranted. `cwc-admit-card-2026-out` has its full persisted CWC title. The 10,000-row budget remains intact with only this bounded verification and migration-ledger reads used.
+- Production `onlibry-subscriptionx-db` migration `0036_blog_canonical_views.sql` applied successfully (21 commands). Production bounded reads before release: 122 rows from `onlibry-blog-db` confirmed the named `IBPS RRB Scale 2 & 3 Admit Card`/TNRD, UGC NET/RSSB and CWC posts currently retain real matching persisted title/slug values, so no URL rename or redirect was warranted. `cwc-admit-card-2026-out` has its full persisted CWC title.
+- D1 budget: the 10,000-row cap was not approached. Direct verification reads observed `rows_read`: 122 earlier title/slug rows plus 1 + 1 legacy counter checks on `onlibry-blog-db` and 6 summary reads on `onlibry-subscriptionx-db` (130 direct reads), plus bounded single-post/event and one article/listing browser request queries. Writes were migration DDL, one controlled canonical verification view and its atomic summary/activity rows; legacy `posts.views` stayed unchanged at 94, and the duplicate event wrote nothing.
 - Manual source/inventory/PDF were refreshed: `node docs/manuals/source/inventory.mjs`, `node docs/manuals/source/build-manual.mjs`, `python docs/manuals/source/verify-manual.py` (236 pages; PDF verification 8,217,354 bytes). `validate-templates.mjs` remains blocked only by missing `pdftoppm`.
 
 ### Verification
@@ -32,12 +33,23 @@
 - `node subscriptionx/test.js`, `node subscriptionx/user-activity.test.mjs`, required ExamEngineX smoke/parser and AdsManagerX config/GPT suites, `npm run build`, `npm run build:cloudflare`, `npm run build:cloudflare:production`.
 - Regression suites previously passed for AutoBlogX, CurrentAffairsX, InstaPublishX, file delivery, BooksEngineX, catalog query cost, gateway routing and HTTP policy. Env-dependent suites still require their external fixtures (`firestore` emulator/network, `puppeteer-core` executable, scheduler test env, and `pdftoppm`).
 
-### Release order and rollback
+### Release order, deployment IDs and rollback
 
 1. Migration `0036` is additive and was applied before Worker deployment.
-2. Deploy `onlibry-blog-api` and `onlibry-subscriptionx` from the final commit. Pre-release versions were `onlibry-subscriptionx` `a85936e0-74b4-4adb-9bdd-644bcdf89339` and `onlibry-blog-api` `e11b20b3-9393-49bc-bbfa-54b60f346672`. No new Worker, database, bucket, route or secret was added; existing bindings/schedules stay unchanged.
-3. Publish the refreshed frontend through the existing `onlibry-web` production build path after backend deployment (pre-release `onlibry-web` version was `28d1ab04-83c8-4596-a10c-f819e3f39ec2`).
-4. Rollback is Worker-version rollback only; leave the additive `0036` tables/triggers in place. Do not drop data unless separately reviewed.
+2. Deployed `onlibry-blog-api` and `onlibry-subscriptionx` from verified code commit `488bac187830bda1f43488a45f2dda56eab7c7f4`, then `onlibry-web` from the matching production build. No new Worker, database, bucket, route or secret was added; existing bindings/schedules stay unchanged.
+3. GitHub Actions run `52330748582` reported `affected` success but skipped `deploy` because repository Actions variable `CLOUDFLARE_ACCOUNT_ID` is unset; deployment used the existing Wrangler OAuth session with `--keep-vars --message "main 488bac1..."`.
+4. Deployed versions/deployments and rollback versions:
+   - `onlibry-blog-api`: deployment `7424910c-a4ab-49cf-bea8-870a3ed656f1`, version `38ac6817-32c8-444e-986c-a97bbf329857`; rollback `e11b20b3-9393-49bc-bbfa-54b60f346672`.
+   - `onlibry-subscriptionx`: deployment `ffedbabf-80f9-4964-950f-fc682fa0db76`, version `1be58946-f526-4c9f-b9b9-d80013398ea3`; rollback `a85936e0-74b4-4adb-9bdd-644bcdf89339`.
+   - `onlibry-web`: deployment `968e1d9f-2bfd-41ff-8e13-da6e33337b7e`, version `764acd6c-4c69-4546-84ec-83c7b6b38b41`; rollback `28d1ab04-83c8-4596-a10c-f819e3f39ec2`.
+5. Rollback is Worker-version rollback only; leave the additive `0036` tables/triggers in place. Do not drop data unless separately reviewed.
+
+### Production verification (bounded)
+
+- `GET https://onlibry-blog-api.mdhabibul12212141.workers.dev/api/post/cwc-admit-card-2026-out` returned HTTP 200 with matching ID/title/slug and no `views` field; `posts.views` in `onlibry-blog-db` remained `94` before and after (two single-row reads).
+- Edge browser check on `https://onlibry.in/blog/cwc-admit-card-2026-out`: HTTP 200, title and canonical URL `https://onlibry.in/blog/cwc-admit-card-2026-out` correct, no page errors, share button present, native Web Share available and forced fallback dialog opened with canonical link + WhatsApp action. `/blog` returned HTTP 200 with 34 cards, card share buttons and no view-count text. LoggerX requests were aborted during this check so the browser smoke did not add views.
+- Sitemap index and `/sitemap-blogs.xml` returned HTTP 200 and the CWC article URL is included; `robots.txt` returned HTTP 200.
+- Controlled canonical event via `POST https://onlibry.in/api/loggerx?action=log_event` with desktop Chrome UA: first response `{"success":true,"ingested":1,"skipped":0}`, exact retry `{"success":true,"ingested":0,"skipped":1}`. Exact post/event lookup then showed canonical view row `1`, post totals `views=1`, `unique_readers=1`, receipt `1`, LoggerX activity row `1`, and all-time canonical total `1`. One deliberate verification view remains attributed to the CWC article; no inflation loop or synthetic seed was used. Master Blogger/Analytics/LoggerX admin screens were not signed-in manually tested in production; their shared endpoint and compact queries are covered by local tests.
 
 ## Onlibry workspace reconciliation
 
