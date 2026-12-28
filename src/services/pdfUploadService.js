@@ -2,6 +2,7 @@ import { requestFileAdmin } from './fileAdminTransport';
 import { syncFilesToD1 } from './d1Service';
 import { clearCache } from './cacheService';
 import { invalidateFileCache } from './cloudflareFileService';
+import { adminApiFetch } from './adminApiClient.js';
 const SHEET_URL = import.meta.env.VITE_SHEET_API_URL;
 const sessions = new WeakMap();
 const report = () => {};
@@ -108,7 +109,7 @@ export async function publishUploadedDocument(file, record) {
   session.publishing = (async () => {
     if (!session.sheetPublished) {
       if (session.publishAttempted) {
-        const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ admin: 'true' }), { cache: 'no-store' });
+        const response = await adminApiFetch(SHEET_URL + '?' + new URLSearchParams({ admin: 'true' }), { cache: 'no-store' }, { module: 'Files', retry: true });
         const listing = await response.json();
         if (!response.ok || !listing.success || !Array.isArray(listing.files))
           throw new Error('Could not check whether the previous attempt saved the file. Retry once the catalog responds.');
@@ -118,7 +119,7 @@ export async function publishUploadedDocument(file, record) {
       }
       if (!session.sheetPublished) {
         session.publishAttempted = true;
-        const response = await fetch(SHEET_URL + '?' + new URLSearchParams({ ...record, action: 'add' }), { cache: 'no-store' });
+        const response = await adminApiFetch(SHEET_URL + '?' + new URLSearchParams({ ...record, action: 'add' }), { cache: 'no-store' }, { module: 'Files', retry: false });
         const result = await response.json();
         if (!response.ok || !result.success) throw new Error(result.error || 'Sheet did not save the file.');
         session.sheetPublished = true;

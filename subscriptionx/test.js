@@ -323,11 +323,15 @@ async function runTests() {
   const unrelated=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'quiz',resourceId:'quiz_1'});
   assert.equal(unrelated.allowed,false);
   assert.equal(typedAccess.adFree,true);
+  assert.equal(typedAccess.adFreeExpiresAt,typedAccess.expiresAt);
   assert.equal(unrelated.adFree,false);
   sql.prepare('UPDATE sub_entitlements SET expires_at=? WHERE user_id=?').run(now-1,'buyer_typed');
   const expired=await evaluateAccess(db,{userId:'buyer_typed',resourceType:'file',resourceId:'file_1'});
   assert.equal(expired.allowed,false);
   assert.equal(expired.adFree,false);
+  const packagePortal = await callWorker('my_subscriptions',{headers:{'X-User-Id':'buyer_typed'}});
+  assert.equal(packagePortal.data.orders[0].accessActive,false);
+  assert.equal(packagePortal.data.entitlements.length,0);
   const unsupported=await callWorker('admin_save_package',{
     method:'POST',headers:adminHeaders,body:{
       name:'Unsupported exclusion',validity_duration:1,validity_unit:'weeks',selling_price:0,included_content:[{type:'file',id:'*'}],
@@ -1936,6 +1940,69 @@ async function runTests() {
   assert.deepEqual(capabilities(await bookDecision('book-buyer', anotherBook)), [false,false,false,false]);
   sql.prepare('UPDATE sub_entitlement_rules SET expires_at=? WHERE source_id=?').run(Date.now() - 1, staticPackage.data.packageId);
   assert.deepEqual(capabilities(await bookDecision('book-buyer')), [false,false,true,false]);
+
+  const expiryPlan = await bookCall('admin_save_plan', {
+    name: 'Expiry regression plan', plan_type: 'complete', selling_price: 0,
+    validity_duration: 1, validity_unit: 'days',
+    packageIds: [staticPackage.data.packageId, dynamicBooks.data.packageId],
+  });
+  assert.equal(expiryPlan.status, 200);
+  const expiryUser = 'expiry-plan-buyer';
+  const expiryCheckout = await bookCall('create_order', {
+    itemType: 'plan', itemId: expiryPlan.data.planId
+  }, expiryUser);
+  assert.equal(expiryCheckout.status, 200);
+  const expirySub = sql.prepare('SELECT * FROM sub_subscriptions WHERE user_id=?').get(expiryUser);
+  // Existing rows may have an older expiry after the plan's expiry was edited.
+  sql.prepare('UPDATE sub_entitlements SET expires_at=NULL, ad_free=1 WHERE source_id=?').run(expirySub.id);
+  sql.prepare('UPDATE sub_entitlement_rules SET expires_at=NULL WHERE source_id=?').run(expirySub.id);
+  sql.prepare(`INSERT INTO sub_download_permissions
+    (id,user_id,source_type,source_id,scope,starts_at,created_at,updated_at,generation)
+    VALUES ('expiry-download',?,'subscription',?,'["file:*"]',?,?,?,?)`)
+    .run(expiryUser, expirySub.id, expirySub.starts_at, expirySub.starts_at, expirySub.starts_at, GENERATION);
+  await grantExplanationPermission(db, {userId:expiryUser, sourceId:expirySub.id, scope:['mock:*'],
+    startsAt:expirySub.starts_at, expiresAt:null});
+
+  const fileDecision = (userId, isFreeResource = false) => evaluateAccess(db,
+    {userId, resourceType:'file', resourceId:'file_1', isFreeResource});
+  const originalNow = Date.now;
+  try {
+    Date.now = () => expirySub.expires_at - 1;
+    const paidFile = await fileDecision(expiryUser);
+    const freeFile = await fileDecision(expiryUser, true);
+    assert.equal(paidFile.expiresAt, expirySub.expires_at);
+    assert.equal(paidFile.downloadExpiresAt, expirySub.expires_at);
+    assert.equal(freeFile.expiresAt, null);
+    assert.equal(freeFile.downloadExpiresAt, expirySub.expires_at);
+    assert.equal(freeFile.adFreeExpiresAt, expirySub.expires_at);
+    assert.deepEqual(freeFile.activePlanExpiries, {[expiryPlan.data.planId]:expirySub.expires_at});
+    assert.deepEqual(freeFile.activePlanIds, [expiryPlan.data.planId]);
+    assert.equal((await explain(expiryUser, 'mock_explanation', 'paper')).expiresAt, expirySub.expires_at);
+    const book = await bookDecision(expiryUser);
+    assert.deepEqual(capabilities(book), [false,true,true,true]);
+    assert.equal(book.pdf.expiresAt, expirySub.expires_at);
+    assert.equal(book.offline.expiresAt, expirySub.expires_at);
+
+    Date.now = () => expirySub.expires_at;
+    assert.equal((await fileDecision(expiryUser)).allowed, false);
+    const publicFile = await fileDecision(expiryUser, true);
+    assert.equal(publicFile.allowed, true);
+    assert.equal(publicFile.downloadAllowed, false);
+    assert.equal(publicFile.adFree, false);
+    assert.deepEqual(publicFile.activePlanIds, []);
+    assert.equal((await explain(expiryUser, 'mock_explanation', 'paper')).allowed, false);
+    assert.deepEqual(capabilities(await bookDecision(expiryUser)), [false,false,false,false]);
+    assert.equal(sql.prepare('SELECT status FROM sub_subscriptions WHERE id=?').get(expirySub.id).status, 'active');
+  } finally {
+    Date.now = originalNow;
+  }
+  const revisedExpiry = Date.now() + 3600000;
+  const changed = await bookCall('admin_update_subscription',
+    {id:expirySub.id, action:'extend', expiresAt:revisedExpiry}, expiryUser);
+  assert.equal(changed.status, 200);
+  assert.equal((await bookDecision(expiryUser)).offline.expiresAt, revisedExpiry);
+  assert.equal((await explain(expiryUser, 'mock_explanation', 'paper')).expiresAt, revisedExpiry);
+  assert.equal((await fileDecision(expiryUser, true)).downloadExpiresAt, revisedExpiry);
 
   const metadataPackage = await bookCall('admin_save_package', {
     name: 'Physics reading', selling_price: 0, validity_duration: 1, validity_unit: 'days', status: 'active',

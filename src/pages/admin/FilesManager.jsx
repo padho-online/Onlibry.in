@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { catalogAdminFetch } from '../../services/catalogAdminService';
 import { syncFilesToD1 } from '../../services/d1Service';
 import { requestFileAdmin } from '../../services/fileAdminTransport';
+import GlobalModal from '../../components/GlobalModal';
 
 // Google Sheet API URL
 const SHEET_API_URL = import.meta.env.VITE_SHEET_API_URL;
@@ -1032,13 +1033,11 @@ function FilesManager() {
         </dialog>, document.body)}
       {/* Upload Modal */}
       {showUploadModal && (
-        <div className="admin-modal fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-xl max-w-md w-full p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold">Upload New File</h3>
-              <button onClick={() => setShowUploadModal(false)} className="text-gray-500 hover:text-gray-700">✕</button>
-            </div>
-
+        <GlobalModal title="Upload New File" onClose={() => setShowUploadModal(false)} size="medium" busy={uploading}
+          actions={<button type="button" onClick={handleUpload} disabled={uploading || !selectedFile}
+            className="w-full rounded-lg bg-green-600 py-2 text-white hover:bg-green-700 disabled:opacity-50">
+            {uploading ? 'Uploading...' : '⬆️ Upload to Cloudflare'}
+          </button>}>
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium mb-1">Select File:</label>
@@ -1114,16 +1113,8 @@ function FilesManager() {
                 </label>
               </div>
 
-              <button
-                onClick={handleUpload}
-                disabled={uploading || !selectedFile}
-                className="w-full py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 disabled:opacity-50"
-              >
-                {uploading ? 'Uploading...' : '⬆️ Upload to Cloudflare'}
-              </button>
             </div>
-          </div>
-        </div>
+        </GlobalModal>
       )}
     </div>
   );

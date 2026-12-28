@@ -653,7 +653,7 @@
       "system": "ExamEngineX full draft",
       "rendered": false,
       "importable": true,
-      "note": "Local parser output plus validateExamDraft. Understand scheme/marks before raw draft import."
+      "note": "Choose Import Exam JSON in Create New Exam. The sample fills two sections, answer keys, passages, explanations and section marking in the editor."
     },
     {
       "id": "collections-import",

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
 const danger = control + ' border-red-300 text-red-700 hover:bg-red-50';
@@ -34,10 +35,10 @@ export default function UserActivity() {
     const token = await user.getIdToken();
     const legacy = source === 'legacy';
     const payload = legacy ? { action: 'legacyActivity', data: body ? { ...body, delete: true } : query } : body;
-    const response = await fetch(legacy ? '/api/examenginex' : '/api/loggerx?' + new URLSearchParams({ action, ...query }), {
+    const response = await adminApiFetch(legacy ? '/api/examenginex' : '/api/loggerx?' + new URLSearchParams({ action, ...query }), {
       method: payload ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       ...(payload ? { body: JSON.stringify(payload) } : {})
-    });
+    }, { module: 'User Activity' });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || 'Activity request failed');
     return result;

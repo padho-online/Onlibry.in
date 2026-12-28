@@ -5,6 +5,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { adminFetchInboxCount } from '../../services/subscriptionService';
 import { Menu, X } from 'lucide-react';
 import { adminTabs } from './adminNavigation';
+import { adminApiFetch } from '../../services/adminApiClient.js';
 
 function AdminDashboard() {
   const { user } = useAuth();
@@ -44,10 +45,10 @@ function AdminDashboard() {
       const requestedRevision = revision;
       try {
         const token = await user.getIdToken();
-        const response = await fetch('/api/instagram-autorender?action=attention-count', {
+        const response = await adminApiFetch('/api/instagram-autorender?action=attention-count', {
           headers: { Authorization: 'Bearer ' + token },
           cache: 'no-store'
-        });
+        }, { module: 'InstaPublishX' });
         if (!response.ok) return;
         const { data } = await response.json();
         if (active && requestedRevision === revision && Number.isSafeInteger(data?.count) && data.count >= 0) {

@@ -1,6 +1,7 @@
 import React,{useState} from 'react';
 import {auth} from '../../config/firebase';
-async function api(body){const token=await auth.currentUser.getIdToken(true);const r=await fetch('/api/instagram-autorender',{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||`HTTP ${r.status}`);return j.data;}
+import {adminApiFetch} from '../../services/adminApiClient.js';
+async function api(body){const token=await auth.currentUser.getIdToken(true);const r=await adminApiFetch('/api/instagram-autorender',{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})},{module:'InstaPublishX'});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||`HTTP ${r.status}`);return j.data;}
 export default function AutoRenderX(){
 const [page,setPage]=useState(0);const [data,setData]=useState(null),[busy,setBusy]=useState(false),[msg,setMsg]=useState(''),[filter,setFilter]=useState('active'),[search,setSearch]=useState('');
 async function run(body){setBusy(true);setMsg('');try{if(body)await api(body);}catch(e){setMsg(e.message);}finally{try{setData(await api());}catch(e){setMsg(e.message);}setBusy(false);}}

@@ -22,6 +22,8 @@ export function useHomepageAdAccess({
     let timer;
 
     const refresh = async () => {
+      const refreshedAt = Date.now();
+      setGrant(previous => previous && { ...previous, checkedAt: refreshedAt });
       const decision = await evaluateAccess({
         resourceType,
         resourceId,
@@ -34,7 +36,10 @@ export function useHomepageAdAccess({
         decision.reason !== 'service_unavailable' &&
         decision.reason !== 'error';
 
-      const expiresAt = decision.expiresAt ?? null;
+      const adFreeExpiresAt = decision.adFreeExpiresAt ?? null;
+      const activePlanIds = checked && Array.isArray(decision.activePlanIds) ? decision.activePlanIds : [];
+      const activePlanExpiries = decision.activePlanExpiries ?? {};
+      const checkedAt = Date.now();
 
       setGrant({
         uid,
@@ -42,22 +47,18 @@ export function useHomepageAdAccess({
         resourceId,
         version,
         checked,
-        expiresAt,
-        checkedAt: Date.now(),
+        adFreeExpiresAt,
+        activePlanExpiries,
+        checkedAt,
         adFree: checked && decision.adFree === true,
-        activePlanIds: checked && Array.isArray(decision.activePlanIds) ? decision.activePlanIds : []
+        activePlanIds
       });
 
-      const remaining = expiresAt == null
-        ? 300000
-        : expiresAt - Date.now();
+      const nextExpiry = Math.min(adFreeExpiresAt ?? Infinity,
+        ...activePlanIds.map(id => activePlanExpiries[id] ?? Infinity));
+      const delay = nextExpiry > checkedAt ? Math.min(300000, nextExpiry - checkedAt) : 1000;
 
-      timer = setTimeout(
-        refresh,
-        checked
-          ? Math.max(1000, Math.min(300000, remaining))
-          : 30000
-      );
+      timer = setTimeout(refresh, checked ? delay : 30000);
     };
 
     refresh();
@@ -74,12 +75,9 @@ export function useHomepageAdAccess({
     grant?.resourceId === resourceId &&
     grant?.version === version;
 
-  const valid =
-    grant?.expiresAt == null ||
-    grant.expiresAt > (grant.checkedAt ?? 0);
-
   const adFree =
-    !!uid && current && valid && grant.adFree === true;
+    !!uid && current && grant.adFree === true &&
+    (grant.adFreeExpiresAt === null || grant.adFreeExpiresAt > grant.checkedAt);
 
   return {
     loading:
@@ -87,6 +85,8 @@ export function useHomepageAdAccess({
       !enabled ||
       (!!uid && (!current || !grant?.checked)),
     isSubscribed: adFree,
-    activePlanIds: !!uid && current && valid ? (grant.activePlanIds || []) : []
+    activePlanIds: !!uid && current ? grant.activePlanIds.filter(id =>
+      grant.activePlanExpiries[id] == null || grant.activePlanExpiries[id] > grant.checkedAt
+    ) : []
   };
 }

@@ -1,4 +1,5 @@
 import {auth} from '../config/firebase';
+import { adminApiFetch } from './adminApiClient.js';
 
 export async function catalogAdminFetch(path,options={}){
   const current=auth.currentUser;
@@ -7,5 +8,5 @@ export async function catalogAdminFetch(path,options={}){
   headers.delete('X-Admin-Key');
   headers.set('Authorization','Bearer '+await current.getIdToken());
   const route=new URL(path,window.location.origin);
-  return fetch('/api/indexx?engine=catalog-admin&route='+encodeURIComponent(route.pathname+route.search),{...options,headers});
+  return adminApiFetch('/api/indexx?engine=catalog-admin&route='+encodeURIComponent(route.pathname+route.search),{...options,headers}, { module: 'Catalog Admin' });
 }

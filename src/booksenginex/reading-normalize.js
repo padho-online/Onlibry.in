@@ -1,4 +1,5 @@
 import { splitPointTitle } from '../../booksenginex/highlights.mjs';
+import { responsiveTableClass } from './responsive-table.js';
 
 const romanValues = new Map([
   ['i', 1], ['ii', 2], ['iii', 3], ['iv', 4], ['v', 5], ['vi', 6], ['vii', 7], ['viii', 8], ['ix', 9], ['x', 10],
@@ -136,7 +137,8 @@ export function normalizeBookMarkup(source) {
     if (inferredHeading.test(paragraph.textContent.trim())) {
       paragraph.dataset.type = 'subheading';
       const callout = calloutLabels.get(label);
-      const following = paragraph.nextElementSibling;
+      const next = paragraph.nextElementSibling;
+      const following = next?.classList.contains(responsiveTableClass) ? next.firstElementChild : next;
       if (callout && following && ['P','UL','OL','TABLE','BLOCKQUOTE'].includes(following.tagName)) following.classList.add(callout);
     }
   }

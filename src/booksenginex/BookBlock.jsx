@@ -8,6 +8,8 @@ import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
 import ReaderErrorBoundary from './ReaderErrorBoundary';
 import BookSvgDiagram from './BookSvgDiagram';
+import ResponsiveTableX from './ResponsiveTableX';
+import { keepSafeTableFormatting, responsiveTableAttributes, wrapResponsiveTables } from './responsive-table';
 import {
   hasMathDelimiters,
   looksLikeLatexFormula,
@@ -17,15 +19,29 @@ import {
 } from './mathSvg';
 import 'katex/dist/katex.min.css';
 
-function sanitizeBookMarkup(text, rich) {
-  return DOMPurify.sanitize(text, {
+function sanitizeBookMarkup(text, rich, responsiveTables) {
+  const containsTable = responsiveTables && !rich && /<table(?:\s|>)/i.test(text);
+  const options = {
     ALLOWED_TAGS: rich
       ? ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark']
       : ['p', 'br', 'strong', 'em', 'b', 'i', 'u', 's', 'sup', 'sub', 'code', 'mark',
         'ul', 'ol', 'li', 'dl', 'dt', 'dd', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'hr',
         'table', 'thead', 'tbody', 'tr', 'th', 'td'],
     ALLOWED_ATTR: ['data-type'], ADD_ATTR: ['data-type'], ALLOW_DATA_ATTR: false, ALLOW_ARIA_ATTR: false,
+  };
+  if (!containsTable) return DOMPurify.sanitize(text, options);
+
+  const template = document.createElement('template');
+  const fragment = DOMPurify.sanitize(text, {
+    ...options,
+    ADD_TAGS: ['caption', 'colgroup', 'col', 'tfoot', 'a', 'img'],
+    ADD_ATTR: ['data-type', ...responsiveTableAttributes],
+    RETURN_DOM_FRAGMENT: true,
   });
+  keepSafeTableFormatting(fragment);
+  wrapResponsiveTables(fragment);
+  template.content.append(fragment);
+  return template.innerHTML;
 }
 
 function FormattedMarkup({ clean, id, highlights }) {
@@ -33,13 +49,16 @@ function FormattedMarkup({ clean, id, highlights }) {
     const marked = id ? highlightMarkup(clean, id, highlights) : clean;
     return renderMathInHtml(normalizeBookMarkup(marked));
   }, [clean, id, highlights]);
-  return <div dangerouslySetInnerHTML={{ __html: html }} />;
+  // Keep the DOM and its scroll position when only reader state changes.
+  const markup = useMemo(() => ({ __html: html }), [html]);
+  return <div dangerouslySetInnerHTML={markup} />;
 }
 
-function Markup({ block: { id, text }, rich, highlights }) {
-  const clean = useMemo(() => sanitizeBookMarkup(text, rich), [text, rich]);
+function Markup({ block: { id, text }, rich, highlights, responsiveTables }) {
+  const clean = useMemo(() => sanitizeBookMarkup(text, rich, responsiveTables), [text, rich, responsiveTables]);
+  const fallback = useMemo(() => ({ __html: clean }), [clean]);
   return <ReaderErrorBoundary message="Showing the original formatting for this passage."
-    fallback={<div dangerouslySetInnerHTML={{ __html: clean }} />}>
+    fallback={<div dangerouslySetInnerHTML={fallback} />}>
     <FormattedMarkup clean={clean} id={id} highlights={highlights} />
   </ReaderErrorBoundary>;
 }
@@ -58,6 +77,10 @@ function MathText({ text }) {
     if (token.kind !== 'math') return <React.Fragment key={idx}>{token.value}</React.Fragment>;
     return <Equation key={idx} text={token.value} display={token.display} />;
   });
+}
+
+function renderTableText(text) {
+  return <MathText text={text} />;
 }
 
 function StudyChoices({ id, options, correct }) {
@@ -140,9 +163,11 @@ export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
 }
 
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
-  toggleQuestionBookmark, questionBookmarked = false, questionComplete, toggleQuestion, inlineAnswers = false, number, getHighlights }) {
+  toggleQuestionBookmark, questionBookmarked = false, questionComplete, toggleQuestion, inlineAnswers = false, number, getHighlights,
+  responsiveTables = false }) {
   const { id, type, text, answer, answerBlocks, promptBlocks, questionMeta, options, correct, items, rows, url } = block;
-  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'} highlights={highlights} /></div>;
+  if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'}
+    highlights={highlights} responsiveTables={responsiveTables} /></div>;
   const passage = highlightedText(block, highlights);
   if (type === 'managed-image') return <ManagedImage block={block} slug={slug} user={user} version={version} offlineAssets={offlineAssets} />;
   if (type === 'separator') return <hr id={id} />;
@@ -166,16 +191,9 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
     </figure>;
     return <p id={id}><a href={url} rel="noreferrer">{text}</a></p>;
   }
-  if (type === 'table') {
-    if (!rows.length) return null;
-    const [header, ...body] = rows;
-    return <div id={id} className="books-table" tabIndex={0} role="region" aria-label={text || 'Book table'}>
-      <table>{text && <caption><MathText text={text} /></caption>}
-        <thead><tr>{header.map((cell, i) => <th scope="col" key={i}><MathText text={cell} /></th>)}</tr></thead>
-        <tbody>{body.map((row, i) => <tr key={i}>{row.map((cell, j) => <td key={j}><MathText text={cell} /></td>)}</tr>)}</tbody>
-      </table>
-    </div>;
-  }
+  if (type === 'table') return React.createElement(ResponsiveTableX, {
+    id, label: text, rows, responsive: responsiveTables, renderText: renderTableText,
+  });
   if (listTypes.includes(type)) {
     const List = type === 'ordered-list' ? 'ol' : 'ul';
     let offset = text.length;
@@ -190,7 +208,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
     <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
-    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets}
+    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables}
       blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
     {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
@@ -199,7 +217,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       <div className="books-answer-content">
       {options && <p>Correct answer: <MathText text={options[correct]} /></p>}
       {answer && <p><MathText text={answer} /></p>}
-      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets}
+      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables}
         blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
       </div>
     </details>

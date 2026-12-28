@@ -1,5 +1,17 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## 23 December 2026 — Expiry enforcement
+
+Verified locally on baseline `d64ccec`. Active grant reads for content, Books, downloads, ads and explanations enforce their own time window and the parent subscription's time window when linked. This covers older plan explanation grants with no order ID. Subscription expiry is enforced on request, independent of the scheduled sweep. Per-capability deadlines keep an open PDF and ad slot from retaining stale permissions. The **Extend** control updates active linked grants together. The portal keeps purchase history and marks expired access inactive.
+
+Changed `subscriptionx/{active-grants.js,worker.js,book-access.js,test.js}`, the PDF viewer, the AdsManagerX access hook and the admin handbook outputs. Tests check access immediately before and exactly at expiry, an expired package receipt, Books and separate entitlement lifetimes. Required suites, PDF delivery, Books API and both builds passed.
+
+Production serves main commit `43a64e9` on SubscriptionX Worker `70b56278-6e40-4ccb-b0b8-507d742ea358` and onlibry-web `dd651c0b-08d7-413d-bd6b-8f4edc188c2a`. A disposable signed-in Firebase account verified allowed active subscription and package access and blocked expired subscription and package access across PDF, download and ad-free decisions. Plan explanations followed expiry, and active signed PDF links were capped. Test data was removed and no migration was applied. See [handover](../../HANDOVER.md) for the previous backend version and repeatable verification steps.
+
+Live **ICET - 2023** start and restricted Book topic checks also passed before and after the same plan expired. Both child grants carried a later expiry. The fresh mock start returned 403, and the protected Book topic returned 404 after the plan's expiry. All disposable data was removed.
+
+A separate live renewal check on `43a64e9` ran the same fulfillment function on a hidden ₹0 order through scoped production D1. Both resources were blocked before renewal and accessible afterward on the same account. The old plan stayed expired and a distinct subscription granted a full one-day term. No Razorpay order was created. Public Books checkout stayed gated.
+
 ## 15 December 2026 — Razorpay Payment Audit & Webhook Hardening
 
 - Verified `pay_UBQnY6uOUK0Ju8` (₹10, 13 Dec 2026), `pay_U9S9Wjq0gjYg3l` (₹10, 8 Dec 2026), and `pay_U9Hui100YvRFpE` (₹1, 8 Dec 2026) directly via Razorpay Live API (`rzp_live_SiS...`): all three are real, captured UPI payments (`captured: true`, `amount_refunded: 0`).
@@ -536,3 +548,6 @@ FileCollectionsX uses SubscriptionX for quotes, actual plan coverage, checkout, 
 ## Production follow-through (9 December 2026)
 
 The authorized public MBA PDF Pass costs ₹19 for 30 days and links a hidden static reading package of 53 MBA PDFs. Verified exact coverage and exclusions through live quotes. SubscriptionX settlement now handles duplicate provider arrivals idempotently and reuses a recoverable failed collection order. Fixtures cover interrupted settlement recovery and recalculation after grants. Live Razorpay payment verification is PENDING — awaiting explicit authorization. Existing payment settings were preserved.
+## 24 December 2026 — SubscriptionX dialogs on shared modal surface
+
+SubscriptionX admin benefit, plan, package, preview, history and customer dialogs now render through the shared body-portal native dialog shell, avoiding the animated/clipped admin route ancestry and keeping a viewport-bounded scroll area with a stable heading and close control. Regression and browser checks are pending.

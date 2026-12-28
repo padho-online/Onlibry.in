@@ -1,5 +1,9 @@
 # HomeSliderX progress
 
+## Banner Maker autosave recovery
+
+When the save response fails or the revision is stale, Banner Maker reads that draft through the existing administrator authorization. It acknowledges a save that already landed and retries a revision-only change against the latest revision. Genuine draft conflicts retain the local edits for recovery. Verified from `d6c6d57` with a dropped 502 response in Chromium, SQLite fixtures, required regressions, lint and a production-mode Vite build. Release commit `0772f26` is live at 100% on Cloudflare `onlibry-web` version `26d46a27-eb75-4b00-9660-79faabca807d`. Production Banner Maker showed **Draft saved** for an unpublished test draft, and the new title persisted after reload. See [the handover](../../HANDOVER.md) for verification steps and rollback.
+
 ## Full-frame rendering and navigation
 
 The published Books design showed large side margins at the 4:1 slider setting when an artboard retained its original 2.69:1 dimensions. `Banner.jsx` and `banner.css` map element positions and boxes to the actual frame. Style lengths use the smaller side's scale so fonts and strokes stay proportional. Authoring values stay available and Studio's Match frame ratio reshapes the current canvas without recentering its layer widths. The carousel and Settings preview share the arrow and dot controls in `SliderNav.jsx`. Existing autoplay, manual interaction, swipe, per-device settings and the mobile canvas ratio remain supported.
@@ -112,3 +116,6 @@ Migration `0032_homesliderx.sql` creates settings, slides, versions, media-refer
 To complete authoring acceptance, use an owner session and a disposable banner. Verify media reuse, draft persistence, scheduled delivery and rollback. Confirm access is refused for a signed-in non-admin account.
 
 Course, university and semester audience rules need trusted account attributes. The delivered variable list covers book totals, free books, file totals, exam/quiz totals and countdown. Free-file totals, collection and plan variables are pending. Specific article or plan links can be pasted. QR supports imported artwork, video uses hosted URLs, and custom fonts use existing safe font stacks. Raster exports are stills and remain subject to browser/CORS limitations. Unique impressions estimate first visibility per tab session and device. Legacy analytics begins after conversion.
+## 24 December 2026 — Home Editor notification dialog migration
+
+The notification editor now uses the shared global modal shell. Its action buttons remain in the fixed footer and its fields scroll independently within the viewport. Automated and browser checks are pending.

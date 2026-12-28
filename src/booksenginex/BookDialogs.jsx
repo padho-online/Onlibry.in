@@ -1,18 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useState } from 'react';
 import { requestBooks } from './client';
+import GlobalModal from '../components/GlobalModal';
 
 export function BookDialog({ title, onClose, children }) {
-  const ref = useRef(null);
-  useEffect(() => {
-    ref.current.showModal();
-  }, []);
-  return <dialog ref={ref} className="books-dialog" aria-label={title} onCancel={event => {
-    event.preventDefault();
-    onClose();
-  }}>
-    <header><h2>{title}</h2><button type="button" aria-label="Close" onClick={onClose}>×</button></header>
-    {children}
-  </dialog>;
+  return <GlobalModal title={title} onClose={onClose} size="large" className="books-dialog">{children}</GlobalModal>;
 }
 
 export function DeleteBookDialog({ id, user, onClose, onDeleted }) {

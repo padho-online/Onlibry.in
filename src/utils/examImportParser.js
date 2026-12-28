@@ -1,4 +1,5 @@
 // Pure-JS multi-format exam importer for Excel (.xlsx/.xlsm/.xls), CSV/TSV, JSON, DOCX, Markdown & Text
+import { validateExamDraft } from '../../examenginex/trusted-import.js';
 
 function decodeXmlEntities(str) {
   return String(str || '')
@@ -583,7 +584,13 @@ export async function parseExamFile(file, meta = {}) {
   }
 
   if (ext === 'json') {
-    const parsed = JSON.parse(await file.text());
+    const text = await file.text();
+    let parsed;
+    try {
+      parsed = JSON.parse(text.replace(/^\uFEFF/, ''));
+    } catch {
+      throw Error('This file does not contain valid JSON.');
+    }
     if (parsed && Array.isArray(parsed.questions) && parsed.scheme) {
       return { format: 'json-draft', draft: parsed, warnings: [] };
     }
@@ -628,6 +635,46 @@ export async function parseExamFile(file, meta = {}) {
   }
 
   throw Error(`Unsupported file extension ".${ext}". Supported: .xlsx, .csv, .tsv, .json, .docx, .txt, .md, .pdf, images.`);
+}
+
+export function prepareFullExamImport(result, paperId) {
+  if (result.format !== 'json-draft') {
+    throw Error('Choose a full ExamEngineX JSON file with a marking scheme and questions.');
+  }
+
+  const { kind, title, free, durationSeconds, expectedQuestions, scheme, questions } = result.draft;
+  const isRecord = value => value && typeof value === 'object' && !Array.isArray(value);
+  if (!['mock', 'quiz'].includes(kind) || typeof free !== 'boolean') {
+    throw Error('The JSON must specify mock or quiz and whether the exam is free.');
+  }
+  if (!isRecord(scheme.default) || !Array.isArray(scheme.sections) || scheme.sections.some(section => !isRecord(section))) {
+    throw Error('The JSON must define paper marks and a list of sections.');
+  }
+  const metadata = scheme.metadata ?? {};
+  if (!isRecord(metadata) || (metadata.sectionRules && (!isRecord(metadata.sectionRules) ||
+    Object.values(metadata.sectionRules).some(rule => !isRecord(rule))))) {
+    throw Error('The JSON contains invalid exam metadata or section marking rules.');
+  }
+  const invalidQuestion = questions.findIndex(question => !isRecord(question) || typeof question.text !== 'string' ||
+    ['explanation', 'passage', 'passageTitle', 'reviewStatus', 'language'].some(key => question[key] != null && typeof question[key] !== 'string') ||
+    !Array.isArray(question.options) || question.options.some(option => !isRecord(option) || typeof option.text !== 'string'));
+  if (invalidQuestion !== -1) throw Error(`Question ${invalidQuestion + 1} has invalid text or options.`);
+
+  const draft = {
+    kind, title, free, durationSeconds, expectedQuestions, questions,
+    paperId, slug: paperId, origin: 'ai',
+    scheme: {
+      ...scheme,
+      metadata: {
+        ...metadata,
+        subCategory: metadata.subCategory ?? (typeof metadata.subject === 'string' ? metadata.subject : ''),
+        sourceTrust: 'structured-file'
+      }
+    }
+  };
+  const { errors, warnings } = validateExamDraft(draft);
+  if (errors.length) throw Error(errors.join(' '));
+  return { ...result, draft, warnings };
 }
 
 export function generateSampleCsvTemplate() {

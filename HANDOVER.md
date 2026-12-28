@@ -1,5 +1,13 @@
 # Onlibry.in recovery and release handover
 
+## 26 December 2026 — BooksEngineX ResponsiveTableX
+
+Cloudflare deployment `8577127f-2b1f-4a12-acd0-fdffde5b0a4d` restored the pre-6 PM IST site with ResponsiveTableX as `b9e41fc8` at 100%. BloggerX, Current Affairs, BookAdminX and ExamEngineX served their restored route shells and controls. The live healthcare table passed at all nine widths. GitHub `main` contains the reader fix in `6659623`. The local admin feature commits are outside that branch.
+
+The shared `BookBlock` renderer applies ResponsiveTableX in online reading, offline reading and reader preview. Deployed `onlibry-web` version `b9e41fc8-710e-4b38-bd25-754ed031f78d` at 100%. The release uses the verified eight-file patch based on `62750e5` and preserves the prior Worker modules byte for byte. Runtime settings and all 58 bindings match the prior version.
+
+Live Edge passed all nine widths on the original Total Quality Management v12 reader. Published entry, reader JS and reader CSS matched the release files byte for byte. To restore the previous deployment, promote `48c70d0d-b4ee-4aa9-8dc9-f8b7110a8196` to 100% for `onlibry-web`. The source patch remains in the local checkout. [BooksEngineX progress](docs/booksenginex/PROGRESS.md)
+
 ## 26 December 2026 — BloggerX, CurrentAffairsX Admin/Sidebar & Desktop Files/Books Gaps
 
 Implemented four requested updates without modifying unrelated dirty files:

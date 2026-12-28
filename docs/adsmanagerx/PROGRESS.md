@@ -3,6 +3,10 @@
 Date: 22 December 2026  
 Status: implemented locally, verified, **not committed and not deployed**.
 
+## 23 December 2026 — Subscription expiry
+
+`useHomepageAdAccess.js` now rechecks ad-free grants and plan rules at their separate SubscriptionX deadlines. An expired plan drops from the current slot decision while the hook refreshes, and another active plan keeps its own rules. The local SubscriptionX expiry fixtures, AdsManagerX config, GPT and core tests, and frontend build passed. The expiry-aware bundle from `43a64e9` is live. Signed-in production decisions confirmed that active grants remained ad-free and expired grants lost the benefit. Open-page ad rendering has local coverage and remains a separate live browser check.
+
 ## Implemented architecture
 
 ### Configuration and legacy compatibility

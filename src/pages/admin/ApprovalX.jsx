@@ -1,7 +1,8 @@
 import React,{useState} from 'react';
 import {auth} from '../../config/firebase';
+import {adminApiFetch} from '../../services/adminApiClient.js';
 const btn='px-3 py-2 rounded bg-green-700 text-white disabled:opacity-50';
-async function api(body){const token=await auth.currentUser.getIdToken(true);const r=await fetch('/api/instagram-autorender?action=approval',{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});const j=await r.json();if(!r.ok)throw Error(j.error||`HTTP ${r.status}`);return j.data;}
+async function api(body){const token=await auth.currentUser.getIdToken(true);const r=await adminApiFetch('/api/instagram-autorender?action=approval',{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})},{module:'InstaPublishX'});const j=await r.json();if(!r.ok)throw Error(j.error||`HTTP ${r.status}`);return j.data;}
 function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
   const [selected,setSelected]=useState([]);
   const [dragged,setDragged]=useState(null);
@@ -30,7 +31,7 @@ function CarouselReview({urls,locked,canUndo,onSave,onUndo}) {
       fd.append('upload_preset','onlibry_blog');
       fd.append('folder','onlibry-instagram');
       const cloud=import.meta.env.VITE_CLOUDINARY_CLOUD_NAME||'djnwoi3hk';
-      const response=await fetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`,{method:'POST',body:fd});
+      const response=await adminApiFetch(`https://api.cloudinary.com/v1_1/${cloud}/image/upload`,{method:'POST',body:fd},{module:'InstaPublishX'});
       const json=await response.json();
       if(!response.ok||!json.secure_url)throw Error(json.error?.message||'Image upload failed');
       const url=json.secure_url.replace('/image/upload/','/image/upload/c_fill,w_1080,h_1350,f_jpg,q_90/');

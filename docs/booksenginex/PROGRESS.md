@@ -1,5 +1,19 @@
 # BooksEngineX progress
 
+## 26 December 2026 — ResponsiveTableX
+
+Cloudflare deployment `8577127f-2b1f-4a12-acd0-fdffde5b0a4d` restored the pre-6 PM IST site with ResponsiveTableX as `b9e41fc8` at 100%. BloggerX, Current Affairs, BookAdminX and ExamEngineX served their restored route shells and controls. The live healthcare table passed at all nine widths. GitHub `main` contains the reader fix in `6659623`. The local admin feature commits are outside that branch.
+
+`PublicBooks.jsx` and `ReadingTopic.jsx` opt into ResponsiveTableX through `BookBlock.jsx`. Structured rows render in `ResponsiveTableX.jsx`. Sanitized HTML keeps permitted table structure and formatting, then receives the same sizing classes and a single scroll wrapper through `responsive-table.js`. `books.css` sizes compact, medium and prose cells in em units and lets native table layout handle column tracks and spans. `reading-normalize.js` keeps table callout formatting and `mathSvg.js` leaves HTML attributes intact while rendering math in text.
+
+Edge passed `booksenginex/responsive-table.browser.test.mjs` at 320, 360, 375, 390, 430, 768, 1024 and 1440 px. The fixture covers mobile touch and keyboard scrolling, vertical reader scrolling, merged and nested tables, long text, images, links, safe formatting and a table loaded in a later topic. The healthcare-shaped fixture uses the reported column labels and 1,008-word paragraphs.
+
+The original eight-row, four-column table is `tqm5-q10-a2` in Total Quality Management v12, Unit V, TQM in Health-Care Services, question 10. After activation, Edge loaded the published reader and live topic API at all nine widths. All cells matched the published data. At 320, 360, 375, 390 and 430 px, touch scrolling passed horizontally within the table and vertically in the reader. At 768, 820, 1024 and 1440 px the table fit without horizontal scrolling. Intangibility occupied one line and reader and document horizontal overflow were both zero at all nine widths. [Original healthcare table](https://onlibry.in/books/total-quality-management/read/9b79957d-f0a4-4d36-a59d-ad7709611024/tqm5-healthcare/tqm5-q10)
+
+Cloudflare `onlibry-web` version `b9e41fc8-710e-4b38-bd25-754ed031f78d` serves 100% of traffic. The release changed reader JS and CSS plus their transitive asset references. Previous asset bytes were retained for existing clients. The active Worker module matched the prior release byte for byte. All bindings and runtime settings matched. The rollback version is `48c70d0d-b4ee-4aa9-8dc9-f8b7110a8196`.
+
+The production build with Books enabled, 44 automated tests and the continuous-reader browser suite passed. Repository-wide ESLint reported existing findings, with zero added in a baseline comparison. The broader browser suite timed out at the admin `.books-impact` check on both the baseline and the updated code.
+
 ### 25 December 2026 — BookBulkX V1.0
 
 Added independent bulk metadata management (`subscriptionx/migrations/0034_bookbulkx.sql`, `booksenginex/bulk.mjs`, `booksenginex/content.mjs`, `booksenginex/discovery.mjs`, `booksenginex/api.mjs`, `src/booksenginex/BookBulkX.jsx`, `docs/bookbulkx/BookBulkX-Code.gs`). Supports all book metadata fields, 14 bulk operations, price preservation across Free/Premium switches (`metadata.lastPricePaise`), formula-injection protection, canonical taxonomy normalization, stale revision conflict detection, idempotent batched execution with resume, metadata backup/rollback, discovery/sitemap visibility filtering, and full preservation of units, topics, blocks, IDs, media, progress, and purchases. Verified with `node booksenginex/bulk.test.mjs` and `node booksenginex/api.test.mjs`.

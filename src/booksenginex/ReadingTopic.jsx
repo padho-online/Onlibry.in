@@ -1,5 +1,5 @@
 import React from 'react';
-import BookBlock, { BookBlockSequence } from './BookBlock';
+import { BookBlockSequence } from './BookBlock';
 import BookIssueReport from './BookIssueReport';
 import { isQuestionBookmarked } from '../../booksenginex/highlights.mjs';
 import { useReaderPreferences } from './ReaderSettings';
@@ -45,7 +45,7 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
     {first && group.description && <p>{group.description}</p>}
     {first && group.introduction && <p>{group.introduction}</p>}
     {!dedicated && <TopicStudyTools book={book} group={group} topic={topic} user={user} offlineAssets={offlineAssets} study={study} />}
-    <BookBlockSequence blocks={picked} slug={book.slug} version={book.version} offlineAssets={offlineAssets}
+    <BookBlockSequence blocks={picked} slug={book.slug} version={book.version} offlineAssets={offlineAssets} responsiveTables
       user={user} studyMode={mode === 'study' || mode === 'revision'}
       blockProps={block => ({
         number: questionNumbers.get(block.id),

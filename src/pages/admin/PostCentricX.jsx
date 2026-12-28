@@ -2,10 +2,11 @@ import React,{useState,useEffect,useRef} from 'react';
 import {Trash2} from 'lucide-react';
 import './PostCentricX.css';
 import {auth} from '../../config/firebase';
+import {adminApiFetch} from '../../services/adminApiClient.js';
 import {detectRequest} from '../../services/autoDetectService';
 import CurrentAffairsModeX from './CurrentAffairsModeX';
 const base='/api/instagram-autorender';
-async function request(path,body){const token=await auth.currentUser.getIdToken();const r=await fetch(path,{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||`HTTP ${r.status}`);return j.data;}
+async function request(path,body){const token=await auth.currentUser.getIdToken();const r=await adminApiFetch(path,{cache:'no-store',headers:{Authorization:`Bearer ${token}`,...(body?{'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})},{module:'InstaPublishX'});const j=await r.json().catch(()=>null);if(!r.ok||!j)throw Error(j?.error||`HTTP ${r.status}`);return j.data;}
 const endpoint=k=>k==='queue'?'/api/instagram-scheduler':k==='render'?base:base+'?action='+k;
 const ist=t=>t?new Date(t+19800000).toISOString().slice(0,16):'';
 const button='pc-button px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 font-medium text-sm hover:bg-slate-100 active:scale-[.98] disabled:opacity-40 disabled:cursor-not-allowed transition';

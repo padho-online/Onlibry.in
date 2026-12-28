@@ -1,5 +1,19 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 28 December 2026 — ExamFetchX V3 Reliability & OCR Fallback Fix
+
+Diagnosed why university exam notices stopped updating after 24 Dec 2026 and hardened `docs/university-updates/ExamFetchX-Code.gs`:
+- Added header/footer OCR reading + typo tolerance (`2o26`, `Dated;`) in `resolveDate_()`/`extractIssueDate_()`.
+- Added `pdf_upload` fallback via `uploadDateFromUrl_()` for upload-timestamped PDFs (MGU/Palamuru) stuck in `OCR_FAILED` cooldowns or exceeding `MAX_OCR_ATTEMPTS` (5).
+- Filtered pure `SYLLABUS` PDFs out of `extract_()` (Kakatiya University), reduced `SYNC_BUDGET_MS` to `180000` with a pre-OCR budget guard in `syncOU()`, and added `trimLogs_()` to keep `Sync Logs` under 1,500 rows.
+- Pending: Paste/deploy `docs/university-updates/ExamFetchX-Code.gs` into `ExamFetchX-GAS` (`Code.gs`) and run `syncAll()` once manually.
+
+## 26 December 2026 — BooksEngineX ResponsiveTableX
+
+Cloudflare deployment `8577127f-2b1f-4a12-acd0-fdffde5b0a4d` restored the pre-6 PM IST site with ResponsiveTableX as `b9e41fc8` at 100%. BloggerX, Current Affairs, BookAdminX and ExamEngineX served their restored route shells and controls. The live healthcare table passed at all nine widths. GitHub `main` contains the reader fix in `6659623`. The local admin feature commits are outside that branch.
+
+ResponsiveTableX is live on `onlibry-web` at 100% as version `b9e41fc8-710e-4b38-bd25-754ed031f78d`. The original healthcare table in Total Quality Management v12 passed at all nine viewport widths on the public reader. [BooksEngineX progress](docs/booksenginex/PROGRESS.md)
+
 ## 26 December 2026 — BloggerX (Master Blogger & Analytics), CurrentAffairsX Admin & Sidebar, Desktop Files/Books Layout
 
 - **BloggerX (`AutoBlogX` renamed):** Renamed `AutoBlogX` to `BloggerX` in `src/pages/admin/adminNavigation.js` and `src/pages/admin/RecruitFetchX.jsx` (with `/admin/bloggerx` route alias in `src/App.jsx` and `cloudflare/routes.js`), keeping all existing AutoBlog & Logs functionality intact. Added **Master Blogger** tab (`GET /api/admin/posts`, admin `GET /api/post/id/:postId`, `PUT /api/posts/:id`, `DELETE /api/posts/:id` in `blog-api/src/index.js`, `blog-api/src/author-access.js`, `cloudflare/blog-author.js`, `cloudflare/worker.js`, and `?from=admin` return in `src/blogger/pages/EditPost.jsx`) and **Analytics** tab (`src/components/admin/ContentAnalyticsPanel.jsx` backed by `admin_content_analytics` in `subscriptionx/worker.js`) with date-range filtering, date-wise and post-wise views and time spent.

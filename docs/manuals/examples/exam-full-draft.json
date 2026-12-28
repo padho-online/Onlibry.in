@@ -1,17 +1,17 @@
 {
-  "kind": "quiz",
-  "paperId": "sample",
-  "slug": "sample",
-  "title": "Sample arithmetic quiz",
+  "kind": "mock",
+  "paperId": "sample-management",
+  "slug": "sample-management",
+  "title": "Sample management mock",
   "free": true,
-  "durationSeconds": 1800,
-  "expectedQuestions": 1,
+  "durationSeconds": 10800,
+  "expectedQuestions": 2,
   "origin": "ai",
   "scheme": {
     "scoreFloor": "zero",
     "sectionSelection": "all",
     "default": {
-      "correct": 1,
+      "correct": 2,
       "incorrect": 0,
       "unanswered": 0
     },
@@ -19,8 +19,22 @@
       {
         "id": "general",
         "title": "General"
+      },
+      {
+        "id": "management",
+        "title": "Management",
+        "marking": {
+          "correct": 3,
+          "incorrect": 0,
+          "unanswered": 0
+        }
       }
-    ]
+    ],
+    "metadata": {
+      "category": "UGC NET",
+      "subject": "Management",
+      "language": "English"
+    }
   },
   "questions": [
     {
@@ -35,20 +49,31 @@
         {
           "id": "2",
           "text": "4"
-        },
-        {
-          "id": "3",
-          "text": "5"
-        },
-        {
-          "id": "4",
-          "text": "6"
         }
       ],
       "correctOptionId": "2",
       "explanation": "2 + 2 = 4.",
-      "reviewStatus": "approved",
-      "conflicts": []
+      "reviewStatus": "approved"
+    },
+    {
+      "id": "q2",
+      "sectionId": "management",
+      "passageTitle": "Team planning",
+      "passage": "A team sets goals before assigning resources.",
+      "text": "Which management function is exercised first?",
+      "options": [
+        {
+          "id": "A",
+          "text": "Planning"
+        },
+        {
+          "id": "B",
+          "text": "Controlling"
+        }
+      ],
+      "correctOptionId": "A",
+      "explanation": "Setting goals is part of planning.",
+      "reviewStatus": "pending"
     }
   ]
 }

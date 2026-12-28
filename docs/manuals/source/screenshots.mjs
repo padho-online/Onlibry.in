@@ -140,7 +140,26 @@ try{
         await new Promise(r=>setTimeout(r,300));
       };
       if(id==='activity'){await click('Delete');await screenshot('activity-confirm');}
-      if(id==='exam'){await click('Create New Exam');await screenshot('exam-create');}
+      if(id==='exam'){
+        await click('Create New Exam');
+        await screenshot('exam-create');
+        const example=process.env.ONLIBRY_EXAM_JSON_FIXTURE || 'docs/manuals/examples/exam-full-draft.json';
+        const expected=JSON.parse(fs.readFileSync(example,'utf8').replace(/^\uFEFF/,''));
+        const picker=await page.waitForSelector('input[type="file"][accept=".json,application/json"]');
+        const mutations=[];
+        page.on('request',request=>{
+          if(new URL(request.url()).pathname==='/api/examenginex' && request.method()==='POST'){
+            mutations.push(JSON.parse(request.postData() || '{}').action);
+          }
+        });
+        await picker.uploadFile(example);
+        await page.waitForFunction(title=>[...document.querySelectorAll('main input, #root input')]
+          .some(input=>input.value===title),{},expected.title);
+        await click('Preview and Publish');
+        await page.waitForFunction(count=>document.body.innerText.includes(count+' questions ·'),{},expected.questions.length);
+        assert.deepEqual(mutations, [], 'Local exam import must not call the ExamEngineX API');
+        console.log(`Imported ${expected.questions.length} questions from JSON into the exam editor.`);
+      }
       if(id==='subscription'){await click('Plan Manager');await screenshot('subscription-plans');}
       if(id==='post-centric'){await click('Automation settings');await screenshot('insta-automation');}
       if(id==='current'){
@@ -159,7 +178,7 @@ try{
       }
     } catch(e){
       evidence.push({id,issue:e.name+': '+e.message.slice(0,180)});
-      if (id === 'manual') process.exitCode = 1;
+      if (id === 'manual' || id === 'exam') process.exitCode = 1;
     }
     console.log(id, evidence.at(-1)?.issue||'captured');
   }

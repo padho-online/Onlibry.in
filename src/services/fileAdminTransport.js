@@ -1,4 +1,5 @@
 import { auth } from '../config/firebase';
+import { adminApiFetch } from './adminApiClient.js';
 
 export async function requestFileAdmin(path, options = {}) {
   const user = auth.currentUser;
@@ -6,5 +7,5 @@ export async function requestFileAdmin(path, options = {}) {
   const token = await user.getIdToken();
   const headers = new Headers(options.headers);
   headers.set('Authorization', `Bearer ${token}`);
-  return fetch('/api/file-admin' + path, { ...options, headers });
+  return adminApiFetch('/api/file-admin' + path, { ...options, headers }, { module: 'Files' });
 }

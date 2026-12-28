@@ -1,4 +1,5 @@
 import { bookPurchasePrice, hasBookPermission } from '../booksenginex/permissions.mjs';
+import { activeGrants } from './active-grants.js';
 
 export function publishedBook(db, id) {
   return db.prepare(`SELECT b.id,b.slug,b.reading_access,b.sale_price_paise,b.purchase_permissions,v.title,v.category,v.version,v.metadata
@@ -25,14 +26,13 @@ export async function evaluateBookAccess(db, { book, userId, generation, scopeMa
   };
   let grants = [];
   if (userId) {
-    const { results } = await db.prepare(`SELECT resource_type,resource_id,excluded_content,0 AS book_permissions,ad_free,expires_at,
-      NULL AS conditions,NULL AS condition_operator FROM sub_entitlements
-      WHERE user_id=?1 AND generation=?2 AND status='active' AND starts_at<=?3 AND (expires_at IS NULL OR expires_at>?3)
-        AND ad_free=1 AND resource_type IN ('all_website','ad_free')
+    const { results } = await db.prepare(`SELECT resource_type,resource_id,excluded_content,0 AS book_permissions,ad_free,
+      access_expires_at AS expires_at,NULL AS conditions,NULL AS condition_operator FROM (${activeGrants('sub_entitlements')})
+      WHERE ad_free=1 AND resource_type IN ('all_website','ad_free')
       UNION ALL
-      SELECT NULL,NULL,excluded_content,book_permissions,ad_free,expires_at,conditions,condition_operator FROM sub_entitlement_rules
-      WHERE user_id=?1 AND generation=?2 AND status='active' AND starts_at<=?3 AND (expires_at IS NULL OR expires_at>?3)
-        AND book_permissions IS NOT NULL`).bind(userId, generation, now).all();
+      SELECT NULL,NULL,excluded_content,book_permissions,ad_free,access_expires_at,conditions,condition_operator
+      FROM (${activeGrants('sub_entitlement_rules')}) WHERE book_permissions IS NOT NULL`)
+      .bind(userId, generation, now, userId, generation, now).all();
     grants = results.filter(row => {
       if (scopeMatches(resource, fromJson(row.excluded_content))) return false;
       if (row.conditions !== null) return conditionMatches(fromJson(row.conditions), row.condition_operator, resource);

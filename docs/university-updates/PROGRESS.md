@@ -1,5 +1,19 @@
 # University Updates Automation (ExamFetchX V3) — Progress
 
+## 28 December 2026 — Reliability, OCR Fallback & Timeout Hardening
+
+Updated `docs/university-updates/ExamFetchX-Code.gs` after diagnosing `ExamFetchX-GAS` and `ExamFetchX Database`:
+- **Root cause:** No university posted new notices after 24 Dec 2026 (Palamuru latest 24 Dec, MGU latest 23 Dec), while recent 19–23 Dec notices from MGU & Palamuru were stuck in `OCR_FAILED` (`OCR_NO_ISSUE_DATE`) 7-day cooldowns. `continueOU` also timed out at 360s on Dec 27 (`SYNC_BUDGET_MS: 240000` left too little margin for Drive OCR), and Kakatiya University burned its 45s per-source budget re-OCRing undated `SYLLABUS` PDFs.
+- **Fixes in `ExamFetchX-Code.gs`:**
+  - `resolveDate_()` now reads Google Doc headers and footers in addition to body text, and `extractIssueDate_()` tolerates common OCR typos (`2o26`, `Dated;`).
+  - Upload-timestamped PDFs (`uploadDateFromUrl_()` within `PDF_BACKFILL_MONTHS`) recover via `pdf_upload` fallback instead of getting stuck in `OCR_FAILED` cooldowns or after `MAX_OCR_ATTEMPTS` (5).
+  - `extract_()` excludes pure `SYLLABUS` links (unless they also carry an exam/notification/timetable/result/fee/hall-ticket keyword).
+  - `SYNC_BUDGET_MS` reduced from `240000` to `180000` with a pre-OCR budget guard in `syncOU()`.
+  - Added `trimLogs_()` to cap `Sync Logs` at 1,500 rows (trimming oldest to 1,000).
+- **Verified locally:** `verify_examfetchx.js` VM check passed (OCR header/typo resilience, KU syllabus exclusion, MGU/Palamuru `uploadDateFromUrl_` recovery).
+
+## 17 December 2026 — Recovery and correctness fixes (GAS source prepared, not deployed)
+
 ## 17 December 2026 — Recovery and correctness fixes (GAS source prepared, not deployed)
 
 `docs/university-updates/ExamFetchX-Code.gs` is the corrected, paste-ready Google Apps Script source for the external `ExamFetchX V3` project. The repository only consumes its JSON feed (`api/exam-updates.js`, unchanged); the live Apps Script project cannot be edited or deployed from this workspace.
