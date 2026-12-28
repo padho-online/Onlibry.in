@@ -1,5 +1,44 @@
 # Onlibry.in recovery and release handover
 
+## 28 December 2026 — Canonical blog tracking and analytics repair
+
+### Repaired causes
+
+- Public `GET /api/post/:slug` no longer increments `posts.views`; public post/list responses omit view counts. SSR, hydration, previews, crawlers, social/automation fetches and retries can no longer create views.
+- The old client/blogs analytics path counted navigation and `page_leave` rows, derived slugs from page paths and allowed stale document titles. Canonical tracking now runs only after a published article loads visibly on its canonical `/blog/<slug>` route and sends persisted `id`, `title`, `slug`, event and session IDs. Server validation rejects bots, prefetch/preview/internal contexts, hidden or unqualified events, invalid routes, mismatched metadata and missing identity.
+- `sub_activity_events` remains the LoggerX history. Canonical rows in `blog_canonical_views` use the unique event key; a rolling 30-minute receipt gives one view per post per visitor, with independent posts counted separately and verified signed-in identities distinguished from hashed guest visitor IDs.
+- Reading duration is cumulative active-visible seconds tied to the canonical view event; hidden time is excluded, deltas are capped, and retries are idempotent.
+- Migration `0036_blog_canonical_views.sql` adds compact post/daily/reader summaries and SQLite triggers that update all counters atomically with the canonical insert/duration update. Analytics reads these indexed summaries rather than scanning activity history or truncating at `LIMIT 25000`.
+- Public cards/pages no longer sort or display view counts. Cards and article pages use a share control with native Web Share where available and a fallback dialog containing canonical URL/title, copy feedback and WhatsApp/Telegram/Facebook/X/email links; share clicks do not navigate.
+- BloggerX Editor locks published URLs, validates explicit slugs, returns structured `SLUG_CONFLICT`/`SLUG_LOCKED`/`INVALID_SLUG` responses, and preserves existing published slugs through title/content edits. AutoBlogX deterministic IDs/publishing paths were left intact.
+
+### Shared definitions
+
+- Master Blogger, BloggerX Analytics and LoggerX all attribute canonical views by stable post ID with persisted title/slug. Master Blogger shows **Canonical Views** from `admin_blog_canonical_stats` and a separate **Legacy Raw Views** card/list column; legacy `posts.views` is never added to canonical metrics.
+- Analytics defaults to inclusive IST ranges (7/30/90 days, all time, custom IST dates). Range readers are globally deduplicated, summary readers never exceed views for the same scope, and `Posts with Activity` is separate from the blog catalogue's current **Published Posts** count.
+- AlgorithmX blog recommendations use the stable post ID as canonical identity while links keep the published slug.
+
+### Historical and production status
+
+- Raw legacy `posts.views` and historical `sub_activity_events` were not deleted, reset, synthesized or merged. Before this release the observed mismatch was 7,924 legacy counters versus 490 tracked activity rows; canonical metrics start from new qualified views and do not claim historical reconciliation.
+- Production `onlibry-subscriptionx-db` migration `0036_blog_canonical_views.sql` applied successfully (21 commands). Production bounded reads before release: 122 rows from `onlibry-blog-db` confirmed the named `IBPS RRB Scale 2 & 3 Admit Card`/TNRD, UGC NET/RSSB and CWC posts currently retain real matching persisted title/slug values, so no URL rename or redirect was warranted. `cwc-admit-card-2026-out` has its full persisted CWC title. The 10,000-row budget remains intact with only this bounded verification and migration-ledger reads used.
+- Manual source/inventory/PDF were refreshed: `node docs/manuals/source/inventory.mjs`, `node docs/manuals/source/build-manual.mjs`, `python docs/manuals/source/verify-manual.py` (236 pages; PDF verification 8,217,354 bytes). `validate-templates.mjs` remains blocked only by missing `pdftoppm`.
+
+### Verification
+
+- `node subscriptionx/blog-analytics.test.mjs` (qualification, dedup, retry safety, duration, identity, IST analytics, all-time consistency).
+- `node tests/blog-api-canonical.test.mjs` (read-only GET, legacy separation, slug lock/validation/conflict).
+- `node tests/blog-canonical.browser.test.mjs` in Edge (public hiding/share, tracker lifecycle, admin canonical views).
+- `node subscriptionx/test.js`, `node subscriptionx/user-activity.test.mjs`, required ExamEngineX smoke/parser and AdsManagerX config/GPT suites, `npm run build`, `npm run build:cloudflare`, `npm run build:cloudflare:production`.
+- Regression suites previously passed for AutoBlogX, CurrentAffairsX, InstaPublishX, file delivery, BooksEngineX, catalog query cost, gateway routing and HTTP policy. Env-dependent suites still require their external fixtures (`firestore` emulator/network, `puppeteer-core` executable, scheduler test env, and `pdftoppm`).
+
+### Release order and rollback
+
+1. Migration `0036` is additive and was applied before Worker deployment.
+2. Deploy `onlibry-blog-api` and `onlibry-subscriptionx` from the final commit. Pre-release versions were `onlibry-subscriptionx` `a85936e0-74b4-4adb-9bdd-644bcdf89339` and `onlibry-blog-api` `e11b20b3-9393-49bc-bbfa-54b60f346672`. No new Worker, database, bucket, route or secret was added; existing bindings/schedules stay unchanged.
+3. Publish the refreshed frontend through the existing `onlibry-web` production build path after backend deployment (pre-release `onlibry-web` version was `28d1ab04-83c8-4596-a10c-f819e3f39ec2`).
+4. Rollback is Worker-version rollback only; leave the additive `0036` tables/triggers in place. Do not drop data unless separately reviewed.
+
 ## Onlibry workspace reconciliation
 
 This merge brings the outstanding Home discovery cards, desktop Files and Books layouts, and full-width PostCentricX panel into GitHub `main`. The reconciliation retains the released reader logging and exclusion flows, ResponsiveTableX, bulk editors, modal controls, idempotent PDF uploads, and the existing BloggerX and Current Affairs analytics handler. The HomeSliderX banner design is in `homesliderx-onlibry-pages-banner.json`. The opt-in authenticated portal fixture is in `subscriptionx/portal-browser.test.mjs`.

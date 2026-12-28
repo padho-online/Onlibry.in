@@ -5,7 +5,7 @@ import { adminApiFetch } from '../../services/adminApiClient.js';
 const control = 'min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-sm disabled:opacity-50';
 const danger = control + ' border-red-300 text-red-700 hover:bg-red-50';
 const columns = ['Time (IST)', 'Activity', 'Page', 'Details', 'User', 'Actions'];
-const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'PDF read', book_read: 'Book read' };
+const names = { visit: 'Page visit', search: 'Search', result: 'Exam result', file_read: 'PDF read', book_read: 'Book read', blog_view: 'Blog view (canonical)' };
 const time = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Kolkata' });
 const sessionTime = new Intl.DateTimeFormat('en-IN', { dateStyle: 'medium', timeStyle: 'medium', timeZone: 'Asia/Kolkata' });
 const initial = { source: 'logger', kind: '', uid: '', auth: '', q: '', from: '', to: '' };
@@ -198,7 +198,7 @@ export default function UserActivity() {
       <label className="grid gap-1 text-xs">Activity type
         <select {...field('kind')} className={control}>
           <option value="">All tracked types</option>
-          {Object.entries(names).filter(([key]) => draft.source !== 'legacy' || key !== 'book_read')
+          {Object.entries(names).filter(([key]) => draft.source !== 'legacy' || !['book_read', 'blog_view'].includes(key))
             .map(([key, name]) => <option key={key} value={key}>{name}</option>)}
         </select>
       </label>

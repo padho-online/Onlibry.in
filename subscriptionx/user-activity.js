@@ -3,7 +3,8 @@ const events = {
   search: ['search_query'],
   result: ['mock_complete', 'quiz_complete', 'mock_result_verified', 'quiz_result_verified'],
   file_read: ['file_read'],
-  book_read: ['book_read']
+  book_read: ['book_read'],
+  blog_view: ['blog_view']
 };
 const allowed = Object.values(events).flat();
 const scope = names => 'event_type IN (' + names.map(() => '?').join(',') + ')';

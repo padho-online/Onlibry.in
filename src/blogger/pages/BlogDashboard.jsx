@@ -22,7 +22,7 @@ function BlogDashboard() {
   const [posts, setPosts] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  const [stats,setStats]=useState({total:0,published:0,drafts:0,totalViews:0});
+  const [stats,setStats]=useState({total:0,published:0,drafts:0,legacyViews:0});
   const [total,setTotal]=useState(0),[refresh,setRefresh]=useState(0),[error,setError]=useState(''),[refreshing,setRefreshing]=useState(false);
   useEffect(()=>{
     if(!user){navigate('/login');return;}
@@ -108,13 +108,13 @@ function BlogDashboard() {
             <div className="text-xs text-gray-500">Drafts</div>
           </div>
           <div className="bg-blue-50 rounded-xl shadow-sm p-4">
-            <div className="text-2xl font-bold text-blue-600">{stats.totalViews}</div>
-            <div className="text-xs text-gray-500">Total Views</div>
+            <div className="text-2xl font-bold text-blue-600">{Number(stats.legacyViews ?? 0).toLocaleString()}</div>
+            <div className="text-xs text-gray-500">Legacy raw views</div>
           </div>
         </div>
 
         <div className="flex items-center gap-2 mb-3 min-w-0"><div className="flex flex-1 min-w-0 items-center gap-2 border rounded-lg px-2 bg-white"><Search size={16} className="shrink-0 text-gray-500"/><input aria-label="Search posts" className="w-full min-w-0 py-2 text-sm bg-transparent outline-none" placeholder="Search posts..." value={search} onChange={e=>{setSearch(e.target.value);setPage(0)}}/>{search&&<button type="button" aria-label="Clear search" onClick={()=>{setSearch('');setPage(0)}}><X size={15}/></button>}</div><select id="post-status" aria-label="Post status" className="border rounded-lg px-2 py-2 text-sm max-w-[48%] shrink-0" value={status} onChange={e=>{setStatus(e.target.value);setPage(0)}}><option value="published">Published ({stats.published})</option><option value="draft">Drafts ({stats.drafts})</option></select></div>
-        {error&&<p role="alert">{error} <button onClick={()=>setRefresh(v=>v+1)}>Retry</button></p>}{refreshing&&<p role="status" className="text-xs text-gray-500">Updating posts…</p>}<div className="space-y-2">{visiblePosts.map(post=><div key={post.id} className="blog-dashboard-card"><h3>{post.title}</h3><div className="blog-dashboard-actions dashboard-dated-actions"><span title="Views"><BarChart2 size={16}/>{Number(post.views||0).toLocaleString()}</span><Link aria-label="View post" title={status==='draft'?'Open draft editor':'View post'} to={status==='published'?`/blog/${post.slug}`:`/blog/edit/${post.id}`}><Eye size={17}/></Link><button title="Edit" aria-label="Edit" onClick={()=>handleEdit(post.id)}><Edit size={17}/></button>{status==='draft'&&<button disabled={deleting===post.id} title="Delete draft" aria-label="Delete draft" onClick={()=>handleDelete(post.id)}><Trash2 size={17}/></button>}<button title="Share" aria-label="Share" disabled={status!=='published'} onClick={()=>setSharing(post)}><Share2 size={17}/></button><time className="ml-auto whitespace-nowrap text-[10px] sm:text-xs text-gray-500" dateTime={post.publishedAt || undefined}>{publishDate(post)}</time></div></div>)}</div>
+        {error&&<p role="alert">{error} <button onClick={()=>setRefresh(v=>v+1)}>Retry</button></p>}{refreshing&&<p role="status" className="text-xs text-gray-500">Updating posts…</p>}<div className="space-y-2">{visiblePosts.map(post=><div key={post.id} className="blog-dashboard-card"><h3>{post.title}</h3><div className="blog-dashboard-actions dashboard-dated-actions"><span title="Legacy raw views (not canonical analytics)"><BarChart2 size={16}/>{Number(post.legacyViews ?? 0).toLocaleString()}</span><Link aria-label="View post" title={status==='draft'?'Open draft editor':'View post'} to={status==='published'?`/blog/${post.slug}`:`/blog/edit/${post.id}`}><Eye size={17}/></Link><button title="Edit" aria-label="Edit" onClick={()=>handleEdit(post.id)}><Edit size={17}/></button>{status==='draft'&&<button disabled={deleting===post.id} title="Delete draft" aria-label="Delete draft" onClick={()=>handleDelete(post.id)}><Trash2 size={17}/></button>}<button title="Share" aria-label="Share" disabled={status!=='published'} onClick={()=>setSharing(post)}><Share2 size={17}/></button><time className="ml-auto whitespace-nowrap text-[10px] sm:text-xs text-gray-500" dateTime={post.publishedAt || undefined}>{publishDate(post)}</time></div></div>)}</div>
         {total>25&&<div className="flex justify-center gap-4 py-4"><button disabled={!page} onClick={()=>setPage(p=>Math.max(0,p-1))}>Previous</button><span>{Math.min(page+1,Math.ceil(total/25))} / {Math.ceil(total/25)}</span><button disabled={(page+1)*25>=total} onClick={()=>setPage(p=>p+1)}>Next</button></div>}{!visiblePosts.length&&<p className="text-center py-8 text-gray-500">{search.trim()?"No matching posts.":`No ${status} posts.`}</p>}
         {sharing&&<ShareDialog post={sharing} onClose={()=>setSharing(null)}/>}
       </div>

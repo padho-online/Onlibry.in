@@ -1,4 +1,8 @@
 export const RECRUITMENT_CATEGORY = 'Recruitment & Competitive Exams';
+export const BLOG_CANONICAL_ORIGIN = 'https://onlibry.in';
+export function canonicalBlogUrl(slug) {
+  return `${BLOG_CANONICAL_ORIGIN}/blog/${encodeURIComponent(String(slug || ''))}`;
+}
 export function isRecruitmentBlog(post = {}) {
   if (String(post.id || '').startsWith('rfx_')) return true;
   const tags = post.meta?.tags ?? post.tags ?? '';

@@ -1,5 +1,11 @@
 # TASKS.md — Onlibry.in Active Task Tracker
 
+## 28 December 2026 — Canonical blog tracking and analytics repair
+
+Implemented the approved Issues A–G repair: public blog content reads are read-only, public view counts are removed in favour of functional share controls, and canonical blog views are stored once through validated LoggerX ingestion with atomic compact summaries (`subscriptionx/migrations/0036_blog_canonical_views.sql`, already applied to production `onlibry-subscriptionx-db` with `--force`). Master Blogger and BloggerX Analytics now read the same canonical totals; raw legacy counters remain separate. LoggerX exposes the `Blog view (canonical)` filter and keeps non-blog tracking. Published blog slugs are locked with server-side validation and conflict handling. The admin handbook source, inventory and PDF were refreshed.
+
+Local checks passed: `node subscriptionx/blog-analytics.test.mjs`, `node tests/blog-api-canonical.test.mjs`, `node tests/blog-canonical.browser.test.mjs` (Edge), `node subscriptionx/test.js`, `node subscriptionx/user-activity.test.mjs`, required ExamEngineX/AdsManagerX suites, `npm run build`, `npm run build:cloudflare`, and `npm run build:cloudflare:production`. Production bounded verification so far read 122 blog rows (plus the migration ledger) to confirm the three named posts keep matching title/slug; no URL rewrite or view-row seed was written. Remaining release steps and rollback details are in [HANDOVER.md](HANDOVER.md).
+
 ## Workspace reconciliation
 
 Consolidate the outstanding desktop layouts, Home discovery cards, HomeSliderX template export and ExamFetchX source. Preserve the production admin, reader and checkout behavior. The release and test details are in [handover](HANDOVER.md).

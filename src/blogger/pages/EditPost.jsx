@@ -22,6 +22,7 @@ function EditPost() {
   const [loading, setLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState(null);
+  const [saveError, setSaveError] = useState('');
 
   useEffect(() => {
     if (!user) {
@@ -43,7 +44,7 @@ function EditPost() {
         setPost(data);
         setTitle(data.title || '');
         setContent(data.content || '');
-        setMeta(data.meta || {});
+        setMeta({ ...(data.meta || {}), slug: data.meta?.slug || data.slug || '' });
       } else {
         setError('Post not found');
       }
@@ -63,11 +64,13 @@ function EditPost() {
     }
 
     setIsSaving(true);
+    setSaveError('');
     try {
+      const lockedSlug = post?.status === 'published' || Boolean(post?.publishedAt);
       const updates = {
         title: title.trim(),
         content: content,
-        meta: meta,
+        meta: lockedSlug ? { ...meta, slug: post?.slug || meta.slug } : meta,
         status: postData.status,
         updatedAt: new Date().toISOString(),
       };
@@ -86,11 +89,14 @@ function EditPost() {
         const from = new URLSearchParams(location.search).get('from');
         navigate(from === 'admin' ? '/admin/recruitfetchx' : '/blog/dashboard');
       } else {
-        alert('❌ Update failed: ' + (result.error || 'Unknown error'));
+        const message = result.code === 'SLUG_CONFLICT'
+          ? 'This slug is already used by another post. Choose a different slug before saving.'
+          : (result.error || 'Unknown error');
+        setSaveError('Update failed: ' + message);
       }
     } catch (error) {
       console.error('❌ Update error:', error);
-      alert('Failed to update post: ' + error.message);
+      setSaveError('Failed to update post: ' + error.message);
     } finally {
       setIsSaving(false);
     }
@@ -146,6 +152,7 @@ function EditPost() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-4">
+        {saveError && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>}
         <input
           type="text"
           value={title}
@@ -161,7 +168,14 @@ function EditPost() {
             <HtmlEditor editorRef={editorRef} draftKey={`onlibry-editor:${user?.uid || "guest"}:${id}`} onSaveDraft={()=>handleUpdate({status:post?.status || "draft"})} content={contentState} onChange={setContent} />
           </div>
           <div className="space-y-6">
-            <SeoPanel postTitle={title} meta={meta} onUpdate={setMeta} previewUrl="https://onlibry.in/blog/" />
+            <SeoPanel
+              postTitle={title}
+              postId={id}
+              meta={meta}
+              onUpdate={setMeta}
+              previewUrl="https://onlibry.in/blog/"
+              slugLocked={post?.status === 'published' || Boolean(post?.publishedAt)}
+            />
             <PublishPanel
               post={post}
               onPublish={handleUpdate}

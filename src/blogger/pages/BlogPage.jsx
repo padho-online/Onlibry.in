@@ -1,4 +1,4 @@
-import { useMeaningfulArticle } from '../../algorithmx/activity';
+import { useMeaningfulActivity } from '../../algorithmx/activity';
 import BlogArticleAds from '../../adsmanagerx/components/BlogArticleAds.jsx';
 import {effectiveOgUrl} from '../utils/blogPresentation';
 
@@ -22,7 +22,7 @@ import {
 } from '../services/blogService';
 import { formatDate } from '../services/blogService';
 import { Calendar, Clock, User, Share2 } from 'lucide-react';
-import { logBlogView } from '../../services/loggerService';
+import { startBlogView } from '../../services/loggerService';
 
 // SEO Engines
 import MetaX from '../../seo/MetaX';
@@ -35,7 +35,7 @@ function BlogPage() {
 
   const [sharing, setSharing] = useState(false);
   const [post, setPost] = useState(null);
-  useMeaningfulArticle('blog',post?.slug);
+  useMeaningfulActivity('blog', post?.id, 'article_read', 'algorithmx', post?.title);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [related, setRelated] = useState([]);
@@ -123,6 +123,17 @@ function BlogPage() {
     window.scrollTo(0, 0);
   }, [slug]);
 
+  // Canonical view tracking starts only after a published article has loaded.
+  useEffect(() => {
+    if (!post || loading || error) return undefined;
+    return startBlogView({
+      id: post.id,
+      slug: post.slug || slug,
+      title: post.title,
+      category: post.meta?.category || post.category || 'blog'
+    });
+  }, [post, loading, error, slug]);
+
   const loadPost = async () => {
     setLoading(true);
     setError(null);
@@ -132,11 +143,12 @@ function BlogPage() {
 
       if (data) {
         setPost(data);
-        logBlogView({ slug: data.slug || slug, title: data.title, category: data.category || data.meta?.category });
       } else {
+        setPost(null);
         setError('Post not found');
       }
     } catch (err) {
+      setPost(null);
       setError('Failed to load post');
     } finally {
       setLoading(false);
@@ -144,23 +156,19 @@ function BlogPage() {
   };
 
   const handleShare = async () => {
-    if (
-      navigator.share &&
-      /Mobi|Android|iPhone|iPad|iPod/i.test(navigator.userAgent)
-    ) {
+    const url = `https://onlibry.in/blog/${encodeURIComponent(post.slug)}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
           title: post.title,
           text: post.meta?.description || post.excerpt || '',
-          url: window.location.href
+          url
         });
-
         return;
       } catch (e) {
-        if (e.name === 'AbortError') return;
+        if (e?.name === 'AbortError') return;
       }
     }
-
     setSharing(true);
   };
 
@@ -420,25 +428,26 @@ function BlogPage() {
           <aside
             className="blog-sidebar"
             tabIndex={0}
-            aria-label="Popular and latest articles"
+            aria-label="More and latest articles"
           >
 
-            {/* Popular Articles */}
-            <section>
-
-              <h2>Popular articles</h2>
-
-              {[...related]
-                .sort((a, b) => (b.views || 0) - (a.views || 0))
-                .slice(0, 4)
-                .map(post => (
-                  <BlogCard
-                    key={post.id}
-                    post={post}
-                  />
-                ))}
-
-            </section>
+            {/* More Articles (no view-count ordering) */}
+            {(() => {
+              const sorted = [...related].sort(
+                (a, b) =>
+                  new Date(b.publishedAt || b.createdAt) -
+                  new Date(a.publishedAt || a.createdAt)
+              );
+              const more = sorted.slice(4, 8);
+              return more.length > 0 ? (
+                <section>
+                  <h2>More articles</h2>
+                  {more.map(item => (
+                    <BlogCard key={item.id} post={item} />
+                  ))}
+                </section>
+              ) : null;
+            })()}
 
             <SurfaceAd placement="blog_sidebar" desktopMin={901} blocked={!!(post.isPremium || post.isPaid || post.is_premium || post.price)}/>
 
@@ -454,10 +463,10 @@ function BlogPage() {
                     new Date(a.publishedAt || a.createdAt)
                 )
                 .slice(0, 4)
-                .map(post => (
+                .map(item => (
                   <BlogCard
-                    key={post.id}
-                    post={post}
+                    key={item.id}
+                    post={item}
                   />
                 ))}
 

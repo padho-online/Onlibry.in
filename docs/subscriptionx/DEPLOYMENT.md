@@ -1,5 +1,12 @@
 # SubscriptionX - Deployment Guide
 
+## Canonical blog analytics release (28 December 2026)
+
+- Apply `0036_blog_canonical_views.sql` before deploying the updated SubscriptionX Worker. It was applied to production `onlibry-subscriptionx-db` with `npx wrangler@4 d1 migrations apply onlibry-subscriptionx-db --remote --config subscriptionx/wrangler.toml --force` (21 commands).
+- Deploy `subscriptionx/wrangler.toml` and `blog-api/wrangler.toml` from the same verified commit, then publish the matching frontend build. No bindings, routes, cron expressions or secrets change.
+- The migration is additive (`blog_canonical_views`, `blog_view_receipts`, summary tables, indexes and atomic triggers). Worker rollback can leave it in place; do not drop these tables while preserving the database.
+- Production checks should remain bounded: one homepage, one blog listing/article, read-only `/api/post/:slug` increment check, one controlled qualified visit/dedup check, and Master Blogger/Analytics/LoggerX load. No bulk event or post scans.
+
 ## Current Deployment State (2026-12-06)
 
 Verified code commit: `a38ec1c`.

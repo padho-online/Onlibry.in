@@ -1,5 +1,9 @@
 # AlgorithmX
 
+## 28 December 2026 - Canonical blog identity
+
+`algorithmx/worker.js` now projects blog items with their stable post ID as both `id` and fallback `canonicalId`, matching LoggerX canonical blog events, while public links continue to use the published slug. This keeps recommendation signals attached to the correct post across title edits without changing existing file, book, mock, quiz or current-affairs identities. Local `algorithmx/algorithmx.test.js` passed; release follows the SubscriptionX/LoggerX Worker deployment.
+
 ## 14 December 2026 — Books in Home Continue Learning
 
 Home Continue Learning reads account-owned unfinished Books independently of the public recommendation pool. The existing Home and Continue reading controls gate the shelf. Released as `1a2edca`. The fixture verified PDF coexistence, account isolation, renamed chapters, and fallback when an old topic is missing.

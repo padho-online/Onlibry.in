@@ -18,11 +18,13 @@ const MAX_BATCH = 20;
 const FLUSH_DELAY_MS = 2500;
 const MAX_RETRY_DELAY_MS = 60000;
 const QUEUE_KEY = 'onlibry:loggerx:pending';
+const VISITOR_KEY = 'onlibry:visitor_id';
 
 // Pages that would create noise (admin tooling, auth hand-off, error pages).
 const IGNORED_PATH_PREFIXES = ['/admin', '/login', '/register', '/reset-password'];
 
 let sessionId = null;
+let fallbackVisitorId = null;
 let pageViewStartTime = null;
 let currentPagePath = null;
 let currentPageTitle = null;
@@ -65,6 +67,33 @@ function isIgnoredPath(path) {
   return IGNORED_PATH_PREFIXES.some((prefix) => path === prefix || path.startsWith(prefix + '/') || path.startsWith(prefix + '?'));
 }
 
+// Privacy-conscious guest identity: a random local id (never a fingerprint),
+// hashed again on the server. It is stable across visits so the rolling 30
+// minute per-post guard works for guests as well as signed-in readers.
+function getVisitorId() {
+  const stored = (storage) => {
+    try {
+      const value = storage.getItem(VISITOR_KEY);
+      return value && /^g_[A-Za-z0-9_-]{8,80}$/.test(value) ? value : null;
+    } catch { return null; }
+  };
+  if (typeof localStorage !== 'undefined') {
+    const existing = stored(localStorage);
+    if (existing) return existing;
+  }
+  const created = 'g_' + randomId();
+  if (typeof localStorage !== 'undefined') {
+    try { localStorage.setItem(VISITOR_KEY, created); return created; } catch { /* ignore */ }
+  }
+  if (typeof sessionStorage !== 'undefined') {
+    const existing = stored(sessionStorage);
+    if (existing) return existing;
+    try { sessionStorage.setItem(VISITOR_KEY, created); return created; } catch { /* ignore */ }
+  }
+  if (!fallbackVisitorId) fallbackVisitorId = created;
+  return fallbackVisitorId;
+}
+
 // Keep search demand useful without storing personal data. Queries that look
 // like an email, phone number or token are not recorded as search terms.
 function sanitizeSearchQuery(query) {
@@ -91,7 +120,7 @@ function persistQueue() {
   } catch { /* the in-memory queue remains available */ }
 }
 
-function enqueueEvent(eventType, module, data = {}, reading) {
+function enqueueEvent(eventType, module, data = {}, reading, options = {}) {
   if (!eventType || !module) return;
   const path = data.page_path || currentPagePath || (typeof window !== 'undefined' ? window.location.pathname : '');
   if (isIgnoredPath(path)) return;
@@ -105,7 +134,7 @@ function enqueueEvent(eventType, module, data = {}, reading) {
   delete metadata.module;
 
   const event={
-    event_id: reading?.id || randomId(),
+    event_id: reading?.id || options.eventId || randomId(),
     event_type: eventType,
     schema_version: reading ? 'reading_v1' : 'v1',
     module,
@@ -600,14 +629,214 @@ export function logCheckoutEvent(eventType, data = {}) {
 // CONTENT EVENT PRODUCERS
 // ============================================
 
-export function logBlogView({ slug, title, category } = {}) {
-  enqueueEvent('blog_view', 'blog', {
+// Canonical blog view lifecycle. A view is emitted only after a published
+// article loaded successfully, the document is actually visible, the URL is
+// the canonical article route, and the page is not a preview or automation
+// surface. Hidden-tab time is excluded from reading duration, and retries reuse
+// the same event id so server-side idempotency holds.
+const CLIENT_BOT_UA = /(bot|crawler|spider|crawling|slurp|bingpreview|facebookexternalhit|instagrambot|twitterbot|linkedinbot|whatsapp|telegrambot|headlesschrome|phantomjs|puppeteer|playwright|lighthouse|pagespeed)/i;
+const BLOG_ACTIVE_TICK_MS = 30000;
+const BLOG_MAX_DURATION_SECONDS = 4 * 60 * 60;
+let blogTracker = null;
+let pendingBlogStop = null;
+
+function blogRouteIsEligible(slug) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (!slug || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(slug)) return false;
+  const path = String(window.location.pathname || '').replace(/\/+$/, '');
+  if (path !== `/blog/${slug}`) return false;
+  if (/^\/blog\/(dashboard|create|edit)(\/|$)/.test(path)) return false;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.has('preview') && !['0', 'false'].includes(params.get('preview'))) return false;
+    if (params.has('internal') && !['0', 'false'].includes(params.get('internal'))) return false;
+  } catch { /* ignore malformed query */ }
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  if (CLIENT_BOT_UA.test(ua)) return false;
+  return true;
+}
+
+function blogMetadata(tracker, extra = {}) {
+  const isGuest = !auth.currentUser;
+  return {
     resource_type: 'blog',
-    resource_id: slug,
-    resource_name: title || 'Blog post',
-    category: category || 'blog',
-    status: 'ok'
-  });
+    resource_id: tracker.postId,
+    resource_name: tracker.title,
+    category: tracker.category || 'blog',
+    post_id: tracker.postId,
+    slug: tracker.slug,
+    title: tracker.title,
+    ...(isGuest ? { visitor_id: getVisitorId() } : {}),
+    ...extra
+  };
+}
+
+function sendCanonicalBlogView(tracker) {
+  if (!tracker || tracker.stopped || tracker.sent) return;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible' || document.hidden) return;
+  if (!blogRouteIsEligible(tracker.slug)) return;
+  tracker.sent = true;
+  tracker.sentAt = Date.now();
+  enqueueEvent('blog_view', 'blog', blogMetadata(tracker, {
+    page_path: `/blog/${tracker.slug}`,
+    qualified: true,
+    visible: true,
+    visibility_state: 'visible'
+  }), undefined, { eventId: tracker.eventId });
+}
+
+function currentBlogActiveMs(tracker) {
+  const extra = tracker.activeSince ? Math.max(0, Date.now() - tracker.activeSince) : 0;
+  return tracker.accumulatedMs + extra;
+}
+
+function sendBlogDuration(tracker, { urgent = false } = {}) {
+  if (!tracker || !tracker.sent) return;
+  const seconds = Math.min(
+    BLOG_MAX_DURATION_SECONDS,
+    Math.floor(currentBlogActiveMs(tracker) / 1000)
+  );
+  if (seconds <= tracker.lastDurationSeconds) return;
+  tracker.lastDurationSeconds = seconds;
+  enqueueEvent('blog_view_duration', 'blog', blogMetadata(tracker, {
+    page_path: `/blog/${tracker.slug}`,
+    view_event_key: tracker.eventId,
+    duration_seconds: seconds,
+    // This is cumulative active visible time only; hidden time is excluded.
+    visible: true,
+    visibility_state: 'visible'
+  }));
+  if (urgent) flushQueue({ keepalive: true });
+}
+
+function removeBlogListeners(tracker) {
+  for (const [target, type, handler] of tracker.listeners) {
+    try { target.removeEventListener(type, handler); } catch { /* ignore */ }
+  }
+  tracker.listeners = [];
+  if (tracker.timer) {
+    clearInterval(tracker.timer);
+    tracker.timer = null;
+  }
+}
+
+function finalizeBlogTracker(tracker, { urgent = false } = {}) {
+  if (!tracker || tracker.stopped) return;
+  if (tracker.activeSince) {
+    if (tracker.sent) tracker.accumulatedMs += Math.max(0, Date.now() - tracker.activeSince);
+    tracker.activeSince = null;
+  }
+  removeBlogListeners(tracker);
+  if (tracker.sent) {
+    sendBlogDuration(tracker, { urgent });
+    if (!urgent) flushQueue();
+    else flushQueue({ keepalive: true });
+  }
+  tracker.stopped = true;
+  if (blogTracker === tracker) blogTracker = null;
+  if (pendingBlogStop?.tracker === tracker) pendingBlogStop = null;
+}
+
+function stopBlogView(key) {
+  if (!blogTracker || blogTracker.key !== key) return;
+  const tracker = blogTracker;
+  if (pendingBlogStop?.tracker === tracker) return;
+  // Defer by a task so React StrictMode's setup -> cleanup -> setup cycle
+  // reuses the same canonical view instead of emitting a duplicate.
+  const timer = setTimeout(() => {
+    if (pendingBlogStop?.tracker === tracker) {
+      pendingBlogStop = null;
+      finalizeBlogTracker(tracker);
+    }
+  }, 0);
+  pendingBlogStop = { key, tracker, timer };
+}
+
+export function startBlogView(post = {}) {
+  try {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+    const postId = String(post.id || post.postId || '').trim();
+    const slug = String(post.slug || '').trim();
+    const title = String(post.title || '').trim().slice(0, 300);
+    if (!postId || !slug || !title) return () => {};
+    if (!blogRouteIsEligible(slug)) return () => {};
+    const key = postId + '|' + slug;
+
+    if (pendingBlogStop?.key === key && pendingBlogStop.tracker === blogTracker) {
+      clearTimeout(pendingBlogStop.timer);
+      pendingBlogStop = null;
+      return () => stopBlogView(key);
+    }
+    if (blogTracker && blogTracker.key === key && !blogTracker.stopped) {
+      return () => stopBlogView(key);
+    }
+    if (pendingBlogStop?.tracker) {
+      const pending = pendingBlogStop;
+      clearTimeout(pending.timer);
+      pendingBlogStop = null;
+      finalizeBlogTracker(pending.tracker, { urgent: true });
+    }
+    if (blogTracker) finalizeBlogTracker(blogTracker, { urgent: true });
+
+    const tracker = {
+      key,
+      postId,
+      slug,
+      title,
+      category: post.category || post.meta?.category || 'blog',
+      eventId: 'blogv_' + randomId(),
+      sent: false,
+      sentAt: null,
+      stopped: false,
+      accumulatedMs: 0,
+      activeSince: null,
+      lastDurationSeconds: 0,
+      timer: null,
+      listeners: []
+    };
+
+    const onVisibility = () => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible') {
+        if (!tracker.activeSince) tracker.activeSince = Date.now();
+        sendCanonicalBlogView(tracker);
+      } else {
+        if (tracker.activeSince) {
+          if (tracker.sent) tracker.accumulatedMs += Math.max(0, Date.now() - tracker.activeSince);
+          tracker.activeSince = null;
+        }
+        sendBlogDuration(tracker, { urgent: true });
+      }
+    };
+    const onPageHide = () => finalizeBlogTracker(tracker, { urgent: true });
+    const onPageShow = () => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible' && !tracker.activeSince) {
+        tracker.activeSince = Date.now();
+        sendCanonicalBlogView(tracker);
+      }
+    };
+    tracker.listeners = [
+      [document, 'visibilitychange', onVisibility],
+      [window, 'pagehide', onPageHide],
+      [window, 'pageshow', onPageShow]
+    ];
+    for (const [target, type, handler] of tracker.listeners) target.addEventListener(type, handler);
+    tracker.timer = setInterval(() => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible') sendBlogDuration(tracker);
+    }, BLOG_ACTIVE_TICK_MS);
+
+    blogTracker = tracker;
+    if (document.visibilityState === 'visible') {
+      tracker.activeSince = Date.now();
+      sendCanonicalBlogView(tracker);
+    }
+    return () => stopBlogView(key);
+  } catch {
+    // LoggerX must never break article reading.
+    return () => {};
+  }
 }
 
 export function logCurrentAffairsView({ id, title, category } = {}) {

@@ -15,6 +15,7 @@ function CreatePost() {
   const [contentState, setContent] = useState('');
   const editorRef = useRef(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [meta, setMeta] = useState({
     title: '',
     description: '',
@@ -42,8 +43,13 @@ function CreatePost() {
     }
 
     setIsSaving(true);
+    setSaveError('');
     try {
-      const finalSlug = meta.slug || generateSlug(title);
+      const finalSlug = String(meta.slug || '').trim() || generateSlug(title);
+      if (!finalSlug) {
+        setSaveError('Slug must use lowercase letters, numbers and hyphens.');
+        return;
+      }
       const readingTime = calculateReadingTime(content);
 
       const newPost = {
@@ -73,11 +79,13 @@ function CreatePost() {
         alert('✅ Post published successfully!');
         navigate('/blog/dashboard');
       } else {
-        alert('❌ Failed to publish: ' + result.error);
+        setSaveError(result.code === 'SLUG_CONFLICT'
+          ? 'This slug is already used by another post. Choose a different slug before publishing.'
+          : ('Failed to publish: ' + (result.error || 'Unknown error')));
       }
     } catch (error) {
       console.error('Failed to publish:', error);
-      alert('Failed to publish post. Please try again.');
+      setSaveError('Failed to publish post. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -91,8 +99,13 @@ function CreatePost() {
     }
 
     setIsSaving(true);
+    setSaveError('');
     try {
-      const finalSlug = meta.slug || generateSlug(title);
+      const finalSlug = String(meta.slug || '').trim() || generateSlug(title);
+      if (!finalSlug) {
+        setSaveError('Slug must use lowercase letters, numbers and hyphens.');
+        return;
+      }
       const readingTime = calculateReadingTime(content);
 
       const draftPost = {
@@ -121,11 +134,13 @@ function CreatePost() {
         alert('✅ Draft saved successfully!');
         navigate('/blog/dashboard');
       } else {
-        alert('❌ Failed to save draft: ' + result.error);
+        setSaveError(result.code === 'SLUG_CONFLICT'
+          ? 'This slug is already used by another post. Choose a different slug before saving.'
+          : ('Failed to save draft: ' + (result.error || 'Unknown error')));
       }
     } catch (error) {
       console.error('Failed to save draft:', error);
-      alert('Failed to save draft. Please try again.');
+      setSaveError('Failed to save draft. Please try again.');
     } finally {
       setIsSaving(false);
     }
@@ -145,6 +160,7 @@ function CreatePost() {
 
       {/* Title */}
       <div className="max-w-7xl mx-auto px-4 py-4">
+        {saveError && <p role="alert" className="mb-3 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{saveError}</p>}
         <input
           type="text"
           value={title}

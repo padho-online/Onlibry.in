@@ -44,13 +44,28 @@ export async function getAllBlogPosts(limit = 20) {
 // Get single post by slug
 export async function getBlogPostBySlug(slug) {
   try {
-    const response = await fetch(`${API_URL}/api/post/${slug}`);
+    const response = await fetch(`${API_URL}/api/post/${encodeURIComponent(slug)}`);
     const data = await response.json();
     return data.success ? data.post : null;
   } catch (error) {
     console.error('Get post by slug error:', error);
     return null;
   }
+}
+
+async function readAuthorResult(response) {
+  let data;
+  try {
+    data = await response.json();
+  } catch {
+    data = { success: false, error: 'Invalid server response' };
+  }
+  return {
+    ...data,
+    success: data.success !== undefined ? data.success : response.ok,
+    status: response.status,
+    code: data.code || (response.status === 409 ? 'CONFLICT' : undefined),
+  };
 }
 
 // Get post by ID (for editing)
@@ -102,8 +117,7 @@ export async function createBlogPost(post) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(post),
     });
-    const data = await response.json();
-    return data;
+    return await readAuthorResult(response);
   } catch (error) {
     console.error('Create post error:', error);
     return { success: false, error: error.message };
@@ -118,8 +132,7 @@ export async function updateBlogPost(postId, updates) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(updates),
     });
-    const data = await response.json();
-    return data;
+    return await readAuthorResult(response);
   } catch (error) {
     console.error('Update post error:', error);
     return { success: false, error: error.message };
@@ -196,11 +209,12 @@ export async function savePost(postId) {
 // ============================================
 
 export function generateSlug(title) {
-  return title
+  return String(title || '')
     .toLowerCase()
     .replace(/[^\w\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/--+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .trim();
 }
 

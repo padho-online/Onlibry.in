@@ -1,5 +1,11 @@
 ﻿# SubscriptionX - Progress Tracking
 
+## 28 December 2026 - Canonical blog view analytics
+
+Added canonical blog view storage and shared metrics in `subscriptionx/migrations/0036_blog_canonical_views.sql` and `subscriptionx/blog-analytics.js`, integrated through the existing `log_event` path in `subscriptionx/worker.js`. Public content fetches remain read-only; qualifying views are validated server-side, deduplicated for 30 minutes per visitor/post, tied to stable post IDs and updated through atomic summary triggers. `admin_blog_canonical_stats` and `admin_content_analytics` read compact indexed summaries; duration checkpoints update only the canonical view and exclude hidden-tab time. `user-activity.js` exposes `blog_view` in the LoggerX filter while preserving all existing actions, filters and deletion rules; `lib/subscriptionx-core.js` forwards only non-identity client headers needed to reject bots/prefetches/previews.
+
+Production `onlibry-subscriptionx-db` applied `0036_blog_canonical_views.sql` on 28 December 2026 (21 commands, ledger updated). Pre-release Worker version is `a85936e0-74b4-4adb-9bdd-644bcdf89339`. Raw legacy `posts.views` and historical activity rows were preserved; canonical metrics are separate and no synthetic views were inserted. Tests: `subscriptionx/blog-analytics.test.mjs`, `subscriptionx/test.js`, `subscriptionx/user-activity.test.mjs`, `tests/blog-canonical.browser.test.mjs`. Rollback is Worker version rollback; keep the additive tables/triggers.
+
 ## Reading sessions in LoggerX
 
 Book and PDF reading checkpoints update the same event key on the existing activity table. Only the same authenticated owner or guest session can update the row. Retries and late checkpoints preserve the recorded close. The activity API supplies the timestamps and foreground duration alongside existing LoggerX filters and pagination. Release the Worker before the reader clients. This uses the current database schema.

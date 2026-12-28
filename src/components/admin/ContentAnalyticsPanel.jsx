@@ -21,9 +21,10 @@ function istDateInput(offsetDays = 0) {
 export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post', onAnalyticsLoaded }) {
   const { user } = useAuth();
   const [preset, setPreset] = useState('30d');
-  const [fromDate, setFromDate] = useState(() => istDateInput(-30));
+  const [fromDate, setFromDate] = useState(() => istDateInput(-29));
   const [toDate, setToDate] = useState(() => istDateInput(0));
-  const [applied, setApplied] = useState(() => ({ preset: '30d', fromDate: istDateInput(-30), toDate: istDateInput(0) }));
+  const [applied, setApplied] = useState(() => ({ preset: '30d', fromDate: istDateInput(-29), toDate: istDateInput(0) }));
+  const [publishedCount, setPublishedCount] = useState(null);
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -65,6 +66,25 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
     load(applied);
   }, [load, applied]);
 
+  // Published post count comes from the blog database; it is separate from
+  // posts with activity so unpublished or never-viewed posts stay distinct.
+  useEffect(() => {
+    if (kind !== 'blog' || !user) return undefined;
+    let active = true;
+    (async () => {
+      try {
+        const token = await user.getIdToken();
+        const response = await adminApiFetch('/api/blog-author/api/admin/posts?statsOnly=1', {
+          headers: { Authorization: 'Bearer ' + token },
+          cache: 'no-store'
+        }, { module: 'BloggerX Analytics' });
+        const json = await response.json();
+        if (active && response.ok && json.success) setPublishedCount(Number(json.stats?.published ?? 0));
+      } catch { /* non-blocking: published count is supplementary */ }
+    })();
+    return () => { active = false; };
+  }, [kind, user]);
+
   const applyPreset = (nextPreset) => {
     setPreset(nextPreset);
     if (nextPreset === 'all') {
@@ -74,7 +94,7 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
       setApplied(next);
       return;
     }
-    const days = nextPreset === '7d' ? -7 : nextPreset === '90d' ? -90 : -30;
+    const days = nextPreset === '7d' ? -6 : nextPreset === '90d' ? -89 : -29;
     const f = istDateInput(days);
     const t = istDateInput(0);
     setFromDate(f);
@@ -84,6 +104,15 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
 
   const applyCustomRange = (e) => {
     e.preventDefault();
+    if (!fromDate || !toDate) {
+      setError('Choose both From and To dates for a custom range.');
+      return;
+    }
+    if (fromDate > toDate) {
+      setError('From date must be on or before To date.');
+      return;
+    }
+    setError('');
     setPreset('custom');
     setApplied({ preset: 'custom', fromDate, toDate });
   };
@@ -148,10 +177,16 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
         <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          {kind === 'blog' && (
+            <p className="text-xs text-slate-500">
+              Canonical metrics only: qualified article views after page load and actual visibility, de-duplicated for 30 minutes per visitor per post.
+              Legacy raw view counters are historical and never mixed into these numbers.
+            </p>
+          )}
+          <div className={'grid grid-cols-2 gap-3 ' + (kind === 'blog' ? 'md:grid-cols-3 lg:grid-cols-6' : 'md:grid-cols-5')}>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500"><Eye size={14} /> Total Views</div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">{summary.views ?? 0}</div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500"><Eye size={14} /> {kind === 'blog' ? 'Total Views (Canonical)' : 'Total Views'}</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{Number(summary.views ?? 0).toLocaleString('en-IN')}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-500"><Clock size={14} /> Time Spent</div>
@@ -163,12 +198,25 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-500"><Users size={14} /> Unique Readers</div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">{summary.uniqueReaders ?? 0}</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{Number(summary.uniqueReaders ?? 0).toLocaleString('en-IN')}</div>
+              {kind === 'blog' && (
+                <div className="mt-1 text-[11px] text-slate-500">
+                  {Number(summary.confirmedReaders ?? 0).toLocaleString('en-IN')} confirmed · {Number(summary.anonymousReaders ?? 0).toLocaleString('en-IN')} anonymous
+                </div>
+              )}
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500"><BarChart3 size={14} /> Active {itemLabel}s</div>
-              <div className="mt-1 text-2xl font-bold text-slate-900">{summary.activePosts ?? 0}</div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500"><BarChart3 size={14} /> {itemLabel}s with Activity</div>
+              <div className="mt-1 text-2xl font-bold text-slate-900">{Number(summary.postsWithActivity ?? summary.activePosts ?? 0).toLocaleString('en-IN')}</div>
+              <div className="mt-1 text-[11px] text-slate-500">At least one view in range</div>
             </div>
+            {kind === 'blog' && (
+              <div className="rounded-xl border border-slate-200 bg-white p-4">
+                <div className="flex items-center gap-1.5 text-xs text-slate-500"><BarChart3 size={14} /> Published Posts</div>
+                <div className="mt-1 text-2xl font-bold text-slate-900">{publishedCount === null ? '—' : publishedCount.toLocaleString('en-IN')}</div>
+                <div className="mt-1 text-[11px] text-slate-500">Current published total</div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -223,7 +271,12 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                       <td className="px-4 py-3 text-right font-semibold">{row.views}</td>
                       <td className="px-4 py-3 text-right">{formatDuration(row.timeSpentSeconds)}</td>
                       <td className="px-4 py-3 text-right text-slate-600">{formatDuration(row.avgTimeSeconds)}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{row.uniqueReaders}</td>
+                      <td className="px-4 py-3 text-right text-slate-600">
+                        {row.uniqueReaders}
+                        {kind === 'blog' && (
+                          <div className="text-[11px] text-slate-500">{row.confirmedReaders} confirmed · {row.anonymousReaders} anonymous</div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                   {!filteredPosts.length && (
@@ -277,7 +330,12 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                       <td className="px-4 py-3 text-right font-semibold">{row.views}</td>
                       <td className="px-4 py-3 text-right">{formatDuration(row.timeSpentSeconds)}</td>
                       <td className="px-4 py-3 text-right text-slate-600">{formatDuration(row.avgTimeSeconds)}</td>
-                      <td className="px-4 py-3 text-right text-slate-600">{row.uniqueReaders}</td>
+                      <td className="px-4 py-3 text-right text-slate-600">
+                        {row.uniqueReaders ?? 0}
+                        {kind === 'blog' && (
+                          <div className="text-[11px] text-slate-500">{row.confirmedReaders ?? 0} confirmed · {row.anonymousReaders ?? 0} anonymous</div>
+                        )}
+                      </td>
                     </tr>
                   ))}
                   {!byDate.length && (

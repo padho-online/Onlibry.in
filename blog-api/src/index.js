@@ -13,12 +13,24 @@ const corsHeaders = {
 };
 
 function generateSlug(title) {
-  return title
+  return String(title || '')
     .toLowerCase()
     .replace(/[^\w\s-]/g, '')
     .replace(/\s+/g, '-')
     .replace(/--+/g, '-')
+    .replace(/^-+|-+$/g, '')
     .trim();
+}
+
+function validSlug(slug) {
+  return typeof slug === 'string' && slug.length <= 200 && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug);
+}
+
+function slugConflict(message = 'Slug is already used by another post. Choose a different slug.') {
+  return Response.json({ success: false, error: message, code: 'SLUG_CONFLICT' }, {
+    status: 409,
+    headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' },
+  });
 }
 
 function cleanExcerpt(html) {
@@ -121,13 +133,18 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
   }
 }
 
-    // GET /api/posts - All published posts
+    // GET /api/posts - All published posts. Read-only: public blog view counts
+    // are not exposed and fetching content never affects analytics.
     if (method === 'GET' && url.pathname === '/api/posts') {
-      const limit = parseInt(url.searchParams.get('limit') || '20');
+      const rawLimit = url.searchParams.get('limit');
+      let limit = rawLimit === null || rawLimit === '' ? 20 : parseInt(rawLimit, 10);
+      if (!Number.isFinite(limit)) limit = 20;
+      if (limit < 0) limit = -1; // preserved: -1 returns the full published feed
+      else limit = Math.max(1, Math.min(1000, limit));
       
       const result = await env.DB.prepare(`
         SELECT id, title, slug, excerpt, meta_title, og_image, tags,
-               author_name, published_at, views, created_at
+               author_name, published_at, created_at
         FROM posts 
         WHERE status = 'published' 
         ORDER BY published_at DESC 
@@ -145,7 +162,6 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         tags: post.tags,
         author_name: post.author_name,
         published_at: post.published_at,
-        views: post.views,
         created_at: post.created_at,
         publishedAt: post.published_at,
         createdAt: post.created_at,
@@ -162,12 +178,15 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       });
     }
     
-    // GET /api/post/:slug - Single post by slug
+    // GET /api/post/:slug - Single post by slug (strictly read-only).
     if (method === 'GET' && url.pathname.startsWith('/api/post/') && !url.pathname.includes('/id/')) {
-      const slug = url.pathname.split('/api/post/')[1];
+      let slug = url.pathname.split('/api/post/')[1];
+      try { slug = decodeURIComponent(slug); } catch { /* use raw path segment */ }
       
       const post = await env.DB.prepare(`
-        SELECT * FROM posts WHERE slug = ? AND status = 'published'
+        SELECT id, title, slug, content, excerpt, meta_title, meta_description, og_image,
+               tags, author_id, author_name, status, published_at, created_at, updated_at, likes
+        FROM posts WHERE slug = ? AND status = 'published'
       `).bind(slug).first();
       
       if (!post) {
@@ -177,10 +196,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         });
       }
       
-      // Increment views
-      await env.DB.prepare(`UPDATE posts SET views = views + 1 WHERE id = ?`).bind(post.id).run();
-      
-      // Format post for frontend
+      // Format post for frontend. Public responses deliberately omit view counts.
       const formattedPost = {
         id: post.id,
         title: post.title,
@@ -190,7 +206,6 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         publishedAt: post.published_at,
         createdAt: post.created_at,
         updatedAt: post.updated_at,
-        views: post.views,
         likes: post.likes || 0,
         authorId: post.author_id,
         authorName: post.author_name,
@@ -215,9 +230,18 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         return Response.json({ success: false, error: 'Admin authorization required' }, { status: 403, headers: corsHeaders });
       }
       const page = Math.max(0, Math.min(1000000, Math.floor(Number(url.searchParams.get('page')) || 0)));
+      const statsOnly = url.searchParams.get('statsOnly') === '1';
       const rawStatus = url.searchParams.get('status') || 'all';
       const status = ['published', 'draft', 'scheduled'].includes(rawStatus) ? rawStatus : 'all';
       const search = String(url.searchParams.get('search') || '').trim().slice(0, 200).toLowerCase();
+      if (statsOnly) {
+        const stats = await env.DB.prepare(
+          "SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) legacyViews FROM posts"
+        ).first();
+        return Response.json({ success: true, stats, total: stats?.total || 0, page: 0 }, {
+          headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }
+        });
+      }
       const clauses = [];
       const args = [];
       if (status !== 'all') {
@@ -230,9 +254,9 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       }
       const where = clauses.length ? 'WHERE ' + clauses.join(' AND ') : '';
       const [stats, count, result] = await env.DB.batch([
-        env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts"),
+        env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) legacyViews FROM posts"),
         env.DB.prepare(`SELECT COUNT(*) total FROM posts ${where}`).bind(...args),
-        env.DB.prepare(`SELECT id, title, slug, status, author_id AS authorId, author_name AS authorName, author_email AS authorEmail, published_at AS publishedAt, created_at AS createdAt, updated_at AS updatedAt, views, likes FROM posts ${where} ORDER BY updated_at DESC, id DESC LIMIT 25 OFFSET ?`).bind(...args, page * 25)
+        env.DB.prepare(`SELECT id, title, slug, status, author_id AS authorId, author_name AS authorName, author_email AS authorEmail, published_at AS publishedAt, created_at AS createdAt, updated_at AS updatedAt, views AS legacyViews, likes FROM posts ${where} ORDER BY updated_at DESC, id DESC LIMIT 25 OFFSET ?`).bind(...args, page * 25)
       ]);
       return new Response(JSON.stringify({
         success: true,
@@ -258,7 +282,8 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         });
       }
       
-      // Format post for frontend
+      // Format post for editor. The raw legacy counter is explicitly labelled so
+      // it is never mistaken for canonical BloggerX Analytics views.
       const formattedPost = {
         id: post.id,
         title: post.title,
@@ -268,7 +293,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         publishedAt: post.published_at,
         createdAt: post.created_at,
         updatedAt: post.updated_at,
-        views: post.views,
+        legacyViews: post.views,
         likes: post.likes || 0,
         authorId: post.author_id,
         authorName: post.author_name,
@@ -302,14 +327,14 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         const where = "author_id=? AND status=? AND (instr(lower(title),?)>0 OR instr(lower(slug),?)>0)";
         const args = [author.uid,status,search,search];
         const [stats, count, result] = await env.DB.batch([
-          env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) totalViews FROM posts WHERE author_id=?").bind(author.uid),
+          env.DB.prepare("SELECT COUNT(*) total, COALESCE(SUM(status='published'),0) published, COALESCE(SUM(status='draft'),0) drafts, COALESCE(SUM(views),0) legacyViews FROM posts WHERE author_id=?").bind(author.uid),
           env.DB.prepare('SELECT COUNT(*) total FROM posts WHERE '+where).bind(...args),
-          env.DB.prepare('SELECT id,title,slug,status,published_at AS publishedAt,updated_at AS updatedAt,views FROM posts WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET ?').bind(...args,page*25)
+          env.DB.prepare('SELECT id,title,slug,status,published_at AS publishedAt,updated_at AS updatedAt,views AS legacyViews FROM posts WHERE '+where+' ORDER BY updated_at DESC,id DESC LIMIT 25 OFFSET ?').bind(...args,page*25)
         ]);
         return new Response(JSON.stringify({success:true,posts:result.results,stats:stats.results[0],total:count.results[0].total,page}),{headers:{...corsHeaders,'Content-Type':'application/json','Cache-Control':'no-store'}});
       }
       const result = await env.DB.prepare(`
-        SELECT id, title, slug, status, published_at, updated_at, views
+        SELECT id, title, slug, status, published_at, updated_at, views AS legacyViews
         FROM posts WHERE author_id = ? ORDER BY updated_at DESC
       `).bind(author.uid).all();
       
@@ -320,7 +345,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         status: post.status,
         publishedAt: post.published_at,
         updatedAt: post.updated_at,
-        views: post.views
+        legacyViews: post.legacyViews
       }));
       
       return new Response(JSON.stringify({ success: true, posts }), {
@@ -340,23 +365,38 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
             headers: { ...corsHeaders, 'Content-Type': 'application/json' }
           });
         }
+        const statusValue = ['published', 'draft', 'scheduled'].includes(status) ? status : 'draft';
+        const explicitSlug = typeof meta?.slug === 'string' && meta.slug.trim() ? meta.slug.trim()
+          : (typeof body.slug === 'string' && body.slug.trim() ? body.slug.trim() : '');
+        const slug = explicitSlug || generateSlug(title);
+        if (!validSlug(slug)) {
+          return Response.json({ success: false, error: 'Slug must use lowercase letters, numbers and hyphens.', code: 'INVALID_SLUG' }, {
+            status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+          });
+        }
+        const existingSlug = await env.DB.prepare('SELECT id FROM posts WHERE slug = ? LIMIT 1').bind(slug).first();
+        if (existingSlug) return slugConflict();
         
         const id = `${Date.now()}_${Math.random().toString(36).substring(2, 8)}`;
-        const slug = meta?.slug || generateSlug(title);
         const now = new Date().toISOString();
         const excerpt = cleanExcerpt(content);
         
-        await env.DB.prepare(`
-          INSERT INTO posts (
-            id, title, slug, content, excerpt, meta_title, meta_description, og_image, tags,
-            author_id, author_name, author_email, status, published_at, created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        `).bind(
-          id, title, slug, content, excerpt,
-          meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-          author.uid, author.name, author.email,
-          status, status === 'published' ? now : null, now, now
-        ).run();
+        try {
+          await env.DB.prepare(`
+            INSERT INTO posts (
+              id, title, slug, content, excerpt, meta_title, meta_description, og_image, tags,
+              author_id, author_name, author_email, status, published_at, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `).bind(
+            id, title, slug, content, excerpt,
+            meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
+            author.uid, author.name, author.email,
+            statusValue, statusValue === 'published' ? now : null, now, now
+          ).run();
+        } catch (insertError) {
+          if (/unique/i.test(String(insertError?.message || ''))) return slugConflict();
+          throw insertError;
+        }
         
         return new Response(JSON.stringify({ success: true, postId: id, slug }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
@@ -370,45 +410,87 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       }
     }
     
-    // PUT /api/posts/:id - Update post
+    // PUT /api/posts/:id - Update post. Published URLs are preserved; only an
+    // unpublished post may receive an explicit validated slug change.
     if (authorRoute && method === 'PUT') {
       try {
-        const postId = url.pathname.split('/api/posts/')[1];
+        let postId = url.pathname.split('/api/posts/')[1];
+        try { postId = decodeURIComponent(postId); } catch { /* keep raw */ }
         const body = await request.json();
-        const { title, content, meta, status } = body;
-        
+        const existing = author.isAdmin
+          ? await env.DB.prepare('SELECT * FROM posts WHERE id = ?').bind(postId).first()
+          : await env.DB.prepare('SELECT * FROM posts WHERE id = ? AND author_id = ?').bind(postId, author.uid).first();
+        if (!existing) return Response.json({ error: 'Post not found' }, { status: 404, headers: corsHeaders });
+
+        const title = typeof body.title === 'string' && body.title.trim() ? body.title.trim() : existing.title;
+        const content = typeof body.content === 'string' ? body.content : existing.content;
+        const status = body.status === undefined ? existing.status
+          : (['published', 'draft', 'scheduled'].includes(body.status) ? body.status : existing.status);
+        const meta = body.meta && typeof body.meta === 'object' ? body.meta : null;
         const now = new Date().toISOString();
-        const slug = meta?.slug || generateSlug(title);
         const excerpt = cleanExcerpt(content);
+
+        const locked = existing.status === 'published' || Boolean(existing.published_at);
+        let slug = existing.slug;
+        const requestedSlug = meta && typeof meta.slug === 'string' ? meta.slug.trim() : '';
+        if (requestedSlug && requestedSlug !== existing.slug) {
+          if (locked) {
+            return Response.json({
+              success: false,
+              code: 'SLUG_LOCKED',
+              error: 'This published post keeps its existing URL. The slug cannot be changed after publication.'
+            }, { status: 409, headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store' } });
+          }
+          const candidate = requestedSlug;
+          if (!validSlug(candidate)) {
+            return Response.json({ success: false, code: 'INVALID_SLUG', error: 'Slug must use lowercase letters, numbers and hyphens.' }, {
+              status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+            });
+          }
+          const conflict = await env.DB.prepare('SELECT id FROM posts WHERE slug = ? AND id != ? LIMIT 1').bind(candidate, existing.id).first();
+          if (conflict) return slugConflict();
+          slug = candidate;
+        }
+
+        const metaTitle = meta && meta.title !== undefined ? (meta.title || title) : existing.meta_title;
+        const metaDescription = meta && meta.description !== undefined ? meta.description : existing.meta_description;
+        const ogImage = meta && meta.ogImage !== undefined ? meta.ogImage : existing.og_image;
+        const tags = meta && meta.tags !== undefined ? meta.tags : existing.tags;
         
-        const result = author.isAdmin
-          ? await env.DB.prepare(`
-              UPDATE posts SET
-                title = ?, slug = ?, content = ?, excerpt = ?,
-                meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
-                status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
-                updated_at = ?
-              WHERE id = ?
-            `).bind(
-              title, slug, content, excerpt,
-              meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-              status, status, now, now, postId
-            ).run()
-          : await env.DB.prepare(`
-              UPDATE posts SET
-                title = ?, slug = ?, content = ?, excerpt = ?,
-                meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
-                status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
-                updated_at = ?
-              WHERE id = ? AND author_id = ?
-            `).bind(
-              title, slug, content, excerpt,
-              meta?.title || title, meta?.description || excerpt, meta?.ogImage || '', meta?.tags || '',
-              status, status, now, now, postId, author.uid
-            ).run();
+        let result;
+        try {
+          result = author.isAdmin
+            ? await env.DB.prepare(`
+                UPDATE posts SET
+                  title = ?, slug = ?, content = ?, excerpt = ?,
+                  meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
+                  status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
+                  updated_at = ?
+                WHERE id = ?
+              `).bind(
+                title, slug, content, excerpt,
+                metaTitle, metaDescription, ogImage, tags,
+                status, status, now, now, postId
+              ).run()
+            : await env.DB.prepare(`
+                UPDATE posts SET
+                  title = ?, slug = ?, content = ?, excerpt = ?,
+                  meta_title = ?, meta_description = ?, og_image = ?, tags = ?,
+                  status = ?, published_at = CASE WHEN ? = 'published' AND published_at IS NULL THEN ? ELSE published_at END,
+                  updated_at = ?
+                WHERE id = ? AND author_id = ?
+              `).bind(
+                title, slug, content, excerpt,
+                metaTitle, metaDescription, ogImage, tags,
+                status, status, now, now, postId, author.uid
+              ).run();
+        } catch (updateError) {
+          if (/unique/i.test(String(updateError?.message || ''))) return slugConflict();
+          throw updateError;
+        }
         if (!result.meta.changes) return Response.json({ error: 'Post not found' }, { status: 404, headers: corsHeaders });
         
-        return new Response(JSON.stringify({ success: true }), {
+        return new Response(JSON.stringify({ success: true, post: { id: postId, slug, title, status } }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' }
         });
       } catch (error) {

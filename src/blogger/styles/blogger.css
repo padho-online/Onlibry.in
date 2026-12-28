@@ -301,9 +301,13 @@
 .blog-sidebar>section{border:1px solid #e5e7eb;border-radius:10px;padding:12px;min-width:0;overflow-wrap:anywhere}
 .blog-sidebar h2{font-size:1.1rem;font-weight:700;margin-bottom:12px;color:#1f2937}
 .blog-sidebar .blog-card{margin-bottom:8px;height:120px}
-.blog-card{display:flex;gap:8px;height:174px;padding:10px;border:1px solid #e5e7eb;border-radius:10px;background:white;min-width:0;overflow:hidden;color:#1f2937;transition:border-color .15s;text-decoration:none}
+.blog-card{position:relative;display:flex;gap:8px;height:174px;padding:10px;border:1px solid #e5e7eb;border-radius:10px;background:white;min-width:0;overflow:hidden;color:#1f2937;transition:border-color .15s}
 .blog-card:hover{border-color:#16a34a}
-.blog-card-copy{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.blog-card-copy{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden;color:inherit;text-decoration:none}
+.blog-card-share{position:absolute;right:6px;bottom:5px;z-index:1;display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;padding:0;border:1px solid #e5e7eb;border-radius:6px;background:#fff;color:#4b5563;cursor:pointer}
+.blog-card-share:hover,.blog-card-share:focus-visible{color:#15803d;border-color:#16a34a;background:#f0fdf4;outline:2px solid transparent}
+.blog-card-share:focus-visible{box-shadow:0 0 0 2px #16a34a}
+.blog-card footer{padding-right:28px}
 .blog-card h3,.blog-card p{display:-webkit-box;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .blog-card h3{font-size:0.875rem;font-weight:700;line-height:1.35;-webkit-line-clamp:3}
 .blog-card p{font-size:0.75rem;color:#6b7280;line-height:1.4;-webkit-line-clamp:3;margin-top:6px}

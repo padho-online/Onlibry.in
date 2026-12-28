@@ -12785,7 +12785,7 @@
       {
         "type": "button",
         "label": "Previous",
-        "line": 98,
+        "line": 113,
         "fields": {
           "disabled": "!page",
           "onClick": "()=>setPage(p=>p-1)"
@@ -12796,7 +12796,7 @@
       {
         "type": "button",
         "label": "Next",
-        "line": 98,
+        "line": 113,
         "fields": {
           "disabled": "(page+1)*25>=(total||0)",
           "onClick": "()=>setPage(p=>p+1)"
@@ -12807,7 +12807,7 @@
       {
         "type": "button",
         "label": "[setTab, setPage, setMasterPage]",
-        "line": 101,
+        "line": 116,
         "fields": {
           "type": "button",
           "onClick": "()=>{setTab(id);setPage(0);setMasterPage(0);setError('');setMessage('');}"
@@ -12818,7 +12818,7 @@
       {
         "type": "h1",
         "label": "BloggerX",
-        "line": 104,
+        "line": 119,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -12826,7 +12826,7 @@
       {
         "type": "button",
         "label": "Refresh",
-        "line": 104,
+        "line": 119,
         "fields": {
           "disabled": "busy",
           "onClick": "load"
@@ -12837,7 +12837,7 @@
       {
         "type": "input",
         "label": "Search title, slug, or blogger...",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "masterSearch",
           "placeholder": "Search title, slug, or blogger...",
@@ -12849,7 +12849,7 @@
       {
         "type": "select",
         "label": "masterFilter",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "masterFilter",
           "onChange": "e=>{setMasterFilter(e.target.value);setMasterPage(0)}"
@@ -12865,7 +12865,7 @@
       {
         "type": "option",
         "label": "All posts",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "all"
         },
@@ -12875,7 +12875,7 @@
       {
         "type": "option",
         "label": "Published",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "published"
         },
@@ -12885,7 +12885,7 @@
       {
         "type": "option",
         "label": "Drafts",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "draft"
         },
@@ -12895,7 +12895,7 @@
       {
         "type": "option",
         "label": "Scheduled",
-        "line": 112,
+        "line": 128,
         "fields": {
           "value": "scheduled"
         },
@@ -12905,7 +12905,7 @@
       {
         "type": "button",
         "label": "Move to Draft / Publish",
-        "line": 113,
+        "line": 129,
         "fields": {
           "disabled": "busy===p.id",
           "onClick": "()=>masterToggleStatus(p)"
@@ -12916,7 +12916,7 @@
       {
         "type": "button",
         "label": "Delete",
-        "line": 113,
+        "line": 129,
         "fields": {
           "disabled": "busy===p.id",
           "onClick": "()=>masterDelete(p)",
@@ -12928,7 +12928,7 @@
       {
         "type": "select",
         "label": "kind",
-        "line": 118,
+        "line": 134,
         "fields": {
           "value": "kind",
           "onChange": "e=>{setKind(e.target.value);setPage(0)}"
@@ -12944,7 +12944,7 @@
       {
         "type": "option",
         "label": "Manual logs",
-        "line": 118,
+        "line": 134,
         "fields": {
           "value": "manual"
         },
@@ -12954,7 +12954,7 @@
       {
         "type": "option",
         "label": "Automation logs",
-        "line": 118,
+        "line": 134,
         "fields": {
           "value": "automation"
         },
@@ -12964,7 +12964,7 @@
       {
         "type": "option",
         "label": "Unclassified history",
-        "line": 118,
+        "line": 134,
         "fields": {
           "value": "legacy"
         },
@@ -12974,7 +12974,7 @@
       {
         "type": "option",
         "label": "All logs",
-        "line": 118,
+        "line": 134,
         "fields": {
           "value": "all"
         },
@@ -12984,7 +12984,7 @@
       {
         "type": "button",
         "label": "[mutate]",
-        "line": 119,
+        "line": 135,
         "fields": {
           "disabled": "busy||!!pending||running||settings.engine_enabled!=='true'||settings.auto_blog!=='true'",
           "onClick": "()=>mutate({target})"
@@ -12995,7 +12995,7 @@
       {
         "type": "summary",
         "label": "Automation settings · ON / OFF",
-        "line": 120,
+        "line": 136,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -13003,7 +13003,7 @@
       {
         "type": "toggle",
         "label": "settings[key]==='true'",
-        "line": 120,
+        "line": 136,
         "fields": {
           "type": "checkbox",
           "checked": "settings[key]==='true'",
@@ -13016,7 +13016,7 @@
       {
         "type": "select",
         "label": "Automatic research interval",
-        "line": 120,
+        "line": 136,
         "fields": {
           "value": "hours",
           "onChange": "e=>setHours(e.target.value)"
@@ -13027,7 +13027,7 @@
       {
         "type": "option",
         "label": "30 minutes",
-        "line": 120,
+        "line": 136,
         "fields": {
           "value": "n"
         },
@@ -13037,7 +13037,7 @@
       {
         "type": "select",
         "label": "Maximum blogs per cycle",
-        "line": 120,
+        "line": 136,
         "fields": {
           "value": "batch",
           "onChange": "e=>setBatch(e.target.value)"
@@ -13048,7 +13048,7 @@
       {
         "type": "button",
         "label": "Save schedule",
-        "line": 120,
+        "line": 136,
         "fields": {
           "disabled": "busy",
           "onClick": "()=>mutate({target:'schedule-control',hours:Number(hours),batch:Number(batch)})"
@@ -13059,7 +13059,7 @@
       {
         "type": "input",
         "label": "Search blogs...",
-        "line": 121,
+        "line": 137,
         "fields": {
           "value": "search",
           "placeholder": "Search blogs...",
@@ -13071,7 +13071,7 @@
       {
         "type": "select",
         "label": "filter",
-        "line": 121,
+        "line": 137,
         "fields": {
           "value": "filter",
           "onChange": "e=>{setFilter(e.target.value);setPage(0)}"
@@ -13086,7 +13086,7 @@
       {
         "type": "option",
         "label": "All blogs",
-        "line": 121,
+        "line": 137,
         "fields": {
           "value": "all"
         },
@@ -13096,7 +13096,7 @@
       {
         "type": "button",
         "label": "Unpublish / Publish Now",
-        "line": 122,
+        "line": 138,
         "fields": {
           "disabled": "busy===p.id",
           "onClick": "()=>action(p,p.status==='published'?'unpublish':'publish')"
@@ -18168,7 +18168,7 @@
       {
         "type": "button",
         "label": "← Dashboard",
-        "line": 139,
+        "line": 154,
         "fields": {
           "onClick": "() => navigate('/blog/dashboard')"
         },
@@ -18178,7 +18178,7 @@
       {
         "type": "h1",
         "label": "Create New Post",
-        "line": 142,
+        "line": 157,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -18186,7 +18186,7 @@
       {
         "type": "input",
         "label": "Post Title...",
-        "line": 148,
+        "line": 164,
         "fields": {
           "type": "text",
           "value": "title",
@@ -18205,7 +18205,7 @@
       {
         "type": "h1",
         "label": "⚠️",
-        "line": 110,
+        "line": 116,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -18213,7 +18213,7 @@
       {
         "type": "button",
         "label": "← Back to Dashboard",
-        "line": 112,
+        "line": 118,
         "fields": {
           "onClick": "() => navigate('/blog/dashboard')"
         },
@@ -18223,7 +18223,7 @@
       {
         "type": "h1",
         "label": "Post Not Found",
-        "line": 125,
+        "line": 131,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -18231,7 +18231,7 @@
       {
         "type": "button",
         "label": "← Dashboard",
-        "line": 141,
+        "line": 147,
         "fields": {
           "onClick": "() => navigate('/blog/dashboard')"
         },
@@ -18241,7 +18241,7 @@
       {
         "type": "h1",
         "label": "Edit Post",
-        "line": 144,
+        "line": 150,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -18249,7 +18249,7 @@
       {
         "type": "input",
         "label": "Post Title...",
-        "line": 149,
+        "line": 156,
         "fields": {
           "type": "text",
           "value": "title",

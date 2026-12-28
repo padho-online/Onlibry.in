@@ -6,7 +6,7 @@ import '../styles/blogger.css';
 import React, { useState, useRef } from 'react';
 import { Globe, Search, Image as ImageIcon, Hash, Eye } from 'lucide-react';
 
-const SeoPanel = ({ meta, onUpdate, previewUrl, postTitle, postId }) => {
+const SeoPanel = ({ meta, onUpdate, previewUrl, postTitle, postId, slugLocked = false }) => {
   const [showPreview, setShowPreview] = useState(false);
 
   const latest=useRef(meta);latest.current=meta;
@@ -17,14 +17,16 @@ const SeoPanel = ({ meta, onUpdate, previewUrl, postTitle, postId }) => {
   };
 
   const generateSlug = () => {
-    if (meta.title) {
-      const slug = meta.title
+    if (slugLocked) return;
+    if (meta.title || postTitle) {
+      const slug = String(meta.title || postTitle)
         .toLowerCase()
         .replace(/[^\w\s-]/g, '')
         .replace(/\s+/g, '-')
         .replace(/--+/g, '-')
+        .replace(/^-+|-+$/g, '')
         .trim();
-      handleChange('slug', slug);
+      if (slug) handleChange('slug', slug);
     }
   };
 
@@ -68,17 +70,23 @@ const SeoPanel = ({ meta, onUpdate, previewUrl, postTitle, postId }) => {
             <input
               type="text"
               value={meta.slug || ''}
-              onChange={(e) => handleChange('slug', e.target.value)}
-              className="flex-1 px-3 py-2 border rounded-lg text-sm bg-gray-50"
+              onChange={(e) => { if (!slugLocked) handleChange('slug', e.target.value); }}
+              readOnly={slugLocked}
+              disabled={slugLocked}
+              className={'flex-1 px-3 py-2 border rounded-lg text-sm ' + (slugLocked ? 'bg-gray-100 text-gray-500 cursor-not-allowed' : 'bg-gray-50')}
               placeholder="auto-generated-from-title"
             />
             <button
+              type="button"
               onClick={generateSlug}
-              className="px-3 py-2 bg-gray-100 rounded-lg text-sm hover:bg-gray-200"
+              disabled={slugLocked}
+              title={slugLocked ? 'Published URLs are preserved. The slug cannot be changed.' : 'Generate slug from meta title'}
+              className="px-3 py-2 bg-gray-100 rounded-lg text-sm hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               Generate
             </button>
           </div>
+          {slugLocked && <p className="text-xs text-gray-500 mt-1">Published URL is locked to protect existing links and analytics. Edit the title without changing the slug.</p>}
         </div>
 
         {/* Meta Description */}

@@ -32,13 +32,16 @@ function project(row,type,route) {
   if (type==='collection' && !(row.total>0)) return null;
   const handle = ['blog','current_affairs','collection'].includes(type) ? row.slug :
     ['mock','quiz'].includes(type) ? row.originalName || row.test_name || row.quiz_name || row.name || row.id : row.id;
-  const id=String(['current_affairs','collection'].includes(type) ? row.id || handle || '' : handle || '');
+  // Blog identity is the stable post ID (matching LoggerX canonical events),
+  // while links continue to use the published slug.
+  const id=String(type === 'blog' ? row.id || handle || '' :
+    ['current_affairs','collection'].includes(type) ? row.id || handle || '' : handle || '');
   const name=trim(row.display_name || row.title || row.name || row.displayName,180);
   if (!idValid(id)||!handle||!name) return null;
   return {type,id,name,path:route+encodeURIComponent(handle),category:trim(row.category || row.category_name || row.subject,80),
     course:trim(row.course || row.courses || row.course_name,80),
     university:trim(row.university || row.university_name,80),
-    canonicalId:row.canonicalId || row.canonical_id || row.originalId || row.original_id,
+    canonicalId:row.canonicalId || row.canonical_id || row.originalId || row.original_id || (type === 'blog' ? row.id : undefined),
     originalId:row.originalId || row.original_id,
     cloudflareKey:row.cloudflareKey || row.cloudflare_key,
     tags:[row.subject,row.subcategory,row.course,row.university,...String(row.tags||'').split(',')].map(t=>trim(t,70)).filter(Boolean).slice(0,8),
