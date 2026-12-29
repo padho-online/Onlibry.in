@@ -20,6 +20,13 @@ const EMPTY_DRAFT = {
   mcqs: '[]'
 };
 
+function errorText(error){
+  const message=error?.message||'Request failed';
+  const code=error?.code?` (${error.code})`:'';
+  const status=error?.status?` [HTTP ${error.status}]`:'';
+  return message+code+status;
+}
+
 export default function CurrentAffairsX(){
   const {user}=useAuth();
   const [view,V]=useState('active');
@@ -29,9 +36,13 @@ export default function CurrentAffairsX(){
   const [draft,E]=useState(null);
   const [busy,B]=useState(false);
   const [error,F]=useState('');
+  const [notice,N]=useState('');
   const [date,T]=useState('');
   const [viewsById,setViewsById]=useState({});
+  const [logBefore,setLogBefore]=useState(null);
+  const [logHistory,setLogHistory]=useState([]);
   const editorRef=useRef(null);
+  const requestSeq=useRef(0);
 
   async function call(body,query={view,page:String(page),search}){
     const r=await adminApiFetch('/api/currentaffairsx?'+new URLSearchParams(query),{
@@ -39,61 +50,80 @@ export default function CurrentAffairsX(){
       headers:{Authorization:'Bearer '+await user.getIdToken(),'Content-Type':'application/json'},
       ...(body?{body:JSON.stringify(body)}:{})
     },{module:'CurrentAffairsX'});
-    const j=await r.json();
-    if(!r.ok)throw Error(j.error||'Request failed');
+    const j=await r.json().catch(()=>({}));
+    if(!r.ok){
+      const err=Error(j.error||`Request failed (HTTP ${r.status})`);
+      err.code=j.code;
+      err.status=r.status;
+      throw err;
+    }
     return j;
   }
 
+  // Only the selected admin tab is loaded. Analytics loads lazily when its
+  // tab opens (ContentAnalyticsPanel owns cancellation and manual refresh).
   useEffect(()=>{
-    if(!user || view==='analytics')return;
+    if(!user||view==='analytics'||view==='editions')return;
+    const seq=++requestSeq.current;
     let live=true;
-    const timer=setTimeout(()=>{call().then(x=>{if(live)D(x)}).catch(e=>{if(live)F(e.message)})},250);
+    const timer=setTimeout(()=>{
+      const query=view==='logs'
+        ?{view,...(logBefore?{before:String(logBefore)}:{})}
+        :{view,page:String(page),search};
+      call(null,query).then(x=>{
+        if(live&&seq===requestSeq.current)D(x);
+      }).catch(e=>{
+        if(live&&seq===requestSeq.current)F(errorText(e));
+      });
+    },250);
     return()=>{live=false;clearTimeout(timer)};
-  },[user,view,page,search]);
-
-  useEffect(()=>{
-    if(!user)return;
-    let live=true;
-    (async()=>{
-      try{
-        const token=await user.getIdToken();
-        const r=await adminApiFetch('/api/loggerx?action=admin_content_analytics&kind=current_affairs&from=all&to='+Date.now(),{
-          headers:{Authorization:'Bearer '+token},
-          cache:'no-store'
-        },{module:'CurrentAffairsX Views'});
-        const j=await r.json();
-        if(live&&r.ok&&j.success&&j.viewsById)setViewsById(j.viewsById);
-      }catch{/* keep 0 fallback */}
-    })();
-    return()=>{live=false};
-  },[user]);
+  },[user,view,page,search,logBefore]);
 
   const handleAnalyticsLoaded=useCallback((json)=>{
     if(json?.viewsById)setViewsById(prev=>({...prev,...json.viewsById}));
   },[]);
 
   async function act(body){
-    B(true);F('');
+    B(true);F('');N('');
     try{
-      await call(body);
+      const result=await call(body);
       D(await call());
-      return true;
+      return result;
     }catch(e){
-      F(e.message);
-      return false;
+      F(errorText(e));
+      return null;
     }finally{
       B(false);
     }
   }
 
   async function open(id){
-    B(true);F('');
+    B(true);F('');N('');
     try{
-      const {article}=await call(null,{view:'detail',id});
+      const detail=await call(null,{view:'detail',id});
+      const article=detail?.article;
       if(!article)throw Error('Article missing');
-      E(article);
-    }catch(e){F(e.message);}
+      const revision=detail?.draft||null;
+      E({
+        ...article,
+        ...(revision?{
+          title:revision.title,
+          description:revision.description,
+          category:revision.category,
+          body:revision.body,
+          mcqs:revision.mcqs
+        }:{}),
+        hasRevision:Boolean(revision),
+        liveStatus:article.status
+      });
+    }catch(e){F(errorText(e));}
     finally{B(false);}
+  }
+
+  function switchView(next){
+    V(next);P(0);S('');E(null);F('');N('');
+    setLogBefore(null);setLogHistory([]);
+    if(next!=='analytics'&&next!=='editions')D(null);
   }
 
   const btn=(label,fn,disabled=false)=><button className="border rounded px-3 py-1.5 text-sm bg-white" disabled={busy||disabled} onClick={fn}>{label}</button>;
@@ -110,13 +140,14 @@ export default function CurrentAffairsX(){
           type="button"
           className="rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800 disabled:opacity-50"
           disabled={busy}
-          onClick={()=>{V('active');E({...EMPTY_DRAFT});F('');}}
+          onClick={()=>{V('active');E({...EMPTY_DRAFT});F('');N('');}}
         >
           + Create Article
         </button>
       </div>
 
       {error&&<p role="alert" className="text-red-700">{error}</p>}
+      {notice&&<p role="status" className="text-emerald-800">{notice}</p>}
       {busy&&<p>Working…</p>}
 
       <nav className="flex flex-wrap gap-2">
@@ -124,7 +155,7 @@ export default function CurrentAffairsX(){
           <button
             key={t}
             className={'capitalize border rounded px-3 py-2 '+(view===t?'bg-emerald-700 text-white':'bg-white')}
-            onClick={()=>{V(t);P(0);S('');E(null);F('');}}
+            onClick={()=>switchView(t)}
           >
             {t}
           </button>
@@ -132,17 +163,23 @@ export default function CurrentAffairsX(){
       </nav>
 
       {view==='analytics'?<ContentAnalyticsPanel kind="current_affairs" itemLabel="Article" onAnalyticsLoaded={handleAnalyticsLoaded}/>:
-      data&&<>
-        <div className="flex flex-wrap items-center gap-4 text-sm">
+      view==='editions'?<div className="space-y-2">
+        {['daily','weekly','monthly'].map(x=><p key={x}><a href={'/current-affairs/'+x}>{x} edition</a></p>)}
+      </div>:<>
+        {data?.counts&&<div className="flex flex-wrap items-center gap-4 text-sm">
           <strong>Active articles: {data.counts.active}</strong>
           <strong>Discovered: {data.counts.discovered ?? "—"}</strong>
           <strong>Published: {data.counts.published}</strong>
-          {btn('Refresh',async()=>{try{D(await call())}catch(e){F(e.message)}})}
-        </div>
+          {btn('Refresh',async()=>{F('');N('');try{D(await call())}catch(e){F(errorText(e))}})}
+        </div>}
 
         {draft?(
           <div className="border rounded-xl bg-white p-4 space-y-4">
             <h2 className="font-bold text-lg">{draft.isNew?'Create custom article':'Article editor'}</h2>
+            {draft.hasRevision&&draft.liveStatus==='published'&&
+              <p className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
+                Editing a private revision. The live published article stays unchanged until you publish this revision.
+              </p>}
             {(draft.isNew?['title','description','category','image']:['title','description','category']).map(k=>(
               <label key={k} className="block text-sm font-medium">
                 <span className="capitalize">{k==='image'?'Cover image URL (optional)':k}</span>
@@ -199,15 +236,38 @@ export default function CurrentAffairsX(){
                 </>
               ):(
                 <>
-                  {btn('Save draft',async()=>{const body=editorRef.current?.getContent()??draft.body;if(await act({...draft,body,action:'save'})){editorRef.current?.markSaved();E(null);}})}
-                  {btn('Restore',async()=>{if(confirm('Restore previous version?')&&await act({action:'restore',id:draft.id}))E(null)})}
-                  {draft.status==='draft'&&btn('Regenerate',async()=>{if(confirm('Regenerate draft?')&&await act({action:'regenerate',id:draft.id}))E(null)})}
+                  {btn('Save draft',async()=>{
+                    const body=editorRef.current?.getContent()??draft.body;
+                    const result=await act({...draft,body,action:'save'});
+                    if(result){
+                      editorRef.current?.markSaved();
+                      if(result.revision&&result.published){
+                        N('Saved as a private revision. The live article is unchanged.');
+                        E(prev=>prev?{...prev,body,hasRevision:true}:prev);
+                      }else{
+                        E(null);
+                      }
+                    }
+                  })}
+                  {draft.hasRevision&&['published','approved','scheduled'].includes(draft.liveStatus||draft.status)&&btn('Publish revision',async()=>{
+                    if(confirm('Publish the saved revision? The live article content will be replaced. Its ID, slug, publication date and analytics are preserved.')){
+                      const result=await act({action:'publish',id:draft.id});
+                      if(result){N(result.revision?'Revision published.':'Published.');E(null);}
+                    }
+                  })}
+                  {draft.hasRevision&&btn('Discard revision',async()=>{
+                    if(confirm('Discard the private revision? The live article is not changed.')){
+                      if(await act({action:'discard_revision',id:draft.id})){N('Private revision discarded.');E(null);}
+                    }
+                  })}
+                  {!draft.hasRevision&&btn('Restore',async()=>{if(confirm('Restore previous version?')&&await act({action:'restore',id:draft.id})){N('Previous version applied.');E(null);}})}
+                  {draft.status==='draft'&&btn('Regenerate',async()=>{if(confirm('Regenerate draft?')&&await act({action:'regenerate',id:draft.id}))E(null);})}
                 </>
               )}
               {btn('Close',()=>E(null))}
             </div>
           </div>
-        ):['active','discovered','published','skipped'].includes(view)?<>
+        ):!data?<p>Loading…</p>:['active','discovered','published','skipped'].includes(view)?<>
           <input className={field} placeholder="Search titles" value={search} onChange={e=>{S(e.target.value);P(0)}}/>
           {data.items.map(a=>{
             const st=a.article_status;
@@ -217,7 +277,10 @@ export default function CurrentAffairsX(){
               <article className="pc-post" key={a.id}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <strong>{a.title}</strong>
-                  {st&&<span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Views: {views}</span>}
+                  <span className="flex items-center gap-2">
+                    {a.has_draft?<span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800">Revision saved</span>:null}
+                    {st&&<span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-800">Views: {views}</span>}
+                  </span>
                 </div>
                 <p className="text-xs">{st||a.release_status} · {a.created}{a.source==='admin'?' · Admin created':''}</p>
                 <div className="pc-progress">
@@ -232,8 +295,8 @@ export default function CurrentAffairsX(){
                   {st&&<>{btn('Edit',()=>open(a.id))}{a.url&&btn('Refresh image',()=>act({action:'images',id:a.id}))}</>}
                   {(!st||st==='draft')&&btn('Delete permanently',()=>{if(confirm('Permanently delete this unpublished release and its drafts?'))act({action:'delete_draft',id:a.id})})}
                   {st==='draft'&&btn('Approve',()=>{if(confirm('Verified article and MCQs?'))act({action:'approve',id:a.id})})}
-                  {st==='approved'&&<>{btn('Publish',()=>act({action:'publish',id:a.id}))}<input type="datetime-local" value={date} onChange={e=>T(e.target.value)}/>{btn('Schedule',()=>act({action:'schedule',id:a.id,date:new Date(date).toISOString()}),!date)}</>}
-                  {st==='published'&&<><a href={'/current-affairs/article/'+a.slug} target="_blank" rel="noreferrer">View article</a>{btn('Unpublish',()=>{if(confirm('Unpublish article?'))act({action:'unpublish',id:a.id})})}</>}
+                  {st==='approved'&&<>{btn('Publish',()=>act({action:'publish',id:a.id}))}<input type="datetime-local" value={date} onChange={e=>T(e.target.value)}/>{btn('Schedule',()=>{const at=Date.parse(date);if(!Number.isFinite(at)||at<=Date.now()){F('Choose a future schedule date and time');return;}act({action:'schedule',id:a.id,date:new Date(at).toISOString()});},!date)}</>}
+                  {st==='published'&&<><a href={'/current-affairs/article/'+a.slug} target="_blank" rel="noreferrer">View article</a>{btn('Unpublish',()=>{if(confirm('Unpublish this live article? It will return to draft and leave public pages.'))act({action:'unpublish',id:a.id,confirm:true})})}</>}
                 </div>
               </article>
             );
@@ -245,19 +308,19 @@ export default function CurrentAffairsX(){
             {btn('Next',()=>P(page+1),(page+1)*20>=data.total)}
           </div>
         </>:view==='automation'?<div className="space-y-3">
-          {['engine','auto_publish'].map(k=><label key={k} className="flex gap-3"><input type="checkbox" checked={data.settings[k]==='true'} disabled={busy} onChange={e=>{if(k!=='auto_publish'||!e.target.checked||confirm('Enable automatic publishing?'))act({action:'settings',[k]:e.target.checked})}}/>{k==='engine'?'Scheduled discovery and generation':'Automatic publishing'}</label>)}
+          {['engine','auto_publish'].map(k=><label key={k} className="flex gap-3"><input type="checkbox" checked={data.settings?.[k]==='true'} disabled={busy} onChange={e=>{if(k!=='auto_publish'||!e.target.checked||confirm('Enable automatic publishing?'))act({action:'settings',[k]:e.target.checked})}}/>{k==='engine'?'Scheduled discovery and generation':'Automatic publishing'}</label>)}
           <form onSubmit={e=>{e.preventDefault();act({action:'settings',model:new FormData(e.currentTarget).get('model')})}}>
-            <input name="model" defaultValue={data.settings.model} className={field}/>
+            <input name="model" defaultValue={data.settings?.model} className={field}/>
             <button disabled={busy}>Save model</button>
           </form>
-          <form key={data.settings.daily_generation_limit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
+          <form key={data.settings?.daily_generation_limit} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4"
             onSubmit={event=>{event.preventDefault();act({action:'settings',daily_generation_limit:new FormData(event.currentTarget).get('dailyLimit')});}}>
             <label className="block font-semibold" htmlFor="cax-daily-limit">Daily Article Generation Limit</label>
             <p className="text-sm text-slate-600" id="cax-daily-limit-description">The daily batch starts at 5:00 PM IST and generates up to this limit from the newest eligible PIB releases published that day. Set zero to pause automatic generation.</p>
             <div className="flex flex-wrap items-center gap-2">
               <input id="cax-daily-limit" name="dailyLimit" type="number" min="0" step="1" required
                 aria-describedby="cax-daily-limit-description" className={field+' max-w-32'}
-                defaultValue={data.settings.daily_generation_limit??10}/>
+                defaultValue={data.settings?.daily_generation_limit??10}/>
               <button className="rounded-lg bg-emerald-700 px-3 py-2 font-medium text-white disabled:opacity-50" disabled={busy}>Save limit</button>
             </div>
             {data.generation&&<dl className="grid gap-2 text-sm sm:grid-cols-2">
@@ -270,12 +333,22 @@ export default function CurrentAffairsX(){
           </form>
           {btn('Discover releases',()=>act({action:'discover'}))}
         </div>:view==='logs'?<>
-          {data.logs.map(l=><p key={l.id} className="text-sm border-b py-2">{l.created} UTC — {l.message}</p>)}
-          {btn('Previous',()=>P(page-1),!page)}
-          {btn('Next',()=>P(page+1),data.logs.length<20)}
-        </>:<>
-          {['daily','weekly','monthly'].map(x=><p key={x}><a href={'/current-affairs/'+x}>{x} edition</a></p>)}
-        </>}
+          {data.logs?.map(l=><p key={l.id} className="text-sm border-b py-2">{l.created} UTC — {l.message}</p>)}
+          {!data.logs?.length&&<p>No log entries.</p>}
+          <div className="flex gap-2">
+            {btn('Previous',()=>{
+              if(!logHistory.length)return;
+              const previous=logHistory[logHistory.length-1];
+              setLogHistory(history=>history.slice(0,-1));
+              setLogBefore(previous);
+            },!logHistory.length)}
+            {btn('Next',()=>{
+              if(!data.nextBefore)return;
+              setLogHistory(history=>[...history,logBefore]);
+              setLogBefore(data.nextBefore);
+            },!data.nextBefore)}
+          </div>
+        </>:null}
       </>}
     </section>
   );

@@ -1,4 +1,4 @@
-// src/services/loggerService.js - LoggerX only
+﻿// src/services/loggerService.js - LoggerX only
 //
 // LoggerX is the single authoritative activity system. Google Sheets activity
 // logging has been retired. Every event is queued in memory, batched, retried
@@ -833,6 +833,210 @@ export function startBlogView(post = {}) {
       sendCanonicalBlogView(tracker);
     }
     return () => stopBlogView(key);
+  } catch {
+    // LoggerX must never break article reading.
+    return () => {};
+  }
+}
+
+// Canonical CurrentAffairsX view lifecycle. Mirrors the canonical blog rules:
+// only a loaded, published article route counts; bots, previews, automation
+// and hidden documents never qualify; the server applies the 30-minute
+// per-article/per-visitor dedupe. Duration checkpoints are cumulative visible
+// reading time only and never count as views.
+let caxTracker = null;
+let pendingCaxStop = null;
+
+function caxRouteIsEligible(slug) {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+  if (!slug || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,199}$/.test(slug)) return false;
+  const path = String(window.location.pathname || '').replace(/\/+$/, '');
+  if (path !== `/current-affairs/article/${slug}`) return false;
+  try {
+    const params = new URLSearchParams(window.location.search || '');
+    if (params.has('preview') && !['0', 'false'].includes(params.get('preview'))) return false;
+    if (params.has('internal') && !['0', 'false'].includes(params.get('internal'))) return false;
+    if (params.has('admin') && !['0', 'false'].includes(params.get('admin'))) return false;
+  } catch { /* ignore malformed query */ }
+  const ua = typeof navigator !== 'undefined' ? String(navigator.userAgent || '') : '';
+  if (CLIENT_BOT_UA.test(ua)) return false;
+  return true;
+}
+
+function caxMetadata(tracker, extra = {}) {
+  const isGuest = !auth.currentUser;
+  return {
+    resource_type: 'current_affairs',
+    resource_id: tracker.articleId,
+    resource_name: tracker.title,
+    category: tracker.category || 'current_affairs',
+    article_id: tracker.articleId,
+    slug: tracker.slug,
+    title: tracker.title,
+    ...(isGuest ? { visitor_id: getVisitorId() } : {}),
+    ...extra
+  };
+}
+
+function sendCanonicalCaxView(tracker) {
+  if (!tracker || tracker.stopped || tracker.sent) return;
+  if (typeof document === 'undefined' || document.visibilityState !== 'visible' || document.hidden) return;
+  if (!caxRouteIsEligible(tracker.slug)) return;
+  tracker.sent = true;
+  tracker.sentAt = Date.now();
+  enqueueEvent('current_affairs_view', 'current_affairs', caxMetadata(tracker, {
+    page_path: `/current-affairs/article/${tracker.slug}`,
+    qualified: true,
+    visible: true,
+    visibility_state: 'visible'
+  }), undefined, { eventId: tracker.eventId });
+}
+
+function currentCaxActiveMs(tracker) {
+  const extra = tracker.activeSince ? Math.max(0, Date.now() - tracker.activeSince) : 0;
+  return tracker.accumulatedMs + extra;
+}
+
+function sendCaxDuration(tracker, { urgent = false } = {}) {
+  if (!tracker || !tracker.sent) return;
+  const seconds = Math.min(
+    BLOG_MAX_DURATION_SECONDS,
+    Math.floor(currentCaxActiveMs(tracker) / 1000)
+  );
+  if (seconds <= tracker.lastDurationSeconds) return;
+  tracker.lastDurationSeconds = seconds;
+  enqueueEvent('current_affairs_view_duration', 'current_affairs', caxMetadata(tracker, {
+    page_path: `/current-affairs/article/${tracker.slug}`,
+    view_event_key: tracker.eventId,
+    duration_seconds: seconds,
+    visible: true,
+    visibility_state: 'visible'
+  }));
+  if (urgent) flushQueue({ keepalive: true });
+}
+
+function removeCaxListeners(tracker) {
+  for (const [target, type, handler] of tracker.listeners) {
+    try { target.removeEventListener(type, handler); } catch { /* ignore */ }
+  }
+  tracker.listeners = [];
+  if (tracker.timer) {
+    clearInterval(tracker.timer);
+    tracker.timer = null;
+  }
+}
+
+function finalizeCaxTracker(tracker, { urgent = false } = {}) {
+  if (!tracker || tracker.stopped) return;
+  if (tracker.activeSince) {
+    if (tracker.sent) tracker.accumulatedMs += Math.max(0, Date.now() - tracker.activeSince);
+    tracker.activeSince = null;
+  }
+  removeCaxListeners(tracker);
+  if (tracker.sent) {
+    sendCaxDuration(tracker, { urgent });
+    if (!urgent) flushQueue();
+    else flushQueue({ keepalive: true });
+  }
+  tracker.stopped = true;
+  if (caxTracker === tracker) caxTracker = null;
+  if (pendingCaxStop?.tracker === tracker) pendingCaxStop = null;
+}
+
+function stopCurrentAffairsView(key) {
+  if (!caxTracker || caxTracker.key !== key) return;
+  const tracker = caxTracker;
+  if (pendingCaxStop?.tracker === tracker) return;
+  const timer = setTimeout(() => {
+    if (pendingCaxStop?.tracker === tracker) {
+      pendingCaxStop = null;
+      finalizeCaxTracker(tracker);
+    }
+  }, 0);
+  pendingCaxStop = { key, tracker, timer };
+}
+
+export function startCurrentAffairsView(article = {}) {
+  try {
+    if (typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+    const articleId = String(article.id || '').trim();
+    const slug = String(article.slug || '').trim();
+    const title = String(article.title || '').trim().slice(0, 300);
+    if (!articleId || !slug || !title) return () => {};
+    if (!caxRouteIsEligible(slug)) return () => {};
+    const key = articleId + '|' + slug;
+
+    if (pendingCaxStop?.key === key && pendingCaxStop.tracker === caxTracker) {
+      clearTimeout(pendingCaxStop.timer);
+      pendingCaxStop = null;
+      return () => stopCurrentAffairsView(key);
+    }
+    if (caxTracker && caxTracker.key === key && !caxTracker.stopped) {
+      return () => stopCurrentAffairsView(key);
+    }
+    if (pendingCaxStop?.tracker) {
+      const pending = pendingCaxStop;
+      clearTimeout(pending.timer);
+      pendingCaxStop = null;
+      finalizeCaxTracker(pending.tracker, { urgent: true });
+    }
+    if (caxTracker) finalizeCaxTracker(caxTracker, { urgent: true });
+
+    const tracker = {
+      key,
+      articleId,
+      slug,
+      title,
+      category: article.category || 'current_affairs',
+      eventId: 'caxv_' + randomId(),
+      sent: false,
+      sentAt: null,
+      stopped: false,
+      accumulatedMs: 0,
+      activeSince: null,
+      lastDurationSeconds: 0,
+      timer: null,
+      listeners: []
+    };
+
+    const onVisibility = () => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible') {
+        if (!tracker.activeSince) tracker.activeSince = Date.now();
+        sendCanonicalCaxView(tracker);
+      } else {
+        if (tracker.activeSince) {
+          if (tracker.sent) tracker.accumulatedMs += Math.max(0, Date.now() - tracker.activeSince);
+          tracker.activeSince = null;
+        }
+        sendCaxDuration(tracker, { urgent: true });
+      }
+    };
+    const onPageHide = () => finalizeCaxTracker(tracker, { urgent: true });
+    const onPageShow = () => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible' && !tracker.activeSince) {
+        tracker.activeSince = Date.now();
+        sendCanonicalCaxView(tracker);
+      }
+    };
+    tracker.listeners = [
+      [document, 'visibilitychange', onVisibility],
+      [window, 'pagehide', onPageHide],
+      [window, 'pageshow', onPageShow]
+    ];
+    for (const [target, type, handler] of tracker.listeners) target.addEventListener(type, handler);
+    tracker.timer = setInterval(() => {
+      if (tracker.stopped) return;
+      if (document.visibilityState === 'visible') sendCaxDuration(tracker);
+    }, BLOG_ACTIVE_TICK_MS);
+
+    caxTracker = tracker;
+    if (document.visibilityState === 'visible') {
+      tracker.activeSince = Date.now();
+      sendCanonicalCaxView(tracker);
+    }
+    return () => stopCurrentAffairsView(key);
   } catch {
     // LoggerX must never break article reading.
     return () => {};

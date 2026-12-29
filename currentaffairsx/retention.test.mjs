@@ -9,7 +9,7 @@ assert.equal(retentionCutoff(now),Date.parse('2026-06-08T00:00:00+05:30'));
 assert.equal(retentionCutoff(Date.parse('2026-08-31T14:30:00+05:30')),Date.parse('2026-02-28T00:00:00+05:30'));
 assert.equal(retentionCutoff(now+1000),Date.parse('2026-06-09T00:00:00+05:30'));
 const sql=new DatabaseSync(':memory:');
-for(const file of ['schema.sql','migration-v5.sql','migration-daily-generation.sql','migration-retention.sql'])
+for(const file of ['schema.sql','migration-v5.sql','migration-daily-generation.sql','migration-retention.sql','migration-canonical-v6.sql'])
   sql.exec(readFileSync(new URL(file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
 const db={
   prepare(query){

@@ -1,5 +1,5 @@
-import { catalogCategories, publicCollections, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
-import { categories } from '../lib/currentaffairs-categories.js';
+﻿import { catalogCategories, publicCollections, publicExams, publicFiles } from '../lib/public-catalog-seo.js';
+import { categories as caxCategories, ALL_CATEGORIES } from '../lib/currentaffairs-categories.js';
 import { examDetailUrl, recentExamUpdates } from '../src/services/examFetchService.js';
 import { universityNoticeRecords } from '../lib/university-notice-seo.js';
 const DOMAIN='https://onlibry.in';
@@ -59,8 +59,36 @@ async function blog(req,fetchPublic){
   return posts(data.posts,'/blog/');
 }
 async function currentAffairs(req,fetchPublic){
-  const rows=await feed(req.currentAffairsOrigin || process.env.CAX_WORKER_URL,'/public',fetchPublic);
-  return [...posts(rows,'/current-affairs/article/'), ...categories(rows).map(category=>({
+  const base=req.currentAffairsOrigin || process.env.CAX_WORKER_URL;
+  if(!base)throw Error('Current affairs feed is not configured');
+  const rows=[];
+  const categorySet=new Set();
+  let afterPublished='',afterId='';
+  for(let pages=0;pages<100;pages++){
+    const url=new URL('/public',base);
+    url.searchParams.set('view','sitemap');
+    url.searchParams.set('limit','1000');
+    if(afterPublished){url.searchParams.set('afterPublished',afterPublished);url.searchParams.set('afterId',afterId);}
+    if(url.protocol!=='https:'||url.username||url.password||url.port)throw Error('Invalid public feed configuration');
+    const response=await fetchPublic(url,{redirect:'error',signal:AbortSignal.timeout(10000)});
+    if(!response.ok)throw Error('Public feed status '+response.status);
+    const payload=await response.json();
+    if(Array.isArray(payload)){
+      // Mixed-version fallback while a previous Worker is still deployed.
+      rows.push(...payload);
+      break;
+    }
+    if(!payload||payload.success!==true||!Array.isArray(payload.items))throw Error('Invalid current affairs sitemap feed');
+    rows.push(...payload.items);
+    if(Array.isArray(payload.categories))for(const category of payload.categories)if(typeof category==='string'&&category)categorySet.add(category);
+    const next=payload.next;
+    if(!next)break;
+    if(typeof next.published!=='string'||typeof next.id!=='string')throw Error('Invalid current affairs sitemap cursor');
+    if(next.published===afterPublished&&next.id===afterId)throw Error('Current affairs sitemap cursor did not advance');
+    afterPublished=next.published;afterId=next.id;
+  }
+  if(!categorySet.size)for(const category of ALL_CATEGORIES)categorySet.add(category);
+  return [...posts(rows,'/current-affairs/article/'), ...[...categorySet].map(category=>({
     path:'/current-affairs/category/'+encodeURIComponent(category),images:[]
   }))];
 }

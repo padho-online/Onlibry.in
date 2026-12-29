@@ -3,6 +3,10 @@ import { activityPage, deleteActivity, isActivityExcluded, listActivityExclusion
   setActivityExclusion, updateReadingEvent } from './user-activity.js';
 import { validateBlogView, claimBlogViewReceipt, recordBlogView, applyBlogDuration,
   blogAnalytics, blogCanonicalStats } from './blog-analytics.js';
+import { validateCurrentAffairsView, claimCurrentAffairsViewReceipt, recordCurrentAffairsView,
+  applyCurrentAffairsDuration, currentAffairsAnalytics, currentAffairsCanonicalStats,
+  currentAffairsTopViewed } from './current-affairs-analytics.js';
+import { validateLoggerEvent } from './logger-validation.js';
 import { bookIdPattern, bookPermissions, bookPurchasePrice } from '../booksenginex/permissions.mjs';
 import { evaluateBookAccess, publishedBook } from './book-access.js';
 import { activeGrants, activeSubscription } from './active-grants.js';
@@ -30,6 +34,7 @@ class RequestError extends Error {
 
 const nowMs = () => Date.now();
 const newId = (prefix, length = 18) => prefix + crypto.randomUUID().replace(/-/g, '').slice(0, length);
+const anonymousRateBuckets = new Map();
 const round2 = (value) => Math.round(Number(value || 0) * 100) / 100;
 const toPaise = (value) => Math.round(Number(value || 0) * 100);
 const fromPaise = (value) => Math.round(Number(value || 0)) / 100;
@@ -4078,27 +4083,28 @@ async function handleRequest(request, env) {
     }
 
     if (method === 'GET' && action === 'public_top_current_affairs') {
-      const limit = Math.max(1, Math.min(25, Number(url.searchParams.get('limit') || 20)));
-      const rows = await all(
-        db,
-        `SELECT resource_id AS id, COUNT(*) AS total
-         FROM sub_activity_events
-         WHERE event_type='current_affairs_view' AND resource_id IS NOT NULL AND resource_id!=''
-         GROUP BY resource_id
-         ORDER BY total DESC
-         LIMIT ?`,
-        limit
-      );
-      return json({ success: true, ids: rows.map(r => String(r.id)) });
+      const rawLimit = Number(url.searchParams.get('limit') || 20);
+      const limit = Math.max(1, Math.min(200, Number.isFinite(rawLimit) ? Math.trunc(rawLimit) : 20));
+      const rows = await currentAffairsTopViewed(db, limit);
+      const response = json({
+        success: true,
+        canonical: true,
+        boundary: 'Canonical qualified views recorded after current-affairs canonical tables are deployed. Legacy raw current_affairs_view events are kept separately.',
+        ids: rows.map(r => r.id),
+        items: rows
+      });
+      response.headers.set('Cache-Control', 'public, max-age=45');
+      return response;
     }
 
     // ------------------------------------------------------------------
     // LoggerX
     // ------------------------------------------------------------------
     if (method === 'POST' && action === 'log_event') {
-      const events = (Array.isArray(body) ? body : [body]).slice(0, 50);
+      const rawList = Array.isArray(body) ? body : [body];
+      const rawEvents = rawList.slice(0, 50);
       let ingested = 0;
-      let skipped = 0;
+      let skipped = Math.max(0, rawList.length - rawEvents.length);
       const now = nowMs();
       const settings = await loadSettings(db);
       const rateLimit = Math.max(30, Number(settings.logger_rate_limit_per_minute || 300));
@@ -4114,6 +4120,35 @@ async function handleRequest(request, env) {
         if (Number(recent?.count || 0) >= rateLimit) {
           return json({ success: false, error: 'LoggerX rate limit reached. Please slow down.' }, 429);
         }
+      } else {
+        // Anonymous ingestion is metered per browser session (and IP for
+        // session-less traffic) so a guest cannot flood activity storage.
+        const anonymousLimit = Math.max(20, Math.min(120, rateLimit));
+        const sessions = [...new Set(rawEvents
+          .map((ev) => ev && typeof ev === 'object' && typeof ev.session_id === 'string' ? ev.session_id.trim() : '')
+          .filter((value) => value && value.length <= 120))];
+        if (sessions.length) {
+          const counts = await all(
+            db,
+            `SELECT session_id, COUNT(*) AS count FROM sub_activity_events
+             WHERE user_id IS NULL AND session_id IN (SELECT value FROM json_each(?)) AND timestamp>=?
+             GROUP BY session_id`,
+            JSON.stringify(sessions), now - 60000
+          );
+          if (counts.some((row) => Number(row.count || 0) >= anonymousLimit)) {
+            return json({ success: false, error: 'LoggerX rate limit reached. Please slow down.' }, 429);
+          }
+        }
+        const ip = String(request.headers.get('CF-Connecting-IP') || request.headers.get('X-Forwarded-For') || 'local').split(',')[0].trim().slice(0, 80);
+        const bucketKey = 'anon:' + ip;
+        const bucket = anonymousRateBuckets.get(bucketKey);
+        if (!bucket || now - bucket.startedAt >= 60000) anonymousRateBuckets.set(bucketKey, { startedAt: now, count: rawEvents.length });
+        else {
+          if (bucket.count + rawEvents.length > anonymousLimit) {
+            return json({ success: false, error: 'LoggerX rate limit reached. Please slow down.' }, 429);
+          }
+          bucket.count += rawEvents.length;
+        }
       }
 
       const existingProfile = userId
@@ -4122,33 +4157,58 @@ async function handleRequest(request, env) {
       const snapshotName = identity.name || existingProfile?.display_name || existingProfile?.name || null;
       const snapshotEmail = identity.email || existingProfile?.email || null;
 
-      for (const ev of events) {
-        if (!ev || typeof ev !== 'object') { skipped += 1; continue; }
-        const eventType = String(ev.event_type || '').trim().slice(0, 80);
-        const module = String(ev.module || '').trim().slice(0, 60);
-        if (!eventType || !module) { skipped += 1; continue; }
+      for (let index = 0; index < rawEvents.length; index += 1) {
+        const raw = rawEvents[index];
+        const validated = validateLoggerEvent(raw, now);
+        if (!validated) { skipped += 1; continue; }
+        const eventType = validated.eventType;
+        const module = validated.module;
+        const eventUserId = userId || (env.SUBSCRIPTION_GATEWAY_SECRET ? null : (typeof raw?.user_id === 'string' ? raw.user_id.slice(0, 128) : null));
+        const eventKey = validated.eventId || null;
+        const sourceEvent = {
+          ...validated,
+          event_type: eventType,
+          event_id: validated.eventId,
+          event_key: validated.eventId,
+          schema_version: validated.schemaVersion,
+          module,
+          resource_type: validated.resourceType,
+          resource_id: validated.resourceId,
+          resource_name: validated.resourceName,
+          category: validated.category,
+          session_id: validated.sessionId,
+          status: validated.status,
+          metadata: validated.metadata
+        };
 
-        const eventUserId = userId || (env.SUBSCRIPTION_GATEWAY_SECRET ? null : ev.user_id) || null;
-        const eventKey = ev.event_id ? String(ev.event_id).slice(0, 120) : null;
-
-        // Canonical blog analytics: validate and deduplicate before any activity
-        // row is written. Duration checkpoints update the existing canonical
-        // view only and never create extra activity rows.
+        // Canonical analytics are validated and deduplicated before any
+        // activity row is written. Duration checkpoints update the existing
+        // canonical view only and never create extra activity rows.
         let canonicalBlog = null;
+        let canonicalCurrentAffairs = null;
         if (eventType === 'blog_view') {
-          canonicalBlog = await validateBlogView(ev, { now, userId: eventUserId, headers: requestHeaders });
+          canonicalBlog = await validateBlogView(sourceEvent, { now, userId: eventUserId, headers: requestHeaders });
           if (!canonicalBlog) { skipped += 1; continue; }
           const claimed = await claimBlogViewReceipt(db, canonicalBlog, now);
           if (!claimed) { skipped += 1; continue; }
         } else if (eventType === 'blog_view_duration') {
-          const applied = await applyBlogDuration(db, ev, { now, userId: eventUserId, headers: requestHeaders });
+          const applied = await applyBlogDuration(db, sourceEvent, { now, userId: eventUserId, headers: requestHeaders });
+          if (applied) ingested += 1; else skipped += 1;
+          continue;
+        } else if (eventType === 'current_affairs_view') {
+          canonicalCurrentAffairs = await validateCurrentAffairsView(sourceEvent, { now, userId: eventUserId, headers: requestHeaders });
+          if (!canonicalCurrentAffairs) { skipped += 1; continue; }
+          const claimed = await claimCurrentAffairsViewReceipt(db, canonicalCurrentAffairs, now);
+          if (!claimed) { skipped += 1; continue; }
+        } else if (eventType === 'current_affairs_view_duration') {
+          const applied = await applyCurrentAffairsDuration(db, sourceEvent, { now, userId: eventUserId, headers: requestHeaders });
           if (applied) ingested += 1; else skipped += 1;
           continue;
         }
 
         const id = newId('evt_', 18);
-        const reading = ev.schema_version === readingSchema;
-        const rawMetadata = reading ? readingEvent(ev, now) : ev.metadata && typeof ev.metadata === 'object' ? ev.metadata : {};
+        const reading = validated.schemaVersion === readingSchema;
+        const rawMetadata = reading ? readingEvent(sourceEvent, now) : validated.metadata;
         const metadata = canonicalBlog ? {
           post_id: canonicalBlog.postId,
           slug: canonicalBlog.slug,
@@ -4157,10 +4217,18 @@ async function handleRequest(request, env) {
           qualified: true,
           visibility_state: 'visible',
           confirmed: canonicalBlog.confirmed === 1
+        } : canonicalCurrentAffairs ? {
+          article_id: canonicalCurrentAffairs.articleId,
+          slug: canonicalCurrentAffairs.slug,
+          title: canonicalCurrentAffairs.title,
+          page_path: canonicalCurrentAffairs.pagePath,
+          qualified: true,
+          visibility_state: 'visible',
+          confirmed: canonicalCurrentAffairs.confirmed === 1
         } : rawMetadata;
         if (!metadata) { skipped += 1; continue; }
-        const eventName = identity.name || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotName : (ev.user_name || snapshotName));
-        const eventEmail = identity.email || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotEmail : (ev.user_email || snapshotEmail));
+        const eventName = identity.name || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotName : (typeof raw?.user_name === 'string' ? raw.user_name.slice(0, 120) : snapshotName));
+        const eventEmail = identity.email || (env.SUBSCRIPTION_GATEWAY_SECRET ? snapshotEmail : (typeof raw?.user_email === 'string' ? raw.user_email.slice(0, 200) : snapshotEmail));
 
         const result = await (reading ? first : run)(
           db,
@@ -4170,25 +4238,25 @@ async function handleRequest(request, env) {
             timestamp, event_key)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ${reading ? updateReadingEvent : 'ON CONFLICT(event_key) DO NOTHING'}`,
-          id, eventType, String(ev.schema_version || 'v1').slice(0, 12),
+          id, eventType, validated.schemaVersion,
           eventUserId,
           eventName ? String(eventName).slice(0, 120) : null,
           eventEmail ? String(eventEmail).slice(0, 200) : null,
-          ev.session_id ? String(ev.session_id).slice(0, 120) : null,
-          ev.resource_type ? String(ev.resource_type).slice(0, 40) : null,
-          ev.resource_id ? String(ev.resource_id).slice(0, 160) : null,
-          ev.resource_name ? String(ev.resource_name).slice(0, 300) : null,
-          ev.category ? String(ev.category).slice(0, 80) : null,
-          module, 'web', cleanStatus(ev.status),
-          JSON.stringify(metadata).slice(0, 4000),
-          canonicalBlog ? now : (reading ? metadata.opened_at_ms : Math.max(now-86400000,Math.min(now,Number(ev.timestamp)||now))), eventKey
+          validated.sessionId,
+          validated.resourceType,
+          validated.resourceId,
+          validated.resourceName,
+          validated.category,
+          module, 'web', cleanStatus(validated.status),
+          JSON.stringify(metadata),
+          (canonicalBlog || canonicalCurrentAffairs) ? now : (reading ? metadata.opened_at_ms : validated.timestamp), eventKey
         );
 
         const insertedActivity = reading ? Boolean(result?.id) : Number(result?.meta?.changes || 0) > 0;
-        if (canonicalBlog) {
-          // Recover a canonical summary if a previous attempt logged the
-          // activity row but was interrupted before the summary writes.
-          const recordedCanonical = await recordBlogView(db, canonicalBlog, now);
+        if (canonicalBlog || canonicalCurrentAffairs) {
+          const recordedCanonical = canonicalBlog
+            ? await recordBlogView(db, canonicalBlog, now)
+            : await recordCurrentAffairsView(db, canonicalCurrentAffairs, now);
           if (insertedActivity || recordedCanonical) ingested += 1;
           else skipped += 1;
         } else if (insertedActivity) {
@@ -4993,6 +5061,17 @@ async function handleRequest(request, env) {
         return json(await blogCanonicalStats(db));
       }
 
+      if (action === 'admin_current_affairs_canonical_stats' && method === 'GET') {
+        return json({
+          ...(await currentAffairsCanonicalStats(db)),
+          boundary: {
+            legacyRawPreserved: true,
+            legacyRawCounted: false,
+            canonicalStart: 'Deployment of migration 0037_current_affairs_canonical_views.sql'
+          }
+        });
+      }
+
       if (action === 'admin_content_analytics' && method === 'GET') {
         const kind = url.searchParams.get('kind') === 'current_affairs' ? 'current_affairs' : 'blog';
         const now = nowMs();
@@ -5000,119 +5079,19 @@ async function handleRequest(request, env) {
         const rawTo = url.searchParams.get('to');
         const from = rawFrom === 'all' ? 0 : (Number.isFinite(Number(rawFrom)) && Number(rawFrom) >= 0 ? Number(rawFrom) : now - 30 * 86400000);
         const to = Number.isFinite(Number(rawTo)) && Number(rawTo) > 0 ? Number(rawTo) : now;
+        const allTime = rawFrom === 'all' || from === 0;
         if (kind === 'blog') {
-          return json(await blogAnalytics(db, {
-            from, to, allTime: rawFrom === 'all' || from === 0
-          }));
+          return json(await blogAnalytics(db, { from, to, allTime }));
         }
-        const viewEvent = 'current_affairs_view';
-        const pathPrefix = '/current-affairs/article/';
-        const rows = await all(
-          db,
-          `SELECT event_type, resource_id, resource_name, session_id, user_id, metadata, timestamp
-           FROM sub_activity_events
-           WHERE timestamp >= ? AND timestamp <= ?
-             AND (event_type = ? OR (event_type = 'page_leave' AND instr(metadata, ?) > 0))
-           ORDER BY timestamp DESC
-           LIMIT 25000`,
-          from, to, viewEvent, pathPrefix
-        );
-        const dateMap = new Map();
-        const postMap = new Map();
-        const allReaders = new Set();
-        const viewsById = {};
-        let totalViews = 0;
-        let totalTimeSpent = 0;
-        for (const row of rows) {
-          const meta = parseJson(row.metadata, {});
-          const pagePath = typeof meta.page_path === 'string' ? meta.page_path : '';
-          if (row.event_type === 'page_leave') {
-            if (!pagePath.startsWith(pathPrefix)) continue;
-            if (kind === 'blog' && /^\/blog\/(dashboard|create|edit)(\/|$)/.test(pagePath)) continue;
-          }
-          const slugFromPath = pagePath.startsWith(pathPrefix)
-            ? decodeURIComponent(pagePath.slice(pathPrefix.length).split(/[/?#]/)[0] || '')
-            : '';
-          const postKey = slugFromPath || String(row.resource_id || '').trim();
-          if (!postKey) continue;
-          const ts = Number(row.timestamp || 0);
-          const istDate = new Date(ts + 19800000).toISOString().slice(0, 10);
-          const reader = row.user_id || row.session_id || '';
-          if (reader) allReaders.add(reader);
-
-          let dateEntry = dateMap.get(istDate);
-          if (!dateEntry) {
-            dateEntry = { date: istDate, views: 0, timeSpentSeconds: 0, readers: new Set() };
-            dateMap.set(istDate, dateEntry);
-          }
-          if (reader) dateEntry.readers.add(reader);
-
-          let postEntry = postMap.get(postKey);
-          if (!postEntry) {
-            postEntry = {
-              key: postKey,
-              id: row.event_type === viewEvent ? (row.resource_id || postKey) : postKey,
-              slug: slugFromPath || postKey,
-              title: row.resource_name || meta.resource_name || meta.page_title || postKey,
-              path: pagePath || (pathPrefix + encodeURIComponent(postKey)),
-              views: 0,
-              timeSpentSeconds: 0,
-              readers: new Set(),
-              lastViewedAt: ts
-            };
-            postMap.set(postKey, postEntry);
-          }
-          if (row.event_type === viewEvent && row.resource_id) postEntry.id = String(row.resource_id);
-          if (row.resource_name && postEntry.title === postEntry.key) postEntry.title = row.resource_name;
-          else if (meta.resource_name && postEntry.title === postEntry.key) postEntry.title = meta.resource_name;
-          else if (meta.page_title && postEntry.title === postEntry.key) postEntry.title = meta.page_title;
-          if (ts > postEntry.lastViewedAt) postEntry.lastViewedAt = ts;
-          if (reader) postEntry.readers.add(reader);
-
-          if (row.event_type === viewEvent) {
-            totalViews += 1;
-            dateEntry.views += 1;
-            postEntry.views += 1;
-            if (postEntry.id) viewsById[postEntry.id] = (viewsById[postEntry.id] || 0) + 1;
-            if (postEntry.slug && postEntry.slug !== postEntry.id) {
-              viewsById[postEntry.slug] = (viewsById[postEntry.slug] || 0) + 1;
-            }
-          } else if (row.event_type === 'page_leave') {
-            const sec = Math.max(0, Math.min(36000, Math.round(Number(meta.time_spent || 0))));
-            totalTimeSpent += sec;
-            dateEntry.timeSpentSeconds += sec;
-            postEntry.timeSpentSeconds += sec;
-          }
-        }
-        const byDate = [...dateMap.values()]
-          .sort((a, b) => b.date.localeCompare(a.date))
-          .map(({ readers, ...rest }) => ({
-            ...rest,
-            uniqueReaders: readers.size,
-            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
-          }));
-        const byPost = [...postMap.values()]
-          .sort((a, b) => (b.views - a.views) || (b.timeSpentSeconds - a.timeSpentSeconds))
-          .map(({ readers, ...rest }) => ({
-            ...rest,
-            uniqueReaders: readers.size,
-            avgTimeSeconds: rest.views ? Math.round(rest.timeSpentSeconds / rest.views) : 0
-          }));
+        const analytics = await currentAffairsAnalytics(db, { from, to, allTime });
         return json({
-          success: true,
-          kind,
-          from,
-          to,
-          summary: {
-            views: totalViews,
-            timeSpentSeconds: totalTimeSpent,
-            avgTimeSeconds: totalViews ? Math.round(totalTimeSpent / totalViews) : 0,
-            uniqueReaders: allReaders.size,
-            activePosts: byPost.length
-          },
-          byDate,
-          byPost,
-          viewsById
+          ...analytics,
+          boundary: {
+            legacyRawPreserved: true,
+            legacyRawCounted: false,
+            canonicalStart: 'Deployment of migration 0037_current_affairs_canonical_views.sql',
+            note: 'Canonical qualified views begin after the CAX canonical tables are deployed. Historical raw activity remains in sub_activity_events and is not mixed into these metrics.'
+          }
         });
       }
 

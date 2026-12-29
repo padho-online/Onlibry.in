@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+﻿import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BarChart3, Calendar, Clock, Eye, RefreshCw, Search, Users } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { adminApiFetch } from '../../services/adminApiClient.js';
@@ -32,9 +32,15 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
   const [subTab, setSubTab] = useState('posts');
   const [page, setPage] = useState(0);
   const PAGE_SIZE = 20;
+  const controllerRef = useRef(null);
+  const requestSeqRef = useRef(0);
 
   const load = useCallback(async (range) => {
     if (!user) return;
+    const seq = ++requestSeqRef.current;
+    controllerRef.current?.abort();
+    const controller = new AbortController();
+    controllerRef.current = controller;
     setLoading(true);
     setError('');
     try {
@@ -49,16 +55,19 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
       }
       const response = await adminApiFetch('/api/loggerx?' + params.toString(), {
         headers: { Authorization: 'Bearer ' + token },
-        cache: 'no-store'
+        cache: 'no-store',
+        signal: controller.signal
       }, { module: kind === 'blog' ? 'BloggerX Analytics' : 'CurrentAffairsX Analytics' });
       const json = await response.json();
+      if (controller.signal.aborted || seq !== requestSeqRef.current) return;
       if (!response.ok || !json.success) throw new Error(json.error || 'Failed to load analytics');
       setData(json);
       if (typeof onAnalyticsLoaded === 'function') onAnalyticsLoaded(json);
     } catch (e) {
+      if (e?.name === 'AbortError' || controller.signal.aborted || seq !== requestSeqRef.current) return;
       setError(e.message || 'Failed to load analytics');
     } finally {
-      setLoading(false);
+      if (seq === requestSeqRef.current) setLoading(false);
     }
   }, [user, kind, onAnalyticsLoaded]);
 
@@ -66,23 +75,30 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
     load(applied);
   }, [load, applied]);
 
+  useEffect(() => () => {
+    requestSeqRef.current += 1;
+    controllerRef.current?.abort();
+  }, []);
+
   // Published post count comes from the blog database; it is separate from
   // posts with activity so unpublished or never-viewed posts stay distinct.
   useEffect(() => {
     if (kind !== 'blog' || !user) return undefined;
     let active = true;
+    const controller = new AbortController();
     (async () => {
       try {
         const token = await user.getIdToken();
         const response = await adminApiFetch('/api/blog-author/api/admin/posts?statsOnly=1', {
           headers: { Authorization: 'Bearer ' + token },
-          cache: 'no-store'
+          cache: 'no-store',
+          signal: controller.signal
         }, { module: 'BloggerX Analytics' });
         const json = await response.json();
         if (active && response.ok && json.success) setPublishedCount(Number(json.stats?.published ?? 0));
       } catch { /* non-blocking: published count is supplementary */ }
     })();
-    return () => { active = false; };
+    return () => { active = false; controller.abort(); };
   }, [kind, user]);
 
   const applyPreset = (nextPreset) => {
@@ -132,6 +148,10 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
   const totalPages = Math.max(1, Math.ceil(filteredPosts.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages - 1);
   const pagedPosts = filteredPosts.slice(safePage * PAGE_SIZE, (safePage + 1) * PAGE_SIZE);
+  const canonicalKind = kind === 'blog' || kind === 'current_affairs';
+  const boundaryNote = kind === 'current_affairs'
+    ? (data?.boundary?.note || 'Canonical qualified views begin after the CurrentAffairsX canonical analytics migration is deployed. Historical raw events are preserved separately and never mixed into these metrics.')
+    : '';
 
   useEffect(() => {
     setPage(0);
@@ -177,15 +197,16 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
         <div className="h-32 animate-pulse rounded-xl bg-slate-100" />
       ) : (
         <>
-          {kind === 'blog' && (
+          {canonicalKind && (
             <p className="text-xs text-slate-500">
-              Canonical metrics only: qualified article views after page load and actual visibility, de-duplicated for 30 minutes per visitor per post.
+              Canonical metrics only: qualified article views after page load and actual visibility, de-duplicated for 30 minutes per visitor per article.
               Legacy raw view counters are historical and never mixed into these numbers.
+              {boundaryNote ? ' ' + boundaryNote : ''}
             </p>
           )}
           <div className={'grid grid-cols-2 gap-3 ' + (kind === 'blog' ? 'md:grid-cols-3 lg:grid-cols-6' : 'md:grid-cols-5')}>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <div className="flex items-center gap-1.5 text-xs text-slate-500"><Eye size={14} /> {kind === 'blog' ? 'Total Views (Canonical)' : 'Total Views'}</div>
+              <div className="flex items-center gap-1.5 text-xs text-slate-500"><Eye size={14} /> {canonicalKind ? 'Total Views (Canonical)' : 'Total Views'}</div>
               <div className="mt-1 text-2xl font-bold text-slate-900">{Number(summary.views ?? 0).toLocaleString('en-IN')}</div>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4">
@@ -199,9 +220,9 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
             <div className="rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex items-center gap-1.5 text-xs text-slate-500"><Users size={14} /> Unique Readers</div>
               <div className="mt-1 text-2xl font-bold text-slate-900">{Number(summary.uniqueReaders ?? 0).toLocaleString('en-IN')}</div>
-              {kind === 'blog' && (
+              {canonicalKind && (
                 <div className="mt-1 text-[11px] text-slate-500">
-                  {Number(summary.confirmedReaders ?? 0).toLocaleString('en-IN')} confirmed · {Number(summary.anonymousReaders ?? 0).toLocaleString('en-IN')} anonymous
+                  {Number(summary.confirmedReaders ?? 0).toLocaleString('en-IN')} confirmed - {Number(summary.anonymousReaders ?? 0).toLocaleString('en-IN')} anonymous
                 </div>
               )}
             </div>
@@ -213,7 +234,7 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
             {kind === 'blog' && (
               <div className="rounded-xl border border-slate-200 bg-white p-4">
                 <div className="flex items-center gap-1.5 text-xs text-slate-500"><BarChart3 size={14} /> Published Posts</div>
-                <div className="mt-1 text-2xl font-bold text-slate-900">{publishedCount === null ? '—' : publishedCount.toLocaleString('en-IN')}</div>
+                <div className="mt-1 text-2xl font-bold text-slate-900">{publishedCount === null ? '-' : publishedCount.toLocaleString('en-IN')}</div>
                 <div className="mt-1 text-[11px] text-slate-500">Current published total</div>
               </div>
             )}
@@ -273,8 +294,8 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                       <td className="px-4 py-3 text-right text-slate-600">{formatDuration(row.avgTimeSeconds)}</td>
                       <td className="px-4 py-3 text-right text-slate-600">
                         {row.uniqueReaders}
-                        {kind === 'blog' && (
-                          <div className="text-[11px] text-slate-500">{row.confirmedReaders} confirmed · {row.anonymousReaders} anonymous</div>
+                        {canonicalKind && (
+                          <div className="text-[11px] text-slate-500">{row.confirmedReaders} confirmed - {row.anonymousReaders} anonymous</div>
                         )}
                       </td>
                     </tr>
@@ -287,7 +308,7 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
               {filteredPosts.length > PAGE_SIZE && (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 px-4 py-3 text-sm text-slate-600">
                   <span>
-                    Showing {safePage * PAGE_SIZE + 1}–{Math.min((safePage + 1) * PAGE_SIZE, filteredPosts.length)} of {filteredPosts.length}
+                    Showing {safePage * PAGE_SIZE + 1}-{Math.min((safePage + 1) * PAGE_SIZE, filteredPosts.length)} of {filteredPosts.length}
                   </span>
                   <div className="flex items-center gap-2">
                     <button
@@ -332,8 +353,8 @@ export default function ContentAnalyticsPanel({ kind = 'blog', itemLabel = 'Post
                       <td className="px-4 py-3 text-right text-slate-600">{formatDuration(row.avgTimeSeconds)}</td>
                       <td className="px-4 py-3 text-right text-slate-600">
                         {row.uniqueReaders ?? 0}
-                        {kind === 'blog' && (
-                          <div className="text-[11px] text-slate-500">{row.confirmedReaders ?? 0} confirmed · {row.anonymousReaders ?? 0} anonymous</div>
+                        {canonicalKind && (
+                          <div className="text-[11px] text-slate-500">{row.confirmedReaders ?? 0} confirmed - {row.anonymousReaders ?? 0} anonymous</div>
                         )}
                       </td>
                     </tr>

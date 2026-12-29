@@ -4,9 +4,20 @@ import ReactDOM from 'react-dom/client';
 import App from './App.jsx';
 import './index.css';
 
-// RenderX to React metadata handover
+// Capture SSR data for CurrentAffairsX before React replaces the root markup.
+const caxInitial = document.getElementById('cax-initial-data');
+if (caxInitial) {
+  try {
+    window.__ONLIBRY_CAX_INITIAL__ = JSON.parse(caxInitial.textContent || 'null');
+  } catch { /* ignore malformed SSR bootstrap data */ }
+  caxInitial.remove();
+}
+
+// RenderX to React metadata handover. CurrentAffairsX owns its scoped CAX
+// metadata (adopted and updated in place) so hydrated pages never duplicate or
+// lose SSR tags; every other module keeps the existing global cleanup.
 document
-  .querySelectorAll("head [data-renderx]")
+  .querySelectorAll("head [data-renderx]:not([data-cax-renderx])")
   .forEach(element => element.remove());
 
 // Dismiss transient disclosure menus, not content accordions or dialogs.

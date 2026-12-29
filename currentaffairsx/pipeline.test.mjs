@@ -14,17 +14,22 @@ const resetAt=day.resetAt;
 
 function openDatabase(){
   const sql=new DatabaseSync(':memory:');
-  for(const file of ['schema.sql','migration-v5.sql','migration-daily-generation.sql','migration-retention.sql'])
+  for(const file of ['schema.sql','migration-v5.sql','migration-daily-generation.sql','migration-retention.sql','migration-canonical-v6.sql'])
     sql.exec(readFileSync(new URL(file,import.meta.url),'utf8').replace(/^\uFEFF/,''));
   const db={
     prepare(query){
-      return {bind(...args){
-        return {
-          first:()=>sql.prepare(query).get(...args),
-          all:()=>({results:sql.prepare(query).all(...args)}),
-          run:()=>({meta:sql.prepare(query).run(...args)})
-        };
-      }};
+      return {
+        bind(...args){
+          return {
+            first:()=>sql.prepare(query).get(...args),
+            all:()=>({results:sql.prepare(query).all(...args)}),
+            run:()=>({meta:sql.prepare(query).run(...args)})
+          };
+        },
+        first:()=>sql.prepare(query).get(),
+        all:()=>({results:sql.prepare(query).all()}),
+        run:()=>({meta:sql.prepare(query).run()})
+      };
     },
     async batch(statements){
       sql.exec('BEGIN');
