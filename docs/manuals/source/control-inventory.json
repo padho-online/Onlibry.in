@@ -8093,7 +8093,7 @@
       {
         "type": "h1",
         "label": "CurrentAffairsX V5.0",
-        "line": 106,
+        "line": 136,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8101,21 +8101,21 @@
       {
         "type": "button",
         "label": "+ Create Article",
-        "line": 109,
+        "line": 139,
         "fields": {
           "type": "button",
           "disabled": "busy",
-          "onClick": "()=>{V('active');E({...EMPTY_DRAFT});F('');}"
+          "onClick": "()=>{V('active');E({...EMPTY_DRAFT});F('');N('');}"
         },
         "options": [],
         "confirm": ""
       },
       {
         "type": "button",
-        "label": "[V, P, S]",
-        "line": 124,
+        "label": "[switchView]",
+        "line": 155,
         "fields": {
-          "onClick": "()=>{V(t);P(0);S('');E(null);F('');}"
+          "onClick": "()=>switchView(t)"
         },
         "options": [],
         "confirm": ""
@@ -8123,7 +8123,7 @@
       {
         "type": "h2",
         "label": "Create custom article / Article editor",
-        "line": 145,
+        "line": 178,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8131,7 +8131,7 @@
       {
         "type": "textarea",
         "label": "Cover image URL (optional)",
-        "line": 149,
+        "line": 186,
         "fields": {
           "value": "draft[k]||''",
           "placeholder": "k==='image'?'[service URL]':''",
@@ -8143,7 +8143,7 @@
       {
         "type": "summary",
         "label": "Preview Article Body",
-        "line": 173,
+        "line": 210,
         "fields": {},
         "options": [],
         "confirm": ""
@@ -8151,7 +8151,7 @@
       {
         "type": "button",
         "label": "Save as Draft",
-        "line": 183,
+        "line": 220,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -8163,7 +8163,7 @@
       {
         "type": "button",
         "label": "Publish Now",
-        "line": 191,
+        "line": 228,
         "fields": {
           "type": "button",
           "disabled": "busy",
@@ -8175,7 +8175,7 @@
       {
         "type": "input",
         "label": "Search titles",
-        "line": 211,
+        "line": 271,
         "fields": {
           "value": "search",
           "placeholder": "Search titles",
@@ -8187,7 +8187,7 @@
       {
         "type": "input",
         "label": "date",
-        "line": 235,
+        "line": 298,
         "fields": {
           "type": "datetime-local",
           "value": "date",
@@ -8199,10 +8199,10 @@
       {
         "type": "toggle",
         "label": "Scheduled discovery and generation / Automatic publishing",
-        "line": 248,
+        "line": 311,
         "fields": {
           "type": "checkbox",
-          "checked": "data.settings[k]==='true'",
+          "checked": "data.settings?.[k]==='true'",
           "disabled": "busy",
           "onChange": "e=>{if(k!=='auto_publish'||!e.target.checked||confirm('Enable automatic publishing?'))act({action:'settings',[k]:e.target.checked})}"
         },
@@ -8212,10 +8212,10 @@
       {
         "type": "input",
         "label": "model",
-        "line": 250,
+        "line": 313,
         "fields": {
           "name": "model",
-          "defaultValue": "data.settings.model"
+          "defaultValue": "data.settings?.model"
         },
         "options": [],
         "confirm": ""
@@ -8223,7 +8223,7 @@
       {
         "type": "button",
         "label": "Save model",
-        "line": 251,
+        "line": 314,
         "fields": {
           "disabled": "busy"
         },
@@ -8233,7 +8233,7 @@
       {
         "type": "input",
         "label": "dailyLimit",
-        "line": 258,
+        "line": 321,
         "fields": {
           "id": "cax-daily-limit",
           "name": "dailyLimit",
@@ -8241,7 +8241,7 @@
           "min": "0",
           "step": "1",
           "required": "true",
-          "defaultValue": "data.settings.daily_generation_limit??10"
+          "defaultValue": "data.settings?.daily_generation_limit??10"
         },
         "options": [],
         "confirm": ""
@@ -8249,7 +8249,7 @@
       {
         "type": "button",
         "label": "Save limit",
-        "line": 261,
+        "line": 324,
         "fields": {
           "disabled": "busy"
         },
