@@ -110,13 +110,15 @@ function FilesPage() {
         return;
       }
       const collected = [...(first.files || [])];
+      let cursor = first.pagination?.nextCursor || '';
       for (let page = 2; page <= rawPages; page++) {
-        const next = await getFilesFromD1(page, 1000, '');
+        const next = await getFilesFromD1(page, 1000, '', false, cursor);
         if (!next.success) {
           setError(next.error || 'Failed to load files');
           return;
         }
         collected.push(...(next.files || []));
+        cursor = next.pagination?.nextCursor || '';
       }
       setAllFiles(collected);
     } catch (error) {

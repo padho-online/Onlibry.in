@@ -201,10 +201,116 @@ async function prepareSave(db, body, draft) {
   return { outcome:{id,revision:rev,slug:draft.row.slug}, operations };
 }
 
+async function hasMaterializedTables(db) {
+  try {
+    const row = await first(db, "SELECT 1 AS ok FROM sqlite_master WHERE type='table' AND name='file_collection_counts'");
+    return Boolean(row?.ok);
+  } catch {
+    return false;
+  }
+}
+
+export async function refreshCollectionMembership(db, collectionId) {
+  if (!(await hasMaterializedTables(db))) return false;
+  const source = storedMembers('SELECT * FROM file_collections WHERE id=?');
+  const [counts, memberRows] = await Promise.all([
+    first(db, source + countsSql, collectionId),
+    all(db, source + 'SELECT collection_id, file_id, position FROM members', collectionId),
+  ]);
+  if (!counts) return false;
+  const now = new Date().toISOString();
+  const ops = [
+    prepare(db, 'DELETE FROM file_collection_membership WHERE collection_id=?', collectionId),
+    prepare(db, `INSERT INTO file_collection_counts(collection_id, total, free, paid, updated_at)
+      VALUES (?, ?, ?, ?, ?)
+      ON CONFLICT(collection_id) DO UPDATE SET total=excluded.total, free=excluded.free, paid=excluded.paid, updated_at=excluded.updated_at`,
+      collectionId, counts.total || 0, counts.free || 0, counts.paid || 0, now),
+  ];
+  for (let i = 0; i < memberRows.length; i += 50) {
+    const chunk = memberRows.slice(i, i + 50);
+    ops.push(prepare(db, `INSERT OR REPLACE INTO file_collection_membership(collection_id, file_id, position)
+      SELECT ?, json_extract(value, '$.file_id'), json_extract(value, '$.position') FROM json_each(?)`,
+      collectionId, JSON.stringify(chunk)));
+  }
+  await db.batch(ops);
+  return true;
+}
+
+export async function findAffectedCollectionsForFile(db, fileId, extraTags = []) {
+  if (!fileId || !(await hasMaterializedTables(db))) return [];
+  const normalizedTags = unique(tokens(extraTags).map(tag => tag.toLowerCase().replaceAll('.', '').replaceAll('-', ' ').replace(/\s+/g, ' ').trim()).filter(Boolean));
+  const affected = await all(db, `
+    SELECT DISTINCT collection_id FROM (
+      SELECT collection_id FROM file_collection_files WHERE file_id = ?
+      UNION
+      SELECT collection_id FROM file_collection_membership WHERE file_id = ?
+      UNION
+      SELECT t.collection_id FROM file_collection_tags t
+      WHERE t.tag IN (
+        SELECT tag FROM file_collection_indexed_tags WHERE file_id = ?
+        UNION
+        SELECT value FROM json_each(?)
+      )
+    ) LIMIT 100`, fileId, fileId, fileId, JSON.stringify(normalizedTags));
+  return affected.map(row => row.collection_id);
+}
+
+export async function refreshCollectionIds(db, collectionIds = []) {
+  if (!collectionIds.length || !(await hasMaterializedTables(db))) return 0;
+  let refreshed = 0;
+  for (const cid of unique(collectionIds)) {
+    try {
+      if (await refreshCollectionMembership(db, cid)) refreshed += 1;
+    } catch {
+      // Clear stale materialized count so reads safely fall back to CTE.
+      await prepare(db, 'DELETE FROM file_collection_counts WHERE collection_id=?', cid).run().catch(() => {});
+    }
+  }
+  return refreshed;
+}
+
+export async function refreshCollectionsForFile(db, fileId, extraTags = []) {
+  const ids = await findAffectedCollectionsForFile(db, fileId, extraTags);
+  return refreshCollectionIds(db, ids);
+}
+
+export async function backfillCollections(db, { cursor = '', limit = 5 } = {}) {
+  if (!(await hasMaterializedTables(db))) return { processed: 0, nextCursor: null, done: true, skipped: true };
+  const cap = Math.max(1, Math.min(20, Number(limit) || 5));
+  const rows = await all(db, 'SELECT id FROM file_collections WHERE id > ? ORDER BY id ASC LIMIT ?', cursor, cap + 1);
+  const hasMore = rows.length > cap;
+  const batch = hasMore ? rows.slice(0, cap) : rows;
+  for (const row of batch) {
+    await refreshCollectionMembership(db, row.id);
+  }
+  return {
+    processed: batch.length,
+    nextCursor: hasMore && batch.length ? batch[batch.length - 1].id : null,
+    done: !hasMore,
+  };
+}
+
+export async function verifyCollectionEquivalence(db, collectionId) {
+  if (!(await hasMaterializedTables(db))) return { ok: false, reason: 'not_migrated' };
+  const source = storedMembers('SELECT * FROM file_collections WHERE id=?');
+  const [liveCounts, matCounts, liveMembers, matMembers] = await Promise.all([
+    first(db, source + countsSql, collectionId),
+    first(db, 'SELECT total, free, paid FROM file_collection_counts WHERE collection_id=?', collectionId),
+    all(db, source + 'SELECT file_id, position FROM members ORDER BY file_id', collectionId),
+    all(db, 'SELECT file_id, position FROM file_collection_membership WHERE collection_id=? ORDER BY file_id', collectionId),
+  ]);
+  if (!liveCounts || !matCounts) return { ok: false, reason: 'missing_row' };
+  const countsMatch = liveCounts.total === matCounts.total && liveCounts.free === matCounts.free && liveCounts.paid === matCounts.paid;
+  const membersMatch = liveMembers.length === matMembers.length && liveMembers.every((row, i) =>
+    row.file_id === matMembers[i].file_id && row.position === matMembers[i].position);
+  return { ok: countsMatch && membersMatch, countsMatch, membersMatch, liveTotal: liveCounts.total, matTotal: matCounts.total };
+}
+
 async function save(db,body) {
   const { outcome, operations } = await prepareSave(db,body,await draftFrom(db,body));
   const [result] = await db.batch(operations);
   if (!result.meta?.changes) throw inputError('Parent relationship or revision is invalid. Reload and try again.',409);
+  await refreshCollectionMembership(db, outcome.id);
   return outcome;
 }
 
@@ -236,6 +342,7 @@ async function bulk(db, body) {
   }
   if (body.commit !== true || results.some(row => row.error)) return {rows:results,saved:0};
   await db.batch(prepared.flatMap(item => item.operations));
+  for (const item of prepared) await refreshCollectionMembership(db, item.outcome.id);
   return {rows:results,saved:prepared.length};
 }
 
@@ -251,19 +358,40 @@ async function index(db, url, admin) {
       SELECT 1 FROM file_collection_tags t WHERE collection_id=file_collections.id AND tag=lower(?)
     ))`;
   const args = [Number(admin),category,category,ids.length,JSON.stringify(ids),search,search,search];
-  const selection = `SELECT * FROM file_collections WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`;
-  const collections = await all(db, storedMembers(selection)+countsSql+` ORDER BY ${order}`, ...args,size+1,(page-1)*size);
+  const materialized = await hasMaterializedTables(db);
+  let collections = [];
+  if (materialized) {
+    const fastRows = await all(db, `SELECT c.*, cc.total, cc.free, cc.paid, (cc.collection_id IS NOT NULL) AS has_mat
+      FROM file_collections c LEFT JOIN file_collection_counts cc ON cc.collection_id = c.id
+      WHERE ${where.replaceAll('file_collections.', 'c.')} ORDER BY ${order} LIMIT ? OFFSET ?`,
+      ...args, size + 1, (page - 1) * size);
+    const missingIds = fastRows.filter(row => !row.has_mat).map(row => row.id);
+    if (missingIds.length) {
+      const computed = await all(db, storedMembers('SELECT * FROM file_collections WHERE id IN (SELECT value FROM json_each(?))') + countsSql, JSON.stringify(missingIds));
+      const byId = new Map(computed.map(row => [row.id, row]));
+      collections = fastRows.map(({ has_mat, ...row }) => has_mat ? row : (byId.get(row.id) || { ...row, total: 0, free: 0, paid: 0 }));
+    } else {
+      collections = fastRows.map(({ has_mat, ...row }) => row);
+    }
+  } else {
+    const selection = `SELECT * FROM file_collections WHERE ${where} ORDER BY ${order} LIMIT ? OFFSET ?`;
+    collections = await all(db, storedMembers(selection)+countsSql+` ORDER BY ${order}`, ...args,size+1,(page-1)*size);
+  }
   const tags = collections.length ? await all(db,`SELECT collection_id,group_concat(tag) AS tags FROM file_collection_tags
     WHERE kind IN ('include','require') AND collection_id IN (SELECT value FROM json_each(?)) GROUP BY collection_id`,
     JSON.stringify(collections.map(collection => collection.id))) : [];
   const tagsById = new Map(tags.map(row => [row.collection_id,row.tags]));
   const standalone = search && !admin ? await all(db,
-    storedMembers(`SELECT * FROM file_collections WHERE ${where}`) + `
-    SELECT f.* FROM files f WHERE f.show_on_website=1 AND f.status='active'
-      AND instr(lower(f.name || ' ' || COALESCE(f.tags,'')), lower(?))>0
-      AND NOT EXISTS (SELECT 1 FROM members m WHERE m.file_id=f.id)
+    (materialized
+      ? `SELECT f.* FROM files f WHERE f.show_on_website=1 AND f.status='active'
+          AND instr(lower(f.name || ' ' || COALESCE(f.tags,'')), lower(?))>0
+          AND NOT EXISTS (SELECT 1 FROM file_collection_membership m JOIN file_collections c ON c.id=m.collection_id WHERE m.file_id=f.id AND ${where.replaceAll('file_collections.', 'c.')})`
+      : storedMembers(`SELECT * FROM file_collections WHERE ${where}`) + `
+        SELECT f.* FROM files f WHERE f.show_on_website=1 AND f.status='active'
+          AND instr(lower(f.name || ' ' || COALESCE(f.tags,'')), lower(?))>0
+          AND NOT EXISTS (SELECT 1 FROM members m WHERE m.file_id=f.id)`) + `
     ORDER BY CASE WHEN instr(lower(f.name),lower(?))>0 THEN 0 ELSE 1 END,f.name COLLATE NOCASE,f.id LIMIT 8`,
-    ...args,search,search) : [];
+    ...(materialized ? [search, ...args, search] : [...args, search, search])) : [];
   return { collections: collections.slice(0,size).map(row => ({
       ...(admin ? row : publicCollection(row)), tags:tagsById.get(row.id) || ''
     })),
@@ -272,15 +400,38 @@ async function index(db, url, admin) {
 
 async function detail(db, url, slug) {
   if (!slugPattern.test(slug)) throw inputError('Collection not found',404);
+  const materialized = await hasMaterializedTables(db);
+  let collection = null;
+  let useMaterialized = false;
+  if (materialized) {
+    const fast = await first(db, `SELECT c.*, cc.total, cc.free, cc.paid, (cc.collection_id IS NOT NULL) AS has_mat
+      FROM file_collections c LEFT JOIN file_collection_counts cc ON cc.collection_id = c.id
+      WHERE c.slug=? AND c.published=1`, slug);
+    if (!fast) throw inputError('Collection not found', 404);
+    if (fast.has_mat) {
+      const { has_mat, ...rest } = fast;
+      collection = rest;
+      useMaterialized = true;
+    }
+  }
   const source = storedMembers('SELECT * FROM file_collections WHERE slug=? AND published=1');
-  const collection = await first(db, source + countsSql, slug);
-  if (!collection) throw inputError('Collection not found',404);
+  if (!collection) {
+    collection = await first(db, source + countsSql, slug);
+    if (!collection) throw inputError('Collection not found',404);
+  }
   if (url.searchParams.get('view') === 'checkout') {
-    const rows = await all(db, source + `SELECT f.id,f.name,f.price,f.is_premium,f.tags,f.category,f.created_at,
-      COALESCE((SELECT json_group_array(x.folder_id) FROM file_folder_membership x WHERE x.file_id=f.id),'[]') AS folders
-      FROM members m JOIN files f ON f.id=m.file_id
-      WHERE f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real')
-      ORDER BY f.id LIMIT 1001`,slug);
+    const rows = useMaterialized
+      ? await all(db, `SELECT f.id,f.name,f.price,f.is_premium,f.tags,f.category,f.created_at,
+          COALESCE((SELECT json_group_array(x.folder_id) FROM file_folder_membership x WHERE x.file_id=f.id),'[]') AS folders
+          FROM file_collection_membership m JOIN files f ON f.id=m.file_id
+          WHERE m.collection_id=? AND f.show_on_website=1 AND f.status='active'
+            AND f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real')
+          ORDER BY f.id LIMIT 1001`, collection.id)
+      : await all(db, source + `SELECT f.id,f.name,f.price,f.is_premium,f.tags,f.category,f.created_at,
+          COALESCE((SELECT json_group_array(x.folder_id) FROM file_folder_membership x WHERE x.file_id=f.id),'[]') AS folders
+          FROM members m JOIN files f ON f.id=m.file_id
+          WHERE f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real')
+          ORDER BY f.id LIMIT 1001`, slug);
     return { collection: publicCollection(collection), eligible: rows.length <= 1000, files: rows.slice(0,1000).map(row => ({
       ...publicFile(row), folders: JSON.parse(row.folders)
     })) };
@@ -291,11 +442,18 @@ async function detail(db, url, slug) {
   const q = str(url.searchParams.get('q'),120);
   const page = pageOf(url);
   const [files, related] = await Promise.all([
-    all(db, source+` SELECT f.* FROM members m JOIN files f ON f.id=m.file_id
-      WHERE (?='' OR instr(lower(f.name || ' ' || COALESCE(f.tags,'')),lower(?))>0)
-        AND (? NOT IN ('free','paid') OR ?='free' AND f.is_premium=0
-          OR ?='paid' AND f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real'))
-      ORDER BY ${sort} LIMIT 25 OFFSET ?`,slug,q,q,access,access,access,(page-1)*24),
+    useMaterialized
+      ? all(db, `SELECT f.* FROM file_collection_membership m JOIN files f ON f.id=m.file_id
+          WHERE m.collection_id=? AND f.show_on_website=1 AND f.status='active'
+            AND (?='' OR instr(lower(f.name || ' ' || COALESCE(f.tags,'')),lower(?))>0)
+            AND (? NOT IN ('free','paid') OR ?='free' AND f.is_premium=0
+              OR ?='paid' AND f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real'))
+          ORDER BY ${sort} LIMIT 25 OFFSET ?`, collection.id, q, q, access, access, access, (page - 1) * 24)
+      : all(db, source+` SELECT f.* FROM members m JOIN files f ON f.id=m.file_id
+          WHERE (?='' OR instr(lower(f.name || ' ' || COALESCE(f.tags,'')),lower(?))>0)
+            AND (? NOT IN ('free','paid') OR ?='free' AND f.is_premium=0
+              OR ?='paid' AND f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real'))
+          ORDER BY ${sort} LIMIT 25 OFFSET ?`,slug,q,q,access,access,access,(page-1)*24),
     all(db,`WITH overlap AS (
       SELECT other.collection_id,COUNT(DISTINCT other.tag) AS matches
       FROM file_collection_tags own JOIN file_collection_tags other ON other.tag=own.tag
@@ -382,6 +540,16 @@ export async function fileCollections(request, db, url, admin) {
       const body = await request.json();
       if (!body || typeof body !== 'object') throw inputError('Invalid collection');
       if (path.endsWith('/preview')) return respond(await preview(db,await draftFrom(db,body)));
+      if (path.endsWith('/backfill')) {
+        const out = await backfillCollections(db, { cursor: str(body.cursor, 120), limit: body.limit });
+        if (out.processed > 0) await bumpCollectionCacheEpoch(url.origin);
+        return respond(out);
+      }
+      if (path.endsWith('/verify')) {
+        const id = str(body.collectionId, 80);
+        if (!id) throw inputError('Collection ID required');
+        return respond(await verifyCollectionEquivalence(db, id));
+      }
       if (path.endsWith('/bulk')) {
         const out = await bulk(db,body);
         if (out.saved > 0) await bumpCollectionCacheEpoch(url.origin);
