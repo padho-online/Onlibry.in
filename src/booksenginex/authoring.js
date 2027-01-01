@@ -1,4 +1,4 @@
-import { newBookContent, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
+import { maxBookDraftKiB, newBookContent, newId, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { bookWriteFields, normalizeImportedNodes } from '../../booksenginex/import-identity.mjs';
 import { contentToHtml, htmlToContent, isStructuredBookHtml, plainHtmlArticle, scopedContentFromHtml, scopedContentToHtml } from './html.js';
 
@@ -167,7 +167,7 @@ export function checkedDraft(candidate, slug) {
   if (slug && candidate.slug !== slug) throw Error('The slug is fixed after the draft is created.');
   const { counts, ...book } = validateBook(candidate);
   const bytes = new TextEncoder().encode(JSON.stringify({ book })).byteLength;
-  if (bytes > 1150 * 1024) throw Error('This draft exceeds the 1150 KiB save limit.');
+  if (bytes > maxBookDraftKiB * 1024) throw Error('This draft exceeds the ' + maxBookDraftKiB + ' KiB save limit.');
   return book;
 }
 

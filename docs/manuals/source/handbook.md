@@ -70,7 +70,7 @@ Use **Undo** and **Redo** for draft edits and the visual editor toolbar for text
 | Limit | Current capacity |
 | --- | --- |
 | Uploaded import file | 2 MiB. Spreadsheet and delimited imports accept up to 500 data rows and 50 columns. |
-| Canonical book content | 384 KiB. Up to 100 chapters, 100 topics per chapter and 150 blocks per topic. |
+| Canonical book content | 1700 KiB. Up to 100 chapters and 100 topics per chapter; no fixed question, prompt-block or answer-block count within the content-size cap. |
 | Question sub-blocks | Up to 20 rich prompt blocks and 20 rich answer blocks per question. |
 | Structured blocks | Up to 100 items per list, 100 rows and 20 columns per table. Regular block text is up to 12,000 characters and SVG source up to 30,000. |
 

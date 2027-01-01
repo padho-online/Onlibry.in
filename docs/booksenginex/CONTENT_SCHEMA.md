@@ -12,11 +12,11 @@
 | type | Content block type from the schema enum |
 | text | Plain text, up to 12,000 characters |
 | answer | Plain-text answer for questions and MCQs. A published open question needs plain answer text or a rich answer block with content. |
-| answerBlocks | Up to 20 ordered content blocks in a question or MCQ answer. Uses stable IDs and the normal block types, excluding questions and MCQs. |
+| answerBlocks | Ordered content blocks with no fixed count limit in a question or MCQ answer. Uses stable IDs and the normal block types, excluding questions and MCQs. |
 | options | Two to eight choices for an MCQ |
 | correct | Zero-based index of the correct MCQ choice |
 
-The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 1000 KiB (1,024,000 bytes) per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
+The runtime validates global ID uniqueness, actual MCQ index bounds, request size and publication completeness in addition to the structural schema. Every published unit has at least one topic and every topic has at least one block. Block text is required at publication except for separators. The current encoded content limit is 1700 KiB (1,740,800 bytes) per book. Metadata is stored outside the content document and copied into each publication snapshot. Advanced fields and output rendering rules are listed below.
 
 ## Full book JSON
 

@@ -98,17 +98,14 @@ test('6. detects and restores missing mandatory <p> inside <div data-block>', ()
   assert.ok(result.source.includes('<div data-block="b1" data-type="unordered-list"><p></p>'));
 });
 
-test('7. splits topics exceeding 150 blocks while preserving all IDs and order', () => {
+test('7. topics exceeding 150 blocks retain all IDs and order without splitting', () => {
   const blocks = Array.from({ length: 165 }, (_, i) => ({ id: `blk-${i}`, type: 'paragraph', text: `Content ${i}` }));
   const book = baseBook([{ id: 'u1', title: 'Unit 1', topics: [{ id: 't1', title: 'Big Topic', blocks }] }]);
   const diag = validateContentDiagnostics(book);
-  assert.ok(diag.issues.some(i => i.code === 'TOPIC_BLOCK_LIMIT' && i.autoFixable));
+  assert.ok(!diag.issues.some(i => i.code === 'TOPIC_BLOCK_LIMIT'));
   const fixed = applyAllSafeFixes(book);
-  assert.equal(fixed.value.content.units[0].topics.length, 2);
-  assert.equal(fixed.value.content.units[0].topics[0].blocks.length, 150);
-  assert.equal(fixed.value.content.units[0].topics[1].blocks.length, 15);
-  assert.equal(fixed.value.content.units[0].topics[0].blocks[0].id, 'blk-0');
-  assert.equal(fixed.value.content.units[0].topics[1].blocks[14].id, 'blk-164');
+  assert.equal(fixed.value.content.units[0].topics.length, 1);
+  assert.deepEqual(fixed.value.content.units[0].topics[0].blocks, blocks);
   assert.doesNotThrow(() => validateBook(fixed.value));
 });
 
@@ -206,20 +203,20 @@ test('15. splits oversized paragraphs without losing text and never splits SVG',
   assert.equal(svgIssue.autoFixable, false);
 });
 
-test('16. compacts oversized answerBlocks (>20) preserving all text', () => {
+test('16. preserves more than 20 nested answer and prompt blocks without compaction', () => {
   const answerBlocks = Array.from({ length: 25 }, (_, i) => ({ id: `ab-${i}`, type: 'paragraph', text: `Step ${i}` }));
-  const book = baseBook([{ id: 'u1', title: 'U', topics: [{ id: 't1', title: 'T', blocks: [{ id: 'q1', type: 'question', text: 'Explain?', answer: '', answerBlocks }] }] }]);
+  const book = baseBook([{ id: 'u1', title: 'U', topics: [{ id: 't1', title: 'T', blocks: [{ id: 'q1', type: 'question', text: 'Explain?', answer: '', answerBlocks, promptBlocks: answerBlocks.map(b => ({ ...b, id: 'prompt-' + b.id })) }] }] }]);
   const diag = validateContentDiagnostics(book);
-  assert.ok(diag.issues.some(i => i.code === 'ANSWER_BLOCK_LIMIT'));
+  assert.ok(!diag.issues.some(i => i.code === 'ANSWER_BLOCK_LIMIT'));
   const fixed = applyAllSafeFixes(book);
   const resultBlocks = fixed.value.content.units[0].topics[0].blocks[0].answerBlocks;
-  assert.equal(resultBlocks.length, 20);
-  assert.ok(resultBlocks.map(b => b.text).join('\n').includes('Step 24'));
+  assert.deepEqual(resultBlocks, answerBlocks);
+  assert.deepEqual(fixed.value.content.units[0].topics[0].blocks[0].promptBlocks, book.content.units[0].topics[0].blocks[0].promptBlocks);
   assert.doesNotThrow(() => validateBook(fixed.value));
 });
 
-test('17. reports book content exceeding 1000 KiB without truncating content', () => {
-  const blocks = Array.from({ length: 100 }, (_, i) => ({ id: `b-${i}`, type: 'paragraph', text: 'A'.repeat(10500) }));
+test('17. reports book content exceeding 1700 KiB without truncating content', () => {
+  const blocks = Array.from({ length: 170 }, (_, i) => ({ id: `b-${i}`, type: 'paragraph', text: 'A'.repeat(10500) }));
   const book = baseBook([{ id: 'u1', title: 'U', topics: [{ id: 't1', title: 'T', blocks }] }]);
   const diag = validateContentDiagnostics(book);
   const sizeIssue = diag.issues.find(i => i.code === 'CONTENT_SIZE_LIMIT');

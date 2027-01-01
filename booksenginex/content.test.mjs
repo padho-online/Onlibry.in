@@ -62,3 +62,21 @@ test('published questions accept rich answer blocks with unique stable identitie
   assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'child', type:'question', text:'Nested question' }] }), /unsupported/);
   assert.throws(() => publish({ type: 'question', answerBlocks: [{ id:'separator', type:'separator', text:'' }] }), /answer/);
 });
+
+test('accepts exactly 1700 KiB and rejects one extra encoded byte', () => {
+  const book = wrap({ type: 'paragraph' });
+  const blocks = book.content.units[0].topics[0].blocks = Array.from({ length: 145 }, (_, i) => ({
+    id: `block-${i}`, type: 'paragraph', text: 'a'.repeat(11950),
+  }));
+  const target = 1700 * 1024;
+  const initialBytes = Buffer.byteLength(JSON.stringify(book.content));
+  const remaining = target - initialBytes;
+  blocks.push({ id: 'extra', type: 'paragraph', text: 'x' });
+  const fill = target - Buffer.byteLength(JSON.stringify(book.content));
+  assert.ok(remaining > 0 && fill >= 0 && fill < 12000);
+  blocks.at(-1).text += 'a'.repeat(fill);
+  assert.equal(Buffer.byteLength(JSON.stringify(book.content)), target);
+  assert.doesNotThrow(() => validateBook(book, { publishing: true }));
+  blocks.at(-1).text += 'a';
+  assert.throws(() => validateBook(book), /1700 KiB/);
+});

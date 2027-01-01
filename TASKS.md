@@ -1218,3 +1218,9 @@ Passed the upload/client/proxy fixtures, all four required ExamEngineX/AdsManage
 ## 25 December 2026 — BooksEngineX Book diagram modal styling fix
 
 - Updated `src/booksenginex/books.css` so `.books-dialog` (portaled to `document.body` via `GlobalModal`) receives `--bx-*` CSS variables and `.books-actions`, button, `.books-primary`, `.books-danger`, and input styles for its body/footer, fixing the transparent modal background and unstyled zoom controls when tapping SVG diagrams in Books.
+
+## 2 January 2027 — BooksEngineX content capacity
+
+Owner-approved: raise canonical book JSON from 1000 to 1700 KiB; remove fixed per-topic block and nested answer/prompt-block counts across canonical schema, editor, HTML and Smart Validator. Retain all other structural limits and D1 schema/storage. Draft envelope: 1850 KiB; API envelope: 1980 KiB. Keep published row below the existing 1800 KiB index budget using existing on-demand index fallbacks when needed. No migrations or new features.
+
+Verification in the limited workspace: 32 focused BooksEngineX tests passed, including exact byte boundary, larger block counts and D1 derived index budget. Four pending book JSON candidates pass canonical publish validation and Smart Validator (zero errors). API suite, full production build and regenerated manual are pending because dependencies are not installed and unavailable in offline npm cache; perform these in the normal deployment environment. After deploy, publish only reviewed book JSON updates using existing BookAdminX, then re-export and verify. Base main: `1ed04d2`.

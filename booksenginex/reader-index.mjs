@@ -35,6 +35,20 @@ export function createReaderIndex(content) {
   return { manifest: { indexVersion: 2, schemaVersion: content.schemaVersion, bookType: content.bookType, settings: content.settings, units }, search };
 }
 
+// Keep the combined published row below D1's 2,000,000-byte hard limit.
+// Both derived indexes are optional and can be rebuilt from canonical content.
+export function storedReaderIndex(content, canonicalJson = JSON.stringify(content)) {
+  const encoder = new TextEncoder();
+  const bytes = text => encoder.encode(text).byteLength;
+  const reader = createReaderIndex(content);
+  const candidateManifest = JSON.stringify(reader.manifest);
+  const searchJson = JSON.stringify(reader.search);
+  const indexBudget = Math.max(0, 1800 * 1024 - bytes(canonicalJson));
+  const manifestJson = bytes(candidateManifest) <= indexBudget ? candidateManifest : null;
+  const searchBudget = Math.max(0, Math.min(512 * 1024, indexBudget - (manifestJson ? bytes(manifestJson) : 0)));
+  return { manifestJson, searchIndex: bytes(searchJson) <= searchBudget ? searchJson : null };
+}
+
 export function searchBookIndex(index, input) {
   const query = [...new Set(words(input))];
   if (!query.length) return [];

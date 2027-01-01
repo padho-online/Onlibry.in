@@ -34,18 +34,16 @@ All automatic fixes preserve educational content, wording, answers, options, lis
 | Uneven table row widths | Pads short rows with empty `""` cells to match the widest row without deleting cells. |
 | List items as `{ text }` objects | Extracts plain string values. |
 | MCQ `correct` as string index or letter (`"B"`) | Converts to zero-based integer (`1`). |
-| Topic exceeding 150 blocks | Splits into ordered topics (`Title (Part 1)`, `Title (Part 2)`, …) preserving all block IDs, question order, and answers. |
 | Oversized paragraph (>12,000 chars) | Splits at natural paragraph/sentence boundaries preserving 100% of text. Never splits SVG or equation blocks. |
 | Oversized list (>100 items) | Splits into consecutive list blocks preserving all items. |
 | Oversized table (>100 rows) | Splits into consecutive tables repeating the header row in each part. |
-| Oversized `answerBlocks` (>20) | Merges adjacent plain-text/rich-text blocks without losing content. |
 
 ## 3. Manual Review Required (Never Auto-Guessed)
 
 - Missing book/unit/topic titles or missing published answers.
 - Invalid or missing MCQ options (<2 or >8 choices).
 - Malicious HTML or SVG (`<script>`, `<iframe>`, `on*` event handlers, `javascript:` URLs, `<foreignObject>`).
-- Book content exceeding 1000 KiB (never truncated automatically; split into volumes or move large SVGs to Media Library).
+- Book content exceeding 1700 KiB (never truncated automatically; split into volumes or move large SVGs to Media Library).
 - SVG blocks exceeding 30,000 characters.
 - List items or table cells exceeding 2,000 characters.
 - Tables exceeding 20 columns.
@@ -55,14 +53,14 @@ All automatic fixes preserve educational content, wording, answers, options, lis
 
 | Parameter | Limit |
 |---|---:|
-| Book content JSON | 1000 KiB |
-| Draft save envelope | 1150 KiB (1280 KiB API cap) |
+| Book content JSON | 1700 KiB |
+| Draft save envelope | 1850 KiB (1980 KiB API cap) |
 | HTML source | 3 MiB |
 | Import file upload | 2 MiB |
 | Units per book | 100 |
 | Topics per unit | 100 |
-| Blocks per topic | 150 |
-| Nested `answerBlocks` / `promptBlocks` | 20 per question |
+| Blocks per topic | No fixed count (content size applies) |
+| Nested `answerBlocks` / `promptBlocks` | No fixed count (content size applies) |
 | Normal block `text` / `answer` | 12,000 chars |
 | SVG block `text` | 30,000 chars |
 | List items per block | 100 |

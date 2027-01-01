@@ -268,3 +268,9 @@ Still open: the authenticated admin and student run. The in-app browser cannot c
 ## 24 December 2026 — Shared admin dialog surface
 
 Admin authoring dialogs use the shared body-portal native dialog surface. It supplies top-layer rendering, viewport-bounded independent body scrolling, a stable header and close control, Escape handling, focus restoration, and nested dialog semantics. Browser regression coverage passed for five viewport sizes, scroll, nested Escape, backdrop dismissal and focus restoration. The 80/100/125/150% zoom matrix and complete module workflow walk remain owner acceptance items.
+
+## 2 January 2027 — BooksEngineX content capacity
+
+Owner-approved: raise canonical book JSON from 1000 to 1700 KiB; remove fixed per-topic block and nested answer/prompt-block counts across canonical schema, editor, HTML and Smart Validator. Retain all other structural limits and D1 schema/storage. Draft envelope: 1850 KiB; API envelope: 1980 KiB. Keep published row below the existing 1800 KiB index budget using existing on-demand index fallbacks when needed. No migrations or new features.
+
+Verification in the limited workspace: 32 focused BooksEngineX tests passed, including exact byte boundary, larger block counts and D1 derived index budget. Four pending book JSON candidates pass canonical publish validation and Smart Validator (zero errors). API suite, full production build and regenerated manual are pending because dependencies are not installed and unavailable in offline npm cache; perform these in the normal deployment environment. After deploy, publish only reviewed book JSON updates using existing BookAdminX, then re-export and verify. Base main: `1ed04d2`.

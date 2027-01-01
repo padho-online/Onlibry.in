@@ -42,7 +42,6 @@ export function appendBlock(content, unitId, topicId, block) {
     const overview = { id: newId(), title: 'Overview', blocks: [block] };
     return { content: updateNode(content, { unitId }, { ...unit, topics: [overview, ...unit.topics] }), topicId: overview.id };
   }
-  if (target.blocks.length >= 150) throw Error('This topic already has 150 blocks.');
   return { content: updateNode(content, { unitId, topicId: target.id }, { ...target, blocks: [...target.blocks, block] }), topicId: target.id };
 }
 

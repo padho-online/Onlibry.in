@@ -176,8 +176,7 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/block"
-          },
-          "maxItems": 150
+          }
         }
       },
       "required": [
@@ -256,7 +255,6 @@
         "promptBlocks": { "$ref": "#/$defs/block/properties/answerBlocks" },
         "answerBlocks": {
           "type": "array",
-          "maxItems": 20,
           "items": {
             "allOf": [
               { "$ref": "#/$defs/block" },

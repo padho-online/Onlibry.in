@@ -2,7 +2,7 @@
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { BookOpen } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { answerBlockTypes, blockTypes, bookMetadataFields, bookTypes, linkTypes, listTypes, maxAnswerBlocks, newBookContent, newId,
+import { answerBlockTypes, blockTypes, bookMetadataFields, bookTypes, linkTypes, listTypes, maxAnswerBlocks, maxTopicBlocks, newBookContent, newId,
   questionKinds, questionTypes, validateBook } from '../../booksenginex/content.mjs';
 import { pdfTemplates, pdfVariables } from '../../booksenginex/pdf-templates.mjs';
 import { builtins, duplicateBookNode } from '../../booksenginex/templates.mjs';
@@ -471,13 +471,13 @@ export function Structure({ content, change, user }) {
                 {content.units.filter(target => target.id !== unit.id && target.topics.length < 100).map(target =>
                   <option key={target.id} value={target.id}>{target.title}</option>)}
               </select></label>}
-            <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block" limit={150}
+            <EditorList items={topic.blocks} change={blocks => updateTopic({ ...topic, blocks })} label="Block" limit={maxTopicBlocks}
               make={() => ({ type: 'paragraph', text: '' })} render={(block, update) => <>
                 <BlockEditor block={block} update={update} user={user} />
-                {topics.some(target => target.topic.id !== topic.id && target.topic.blocks.length < 150) &&
+                {topics.some(target => target.topic.id !== topic.id && target.topic.blocks.length < maxTopicBlocks) &&
                   <label>Move block to topic<select value="" onChange={event => moveBlock(topic.id, block, event.target.value)}>
                     <option value="" disabled>Choose a topic</option>
-                    {topics.filter(target => target.topic.id !== topic.id && target.topic.blocks.length < 150).map(target =>
+                    {topics.filter(target => target.topic.id !== topic.id && target.topic.blocks.length < maxTopicBlocks).map(target =>
                       <option key={target.topic.id} value={target.topic.id}>{target.unit.title} / {target.topic.title}</option>)}
                   </select></label>}
               </>} />
@@ -928,7 +928,7 @@ export function DraftEditor({ initial, user }) {
             {questionTypes.includes(block.type) ? <BookBlock block={block} user={user} /> :
               <BlockEditor block={block} update={value => patchNode(selection, value)} user={user} />}
             <ItemActions items={topic.blocks} item={block} change={blocks => updateTopic({ ...topic, blocks })}
-              onDuplicate={blockId => setSelection({ ...selection, blockId })} name={questionTypes.includes(block.type) ? 'question' : 'block'} limit={150} />
+              onDuplicate={blockId => setSelection({ ...selection, blockId })} name={questionTypes.includes(block.type) ? 'question' : 'block'} limit={maxTopicBlocks} />
             <label>Move to topic<select value="" onChange={event => {
               const destination = findTopic.find(({ node }) => node.id === event.target.value);
               const content = updateNode(book.content, { unitId: unit.id, topicId: topic.id }, { ...topic, blocks: topic.blocks.filter(item => item !== block) });
@@ -936,7 +936,7 @@ export function DraftEditor({ initial, user }) {
               edit('content', next.content);
               setSelection({ unitId: destination.group.id, topicId: next.topicId, blockId: block.id });
             }}><option value="" disabled>Choose destination</option>
-              {findTopic.filter(({ node }) => node !== topic && node.blocks.length < 150).map(({ group, node }) =>
+              {findTopic.filter(({ node }) => node !== topic && node.blocks.length < maxTopicBlocks).map(({ group, node }) =>
                 <option key={node.id} value={node.id}>{group.title} / {node.title}</option>)}
             </select></label>
           </> : topic ? <>
@@ -956,13 +956,13 @@ export function DraftEditor({ initial, user }) {
             <div className="books-actions">
               <button type="button" onClick={addQuestion}>Add question</button>
               {[['heading', 'Add section'], ['paragraph', 'Add theory'], ['html', 'Add rich visual block'], ['unordered-list', 'Add bullet list'], ['ordered-list', 'Add numbered list']].map(([type, label]) =>
-                <button type="button" key={type} disabled={topic.blocks.length >= 150} onClick={() => {
+                <button type="button" key={type} disabled={topic.blocks.length >= maxTopicBlocks} onClick={() => {
                   const value = { id: newId(), type, text: '' };
                   updateTopic({ ...topic, blocks: [...topic.blocks, value] });
                   setSelection({ ...selection, blockId: value.id });
                 }}>{label}</button>)}
             </div>
-            {topic.blocks.length < 150 && <MediaPicker user={user} select={asset =>
+            {topic.blocks.length < maxTopicBlocks && <MediaPicker user={user} select={asset =>
               updateTopic({ ...topic, blocks: [...topic.blocks, { id: newId(), type: 'managed-image', assetId: asset.id, text: asset.name }] })} />}
             <TopicBlocks key={topic.id} topic={topic} onSelect={blockId => setSelection({ ...selection, blockId })} />
           </> : unit ? <>

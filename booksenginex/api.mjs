@@ -1,11 +1,11 @@
 import { accountProgressRoute } from './account-progress.mjs';
-import { newBookContent, newId, slugPattern, validateBook } from './content.mjs';
+import { maxBookRequestKiB, newBookContent, newId, slugPattern, validateBook } from './content.mjs';
 import { bookWriteFields } from './import-identity.mjs';
 
 import { findTemplate, instantiateTemplate, templatesRoute } from './templates.mjs';
 import { mediaRoute } from './media.mjs';
 import { bookIdPattern, bookPurchasePrice } from './permissions.mjs';
-import { createReaderIndex, searchBookIndex } from './reader-index.mjs';
+import { createReaderIndex, storedReaderIndex, searchBookIndex } from './reader-index.mjs';
 import { pdfRoute } from './pdf-jobs.mjs';
 import { offlineRoute } from './offline.mjs';
 import { booksInCollection, catalogBooks, discoverBooks } from './discovery.mjs';
@@ -59,9 +59,9 @@ async function readBody(request) {
       const { value, done } = await reader.read();
       if (done) break;
       size += value.byteLength;
-      if (size > 1280 * 1024) {
+      if (size > maxBookRequestKiB * 1024) {
         await reader.cancel();
-        reject(413, 'Book request exceeds 1280 KiB');
+        reject(413, 'Book request exceeds ' + maxBookRequestKiB + ' KiB');
       }
       body += decoder.decode(value, { stream: true });
     }
@@ -246,7 +246,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
           id: unit.id, title: unit.title, number: unit.number, topics: unit.topics.map(({ id, title }) => ({ id, title })),
         })),
       } : source;
-      const readerManifest = action === 'manifest' ? source ?? await currentVersion(book, 'v.reader_manifest') : source;
+      const readerManifest = action === 'manifest' ? source ?? await index(book, 'manifest') : source;
       const units = readerManifest?.units;
       const topics = units?.flatMap(unit => unit.topics);
       const counts = units && { units: units.length, topics: topics.length,
@@ -470,15 +470,7 @@ export async function routeBooks(request, { db, bucket, enabled, blocked, verify
       const { content, title, description, category, slug, metadata } = draftBook(row);
       validated({ title, description, category, slug, content, metadata }, true);
       if (row.reading_access === 'restricted' && hasExternalImages(content)) reject(422, 'Use uploaded media for images in restricted books');
-      const reader = createReaderIndex(content);
-      const manifestJson = JSON.stringify(reader.manifest);
-      const searchJson = JSON.stringify(reader.search);
-      const encoder = new TextEncoder();
-      const contentBytes = encoder.encode(row.draft ?? '').byteLength;
-      const manifestBytes = encoder.encode(manifestJson).byteLength;
-      // Keep the combined books_versions row comfortably below Cloudflare D1's 2,000,000-byte row limit.
-      const searchBudget = Math.max(0, Math.min(512 * 1024, 1800 * 1024 - contentBytes - manifestBytes));
-      const searchIndex = encoder.encode(searchJson).byteLength <= searchBudget ? searchJson : null;
+      const { manifestJson, searchIndex } = storedReaderIndex(content, row.draft ?? '');
       const version = (row.published_version ?? 0) + 1;
       const { settings } = await loadModuleSettings(query);
       const statements = [

@@ -13,7 +13,12 @@ export const questionKinds = {
   blanks: 'Fill in the blanks', other: 'Other',
 };
 export const answerBlockTypes = blockTypes.filter(type => !questionTypes.includes(type));
-export const maxAnswerBlocks = 20;
+// Block counts are unrestricted; the encoded book size remains bounded.
+export const maxAnswerBlocks = Infinity;
+export const maxTopicBlocks = Infinity;
+export const maxBookContentKiB = 1700;
+export const maxBookDraftKiB = 1850;
+export const maxBookRequestKiB = 1980;
 
 export const listTypes = ['ordered-list', 'unordered-list', 'checklist'];
 export const linkTypes = ['internal-link', 'external-link', 'image'];
@@ -63,7 +68,7 @@ export function validateBook(input, { publishing = false } = {}) {
   }
   function array(value, path, limit, required = false) {
     if (!Array.isArray(value) || value.length > limit || (required && !value.length)) {
-      invalid(path, 'must contain ' + (required ? '1 to ' : 'at most ') + limit + ' items');
+      invalid(path, Number.isFinite(limit) ? 'must contain ' + (required ? '1 to ' : 'at most ') + limit + ' items' : required ? 'must contain at least one item' : 'must be an array');
     }
     return value;
   }
@@ -260,11 +265,11 @@ export function validateBook(input, { publishing = false } = {}) {
       id(topic.id, tp + '.id');
       string(topic.title, tp + '.title', 180, true);
       counts.topics++;
-      array(topic.blocks, tp + '.blocks', 150, publishing).forEach((block, b) =>
+      array(topic.blocks, tp + '.blocks', maxTopicBlocks, publishing).forEach((block, b) =>
         validateBlock(block, tp + '.blocks[' + b + ']'));
     });
   });
-  if (new TextEncoder().encode(JSON.stringify(content)).byteLength > 1000 * 1024) invalid('content', 'exceeds the current 1000 KiB limit');
+  if (new TextEncoder().encode(JSON.stringify(content)).byteLength > maxBookContentKiB * 1024) invalid('content', 'exceeds the current ' + maxBookContentKiB + ' KiB limit');
   return { title, slug, description, category, content, counts,
     ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}),
     ...(input.metadata !== undefined ? { metadata } : {}) };

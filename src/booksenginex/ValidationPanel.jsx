@@ -141,12 +141,12 @@ export default function ValidationPanel({
           <span className={usage.maxTopicsInUnit > usage.maxTopics ? 'books-limit-over' : ''}>
             Max topics/unit: {usage.maxTopicsInUnit}/{usage.maxTopics}
           </span>
-          <span className={usage.maxBlocksInTopic > usage.maxBlocks ? 'books-limit-over' : ''}>
-            Max blocks/topic: {usage.maxBlocksInTopic}/{usage.maxBlocks}
+          <span>
+            Max blocks/topic: {usage.maxBlocksInTopic}
           </span>
           {usage.maxAnswerBlocksInQuestion > 0 && (
-            <span className={usage.maxAnswerBlocksInQuestion > usage.maxAnswerBlocks ? 'books-limit-over' : ''}>
-              Max answer blocks: {usage.maxAnswerBlocksInQuestion}/{usage.maxAnswerBlocks}
+            <span>
+              Max answer blocks: {usage.maxAnswerBlocksInQuestion}
             </span>
           )}
         </div>

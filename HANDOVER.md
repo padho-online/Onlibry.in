@@ -1799,3 +1799,9 @@ Both `/admin/upload` (`publishUploadedDocument` in `src/services/pdfUploadServic
 ## 25 December 2026 — BooksEngineX Book diagram modal styling fix
 
 `BookDialog` uses `GlobalModal` (portaled to `document.body` outside `.books-shell` / `.books-public`), so `.books-dialog` lacked `--bx-*` CSS variables and `.books-shell` / `.books-public` control styles in `src/booksenginex/books.css`, leaving the Book SVG diagram modal transparent with unstyled zoom buttons. Added `.books-dialog` to the `--bx-*` token block and scoped `.books-actions`, button, `.books-primary`, `.books-danger`, and input styles in `src/booksenginex/books.css` to `.books-dialog` body/footer elements.
+
+## 2 January 2027 — BooksEngineX content capacity
+
+Owner-approved: raise canonical book JSON from 1000 to 1700 KiB; remove fixed per-topic block and nested answer/prompt-block counts across canonical schema, editor, HTML and Smart Validator. Retain all other structural limits and D1 schema/storage. Draft envelope: 1850 KiB; API envelope: 1980 KiB. Keep published row below the existing 1800 KiB index budget using existing on-demand index fallbacks when needed. No migrations or new features.
+
+Verification in the limited workspace: 32 focused BooksEngineX tests passed, including exact byte boundary, larger block counts and D1 derived index budget. Four pending book JSON candidates pass canonical publish validation and Smart Validator (zero errors). API suite, full production build and regenerated manual are pending because dependencies are not installed and unavailable in offline npm cache; perform these in the normal deployment environment. After deploy, publish only reviewed book JSON updates using existing BookAdminX, then re-export and verify. Base main: `1ed04d2`.
