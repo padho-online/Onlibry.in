@@ -108,6 +108,19 @@ export async function validateSubscriptionCoupon({ code, itemType, itemId }) {
   return data.coupon;
 }
 
+export async function evaluateAccessBatch({ resourceType, resourceIds }) {
+  try {
+    const data = await request('evaluate_access_batch', {
+      method: 'POST',
+      body: { resourceType, resourceIds },
+      requireAuth: true
+    });
+    return data.decisions || {};
+  } catch {
+    return null;
+  }
+}
+
 export async function evaluateAccess({ resourceType, resourceId, category, subject, folderId, isFreeResource = false }) {
   try {
     const data = await request('evaluate_access', {

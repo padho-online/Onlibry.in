@@ -8,8 +8,9 @@ function assertReadable(raw) {
   return normalizeConfig(raw);
 }
 
-export async function fetchAdConfig(signal){
- const r=await adminApiFetch('/api/adsmanagerx',{cache:'no-store',signal},{module:'AdsManagerX'});if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Settings unavailable');
+export async function fetchAdConfig(signal,{fresh=false}={}){
+ const url=fresh?'/api/adsmanagerx?fresh=1':'/api/adsmanagerx';
+ const r=await adminApiFetch(url,{...(fresh?{cache:'no-store'}:{}),signal},{module:'AdsManagerX'});if(!r.ok)throw Error((await r.json().catch(()=>({}))).error||'Settings unavailable');
  return assertReadable(await r.json());
 }
 export async function saveAdConfig(user,config,secrets){

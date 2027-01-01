@@ -22,8 +22,21 @@ function NotificationDetailPage() {
   const resourceId=notification?.id==null?null:String(notification.id);
   useMeaningfulArticle('notice',resourceId);
   useEffect(()=>{
-    if (resourceId) sendToLoggerX('article_open','algorithmx',{resource_type:'notice',resource_id:resourceId});
-  },[resourceId]);
+    if (!resourceId) return;
+    sendToLoggerX('article_open','algorithmx',{resource_type:'notice',resource_id:resourceId});
+    if (!id.startsWith('examfetch:')) {
+      const key = `notif_viewed_${resourceId}`;
+      try {
+        if (!sessionStorage.getItem(key)) {
+          sessionStorage.setItem(key, '1');
+          const apiBase = import.meta.env.VITE_D1_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
+          fetch(`${apiBase}/api/notifications/${encodeURIComponent(resourceId)}/view`, { method: 'POST', keepalive: true }).catch(() => {});
+        }
+      } catch {
+        // Ignore storage errors in private browsing.
+      }
+    }
+  },[id, resourceId]);
 
   useEffect(() => {
     let active = true;

@@ -84,6 +84,12 @@ async function draftFrom(db, body) {
 // in memory through JSON bindings. Public requests use indexed references.
 function membersSql(source) {
   return `WITH ${source},
+    rule_counts AS (
+      SELECT collection_id,
+        COUNT(CASE WHEN kind='include' THEN 1 END) AS inc_cnt,
+        COUNT(CASE WHEN kind='require' THEN 1 END) AS req_cnt
+      FROM rules GROUP BY collection_id
+    ),
     dynamic AS (
       SELECT c.id AS collection_id,t.file_id,COUNT(CASE WHEN r.kind='include' THEN 1 END) AS wanted,
         COUNT(CASE WHEN r.kind='require' THEN 1 END) AS required
@@ -94,13 +100,16 @@ function membersSql(source) {
     candidates AS (
       SELECT collection_id,file_id,position FROM explicit_files WHERE excluded=0
       UNION ALL
-      SELECT d.collection_id,d.file_id,500 FROM dynamic d JOIN selected c ON c.id=d.collection_id
-      WHERE d.required=(SELECT COUNT(*) FROM rules WHERE collection_id=c.id AND kind='require')
-        AND (c.match_mode='all' AND d.wanted=(SELECT COUNT(*) FROM rules WHERE collection_id=c.id AND kind='include')
-          OR c.match_mode='any' AND (d.wanted>0 OR NOT EXISTS(SELECT 1 FROM rules WHERE collection_id=c.id AND kind='include')))
+      SELECT d.collection_id,d.file_id,500 FROM dynamic d
+      JOIN selected c ON c.id=d.collection_id
+      LEFT JOIN rule_counts rc ON rc.collection_id=c.id
+      WHERE d.required=COALESCE(rc.req_cnt,0)
+        AND (c.match_mode='all' AND d.wanted=COALESCE(rc.inc_cnt,0)
+          OR c.match_mode='any' AND (d.wanted>0 OR COALESCE(rc.inc_cnt,0)=0))
     ),
     members AS (
-      SELECT a.collection_id,a.file_id,MIN(a.position) AS position
+      SELECT a.collection_id,a.file_id,MIN(a.position) AS position,
+        MAX(f.is_premium) AS is_premium,MAX(f.price) AS price
       FROM candidates a JOIN selected c ON c.id=a.collection_id JOIN files f ON f.id=a.file_id
       WHERE f.show_on_website=1 AND f.status='active'
         AND (c.access_filter='all' OR c.access_filter='free' AND f.is_premium=0
@@ -118,10 +127,10 @@ function storedMembers(selection) {
     rules AS (SELECT t.* FROM selected c JOIN file_collection_tags t ON t.collection_id=c.id)`);
 }
 
-const countsSql = `SELECT c.*,COUNT(f.id) AS total,
-  COUNT(CASE WHEN f.is_premium=0 THEN 1 END) AS free,
-  COUNT(CASE WHEN f.is_premium=1 AND f.price>0 AND typeof(f.price) IN ('integer','real') THEN 1 END) AS paid
-  FROM selected c LEFT JOIN members m ON m.collection_id=c.id LEFT JOIN files f ON f.id=m.file_id
+const countsSql = `SELECT c.*,COUNT(m.file_id) AS total,
+  COUNT(CASE WHEN m.is_premium=0 THEN 1 END) AS free,
+  COUNT(CASE WHEN m.is_premium=1 AND m.price>0 AND typeof(m.price) IN ('integer','real') THEN 1 END) AS paid
+  FROM selected c LEFT JOIN members m ON m.collection_id=c.id
   GROUP BY c.id`;
 
 async function preview(db, draft) {
@@ -302,13 +311,45 @@ async function detail(db, url, slug) {
   return { collection: publicCollection(collection), files: files.slice(0,24).map(publicFile), related, page, next: files.length > 24 };
 }
 
+let fcEpoch = 1;
+export async function bumpCollectionCacheEpoch(origin) {
+  fcEpoch += 1;
+  const cache = globalThis.caches?.default;
+  if (cache && origin) {
+    await cache.put(
+      new Request(new URL('/__cache/fc-epoch-v1', origin).href),
+      new Response(String(Date.now()), { headers: { 'Cache-Control': 'public, max-age=30' } })
+    ).catch(() => {});
+  }
+}
+
 export async function fileCollections(request, db, url, admin) {
   const path = url.pathname;
   const privateRoute = path.startsWith('/api/admin/');
-  const respond = (data,status = 200) => Response.json(data,{status,headers:{
-    'Access-Control-Allow-Origin':'*',
-    'Cache-Control':privateRoute || status !== 200 || url.searchParams.get('view') === 'checkout' ? 'no-store' : 'public, max-age=20'
-  }});
+  const hasSearch = Boolean(url.searchParams.get('q'));
+  const cacheablePublic = request.method === 'GET' && !privateRoute && !hasSearch &&
+    url.searchParams.get('view') !== 'checkout' && url.searchParams.get('fresh') !== '1';
+  const cache = cacheablePublic ? globalThis.caches?.default : null;
+  let cacheKey = null;
+  if (cache) {
+    let popEpoch = '0';
+    const epochHit = await cache.match(new Request(new URL('/__cache/fc-epoch-v1', url.origin).href)).catch(() => null);
+    if (epochHit) popEpoch = await epochHit.text().catch(() => '0');
+    const ver = `${fcEpoch}:${popEpoch}`;
+    cacheKey = new Request(new URL(`/__cache/fc-v3-${encodeURIComponent(ver)}${url.pathname}${url.search}`, url.origin).href);
+    const cached = await cache.match(cacheKey).catch(() => null);
+    if (cached) return cached;
+  }
+  const respond = (data,status = 200) => {
+    const response = Response.json(data,{status,headers:{
+      'Access-Control-Allow-Origin':'*',
+      'Cache-Control':privateRoute || status !== 200 || url.searchParams.get('view') === 'checkout' ? 'no-store' : 'public, max-age=30'
+    }});
+    if (cache && cacheKey && status === 200) {
+      cache.put(cacheKey, response.clone()).catch(() => {});
+    }
+    return response;
+  };
   try {
     if (privateRoute && !admin) throw inputError('Admin access required',401);
     if (request.method === 'GET') {
@@ -341,17 +382,24 @@ export async function fileCollections(request, db, url, admin) {
       const body = await request.json();
       if (!body || typeof body !== 'object') throw inputError('Invalid collection');
       if (path.endsWith('/preview')) return respond(await preview(db,await draftFrom(db,body)));
-      if (path.endsWith('/bulk')) return respond(await bulk(db,body));
+      if (path.endsWith('/bulk')) {
+        const out = await bulk(db,body);
+        if (out.saved > 0) await bumpCollectionCacheEpoch(url.origin);
+        return respond(out);
+      }
       if (path.endsWith('/category')) {
         const from = str(body.from,120);
         const to = str(body.to,120);
         if (!from || !to || from === to) throw inputError('Enter two different category names');
         const result = await prepare(db,`UPDATE file_collections SET category=?,updated_at=?,revision=lower(hex(randomblob(16)))
           WHERE category=?`,to,new Date().toISOString(),from).run();
+        if (result.meta?.changes) await bumpCollectionCacheEpoch(url.origin);
         return respond({ updated:result.meta?.changes || 0 });
       }
       if (!path.endsWith('/collections')) throw inputError('Unknown collection action',404);
-      return respond(await save(db,body));
+      const saved = await save(db,body);
+      await bumpCollectionCacheEpoch(url.origin);
+      return respond(saved);
     }
     if (privateRoute && request.method === 'DELETE') {
       const key = decodeURIComponent(path.split('/').at(-1));
@@ -362,6 +410,7 @@ export async function fileCollections(request, db, url, admin) {
       }
       const result = await prepare(db,'DELETE FROM file_collections WHERE id=? AND revision=?',key,revision).run();
       if (!result.meta?.changes) throw inputError('Collection changed. Reload and try again.',409);
+      await bumpCollectionCacheEpoch(url.origin);
       return respond({ deleted: true });
     }
     throw inputError('Method not allowed',405);

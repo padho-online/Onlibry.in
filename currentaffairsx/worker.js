@@ -185,13 +185,22 @@ export async function discover(e,{syncDates=false,now=Date.now()}={}){
   const recent=items.filter(({published})=>published===null||published>=discoveredCutoff(now));
   const recentIds=JSON.stringify(recent.map(item=>item.id));
   const existing=new Set((await all(e,'SELECT id FROM releases WHERE id IN (SELECT value FROM json_each(?))',recentIds)).map(row=>row.id));
+  const missing=recent.filter(item=>!existing.has(item.id));
+  const withPastDate=recent.filter(({published,today})=>published!==null&&!today);
+  const knownPastDates=withPastDate.length
+    ? new Set((await all(e,'SELECT id FROM cax_release_dates WHERE id IN (SELECT value FROM json_each(?))',JSON.stringify(withPastDate.map(item=>item.id)))).map(row=>row.id))
+    : new Set();
+  const missingDates=withPastDate.filter(item=>!knownPastDates.has(item.id));
   let added=0;
-  for(let i=0;i<recent.length;i+=20){
-    const group=recent.slice(i,i+20);
+  for(let i=0;i<missing.length;i+=20){
+    const group=missing.slice(i,i+20);
     const inserts=group.map(({id,source,title})=>e.DB.prepare('INSERT OR IGNORE INTO releases(id,url,title) SELECT ?,?,? WHERE NOT EXISTS (SELECT 1 FROM cax_expired_release_ids WHERE id=?)').bind(id,source,title,id));
-    const dates=group.filter(({published,today})=>published!==null&&!today)
-      .map(({id,published})=>e.DB.prepare('INSERT OR IGNORE INTO cax_release_dates(id,published_at) SELECT id,? FROM releases WHERE id=?').bind(published,id));
-    for(const result of (await e.DB.batch([...inserts,...dates])).slice(0,inserts.length))added+=changesOf(result);
+    for(const result of await e.DB.batch(inserts))added+=changesOf(result);
+  }
+  for(let i=0;i<missingDates.length;i+=20){
+    const group=missingDates.slice(i,i+20);
+    const dates=group.map(({id,published})=>e.DB.prepare('INSERT OR IGNORE INTO cax_release_dates(id,published_at) SELECT id,? FROM releases WHERE id=?').bind(published,id));
+    await e.DB.batch(dates);
   }
   if(syncDates){
     const current=items.filter(item=>item.today);
@@ -460,9 +469,10 @@ return json({ok:true,success:true,...responseExtra});
     let batch=generationBatch(event.scheduledTime,now,time);
     if(!batch&&config.engine==='true'&&now<resetAt&&!(await batchCompleted(e.DB,day)))
       batch=missedGenerationBatch(event.scheduledTime,now,time);
+    let changed=false;
     const generateBatch=async()=>{
       if(config.engine!=='true'||dailyLimit(config.daily_generation_limit??DEFAULT_DAILY_LIMIT)===0||!batch)return;
-      try{await discover(e,{syncDates:true,now});}
+      try{if(await discover(e,{syncDates:true,now})>0)changed=true;}
       catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Daily batch discovery: '+err.message);}
       async function generateReserved(){
         while(Date.now()<batch.cutoff){
@@ -470,9 +480,11 @@ return json({ok:true,success:true,...responseExtra});
           if(!reservation)return;
           try{
             const generated=await generate(e,reservation.id,false,reservation);
+            if(generated)changed=true;
             if(generated&&(await settings(e)).auto_publish==='true'){
               await run(e,"UPDATE articles SET status='approved' WHERE id=? AND status='draft'",reservation.id);
               await publish(e,reservation.id);
+              changed=true;
             }
             if(generated===false)return;
           }catch(err){
@@ -492,25 +504,37 @@ return json({ok:true,success:true,...responseExtra});
         await markBatchCompleted(e.DB,day);
     };
     const maintenance=async()=>{
-      try{await expireDiscoveredReleases(e.DB,now);await expireCurrentAffairs(e.DB,now);}
+      try{
+        const expRel=await expireDiscoveredReleases(e.DB,now);
+        const expArt=await expireCurrentAffairs(e.DB,now);
+        if(expRel>0||expArt>0)changed=true;
+      }
       catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Retention: '+err.message);}
       try{await reviewSourceDates(e.DB,fetchPIB);}
       catch(err){await run(e,'INSERT INTO logs(message) VALUES(?)','Source dates: '+err.message);}
       if(config.engine!=='true')return;
-      for(const r of await all(e,"SELECT id FROM articles WHERE status='scheduled' AND scheduled<=?",new Date().toISOString()))await publish(e,r.id);
+      for(const r of await all(e,"SELECT id FROM articles WHERE status='scheduled' AND scheduled<=?",new Date().toISOString())){
+        await publish(e,r.id);
+        changed=true;
+      }
     };
     const tasks=[maintenance()];
     if(batch)tasks.push(generateBatch());
     else tasks.push((async()=>{
-      if(config.engine==='true')await discover(e,{syncDates:dailyLimit(config.daily_generation_limit??DEFAULT_DAILY_LIMIT)>0,now});
+      if(config.engine==='true'){
+        const n=await discover(e,{syncDates:dailyLimit(config.daily_generation_limit??DEFAULT_DAILY_LIMIT)>0,now});
+        if(n>0)changed=true;
+      }
     })());
     const results=await Promise.allSettled(tasks);
     for(const result of results)if(result.status==='rejected')
       await run(e,'INSERT INTO logs(message) VALUES(?)','Current Affairs schedule: '+result.reason.message);
     try{
       await writeRuntime(e,'heartbeat',{at:event.scheduledTime||now,ok:results.every(result=>result.status==='fulfilled')});
-      await invalidateCounts(e);
-      await purgePublic(ctx,{});
+      if(changed){
+        await invalidateCounts(e);
+        await purgePublic(ctx,{});
+      }
     }catch{/* heartbeat/cache refresh must never fail the scheduled run */}
   })());
 }};

@@ -10,16 +10,17 @@ import { logSavedFile } from './loggerService';
 
 const D1_API_URL = import.meta.env.VITE_D1_API_URL || 'https://onlibry-main-api.mdhabibul12212141.workers.dev';
 
-// Retry configuration
-const MAX_RETRIES = 3;
-const RETRY_DELAY = 1000; // 1 second
+// Retry configuration (idempotent GET/HEAD only)
+const MAX_RETRIES = 2;
+const RETRY_DELAY = 800;
 
 // Helper function for API calls with retry logic
 async function callAPI(endpoint, options = {}, retryCount = 0) {
+  const method = String(options.method || 'GET').toUpperCase();
+  const idempotent = method === 'GET' || method === 'HEAD';
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
   try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 second timeout
-    
     const admin = endpoint.startsWith('/api/admin/') || endpoint.startsWith('/api/sync/');
     const response = await (admin?catalogAdminFetch:fetch)(admin?endpoint:`${D1_API_URL}${endpoint}`, {
       ...options,
@@ -27,28 +28,31 @@ async function callAPI(endpoint, options = {}, retryCount = 0) {
         'Content-Type': 'application/json',
         ...options.headers,
       },
-      signal: controller.signal,
+      signal: options.signal || controller.signal,
     });
     
-    clearTimeout(timeoutId);
-    
+    const contentType = response.headers.get('content-type') || '';
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
+    if (!contentType.includes('application/json')) {
+      throw new Error('Unexpected non-JSON response from catalog service');
+    }
     
-    const data = await response.json();
-    return data;
+    return await response.json();
   } catch (error) {
     console.error(`API Error [${endpoint}]:`, error.message);
     
-    // Retry logic for network errors
-    if (retryCount < MAX_RETRIES && (error.name === 'TypeError' || error.name === 'AbortError')) {
+    // Retry logic for idempotent network/timeout errors only
+    if (idempotent && retryCount < MAX_RETRIES && !options.signal?.aborted && (error.name === 'TypeError' || error.name === 'AbortError')) {
       console.log(`Retrying ${endpoint}... (${retryCount + 1}/${MAX_RETRIES})`);
       await new Promise(resolve => setTimeout(resolve, RETRY_DELAY * (retryCount + 1)));
       return callAPI(endpoint, options, retryCount + 1);
     }
     
     return { success: false, error: error.message };
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 

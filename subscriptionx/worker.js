@@ -466,6 +466,70 @@ export async function validateCoupon(db, { code, itemType, itemId, price, userId
 // Entitlement engine
 // ---------------------------------------------------------------------------
 
+export async function evaluateAccessBatch(db, {
+  userId,
+  resourceType,
+  items = [],
+  generation = DEFAULT_GENERATION
+}) {
+  const type = normalizeResourceType(resourceType);
+  const gen = /^[a-z0-9][a-z0-9-]{1,31}$/.test(String(generation))
+    ? String(generation) : DEFAULT_GENERATION;
+  const now = nowMs();
+  const [entitlements, activeRules] = userId
+    ? await Promise.all([
+        all(db, activeGrants('sub_entitlements'), userId, gen, now),
+        all(db, activeGrants('sub_entitlement_rules'), userId, gen, now),
+      ])
+    : [[], []];
+
+  const decisions = {};
+  for (const item of items) {
+    const id = String(item.resourceId ?? '');
+    if (item.isFreeResource) {
+      decisions[id] = true;
+      continue;
+    }
+    if (!userId) {
+      decisions[id] = false;
+      continue;
+    }
+    const resource = {
+      type,
+      id,
+      category: item.category,
+      subject: item.subject,
+      folderId: item.folderId,
+      folders: item.folders || [],
+      subcategory: item.subcategory,
+      tags: item.tags || [],
+      year: item.year ?? null,
+      title: item.title ?? null,
+      free: false,
+    };
+    const directMatches = entitlements.filter(grant => {
+      if (scopeMatches(resource, arrayFrom(grant.excluded_content))) return false;
+      if (grant.resource_type === 'all_website') return true;
+      if (grant.resource_type === type && (grant.resource_id === id || grant.resource_id === '*')) return true;
+      if (grant.resource_type === 'category' && String(grant.resource_id || '').toLowerCase() === String(item.category || '').toLowerCase()) return true;
+      if (grant.resource_type === 'subject' && String(grant.resource_id || '').toLowerCase() === String(item.subject || '').toLowerCase()) return true;
+      if (grant.resource_type === 'subcategory' && String(grant.resource_id || '').toLowerCase() === String(item.subcategory || '').toLowerCase()) return true;
+      if (grant.source_type === 'individual' && grant.resource_type === type && grant.resource_id === id) return true;
+      return false;
+    });
+    if (directMatches.length > 0) {
+      decisions[id] = true;
+      continue;
+    }
+    const ruleMatch = activeRules.some(rule => {
+      if (scopeMatches(resource, arrayFrom(rule.excluded_content))) return false;
+      return conditionMatches(arrayFrom(rule.conditions), rule.condition_operator, resource);
+    });
+    decisions[id] = ruleMatch;
+  }
+  return decisions;
+}
+
 export async function evaluateAccess(db, {
   userId,
   resourceType,
@@ -4027,6 +4091,44 @@ async function handleRequest(request, env) {
       const freeMark = await authoritativeExamFree(env, type, body.resourceId, row?.free_mark ?? null);
       Object.assign(body,parseJson(row?.scope_metadata,{}),{category:row?.category,subject:row?.subject,title:row?.name,isFreeResource:freeMark===1});
     }
+    if (method === 'POST' && action === 'evaluate_access_batch') {
+      const uid = requireUser(userId);
+      const type = normalizeResourceType(body.resourceType);
+      if (!['mock', 'quiz'].includes(type)) {
+        throw new RequestError('Batch evaluation is only supported for mock and quiz', 400);
+      }
+      const ids = Array.isArray(body.resourceIds)
+        ? [...new Set(body.resourceIds.filter(id => typeof id === 'string' && id.trim() && id.length <= 160))].slice(0, 100)
+        : [];
+      if (!ids.length) return json({ success: true, decisions: {} });
+      const rows = await all(
+        db,
+        'SELECT content_id,name,category,subject,free_mark,scope_metadata FROM sub_content_prices WHERE content_type=? AND content_id IN (SELECT value FROM json_each(?))',
+        type,
+        JSON.stringify(ids)
+      );
+      const byId = new Map(rows.map(row => [String(row.content_id), row]));
+      const freeMarks = await Promise.all(ids.map(id => authoritativeExamFree(env, type, id, byId.get(id)?.free_mark ?? null)));
+      const items = ids.map((id, idx) => {
+        const row = byId.get(id);
+        return {
+          ...parseJson(row?.scope_metadata, {}),
+          category: row?.category,
+          subject: row?.subject,
+          title: row?.name,
+          isFreeResource: freeMarks[idx] === 1,
+          resourceId: id,
+        };
+      });
+      const decisions = await evaluateAccessBatch(db, {
+        userId: uid,
+        resourceType: type,
+        items,
+        generation: commercialGeneration(env),
+      });
+      return json({ success: true, decisions });
+    }
+
     if (method === 'POST' && action === 'evaluate_access') {
       if (normalizeResourceType(body.resourceType) === 'book' &&
           (env.BOOKS_ENGINE_ENABLED !== 'true' || !env.SUBSCRIPTION_GATEWAY_SECRET)) {
@@ -5949,7 +6051,9 @@ async function handleRequest(request, env) {
 export default {
   async scheduled(event, env) {
     if (event.cron === '17 * * * *') {
-      await rebuildTrends(env.DB);
+      if (new Date(event.scheduledTime || Date.now()).getUTCHours() % 3 === 0) {
+        await rebuildTrends(env.DB);
+      }
       // Bounded maintenance: expire fresh commercial records and release
       // reservations only where Razorpay confirms no payment can be pending.
       await sweepExpired(env.DB, await loadSettings(env.DB), commercialGeneration(env)).catch(() => null);

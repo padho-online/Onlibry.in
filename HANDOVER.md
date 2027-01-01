@@ -1,5 +1,23 @@
 # Onlibry.in recovery and release handover
 
+## 01 January 2027 — Live Cloudflare & System Audit Remediation
+
+### Scope and preserved behavior
+Implemented fixes for P0/P1 items from the 31 Dec 2026 live Cloudflare audit addendum and system audit V1.0 while preserving all existing public/admin routes, entitlement enforcement, canonical blog/CAX analytics, PDF security, payment settlement, and scheduled publishing semantics.
+
+### Modified files
+- `cloudflare/worker.js`: lazy dynamic imports for route handlers to reduce Worker startup CPU; `caches.default` caching + 15m mirror-sync throttling on `GET /api/exam-updates`.
+- `lib/adsmanagerx-core.js`, `src/adsmanagerx/services/adConfigService.js`, `src/adsmanagerx/context/AdsContext.jsx`, `src/pages/admin/AdsManagerX.jsx`: 60s in-isolate + `caches.default` caching for public ad config (invalidated on mutations), 5m visibility-aware polling, `?fresh=1` for admin.
+- `catalog-api/worker.js`, `catalog-api/file-collections.js`: pure published-only `GET /api/notifications/:id`, clamped pagination/limit bounds, admin-gated & bounded `POST /api/log/payment`, 60s `caches.default` on public `fileCollections` and `/api/files` (`page <= 50`).
+- `blog-api/src/index.js`, `blog-api/src/instagram-cleanup.js`: clamped `/api/posts` limit (`<= 500`), `Cache-Control` on public posts, `EXISTS` subquery instead of `posts, json_each(?)` cross-join.
+- `currentaffairsx/worker.js`, `recruitfetchx/worker.js`, `subscriptionx/worker.js`: filtered known releases/dates before `INSERT OR IGNORE` in CAX `discover()`, conditional cache purge on change, 15s memo on `recruit_settings`, 3-hourly `rebuildTrends` cadence.
+- `lib/subscriptionx-core.js`, `subscriptionx/worker.js`, `src/services/subscriptionService.js`, `src/components/CatalogBrowser.jsx`: added `evaluate_access_batch` and visibility-aware refresh for signed-in exam/quiz catalogs.
+- `src/services/d1Service.js`: `finally` timeout cleanup, non-JSON error guard, idempotent-only retries (`GET`/`HEAD`).
+- `public/favicon.png`, `src/assets/logo.png`: resized from 2560×2560 (512.8 KB) to 128×128 (14.2 KB) and 256×256 (31.1 KB).
+
+### Continuation
+- Deploy updated Workers (`onlibry-web`, `onlibry-main-api`, `onlibry-blog-api`, `onlibry-subscriptionx`) and monitor Cloudflare `onlibry-web` CPU-limit exceptions, D1 `rows_read`, and real-user page load times.
+
 ## 29 December 2026 — CurrentAffairsX repair, canonical analytics and discovery (CAX-01 to CAX-10)
 
 ### Scope and preserved behavior

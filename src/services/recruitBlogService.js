@@ -1,12 +1,17 @@
 import {isRecruitmentBlog} from '../blogger/utils/blogPresentation';
 const API = import.meta.env.VITE_BLOG_API_URL;
 export async function getRecruitmentBlogNotices(){
-  // Existing public endpoint returns only published posts; -1 means no SQLite LIMIT.
-  const response=await fetch(`${API}/api/posts?limit=-1`);
-  if(!response.ok)throw Error('Blog feed unavailable');
-  const data=await response.json();
-  if(!data.success||!Array.isArray(data.posts))throw Error('Invalid blog feed');
-  return data.posts.filter(p=>p.id&&p.slug&&p.title&&isRecruitmentBlog(p)).map(p=>({id:'blog:'+p.id,blogRecord:p,published_at:p.publishedAt||p.published_at||p.createdAt}));
+  const allPosts = [];
+  for (let page = 1; page <= 20; page++) {
+    const response = await fetch(`${API}/api/posts?limit=500&page=${page}`);
+    if (!response.ok) throw Error('Blog feed unavailable');
+    const data = await response.json();
+    if (!data.success || !Array.isArray(data.posts)) throw Error('Invalid blog feed');
+    allPosts.push(...data.posts);
+    if (!data.hasMore || data.posts.length < 500) break;
+    if (page === 20 && data.hasMore) throw Error('Blog feed exceeds maximum supported pages');
+  }
+  return allPosts.filter(p=>p.id&&p.slug&&p.title&&isRecruitmentBlog(p)).map(p=>({id:'blog:'+p.id,blogRecord:p,published_at:p.publishedAt||p.published_at||p.createdAt}));
 }
 export function mergeRecruitmentNotices(records,blogs){
   const ids=new Set(blogs.map(b=>b.blogRecord.id));

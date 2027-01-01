@@ -4,7 +4,7 @@
 // IMPROVED: Sub-batch processing for large syncs
 // ============================================
 
-import { fileCollections } from './file-collections.js';
+import { bumpCollectionCacheEpoch, fileCollections } from './file-collections.js';
 import { contentPrice, filePremiumMark } from '../lib/content-price.js';
 
 const CORS_HEADERS = {
@@ -127,10 +127,10 @@ export default {
     // ============================================
 
     if (method === 'GET' && url.pathname === '/api/files') {
-      const page = Math.max(1, Math.min(1000000, Number.parseInt(url.searchParams.get('page'),10) || 1));
-      const limit = Math.max(1, Math.min(5000, Number.parseInt(url.searchParams.get('limit'),10) || 20));
+      const page = Math.max(1, Math.min(10000, Number.parseInt(url.searchParams.get('page'), 10) || 1));
+      const limit = Math.max(1, Math.min(1000, Number.parseInt(url.searchParams.get('limit'), 10) || 20));
       const offset = (page - 1) * limit;
-      const search = (url.searchParams.get('search') || '').trim();
+      const search = (url.searchParams.get('search') || '').trim().slice(0, 120);
       
       const fetchFiles = async () => {
         
@@ -188,14 +188,14 @@ export default {
         }
       };
       
-      if(!search&&page<=3&&url.searchParams.get('fresh')!=='1'){
+      if(!search&&page<=50&&url.searchParams.get('fresh')!=='1'){
         const key=`file-list-v3-${page}-${limit}`;
         const cacheUrl=new URL('/'+key,url.origin).href;
         // Only public catalog pages are cached. Errors and fresh admin reads bypass this path.
         const cached=await caches.default.match(cacheUrl).catch(()=>null);
         if(cached)return cached;
         const data=await fetchFiles();
-        const response=Response.json(data,{headers:{...CORS_HEADERS,'Cache-Control':data.success?'public, max-age=45':'no-store'}});
+        const response=Response.json(data,{headers:{...CORS_HEADERS,'Cache-Control':data.success?'public, max-age=60, stale-while-revalidate=120':'no-store'}});
         if(data.success)await caches.default.put(cacheUrl,response.clone()).catch(()=>{});
         return response;
       }
@@ -221,7 +221,8 @@ export default {
     // ============================================
     
     if (method === 'GET' && url.pathname === '/api/notifications/latest') {
-      const limit = parseInt(url.searchParams.get('limit') || '5');
+      const rawLimit = Number.parseInt(url.searchParams.get('limit'), 10);
+      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, rawLimit)) : 5;
       const cacheKey = `notifications_latest_${limit}`;
       
       return await getCachedResponse(cacheKey, CACHE_TTL.NOTIFICATIONS, async () => {
@@ -238,8 +239,10 @@ export default {
     }
     
     if (method === 'GET' && url.pathname === '/api/notifications' && !url.pathname.includes('/latest')) {
-      const page = parseInt(url.searchParams.get('page') || '1');
-      const limit = parseInt(url.searchParams.get('limit') || '10');
+      const rawPage = Number.parseInt(url.searchParams.get('page'), 10);
+      const rawLimit = Number.parseInt(url.searchParams.get('limit'), 10);
+      const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(1000, rawPage)) : 1;
+      const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(100, rawLimit)) : 10;
       const offset = (page - 1) * limit;
       const categorySlug = url.searchParams.get('category');
       
@@ -274,22 +277,45 @@ export default {
       }), { headers: CORS_HEADERS });
     }
     
-    if (method === 'GET' && url.pathname.startsWith('/api/notifications/') && !url.pathname.includes('/latest')) {
-      const id = url.pathname.split('/api/notifications/')[1];
+    if (method === 'POST' && /^\/api\/notifications\/[^/]+\/view$/.test(url.pathname)) {
+      const rawId = url.pathname.slice('/api/notifications/'.length, -'/view'.length);
+      const id = decodeURIComponent(rawId).trim().slice(0, 160);
+      if (!id) {
+        return new Response(JSON.stringify({ success: false, error: 'Notification not found' }), { status: 404, headers: CORS_HEADERS });
+      }
       try {
-        await db.prepare(`UPDATE notifications SET views = COALESCE(views, 0) + 1 WHERE id = ?`).bind(id).run();
-        
+        const res = await db.prepare(`UPDATE notifications SET views = COALESCE(views, 0) + 1 WHERE id = ? AND status = 'published'`).bind(id).run();
+        return new Response(JSON.stringify({ success: true, counted: (res.meta?.changes || 0) > 0 }), {
+          headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
+        });
+      } catch (error) {
+        return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
+      }
+    }
+
+    if (method === 'GET' && url.pathname.startsWith('/api/notifications/') && !url.pathname.includes('/latest')) {
+      const id = (url.pathname.split('/api/notifications/')[1] || '').trim().slice(0, 160);
+      if (!id) {
+        return new Response(JSON.stringify({ success: false, error: 'Notification not found' }), { status: 404, headers: CORS_HEADERS });
+      }
+      try {
+        const isAdmin = isAdminRequest(request, env);
         const result = await db.prepare(`
           SELECT n.*, c.name as category_name, c.color as category_color, c.icon as category_icon 
           FROM notifications n 
           LEFT JOIN categories c ON n.category_id = c.id 
-          WHERE n.id = ?
+          WHERE n.id = ?${isAdmin ? '' : " AND n.status = 'published'"}
         `).bind(id).first();
         
         if (!result) {
           return new Response(JSON.stringify({ success: false, error: 'Notification not found' }), { status: 404, headers: CORS_HEADERS });
         }
-        return new Response(JSON.stringify({ success: true, notification: result }), { headers: CORS_HEADERS });
+        return new Response(JSON.stringify({ success: true, notification: result }), {
+          headers: {
+            ...CORS_HEADERS,
+            'Cache-Control': isAdmin ? 'private, no-store' : 'public, max-age=60, stale-while-revalidate=300'
+          }
+        });
       } catch (error) {
         return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
       }
@@ -726,37 +752,41 @@ export default {
     // ============================================
     
     if (method === 'POST' && url.pathname === '/api/log/payment') {
+      if (!isAdminRequest(request, env)) {
+        return new Response(JSON.stringify({ success: false, error: 'Unauthorized' }), { status: 401, headers: CORS_HEADERS });
+      }
       try {
-        const body = await request.json();
+        const rawText = await request.text();
+        if (rawText.length > 16384) {
+          return new Response(JSON.stringify({ success: false, error: 'Payload too large' }), { status: 413, headers: CORS_HEADERS });
+        }
+        const body = rawText ? JSON.parse(rawText) : {};
+        if (!body || typeof body !== 'object' || Array.isArray(body)) {
+          return new Response(JSON.stringify({ success: false, error: 'Invalid payload' }), { status: 400, headers: CORS_HEADERS });
+        }
         const id = generateId();
         const now = new Date().toISOString();
-        
-        console.log('ðŸ’° Payment log received:', {
-          event: body.event,
-          userId: body.userId,
-          amount: body.amount,
-          status: body.status
-        });
+        const str = (v, max = 200) => typeof v === 'string' ? v.trim().slice(0, max) : '';
+        const amount = Number.isFinite(Number(body.amount)) ? Number(body.amount) : 0;
         
         await db.prepare(`
           INSERT INTO payment_logs (id, user_id, user_email, event, plan, amount, status, payment_id, order_id, error, timestamp)
           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         `).bind(
           id, 
-          body.userId || 'guest', 
-          body.userEmail || 'guest', 
-          body.event || 'unknown',
-          body.plan || '',
-          body.amount || 0,
-          body.status || 'pending',
-          body.paymentId || null,
-          body.orderId || null,
-          body.error || null,
+          str(body.userId, 128) || 'guest', 
+          str(body.userEmail, 200) || 'guest', 
+          str(body.event, 80) || 'unknown',
+          str(body.plan, 120),
+          amount,
+          str(body.status, 40) || 'pending',
+          str(body.paymentId, 120) || null,
+          str(body.orderId, 120) || null,
+          str(body.error, 500) || null,
           now
         ).run();
         
-        console.log('âœ… Payment log saved to D1');
-        return new Response(JSON.stringify({ success: true }), { headers: CORS_HEADERS });
+        return new Response(JSON.stringify({ success: true }), { headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' } });
       } catch (error) {
         console.error('âŒ Payment log error:', error);
         return new Response(JSON.stringify({ success: false, error: error.message }), { status: 500, headers: CORS_HEADERS });
@@ -1035,6 +1065,7 @@ export default {
       await invalidateCache('files_page1');
       await invalidateCache('files_page2');
       await invalidateCache('files_page3');
+      await bumpCollectionCacheEpoch(url.origin);
       
       console.log(`âœ… Sync complete: +${synced} new, ~${updated} updated, total: ${files.length}`);
       
@@ -1264,6 +1295,7 @@ export default {
         await invalidateCache('files_page1');
         await invalidateCache('files_page2');
         await invalidateCache('files_page3');
+        await bumpCollectionCacheEpoch(url.origin);
         console.log('File permanently deleted from D1:', existing.id);
         return new Response(JSON.stringify({
           success: true, deleted: true, fileId: existing.id, cloudflareKey: objectKey

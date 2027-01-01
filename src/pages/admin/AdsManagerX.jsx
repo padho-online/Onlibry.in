@@ -150,7 +150,7 @@ export default function AdsManagerX() {
     setBusy(true);
     setError('');
     try {
-      const cfg = await fetchAdConfig();
+      const cfg = await fetchAdConfig(undefined, { fresh: true });
       setConfig(cfg);
       setSavedSnapshot(JSON.stringify(cfg));
       if (user) {

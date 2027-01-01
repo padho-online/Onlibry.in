@@ -139,20 +139,25 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       const rawLimit = url.searchParams.get('limit');
       let limit = rawLimit === null || rawLimit === '' ? 20 : parseInt(rawLimit, 10);
       if (!Number.isFinite(limit)) limit = 20;
-      if (limit < 0) limit = -1; // preserved: -1 returns the full published feed
-      else limit = Math.max(1, Math.min(1000, limit));
+      if (limit < 0) limit = 500;
+      else limit = Math.max(1, Math.min(500, limit));
+      const rawPage = parseInt(url.searchParams.get('page') || '1', 10);
+      const page = Number.isFinite(rawPage) ? Math.max(1, Math.min(1000, rawPage)) : 1;
+      const offset = (page - 1) * limit;
       
       const result = await env.DB.prepare(`
         SELECT id, title, slug, excerpt, meta_title, og_image, tags,
                author_name, published_at, created_at
         FROM posts 
         WHERE status = 'published' 
-        ORDER BY published_at DESC 
-        LIMIT ?
-      `).bind(limit).all();
+        ORDER BY published_at DESC, id DESC 
+        LIMIT ? OFFSET ?
+      `).bind(limit + 1, offset).all();
+      const hasMore = result.results.length > limit;
+      const rows = hasMore ? result.results.slice(0, limit) : result.results;
       
       // Format dates and clean excerpt for frontend
-      const posts = result.results.map(post => ({
+      const posts = rows.map(post => ({
         id: post.id,
         title: post.title,
         slug: post.slug,
@@ -173,8 +178,8 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         }
       }));
       
-      return new Response(JSON.stringify({ success: true, posts }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      return new Response(JSON.stringify({ success: true, posts, page, hasMore }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
     
@@ -220,7 +225,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       };
       
       return new Response(JSON.stringify({ success: true, post: formattedPost }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
     
@@ -309,7 +314,7 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
       };
       
       return new Response(JSON.stringify({ success: true, post: formattedPost }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
     
@@ -348,8 +353,8 @@ if (method === 'GET' && url.pathname === '/api/sitemap') {
         legacyViews: post.legacyViews
       }));
       
-      return new Response(JSON.stringify({ success: true, posts }), {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' }
+      return new Response(JSON.stringify({ success: true, posts, page, hasMore }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'public, max-age=60, stale-while-revalidate=300' }
       });
     }
     

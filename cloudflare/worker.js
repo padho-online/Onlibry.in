@@ -1,28 +1,12 @@
-import renderPage from '../lib/renderx-pages.js';
-import renderCurrentAffairs from '../lib/currentaffairs-public.js';
-import renderSitemap from '../api/sitemap.js';
-import examUpdates, { readUniversityExamUpdates } from '../api/exam-updates.js';
-import { isExamNoticePath } from '../src/services/examFetchService.js';
-import retiredOrder from '../api/create-order.js';
 import { hasRequestBody, parseLegacyBody, readRequestBodyText, responseAdapter } from './http.js';
 import { publicOrigins } from './public-origins.js';
 import { routeFileAdmin } from './file-admin.js';
 import { isSpaRoute, stagingConnectSrc } from './routes.js';
 import { isStagingHost, previewRobots, withHostHeaders } from './host-policy.js';
-import { renderStagedOg } from './blog-og.js';
-import { processRazorpayWebhook, readWebhookBody } from '../lib/razorpay-webhook.js';
-import { withRenderSession } from './render-session.js';
-import { drainCoverQueue, queueCoverImage } from './cover-queue.js';
 import { timingSafeEqual } from 'node:crypto';
-import { invokeLegacyRead, legacyApi } from './legacy-api.js';
 import { apiRefusal, blogAuthorPrefix, fileAdminPrefix, gatewayPaths, legacyPaths } from './api-policy.js';
 import { withUpstreams } from './upstreams.js';
-import { guestSamples } from './guest-samples.js';
 
-const handlers = {
-  '/api/create-order': retiredOrder,
-  '/api/exam-updates': examUpdates,
-};
 const sitemap = /^\/sitemap(?:-(pages|blogs|current-affairs|images|exams|files|categories|books|exam-updates))?\.xml$/;
 const bookSeoPath = /^\/books(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)?$/;
 const catalogPage = /^\/(?:study-file|practice\/(?:mock-test|quiz)|study\/(?:category|subject))\/[^/]+$/;
@@ -81,6 +65,7 @@ async function handler(request, env, context) {
         const cached = await cache?.match(key);
         if (cached) return cached.json();
 
+        const { readUniversityExamUpdates } = await import('../api/exam-updates.js');
         const records = await readUniversityExamUpdates();
         if (cache) context.waitUntil(cache.put(key, Response.json(records, {
           headers: { 'Cache-Control': 'public, max-age=300' },
@@ -138,9 +123,12 @@ async function handler(request, env, context) {
 
     if (path === '/api/books') {
       const { routeBooks } = await import('../booksenginex/api.mjs');
+      const guestSample = !staging && env.BOOKS_DB
+        ? (await import('./guest-samples.js')).guestSamples(env.BOOKS_DB, request.headers.get('Cookie'))
+        : null;
       return routeBooks(request, {
         db: env.BOOKS_DB,
-        guestSample: !staging && env.BOOKS_DB ? guestSamples(env.BOOKS_DB, request.headers.get('Cookie')) : null,
+        guestSample,
         bucket: env.RENDER_JOBS,
         dispatchPdf() {
           context.waitUntil(import('./book-pdf-queue.js').then(({ drainBookPdfQueue }) => drainBookPdfQueue(env)).catch(() => null));
@@ -175,11 +163,23 @@ async function handler(request, env, context) {
     if (sitemapMatch || path === '/api/sitemap') {
       if (sitemapMatch) query.section = sitemapMatch[1];
       if (booksSeoEnabled) req.bookSitemap = async () => (await import('../booksenginex/discovery.mjs')).bookSitemapRows(env.BOOKS_DB);
+      const { default: renderSitemap } = await import('../api/sitemap.js');
       await renderSitemap(req, res);
     } else if (path === '/api/render') {
-      if (query.og === '1') return renderStagedOg(request, env, context, query, res, queueCoverImage);
-      if (query.engine === 'currentaffairsx') await renderCurrentAffairs(req, res);
-      else await renderPage(req, res);
+      if (query.og === '1') {
+        const [{ renderStagedOg }, { queueCoverImage }] = await Promise.all([
+          import('./blog-og.js'),
+          import('./cover-queue.js'),
+        ]);
+        return renderStagedOg(request, env, context, query, res, queueCoverImage);
+      }
+      if (query.engine === 'currentaffairsx') {
+        const { default: renderCurrentAffairs } = await import('../lib/currentaffairs-public.js');
+        await renderCurrentAffairs(req, res);
+      } else {
+        const { default: renderPage } = await import('../lib/renderx-pages.js');
+        await renderPage(req, res);
+      }
     } else if (path === '/api/internal/credential-check') {
       res.setHeader('Cache-Control', 'private, no-store');
       if (request.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' });
@@ -195,6 +195,7 @@ async function handler(request, env, context) {
         return res.status(401).json({ error: 'Queue authorization required' });
       }
       try {
+        const { drainCoverQueue } = await import('./cover-queue.js');
         const covers = await drainCoverQueue(env);
         if (env.BOOKS_ENGINE_ENABLED !== 'true' || covers.completed || covers.deferred) return res.json(covers);
         const { drainBookPdfQueue } = await import('./book-pdf-queue.js');
@@ -272,37 +273,58 @@ async function handler(request, env, context) {
         return res.status(400).json({ error: 'Unsupported mirror admin action' });
       }
       if (query.feed === 'recruit' || request.method !== 'GET') {
+        const { default: examUpdates } = await import('../api/exam-updates.js');
         await examUpdates(req, res);
       } else {
         try {
+          const cache = globalThis.caches?.default;
+          const cacheKey = cache ? new Request(new URL('/__cache/exam-updates-v1', url.origin).href) : null;
+          if (cache && cacheKey && query.fresh !== '1') {
+            const cached = await cache.match(cacheKey).catch(() => null);
+            if (cached) return cached;
+          }
           const { readUniversityExamUpdates } = await import('../api/exam-updates.js');
           const rawRecords = await readUniversityExamUpdates();
           const svc = env.BOOKS_DB ? await import('../lib/exam-notice-mirror-service.js') : null;
           const records = svc ? await svc.attachMirroredUrls(env.BOOKS_DB, rawRecords) : rawRecords;
           if (!staging && svc && env.RENDER_JOBS && context?.waitUntil) {
-            context.waitUntil((async () => {
-              const syncRes = await svc.syncMirrorCatalog(env.BOOKS_DB, rawRecords);
-              if (syncRes.inserted > 0 && syncRes.inserted <= 10) {
-                await svc.runMirrorBackfillBatch(env.BOOKS_DB, env.RENDER_JOBS, {
-                  batchSize: Math.min(syncRes.inserted, 3),
-                });
+            const syncMarker = cache ? new Request(new URL('/__cache/exam-updates-mirror-sync-v1', url.origin).href) : null;
+            const recentlySynced = syncMarker ? await cache.match(syncMarker).catch(() => null) : null;
+            if (!recentlySynced) {
+              if (cache && syncMarker) {
+                context.waitUntil(cache.put(syncMarker, new Response('1', { headers: { 'Cache-Control': 'public, max-age=900' } })).catch(() => {}));
               }
-            })().catch(() => {}));
+              context.waitUntil((async () => {
+                const syncRes = await svc.syncMirrorCatalog(env.BOOKS_DB, rawRecords);
+                if (syncRes.inserted > 0 && syncRes.inserted <= 10) {
+                  await svc.runMirrorBackfillBatch(env.BOOKS_DB, env.RENDER_JOBS, {
+                    batchSize: Math.min(syncRes.inserted, 3),
+                  });
+                }
+              })().catch(() => {}));
+            }
           }
-          res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=600');
-          return res.status(200).json({ records });
+          const jsonResponse = Response.json({ records }, {
+            headers: { 'Cache-Control': 'public, max-age=300, s-maxage=300, stale-while-revalidate=600' },
+          });
+          if (cache && cacheKey) {
+            context.waitUntil(cache.put(cacheKey, jsonResponse.clone()).catch(() => {}));
+          }
+          return jsonResponse;
         } catch {
           res.setHeader('Cache-Control', 'no-store');
           return res.status(502).json({ error: 'Exam updates temporarily unavailable' });
         }
       }
-    } else if (Object.hasOwn(handlers, path)) {
-      await handlers[path](req, res);
+    } else if (path === '/api/create-order') {
+      const { default: retiredOrder } = await import('../api/create-order.js');
+      await retiredOrder(req, res);
     } else if (path === '/api/razorpay-webhook') {
       if (request.method !== 'POST') {
         res.setHeader('Allow', 'POST');
         return res.status(405).json({ error: 'Method not allowed' });
       }
+      const { processRazorpayWebhook, readWebhookBody } = await import('../lib/razorpay-webhook.js');
       if (!staging && !isolatedPreview) {
         if (!env.SUBSCRIPTION_SERVICE) {
           return res.status(503).json({ error: 'Subscription service unavailable' });
@@ -343,7 +365,10 @@ async function handler(request, env, context) {
         const text = await readRequestBodyText(request);
         req.body = parseLegacyBody(text);
       }
-      const { default: autorender } = await import('../api/instagram-autorender.js');
+      const [{ default: autorender }, { withRenderSession }] = await Promise.all([
+        import('../api/instagram-autorender.js'),
+        import('./render-session.js'),
+      ]);
       await withRenderSession(() => autorender(req, res));
     } else if (gatewayPaths.has(path)) {
       if (hasRequestBody(request.method)) {
@@ -359,6 +384,7 @@ async function handler(request, env, context) {
       if (refusal) return unavailable(refusal);
       const { default: subscription } = await import('../lib/subscriptionx-core.js');
       if (!staging && action === 'file_delivery' && env.BOOKS_DB) {
+        const { guestSamples } = await import('./guest-samples.js');
         req.guestSample = guestSamples(env.BOOKS_DB, request.headers.get('Cookie'));
       }
       await subscription(req, res);
@@ -396,8 +422,10 @@ async function handler(request, env, context) {
       }
       if (!staging && path === '/api/indexx' && ['subscriptionx', 'loggerx'].includes(query.engine) &&
           (query.action || req.body?.action) === 'file_delivery' && env.BOOKS_DB) {
+        const { guestSamples } = await import('./guest-samples.js');
         req.guestSample = guestSamples(env.BOOKS_DB, request.headers.get('Cookie'));
       }
+      const { invokeLegacyRead, legacyApi } = await import('./legacy-api.js');
       await invokeLegacyRead(path, req, res, legacyApi(path));
     } else if (/^\/api(?:\/|$)/.test(path)) {
       return res.status(404).json({ error: 'API route not found' });
@@ -405,9 +433,11 @@ async function handler(request, env, context) {
       query.path = path;
       if (path === '/books' && query.view === 'saved') res.setHeader('X-Robots-Tag', 'noindex, follow');
       req.bookSeo = async slug => (await import('../booksenginex/discovery.mjs')).bookSeoRow(env.BOOKS_DB, slug);
+      const { default: renderPage } = await import('../lib/renderx-pages.js');
       await renderPage(req, res);
-    } else if (path === '/exam-updates' || isExamNoticePath(path)) {
+    } else if (path === '/exam-updates' || (await import('../src/services/examFetchService.js')).isExamNoticePath(path)) {
       query.path = path;
+      const { default: renderPage } = await import('../lib/renderx-pages.js');
       await renderPage(req, res);
     } else if (isSpaRoute(path)) {
       // Static Asset _redirects rules do not run when this Worker handles an
@@ -417,9 +447,11 @@ async function handler(request, env, context) {
       return withHostHeaders(shell, url.hostname, path);
     } else if (path === '/current-affairs' || path.startsWith('/current-affairs/')) {
       query.path = path.slice('/current-affairs'.length + 1);
+      const { default: renderCurrentAffairs } = await import('../lib/currentaffairs-public.js');
       await renderCurrentAffairs(req, res);
     } else if (catalogPage.test(path) || /^\/blog\/[a-z0-9_-]+$/i.test(path)) {
       query.path = path;
+      const { default: renderPage } = await import('../lib/renderx-pages.js');
       await renderPage(req, res);
     } else {
       return withHostHeaders(await env.ASSETS.fetch(request), url.hostname, path);

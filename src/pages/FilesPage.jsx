@@ -96,15 +96,29 @@ function FilesPage() {
     });
   }, []);
 
-  // Load all files
+  // Load all files across bounded 1000-row pages
   const loadAllFiles = useCallback(async () => {
     try {
-      const result = await getFilesFromD1(1, 9999, '');
-      if (result.success) {
-        setAllFiles(result.files || []);
-      } else {
-        setError(result.error || 'Failed to load files');
+      const first = await getFilesFromD1(1, 1000, '');
+      if (!first.success) {
+        setError(first.error || 'Failed to load files');
+        return;
       }
+      const rawPages = Number(first.pagination?.totalPages) || 1;
+      if (rawPages > 20) {
+        setError('Catalog exceeds maximum supported pages');
+        return;
+      }
+      const collected = [...(first.files || [])];
+      for (let page = 2; page <= rawPages; page++) {
+        const next = await getFilesFromD1(page, 1000, '');
+        if (!next.success) {
+          setError(next.error || 'Failed to load files');
+          return;
+        }
+        collected.push(...(next.files || []));
+      }
+      setAllFiles(collected);
     } catch (error) {
       console.error('Error loading all files:', error);
       setError('Failed to load files');

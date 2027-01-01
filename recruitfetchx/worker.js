@@ -642,8 +642,15 @@ async function verifyNotices(env, ids = null) {
   });
 }
 
+let settingsMemo = null;
 async function readSettings(env) {
-  return Object.fromEntries((await env.DB.prepare("SELECT key,value FROM recruit_settings").all()).results.map(x=>[x.key,x.value]));
+  const now = Date.now();
+  if (settingsMemo && settingsMemo.db === env.DB && settingsMemo.until > now) {
+    return settingsMemo.value;
+  }
+  const value = Object.fromEntries((await env.DB.prepare("SELECT key,value FROM recruit_settings").all()).results.map(x=>[x.key,x.value]));
+  settingsMemo = { db: env.DB, value, until: now + 15000 };
+  return value;
 }
 function automationReady(s) {
   return s.engine_enabled === "true" && s.auto_discovery === "true" && s.historical_blog_allowed === "false" && s.university_blog_allowed === "false" && Number.isFinite(Date.parse(s.activation_at));
@@ -695,12 +702,12 @@ async function publishPending(env){
 }
 function intervalHours(s){const n=Number(s.sync_interval_hours);return [0.5,1,2,3,6,12,24].includes(n)?n:6;}
 function batchSize(s){const n=Number(s.autoblogx_batch_size);return [1,3,5,10].includes(n)?n:1;}
-async function putSetting(env,key,value){await env.DB.prepare("INSERT INTO recruit_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,String(value)).run();}
+async function putSetting(env,key,value){settingsMemo=null;await env.DB.prepare("INSERT INTO recruit_settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").bind(key,String(value)).run();}
 // V7.2: persistent, bounded research recovery; existing scheduler lock serializes attempts.
 const RETRY_KEY='autoblogx_research_retry';
 function retryState(s){try{const r=JSON.parse(s[RETRY_KEY]||'null');return r&&r.activation===s.activation_at&&[1,2].includes(r.attempt)&&Number.isFinite(r.due)?r:null;}catch{return null;}}
 function retryable(r){return r?.status==='error'&&/^(Missing grounded results|Incomplete interaction|Gemini HTTP (408|429|500|502|503|504)(?: \([A-Z_]+\))?)$/.test(r.error||'');}
-async function clearRetry(env){await env.DB.prepare('DELETE FROM recruit_settings WHERE key=?').bind(RETRY_KEY).run();}
+async function clearRetry(env){settingsMemo=null;await env.DB.prepare('DELETE FROM recruit_settings WHERE key=?').bind(RETRY_KEY).run();}
 async function retryLog(env,token,status,data){await env.DB.prepare("INSERT INTO sync_logs(run_id,engine,status,message) VALUES(?,'AutoBlogX V7.2 retry',?,?)").bind(token,status,JSON.stringify(data)).run();}
 async function researchWithRecovery(env,current,job,token){
  const pending=retryState(current);

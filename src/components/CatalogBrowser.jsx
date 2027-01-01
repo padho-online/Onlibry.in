@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   createSubscriptionOrder,
-  evaluateAccess,
+  evaluateAccessBatch,
   fetchUnlockOptions,
   requestExamAccess,
   verifySubscriptionPayment
@@ -95,9 +95,11 @@ export default function CatalogBrowser({
 
     let live = true;
     let running = false;
+    let lastCheckedAt = 0;
 
     async function refresh() {
       if (!live || running) return;
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
 
       running = true;
 
@@ -106,40 +108,27 @@ export default function CatalogBrowser({
           paper => !paper.isFree && !paper.classificationReview
         );
 
-        const decisions = [];
-
-        // Limit simultaneous requests to protect the Worker.
-        for (let i = 0; i < eligible.length; i += 6) {
+        const merged = {};
+        for (let i = 0; i < eligible.length; i += 100) {
           if (!live) return;
-
-          const batch = await Promise.all(
-            eligible.slice(i, i + 6).map(async paper => {
-              try {
-                const decision = await evaluateAccess({
-                  resourceType: kind,
-                  resourceId: paper.id
-                });
-
-                return [
-                  paper.id,
-                  decision.allowed === true
-                ];
-              } catch {
-                return [paper.id, false];
-              }
-            })
-          );
-
-          decisions.push(...batch);
+          const chunk = eligible.slice(i, i + 100).map(paper => paper.id);
+          const batchResult = await evaluateAccessBatch({
+            resourceType: kind,
+            resourceIds: chunk
+          });
+          if (batchResult && typeof batchResult === 'object') {
+            Object.assign(merged, batchResult);
+          }
         }
 
+        lastCheckedAt = Date.now();
         if (live) {
           setFreshAccess({
             uid,
             kind,
             version: accessVersion,
             refresh: accessRefresh,
-            status: Object.fromEntries(decisions)
+            status: merged
           });
         }
       } catch {
@@ -152,10 +141,21 @@ export default function CatalogBrowser({
     refresh();
 
     const interval = setInterval(refresh, 60000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible' && Date.now() - lastCheckedAt >= 60000) {
+        refresh();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisible);
+    }
 
     return () => {
       live = false;
       clearInterval(interval);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisible);
+      }
     };
   }, [uid, kind, papers, accessVersion, accessRefresh]);
 
