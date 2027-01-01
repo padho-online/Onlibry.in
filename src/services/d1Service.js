@@ -60,11 +60,12 @@ async function callAPI(endpoint, options = {}, retryCount = 0) {
 // 1. FILES API (WITH CACHE)
 // ============================================
 
-export async function getFilesFromD1(page = 1, limit = 20, search = '', forceRefresh = false) {
+export async function getFilesFromD1(page = 1, limit = 20, search = '', forceRefresh = false, cursor = '') {
   const params = new URLSearchParams();
   params.append('page', page);
   params.append('limit', limit);
   if (search) params.append('search', search);
+  if (cursor) params.append('cursor', cursor);
   if (forceRefresh) params.set('fresh','1');
   
   console.log(`📡 Fetching files: page=${page}, limit=${limit}, search="${search}"`);

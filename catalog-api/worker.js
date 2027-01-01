@@ -4,7 +4,49 @@
 // IMPROVED: Sub-batch processing for large syncs
 // ============================================
 
-import { bumpCollectionCacheEpoch, fileCollections } from './file-collections.js';
+import {
+  bumpCollectionCacheEpoch,
+  fileCollections,
+  findAffectedCollectionsForFile,
+  refreshCollectionIds,
+  refreshCollectionsForFile,
+} from './file-collections.js';
+
+let filesCacheEpoch = 1;
+async function bumpFilesCacheEpoch(origin) {
+  filesCacheEpoch += 1;
+  const cache = globalThis.caches?.default;
+  if (cache && origin) {
+    await cache.put(
+      new Request(new URL('/__cache/files-epoch-v1', origin).href),
+      new Response(String(Date.now()), { headers: { 'Cache-Control': 'public, max-age=120' } })
+    ).catch(() => {});
+  }
+}
+
+function decodeFilesCursor(raw) {
+  if (!raw || typeof raw !== 'string' || raw.length > 400) return null;
+  try {
+    const parsed = JSON.parse(atob(raw.replace(/-/g, '+').replace(/_/g, '/')));
+    if (!parsed || !Number.isInteger(parsed.p) || typeof parsed.n !== 'string' || typeof parsed.i !== 'string') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function encodeFilesCursor(file) {
+  if (!file) return null;
+  const payload = JSON.stringify({ p: Number(file.is_premium) ? 1 : 0, n: String(file.name || ''), i: String(file.id || '') });
+  return btoa(payload).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function hashVisitor(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || '0.0.0.0';
+  const ua = (request.headers.get('User-Agent') || '').slice(0, 120);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${ip}|${ua}`));
+  return Array.from(new Uint8Array(digest).slice(0, 12), b => b.toString(16).padStart(2, '0')).join('');
+}
 import { contentPrice, filePremiumMark } from '../lib/content-price.js';
 
 const CORS_HEADERS = {
@@ -129,7 +171,8 @@ export default {
     if (method === 'GET' && url.pathname === '/api/files') {
       const page = Math.max(1, Math.min(10000, Number.parseInt(url.searchParams.get('page'), 10) || 1));
       const limit = Math.max(1, Math.min(1000, Number.parseInt(url.searchParams.get('limit'), 10) || 20));
-      const offset = (page - 1) * limit;
+      const cursor = decodeFilesCursor(url.searchParams.get('cursor'));
+      const offset = cursor ? 0 : (page - 1) * limit;
       const search = (url.searchParams.get('search') || '').trim().slice(0, 120);
       
       const fetchFiles = async () => {
@@ -150,26 +193,38 @@ export default {
           const total = totalResult?.total || 0;
           const totalPages = Math.ceil(total / limit);
           
+          let cursorClause = '';
+          const dataParams = [...params];
+          if (cursor) {
+            cursorClause = ' AND (is_premium, name, id) > (?, ?, ?)';
+            dataParams.push(cursor.p, cursor.n, cursor.i);
+          }
+          
           const dataQuery = `
             SELECT * FROM files 
-            ${whereClause}
+            ${whereClause}${cursorClause}
             ORDER BY is_premium ASC, name ASC, id ASC
-            LIMIT ? OFFSET ?
+            LIMIT ?${cursor ? '' : ' OFFSET ?'}
           `;
           
-          const dataParams = [...params, limit, offset];
+          dataParams.push(limit + 1);
+          if (!cursor) dataParams.push(offset);
           const result = await db.prepare(dataQuery).bind(...dataParams).all();
+          const hasNext = result.results.length > limit;
+          const rows = hasNext ? result.results.slice(0, limit) : result.results;
+          const nextCursor = hasNext && rows.length ? encodeFilesCursor(rows[rows.length - 1]) : null;
           
           return {
             success: true,
-            files: result.results.map(file => file.is_premium === 0 ? {...file,price:0} : file),
+            files: rows.map(file => file.is_premium === 0 ? {...file,price:0} : file),
             pagination: {
               page: page,
               limit: limit,
               total: total,
               totalPages: totalPages,
-              hasNext: page < totalPages,
-              hasPrev: page > 1
+              hasNext: cursor ? hasNext : page < totalPages,
+              hasPrev: page > 1,
+              nextCursor
             }
           };
         } catch (error) {
@@ -189,13 +244,19 @@ export default {
       };
       
       if(!search&&page<=50&&url.searchParams.get('fresh')!=='1'){
-        const key=`file-list-v3-${page}-${limit}`;
+        let popEpoch = '0';
+        const cache = globalThis.caches?.default;
+        if (cache) {
+          const hit = await cache.match(new Request(new URL('/__cache/files-epoch-v1', url.origin).href)).catch(() => null);
+          if (hit) popEpoch = await hit.text().catch(() => '0');
+        }
+        const key=`file-list-v4-${filesCacheEpoch}-${popEpoch}-${page}-${limit}-${url.searchParams.get('cursor')||''}`;
         const cacheUrl=new URL('/'+key,url.origin).href;
         // Only public catalog pages are cached. Errors and fresh admin reads bypass this path.
         const cached=await caches.default.match(cacheUrl).catch(()=>null);
         if(cached)return cached;
         const data=await fetchFiles();
-        const response=Response.json(data,{headers:{...CORS_HEADERS,'Cache-Control':data.success?'public, max-age=60, stale-while-revalidate=120':'no-store'}});
+        const response=Response.json(data,{headers:{...CORS_HEADERS,'Cache-Control':data.success?'public, max-age=120, stale-while-revalidate=300':'no-store'}});
         if(data.success)await caches.default.put(cacheUrl,response.clone()).catch(()=>{});
         return response;
       }
@@ -284,6 +345,28 @@ export default {
         return new Response(JSON.stringify({ success: false, error: 'Notification not found' }), { status: 404, headers: CORS_HEADERS });
       }
       try {
+        const cache = globalThis.caches?.default;
+        const visitor = await hashVisitor(request);
+        if (cache) {
+          const dedupKey = new Request(new URL(`/__cache/notif-view-v1/${encodeURIComponent(id)}/${visitor}`, url.origin).href);
+          const alreadyViewed = await cache.match(dedupKey).catch(() => null);
+          if (alreadyViewed) {
+            return new Response(JSON.stringify({ success: true, counted: false, deduplicated: true }), {
+              headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
+            });
+          }
+          const rlKey = new Request(new URL(`/__cache/notif-rl-v1/${visitor}`, url.origin).href);
+          const rlHit = await cache.match(rlKey).catch(() => null);
+          const count = rlHit ? Number(await rlHit.text().catch(() => '0')) : 0;
+          if (count >= 10) {
+            return new Response(JSON.stringify({ success: false, error: 'Rate limit exceeded' }), {
+              status: 429,
+              headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store', 'Retry-After': '60' }
+            });
+          }
+          await cache.put(rlKey, new Response(String(count + 1), { headers: { 'Cache-Control': 'public, max-age=60' } })).catch(() => {});
+          await cache.put(dedupKey, new Response('1', { headers: { 'Cache-Control': 'public, max-age=1800' } })).catch(() => {});
+        }
         const res = await db.prepare(`UPDATE notifications SET views = COALESCE(views, 0) + 1 WHERE id = ? AND status = 'published'`).bind(id).run();
         return new Response(JSON.stringify({ success: true, counted: (res.meta?.changes || 0) > 0 }), {
           headers: { ...CORS_HEADERS, 'Cache-Control': 'no-store' }
@@ -1047,6 +1130,7 @@ export default {
               synced++;
             }
             acceptedIds.push(file.id);
+            await refreshCollectionsForFile(db, file.id, file.tags || '').catch(() => 0);
           } catch (fileError) {
             console.error(`âŒ Error processing file ${file.id}: ${fileError.message}`);
             // Continue with next file
@@ -1065,6 +1149,7 @@ export default {
       await invalidateCache('files_page1');
       await invalidateCache('files_page2');
       await invalidateCache('files_page3');
+      await bumpFilesCacheEpoch(url.origin);
       await bumpCollectionCacheEpoch(url.origin);
       
       console.log(`âœ… Sync complete: +${synced} new, ~${updated} updated, total: ${files.length}`);
@@ -1270,7 +1355,7 @@ export default {
       }
 
       try {
-        const existing = await db.prepare(`SELECT id, name, cloudflare_key FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).first();
+        const existing = await db.prepare(`SELECT id, name, cloudflare_key, tags, category FROM files WHERE id = ? OR cloudflare_key = ?`).bind(fileId, fileId).first();
         if (!existing) {
           return new Response(JSON.stringify({ success: true, deleted: false, message: 'File not found in D1' }), { headers: CORS_HEADERS });
         }
@@ -1284,6 +1369,12 @@ export default {
           }), { status: 409, headers: CORS_HEADERS });
         }
 
+        const affectedCollections = await findAffectedCollectionsForFile(
+          db,
+          existing.id,
+          [existing.tags || '', existing.category || '']
+        ).catch(() => []);
+
         await db.batch([
           db.prepare(`DELETE FROM user_saved WHERE file_id IN (?, ?)`).bind(existing.id, objectKey),
           db.prepare(`DELETE FROM cart_logs WHERE file_id IN (?, ?)`).bind(existing.id, objectKey),
@@ -1295,6 +1386,8 @@ export default {
         await invalidateCache('files_page1');
         await invalidateCache('files_page2');
         await invalidateCache('files_page3');
+        await bumpFilesCacheEpoch(url.origin);
+        await refreshCollectionIds(db, affectedCollections).catch(() => 0);
         await bumpCollectionCacheEpoch(url.origin);
         console.log('File permanently deleted from D1:', existing.id);
         return new Response(JSON.stringify({
