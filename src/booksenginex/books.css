@@ -1742,6 +1742,6 @@
 }
 
 /* Stable in-book question navigation, separate from saved highlights. */
-.books-reading .books-question-reference a { color: var(--reader-link, var(--bx-brand)); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
+.books-reading .books-question-reference a { display: block; color: var(--reader-link, var(--bx-brand)); text-decoration: underline; text-underline-offset: .15em; overflow-wrap: anywhere; }
 .books-reading .books-question-reference a:focus-visible { outline: 2px solid var(--reader-link, var(--bx-brand)); outline-offset: 3px; }
 .books-reading .books-question[data-reader-question-target="true"] > h3 { outline: 2px solid var(--reader-link, var(--bx-brand)); outline-offset: 2px; }
