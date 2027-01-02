@@ -68,3 +68,9 @@ test('native reference questions preserve IDs, metadata, search and reject chain
   assert.throws(() => publish(make([alias], cycle)), /existing answered question/);
   assert.throws(() => publish(make([{...alias, answerBlocks: [{...link, url: '/books/another/read/u2/tools/real-q'}]}])), /reference questions must link/);
 });
+
+test('combined FAQ arrow pointers and shortened answer-reference wording cannot publish', () => {
+  assert.throws(() => publish(make([{id:'combined',type:'question',text:'Frequently Asked Questions',answerBlocks:[{id:'list',type:'html',text:'<h4>Essay Questions</h4><ol><li>Explain quality measurement. → <strong>See Q2</strong></li></ol>'}]}])), /unresolved answer reference/);
+  assert.throws(() => publish(make([{id:'ref',type:'question',text:'Explain quality.',answerBlocks:[{id:'ptr',type:'paragraph',text:'Answer: For ans refer ESAQ-3 & 4.'}]}])), /only an answer reference/);
+  assert.throws(() => publish(make([{...link,url:'/books/tqm/read/u2/tools/real-q?page=32'}])), /stable book\/unit\/topic\/question route/);
+});

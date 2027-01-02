@@ -16,12 +16,12 @@ export function questionReferenceLinks(block, slug) {
 
 // Deliberately narrow: no academic references, "refer similar" exercises, or
 // substantive answers with an optional study pointer are classified as reference-only.
-const explicitAnswerPointer = /\b(?:for\s+(?:the\s+)?answer\s*[,.:]?\s*(?:please\s+)?(?:refer|see)|answer\s+(?:is\s+)?(?:given|available)\s+in\s+(?:another|unit|topic|question)|(?:see|refer\s+(?:to\s+)?)\s*(?:the\s+)?(?:above|previous)\s+answer)\b/i;
-const standalonePointer = /^(?:(?:for\s+(?:the\s+)?answer\s*[,.:]?\s*)?(?:please\s+)?(?:refer(?:\s+to)?|see)\s+(?:the\s+)?(?:unit\b|page\b|topic\b|q(?:uestion)?[.\s]*\d|q\s*\.?\s*no\b|question\s+no\b|previous\s+question\b|above\s+answer\b|previous\s+answer\b|above\b)|same\s+as\s+(?:the\s+)?(?:question\b|q\.?\s*\d|above\b)|answer\s+(?:is\s+)?(?:given|available)\s+in\s+(?:another|unit|topic|question)\b)/i;
+const explicitAnswerPointer = /\b(?:for\s+(?:the\s+)?(?:answer|ans\.?)\s*[,.:]?\s*(?:please\s+)?(?:refer|see)|answer\s+(?:is\s+)?(?:given|available)\s+in\s+(?:another|unit|topic|question)|(?:see|refer\s+(?:to\s+)?)\s*(?:the\s+)?(?:above|previous)\s+answer)\b/i;
+const standalonePointer = /^(?:(?:for\s+(?:the\s+)?(?:answer|ans\.?)\s*[,.:]?\s*)?(?:please\s+)?(?:refer(?:\s+to)?|see)\s+(?:the\s+)?(?:unit\b|page\b|topic\b|section\s+\d|esaq\s*[-. ]*\d|(?:the\s+)?short\s+(?:answer\s+)?q(?:uestion)?\s*\d|q(?:uestion)?[.\s]*\d|q\s*\.?\s*no\b|question\s+no\b|previous\s+question\b|above\s+answer\b|previous\s+answer\b|above\b)|same\s+as\s+(?:the\s+)?(?:question\b|q\.?\s*\d|above\b)|answer\s+(?:is\s+)?(?:given|available)\s+in\s+(?:another|unit|topic|question)\b)/i;
 const referenceSection = /\b(?:faq[s]?|frequently\s+asked|important\s+questions|previous\s+year\s+questions|repeated\s+questions|(?:essay|short|long)\s+(?:answer\s+)?questions.*answer\s+(?:references|pointers))\b/i;
 const plain = text => String(text ?? '').replace(/<[^>]*>/g, ' ').replace(/&nbsp;|&#160;/gi, ' ').replace(/\s+/g, ' ').trim();
 const onlyPointer = text => {
-  const value = plain(text).replace(/^\s*(?:answer\s*[:.-]\s*)?(?:\[|\()?\s*/i, '');
+  const value = plain(text).replace(/^\s*(?:(?:answer|ans)\s*[:.-]\s*)?(?:\[|\()?\s*/i, '');
   if (!standalonePointer.test(value)) return false;
   // A standalone answer pointer is brief; an exposition following one is not.
   // Multi-sentence academic text is not rejected merely for starting "see".
@@ -31,7 +31,7 @@ const onlyPointer = text => {
 function listEntryPointer(text) {
   const value = plain(text);
   if (onlyPointer(value)) return true;
-  const suffix = value.match(/(?:\s[—–-]\s|\s{2,}|\)\s+)([^]*?)$/);
+  const suffix = value.match(/(?:\s[—–→-]\s|\s{2,}|\)\s+)([^]*?)$/);
   // Explicit "for answer ..." is unambiguous in a question list.
   const explicit = explicitAnswerPointer.exec(value);
   return Boolean(explicit && onlyPointer(value.slice(explicit.index))) || Boolean(suffix && onlyPointer(suffix[1]));
@@ -44,7 +44,7 @@ function questionPointer(block) {
   if (parts.some(part => part.type === 'internal-link' || part.type === 'external-link' ||
       part.type === 'table' || part.type === 'svg' || part.type === 'image' || part.type === 'managed-image' ||
       part.type === 'code' || part.type === 'equation' || part.type === 'formula' || part.items?.length)) return false;
-  const text = [answer, ...parts.filter(part => part.type !== 'separator').map(part => plain(part.text))].filter(value => value && !/^answer\s*[:.-]?$/i.test(value));
+  const text = [answer, ...parts.filter(part => part.type !== 'separator').map(part => plain(part.text))].filter(value => value && !/^(?:answer|ans)\s*[:.-]?$/i.test(value));
   return text.length > 0 && text.every(onlyPointer);
 }
 
@@ -61,6 +61,9 @@ export function validateReferenceNavigation(book, invalid) {
   function inspect(block, path, inSection) {
     if (block.type === 'internal-link') {
       const destination = parseQuestionLink(block.url);
+      if (!destination && typeof block.url === 'string' && block.url.startsWith('/books/' + book.slug + '/read/') && block.url.split('/').length >= 7) {
+        invalid(path + '.url', 'must use a stable book/unit/topic/question route');
+      }
       if (destination?.slug === book.slug) {
         const target = targets.get(`${destination.unitId}/${destination.topicId}/${destination.questionId}`);
         if (!target || questionPointer(target) || questionReferenceLinks(target, book.slug)) invalid(path + '.url', 'must point to an existing answered question in this book');
