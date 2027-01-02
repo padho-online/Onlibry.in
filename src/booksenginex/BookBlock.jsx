@@ -4,7 +4,7 @@ import DOMPurify from 'dompurify';
 import { Link } from 'react-router-dom';
 import { useMediaSource } from './MediaLibrary';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
-import { parseQuestionLink } from '../../booksenginex/reference-navigation.mjs';
+import { parseQuestionLink, questionReferenceLinks } from '../../booksenginex/reference-navigation.mjs';
 import { canHighlight, matchingHighlights, passageText, splitPointTitle } from '../../booksenginex/highlights.mjs';
 import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
@@ -210,13 +210,16 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       })}
     </List></div>;
   }
-  if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
-    <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</h3>
+  const referenceLinks = questionReferenceLinks(block, slug);
+  const directReference = referenceLinks?.length === 1 && questionLinkFor?.(parseQuestionLink(referenceLinks[0].url));
+  if (type === 'question' || type === 'mcq') return <section id={id} className={referenceLinks ? 'books-question books-question-reference' : 'books-question'}>
+    <h3>{directReference && <Link to={directReference}>{number && !/\b(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</Link>}{!directReference && <>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</>}</h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
     <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables} questionLinkFor={questionLinkFor}
       blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
     {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
+    {referenceLinks ? (!directReference && <BookBlockSequence blocks={referenceLinks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} questionLinkFor={questionLinkFor} />) :
     <details key={studyMode ? 'study' : 'read'} className="books-answer" open={inlineAnswers && !studyMode || undefined}>
       <summary>{studyMode ? 'Reveal answer when ready' : 'Answer'}</summary>
       <div className="books-answer-content">
@@ -225,7 +228,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables} questionLinkFor={questionLinkFor}
         blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
       </div>
-    </details>
+    </details>}
     <div className="books-question-actions">
     {toggleQuestion && <button type="button" aria-pressed={questionComplete} onClick={toggleQuestion}>
       {questionComplete ? 'Mark question incomplete' : 'Mark question complete'}

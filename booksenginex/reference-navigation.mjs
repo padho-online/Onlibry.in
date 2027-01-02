@@ -6,6 +6,14 @@ export function parseQuestionLink(url) {
   return match ? { slug: match[1], unitId: match[2], topicId: match[3], questionId: match[4] } : null;
 }
 
+// A reference question keeps its original ID and metadata for bookmarks, notes,
+// search and progress. Its answer consists solely of native question links.
+export function questionReferenceLinks(block, slug) {
+  if (block?.type !== 'question' || block.answer?.trim() || block.promptBlocks?.length || !block.answerBlocks?.length) return null;
+  if (!block.answerBlocks.every(part => part.type === 'internal-link' && parseQuestionLink(part.url)?.slug === slug)) return null;
+  return block.answerBlocks;
+}
+
 // Deliberately narrow: no academic references, "refer similar" exercises, or
 // substantive answers with an optional study pointer are classified as reference-only.
 const explicitAnswerPointer = /\b(?:for\s+(?:the\s+)?answer\s*[,.:]?\s*(?:please\s+)?(?:refer|see)|answer\s+(?:is\s+)?(?:given|available)\s+in\s+(?:another|unit|topic|question)|(?:see|refer\s+(?:to\s+)?)\s*(?:the\s+)?(?:above|previous)\s+answer)\b/i;
@@ -55,8 +63,11 @@ export function validateReferenceNavigation(book, invalid) {
       const destination = parseQuestionLink(block.url);
       if (destination?.slug === book.slug) {
         const target = targets.get(`${destination.unitId}/${destination.topicId}/${destination.questionId}`);
-        if (!target || questionPointer(target)) invalid(path + '.url', 'must point to an existing answered question in this book');
+        if (!target || questionPointer(target) || questionReferenceLinks(target, book.slug)) invalid(path + '.url', 'must point to an existing answered question in this book');
       }
+    }
+    if (block.type === 'question' && !block.answer?.trim() && !block.promptBlocks?.length && block.answerBlocks?.length && block.answerBlocks.every(part => part.type === 'internal-link') && !questionReferenceLinks(block, book.slug)) {
+      invalid(path + '.answerBlocks', 'reference questions must link directly to answered questions in this book');
     }
     if (block.type === 'question' && questionPointer(block)) {
       invalid(path + '.answerBlocks', 'contains only an answer reference; link to the verified question or supply its actual answer');

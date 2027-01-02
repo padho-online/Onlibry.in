@@ -58,3 +58,13 @@ test('standalone answers, academic citations and intentionally similar exercise 
     '[Refer Similar, Q13]',
   ]) assert.doesNotThrow(() => publish(make([{ id: 'complete', type: 'question', text: 'Explain quality.', answerBlocks: [{ id: 'a', type: 'paragraph', text }] }])));
 });
+
+test('native reference questions preserve IDs, metadata, search and reject chained or cyclic links', () => {
+  const alias = { id: 'revision-q', type: 'question', text: link.text, questionMeta: { number: '7', kind: 'essay' }, answerBlocks: [{...link, id: 'alias-link'}] };
+  const book = make([alias]);
+  assert.deepEqual(publish(book).content, book.content);
+  assert.ok(searchBookIndex(createReaderIndex(book.content).search, 'quality measurement').some(match => match.blockId === alias.id && match.question));
+  const cycle = { ...target, answerBlocks: [{...link, id: 'cycle-link', url: '/books/tqm/read/u1/faq/revision-q'}] };
+  assert.throws(() => publish(make([alias], cycle)), /existing answered question/);
+  assert.throws(() => publish(make([{...alias, answerBlocks: [{...link, url: '/books/another/read/u2/tools/real-q'}]}])), /reference questions must link/);
+});
