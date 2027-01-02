@@ -31,7 +31,7 @@ export function TopicStudyTools({ book, group, topic, user, offlineAssets, study
   </>;
 }
 
-export default function ReadingTopic({ book, group, topic, mode, user, offlineAssets, study, dedicated, selectedQuestion, revisionQuestion, forceAnswerQuestion }) {
+export default function ReadingTopic({ book, group, topic, mode, user, offlineAssets, study, dedicated, selectedQuestion, revisionQuestion, forceAnswerQuestion, questionLinkFor }) {
   const preferences = useReaderPreferences();
   const { progress, progressReady, toggle } = study;
   const picked = mode === 'revision' ? topic.blocks.filter(block => revisionQuestion ? block.id === revisionQuestion :
@@ -46,7 +46,7 @@ export default function ReadingTopic({ book, group, topic, mode, user, offlineAs
     {first && group.introduction && <p>{group.introduction}</p>}
     {!dedicated && <TopicStudyTools book={book} group={group} topic={topic} user={user} offlineAssets={offlineAssets} study={study} />}
     <BookBlockSequence blocks={picked} slug={book.slug} version={book.version} offlineAssets={offlineAssets} responsiveTables
-      user={user} studyMode={mode === 'study' || mode === 'revision'}
+      user={user} questionLinkFor={questionLinkFor} studyMode={mode === 'study' || mode === 'revision'}
       blockProps={block => ({
         number: questionNumbers.get(block.id),
         inlineAnswers: dedicated && (preferences?.answers !== 'hide' || block.id === forceAnswerQuestion),

@@ -1,4 +1,5 @@
 import { pdfTemplates, validPdfTemplateText } from './pdf-templates.mjs';
+import { validateReferenceNavigation } from './reference-navigation.mjs';
 
 export const blockTypes = ['heading', 'paragraph', 'question', 'mcq', 'definition', 'formula',
   'example', 'note', 'tip', 'warning', 'summary', 'quote', 'code', 'separator',
@@ -269,6 +270,7 @@ export function validateBook(input, { publishing = false } = {}) {
         validateBlock(block, tp + '.blocks[' + b + ']'));
     });
   });
+  if (publishing) validateReferenceNavigation({ slug, content }, invalid);
   if (new TextEncoder().encode(JSON.stringify(content)).byteLength > maxBookContentKiB * 1024) invalid('content', 'exceeds the current ' + maxBookContentKiB + ' KiB limit');
   return { title, slug, description, category, content, counts,
     ...(input.sample_text !== undefined ? { sample_text: sampleText } : {}),

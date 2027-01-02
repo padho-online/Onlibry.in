@@ -221,6 +221,7 @@ function DetailsContents({ book, user, loading }) {
 
 export function ReaderContents({ book, reading, unitId, topicId, questionId, hash, preview = false, previewUser, onReload, session, offlineAssets, dedicated = false, extras, readerAd }) {
   const { units } = book.content;
+  const { key: navigationKey } = useLocation();
   const { user, loading } = session;
   const [search, setSearch] = useState('');
   const preferences = useReaderPreferences();
@@ -367,6 +368,23 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
     const target = document.getElementById(blockId);
     const answer = target?.closest('details');
     if (answer) answer.open = true;
+    // Center the question heading, not the middle of a potentially very long
+    // answer. The existing reader route loads the correct topic in both flows.
+    if (target && question && !anchor) {
+      const heading = target.querySelector(':scope > h3') || target;
+      if (readingMode !== 'study' && readingMode !== 'revision') {
+        const details = target.querySelector('details.books-answer');
+        if (details) details.open = true;
+      }
+      heading.scrollIntoView({ block: 'center' });
+      // Temporary navigation cue, independent of saved study highlights.
+      target.setAttribute('data-reader-question-target', 'true');
+      const timer = window.setTimeout(() => target.removeAttribute('data-reader-question-target'), 2500);
+      return () => {
+        window.clearTimeout(timer);
+        target.removeAttribute('data-reader-question-target');
+      };
+    }
     target?.scrollIntoView({ block: 'center' });
     if (!anchor?.[2]) return;
     const passages = [...document.querySelectorAll(`[data-passage="${CSS.escape(blockId)}"]`)];
@@ -396,7 +414,7 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
         remaining -= node.textContent.length;
       }
     }
-  }, [question, hash, currentTopic]);
+  }, [question, hash, currentTopic, navigationKey, readingMode]);
   useEffect(() => {
     if (!dedicated || readingMode !== 'continuous' || !currentTopic || continuation?.loading || continuation?.error) return;
     const el = canvas.current;
@@ -720,7 +738,8 @@ export function ReaderContents({ book, reading, unitId, topicId, questionId, has
           <ReadingTopic book={book} group={group} topic={item}
             study={study} user={user} offlineAssets={offlineAssets} mode={readingMode} dedicated={dedicated}
             selectedQuestion={dedicated ? selectedQuestion?.id : undefined} revisionQuestion={dedicated ? question?.id : undefined}
-            forceAnswerQuestion={dedicated ? question?.id : undefined} />
+            forceAnswerQuestion={dedicated ? question?.id : undefined}
+            questionLinkFor={({ unitId, topicId, questionId }) => locationFor({ id: unitId }, { id: topicId }, questionId)} />
         </ReaderErrorBoundary>)}
         <div className="books-actions">
           {readingMode === 'continuous' ? <>

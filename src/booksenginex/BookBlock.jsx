@@ -1,8 +1,10 @@
 import React, { useMemo, useRef, useState } from 'react';
 import { Bookmark, BookmarkCheck } from 'lucide-react';
 import DOMPurify from 'dompurify';
+import { Link } from 'react-router-dom';
 import { useMediaSource } from './MediaLibrary';
 import { linkTypes, listTypes, supportedBookUrl } from '../../booksenginex/content.mjs';
+import { parseQuestionLink } from '../../booksenginex/reference-navigation.mjs';
 import { canHighlight, matchingHighlights, passageText, splitPointTitle } from '../../booksenginex/highlights.mjs';
 import { highlightMarkup } from './reader-highlights';
 import { normalizeBookMarkup, numberedParagraphRun } from './reading-normalize';
@@ -164,7 +166,7 @@ export function BookBlockSequence({ blocks = [], blockProps, ...props }) {
 
 export default function BookBlock({ block, slug, user, version, offlineAssets, highlights, studyMode = false, difficult,
   toggleQuestionBookmark, questionBookmarked = false, questionComplete, toggleQuestion, inlineAnswers = false, number, getHighlights,
-  responsiveTables = false }) {
+  responsiveTables = false, questionLinkFor }) {
   const { id, type, text, answer, answerBlocks, promptBlocks, questionMeta, options, correct, items, rows, url } = block;
   if (type === 'rich-text' || type === 'html') return <div id={id}><Markup block={block} rich={type === 'rich-text'}
     highlights={highlights} responsiveTables={responsiveTables} /></div>;
@@ -189,6 +191,9 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
         <img src={url} alt={text} loading="lazy" referrerPolicy="no-referrer" />
       </a>
     </figure>;
+    const questionLink = type === 'internal-link' && parseQuestionLink(url);
+    const destination = questionLink && questionLink.slug === slug && questionLinkFor?.(questionLink);
+    if (destination) return <p id={id} className="books-question-reference"><Link to={destination}>{passage}</Link></p>;
     return <p id={id}><a href={url} rel="noreferrer">{text}</a></p>;
   }
   if (type === 'table') return React.createElement(ResponsiveTableX, {
@@ -208,7 +213,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
   if (type === 'question' || type === 'mcq') return <section id={id} className="books-question">
     <h3>{number && !/^\s*(?:Q(?:uestion)?\s*\d+|SQ\s*\d+)\s*[.:-]/i.test(text) && <span className="books-question-number">Q{questionMeta?.number || number}. </span>}{highlightedText(block, highlights)}</h3>
     {questionMeta?.marks != null && <small>{questionMeta.marks} marks</small>}
-    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables}
+    <BookBlockSequence blocks={promptBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables} questionLinkFor={questionLinkFor}
       blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
     {options && (studyMode ? <StudyChoices id={id} options={options.map((opt, i) => <MathText key={i} text={opt} />)} correct={correct} /> :
       <ol type="A">{options.map((option, i) => <li key={i}><MathText text={option} /></li>)}</ol>)}
@@ -217,7 +222,7 @@ export default function BookBlock({ block, slug, user, version, offlineAssets, h
       <div className="books-answer-content">
       {options && <p>Correct answer: <MathText text={options[correct]} /></p>}
       {answer && <p><MathText text={answer} /></p>}
-      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables}
+      <BookBlockSequence blocks={answerBlocks} slug={slug} user={user} version={version} offlineAssets={offlineAssets} responsiveTables={responsiveTables} questionLinkFor={questionLinkFor}
         blockProps={part => ({ highlights: getHighlights?.(part.id) })} />
       </div>
     </details>
